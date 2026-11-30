@@ -19,29 +19,30 @@
 - [交付中心](../../DELIVERY/README.md)：唯一收件入口、待审查、审查中、归档和模板。
 
 - [AI-WEB-FAST-001 Gemini 网页端快速浏览与协作规范审计](../tasks/AI-WEB-FAST-001_Gemini网页端快速浏览与协作规范审计任务书.md)：只读审计任务，先读内嵌上下文，再核对少量权威文件，最后向负责人提出优化建议。
-- [WDI-DIAG-001 R2 返修任务书](../tasks/WDI-DIAG-001_R2_返修任务书.md)：独立诊断采集工具返修任务，默认由 Antigravity + Gemini 4 Hydrogen Extra High 实施。
+- [WDI-DIAG-001 R2 返修任务书](../tasks/WDI-DIAG-001_R2_返修任务书.md)：独立诊断采集工具返修任务，当前由项目负责人指定 Google/Gemini 完成规划与产出；项目负责人手动上传交付文件。执行工具按每轮任务书明确，不默认依赖 Antigravity。
 - [任务书目录](../tasks/)：每个任务一份完整、独立的任务书。
 - [开工前决策确认记录](../tasks/TASK-0001_开工准备与决策确认书.md)：记录四项口径的原始确认过程。
 - [中文任务书模板](../templates/任务书模板.md)：新任务书必须按自包含原则编写。
 - [中文完成回执模板](../templates/完成回执模板.md)：生产方交付时填写。
 - [审查报告模板](../templates/审查报告模板.md)：ChatGPT 独立审查时使用。
 - [缺陷记录模板](../templates/缺陷记录模板.md)：记录可复现问题及复验结果。
-- [唯一仓库交付入口](../../DELIVERY/INBOX/待交付/)：Antigravity 将每轮交付提交并推送到独立分支的平面入口。
-- [本地 AI 暂存区和操作手册](../AI_交付操作手册.md)：Gemini 下载文件、Antigravity 整理/打包/提交/推送的完整步骤。
+- [唯一仓库交付入口](../../DELIVERY/INBOX/待交付/)：项目负责人将 Google/Gemini 产出的文件手动上传到独立交付分支的平面入口；禁止直接提交 main。
+- [本地 AI 暂存区和操作手册](../AI_交付操作手册.md)：Google/Gemini 产出文件、负责人手动上传到专用分支、ChatGPT 审查与归档的操作说明。
 - [交付归档](../../DELIVERY/ARCHIVE/)：保留原始交付批次，不覆盖历史版本。
 - [协作规则](../AI_COLLABORATION.md)：统一 Gemini、Antigravity、ChatGPT 和项目负责人的职责边界。
 
 ## 当前阶段
 
 - WDI-AUDIT-0001：R3 独立审查通过，项目负责人已验收，任务关闭。
-- WDI-DIAG-001：独立 Windows 诊断采集工具；R1 需返修，R2 返修任务书已存在，默认由 Antigravity + Gemini 4 Hydrogen Extra High 实施。
+- WDI-DIAG-001：独立 Windows 诊断采集工具；R1 需返修，R2 返修任务书已存在，本轮由项目负责人指定 Google/Gemini 执行，交付由负责人手动上传。
 - TASK-0001：阶段 A R2 已审查并归档，结论为需修订；等待 Gemini 网页端编制 R3 返修任务书。R2 审查报告见 [R2 归档](../../DELIVERY/ARCHIVE/TASK-0001/R2/REVIEW_REPORT.md)。C-02 和 .sln 位置仍待负责人批准，阶段 B 未授权。
 
 ## 四方分工
 
 - **项目负责人**：审核任务书、授权执行、核对交付、明确触发 ChatGPT 审查并作最终验收。
-- **Gemini 网页端**：需求分析、技术调研、方案比较、正式任务书与返修任务书；不默认拥有本地工作区或 Git 权限。
-- **Antigravity + Gemini 4 Hydrogen Extra High**：按任务书独立开发、修改工作区文件、执行可用测试、生成 ZIP/回执/哈希；实际 Git 能力须逐轮核验。
+- **Google/Gemini**：按当前授权承担需求分析、任务规划及本轮产出；具体文件生成能力和交付方式以本轮任务书为准。
+- **项目负责人**：手动上传 Google/Gemini 交付文件到专用分支，核对提交 SHA，并明确触发独立审查。
+- **Antigravity**：当前不是本轮必需执行工具；额度或能力不足时不作为交付前置条件。
 - **ChatGPT GPT-6**：独立审查、返修意见、审查报告、交付归档与索引维护；只有负责人明确触发后才审查。
 
 ## 状态流转
