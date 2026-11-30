@@ -15,7 +15,7 @@
 
 ## 2. Proposed solution layout, phase boundaries, and pending structural decisions
 
-The solution architecture follows a strict acyclic DAG (`10` planned projects across runtime and test layers, aligned with `DELIVERY/INBOX/待交付/TASK-0001_阶段A_R16_项目结构方案.md` and `TASK-0001_阶段A_R16_项目依赖图.mmd`). Projects are introduced progressively by authorized phase rather than created prematurely in Phase 1:
+The solution architecture follows a strict acyclic DAG (`10` planned projects across runtime and test layers, aligned with `DELIVERY/INBOX/待交付/TASK-0001_阶段A_R17_项目结构方案.md` and `TASK-0001_阶段A_R17_项目依赖图.mmd`, refining the PR #1 R16 baseline without touching pending `C-02`/`.sln` approvals). Projects are introduced progressively by authorized phase rather than created prematurely in Phase 1:
 
 ### 2.1 Phase-scoped project layout and dependency rules
 
@@ -114,13 +114,27 @@ Over all $7 \times 7 \times 5 = 245$ raw triples:
 
 ### 4.4 Lossless aggregation (`⊕`) and recursive `ChildFailureSummary` consistency
 
-- **`CollectionStatus` Semilattice (`⊕`)**: Commutative, associative, idempotent (`7^3 = 343` triples) join with top element `Partial` (`a == b => a`, `Partial` absorbs all, distinct mixed `Success + non-Success => Partial`, and mixed non-Success pairs take higher `NonSuccessRank`: `Failed(5) > PermissionDenied(4) > Unavailable(3) > Unsupported(2) > Skipped(1)`). Empty aggregation throws unless `isExplicitlySkipped == true` (-> `Skipped`).
-- **7-Level Diagnostic Rank & Validity Floor**: `BaseRank`: `Abnormal(6) > Warning(5) > CollectionFailed(4) > Unavailable(3) > Unsupported(2) > Unknown(1) > Normal(0)`; combined with `ValidityFloorRank` (`OutOfRange/Suspect/Stale => 5`, `Unverified => 1`, `Valid => 0`) and strict `DataValidityStatus` order `OutOfRange(4) > Suspect(3) > Stale(2) > Unverified(1) > Valid(0)`.
-- **`ChildFailureSummary` (10 required fields)**: `SuccessCount`, `FailedCount`, `PermissionDeniedCount`, `UnavailableCount`, `UnsupportedCount`, `SkippedCount`, `TotalLeafCount`, `MaxDiagnosticRank` (`0..6`), `MaxDataValidityRank` (`0..4`), `HasMaskedFailureUnderHigherSeverity` (with `[JsonIgnore]` C# computed `WorstDataValidityStatus`).
-- **Deduplicated L1..L4+ Rollup & 10 Recursive Consistency Rules**:
-  - `InitLeafSummary(leaf)` enforces Rules 3–5 + Rule A (`Normal => Valid`), rejecting invalid leaves immediately before initializing counts and ranks.
-  - Parent aggregation sums existing `NestedFailureSummary` leaf counts without double-counting composite children and merges `MaxDiagnosticRank` / `MaxDataValidityRank` via pure `max`; `HasMaskedFailureUnderHigherSeverity` is recomputed purely per layer.
-  - All L1..L4+ aggregation entries and `ScanReportValidator` enforce all **10 recursive rules**: non-empty/skip consistency, 15 `Allowed`, Rule A (`Normal => Valid`), non-success `Unverified`, non-null `NestedFailureSummary` for `Partial` with consistent count sums and internal rank floors, outer `CollectionStatus == Fold_⊕(S_leaf)`, `BaseRank >= minRequiredFailureRank(s)`, **`BaseRank >= s.MaxDiagnosticRank`** (blocking `Success` masking internal `Abnormal`/`Warning`), and **`ValidityRank >= s.MaxDataValidityRank`** (closed over all `51` admitted triples).
+- **`CollectionStatus` Semilattice (`⊕`)**: Commutative, associative, idempotent (`7^3 = 343` triples) join with top element `Partial`, governed by four closed deterministic rules aligned strictly to the 49-cell semantic truth table:
+  1. `if (a == b) return a;` (idempotence across all 7 states);
+  2. `if (a == Partial || b == Partial) return Partial;` (`Partial` absorbing top element);
+  3. `if (a == Success || b == Success) return Partial;` (any distinct mix of `Success` and non-`Success` yields `Partial`);
+  4. Mixed distinct non-success pairs (`Failed`, `PermissionDenied`, `Unavailable`, `Unsupported`, `Skipped`): **select the operand with higher `NonSuccessRank`** (`Failed(5) > PermissionDenied(4) > Unavailable(3) > Unsupported(2) > Skipped(1)` — never collapses all mixed pairs unconditionally to `Failed`; e.g., `Unavailable ⊕ Unsupported == Unavailable`, `PermissionDenied ⊕ Skipped == PermissionDenied`, `Unsupported ⊕ Skipped == Unsupported`).
+  Empty aggregation throws unless `isExplicitlySkipped == true` (`-> Skipped`).
+- **7-Level Diagnostic Rank, Strict 5-Level Validity Order & 6-Leaf Minimum Floor Contributions**:
+  - `BaseRank`: `Abnormal(6) > Warning(5) > CollectionFailed(4) > Unavailable(3) > Unsupported(2) > Unknown(1) > Normal(0)`.
+  - `ValidityRank` (`0..4` strict total order): `OutOfRange(4) > Suspect(3) > Stale(2) > Unverified(1) > Valid(0)` with `ValidityFloorRank`: `OutOfRange/Suspect/Stale (rank >= 2) => 5 (Warning)`, `Unverified (rank == 1) => 1 (Unknown)`, `Valid (rank == 0) => 0 (Normal)`.
+  - **6-Leaf Minimum Floor Table (`MinDiagRank` / `MinValidityRank`)**: `Failed => (4 [CollectionFailed], 1 [Unverified])`, `PermissionDenied => (3 [Unavailable], 1 [Unverified])`, `Unavailable => (3 [Unavailable], 1 [Unverified])`, `Unsupported => (2 [Unsupported], 1 [Unverified])`, **`Skipped => (1 [Unknown], 1 [Unverified])`**, `Success => (0 [Normal], 0 [Valid])`.
+  - **Deterministic Mixed-Leaf Formulas**: `min_req_diag_rank(s)` = `4` if `FailedCount > 0`, else `3` if `PermissionDeniedCount > 0 || UnavailableCount > 0`, else `2` if `UnsupportedCount > 0`, else **`1` if `SkippedCount > 0`**, else `0`; `min_req_validity_rank(s)` = **`1` (`Unverified`) if `nonSuccessCount > 0` else `0` (`Valid`)**, where `nonSuccessCount = FailedCount + PermissionDeniedCount + UnavailableCount + UnsupportedCount + SkippedCount`.
+- **`ChildFailureSummary` (10 required fields)**: `SuccessCount`, `FailedCount`, `PermissionDeniedCount`, `UnavailableCount`, `UnsupportedCount`, `SkippedCount`, `TotalLeafCount`, `MaxDiagnosticRank` (`0..6`), `MaxDataValidityRank` (`0..4`), `HasMaskedFailureUnderHigherSeverity` (with `[JsonIgnore]` C# computed `WorstDataValidityStatus` bijective over `0..4`).
+- **Deduplicated L1..L4+ Rollup, 10 Recursive Rules & Four-Way Cross-Consistency Constraints (`A–E`)**:
+  - `InitLeafSummary(leaf)` enforces Rules 3–5 + Rule A (`Normal => Valid`), rejecting invalid leaves immediately before initializing counts and ranks (`Skipped` leaf initializes `MaxDiagnosticRank >= 1`, `MaxDataValidityRank = 1`).
+  - Parent aggregation sums existing `NestedFailureSummary` leaf counts without double-counting composite children and merges `MaxDiagnosticRank` / `MaxDataValidityRank` via pure `max`; `HasMaskedFailureUnderHigherSeverity = (min_req_diag_rank(merged) > 0) && (BaseRank(aggDf) > min_req_diag_rank(merged))` is recomputed purely per layer.
+  - All L1..L4+ aggregation entries, summary initialization, and `ScanReportValidator` JSON deserialization retain all **10 recursive rules** without relaxation AND strictly enforce **Constraints A–E** across `(leaf counts, MaxDiagnosticRank, MaxDataValidityRank, outer status)`:
+    - **Constraint A**: `s.MaxDiagnosticRank >= min_req_diag_rank(s)` (forcing `SkippedCount > 0 => MaxDiagnosticRank >= 1`);
+    - **Constraint B**: `s.MaxDataValidityRank >= min_req_validity_rank(s)` (forcing any `nonSuccessCount > 0 => MaxDataValidityRank >= 1 [Unverified]`);
+    - **Constraint C**: `s.MaxDiagnosticRank >= ValidityFloorRank(s.MaxDataValidityRank)`;
+    - **Constraint D**: `s.MaxDiagnosticRank == 0` strictly implies `nonSuccessCount == 0 && s.MaxDataValidityRank == 0`;
+    - **Constraint E**: `outer.CollectionStatus == RecomputeCollectionStatusFromCounts(s)` (via exact `NonSuccessRank` `⊕`), `BaseRank(outer.DiagnosticFinding) >= s.MaxDiagnosticRank`, and `ValidityRank(outer.DataValidityStatus) >= s.MaxDataValidityRank`. Any violation throws immediately.
 
 ## 5. PowerShell integration boundary
 
@@ -208,7 +222,7 @@ The canonical scan result (`schemaVersion = "1.0"`) is a versioned JSON document
 ### 7.3 Schema v1 evolution and strict deserialization gate
 
 - **Backward-compatible evolution (`1.0 → 1.1 → 1.2`)**: Minor revisions may only append optional fields or new enum members without mutating or removing existing semantics. Structural breaking changes increment major version to `2.0` with explicit `IScanSchemaReader` migration support in `Core`.
-- **Tolerant unknown-field read vs strict contract validation**: Deserialization ignores unrecognized forward-extension fields cleanly, **but `ScanReportValidator` and `[JsonRequired]` strictly forbid silently defaulting missing `maxDiagnosticRank` or `maxDataValidityRank` to `0`**, forbid any `diagnosticFinding == "Normal"` paired with non-`"Valid"` validity (`NormalFindingRequiresValidDataValidity`), enforce all 10 recursive `ChildFailureSummary` consistency checks, validate UTC ISO-8601 timestamps and cross-object reference integrity (`deviceId`, `driverRefId`, `rawEvidenceRefId`), and require synthetic-only values in repository fixtures (zero real machine IDs or real user scans).
+- **Tolerant unknown-field read vs strict contract validation**: Deserialization ignores unrecognized forward-extension fields cleanly, **but `ScanReportValidator` and `[JsonRequired]` strictly forbid silently defaulting missing `maxDiagnosticRank` or `maxDataValidityRank` to `0`**, forbid any `diagnosticFinding == "Normal"` paired with non-`"Valid"` validity (`NormalFindingRequiresValidDataValidity`), enforce all 10 recursive `ChildFailureSummary` consistency checks plus four-way Constraints A–E (`min_req_diag_rank` with `skippedCount > 0 => 1`, `min_req_validity_rank` with `nonSuccessCount > 0 => 1`, `ValidityFloorRank`, zero-rank consistency, and exact `NonSuccessRank` `⊕` count folding), validate UTC ISO-8601 timestamps and cross-object reference integrity (`deviceId`, `driverRefId`, `rawEvidenceRefId`), and require synthetic-only values in repository fixtures (zero real machine IDs or real user scans).
 
 ## 8. Local persistence, unified 4-artifact export bundle, and privacy gates
 
