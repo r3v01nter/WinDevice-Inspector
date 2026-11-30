@@ -13,26 +13,37 @@
 - Produce consistent JSON/XLSX/HTML/AI-instructions report packages.
 - Keep scan data local unless the user deliberately exports it.
 
-## 2. Proposed solution layout
+## 2. Proposed solution layout, phase boundaries, and pending structural decisions
 
-The exact project boundaries may be refined after the first vertical slice. The intended direction is:
+The solution architecture follows a strict acyclic DAG (`10` planned projects across runtime and test layers, aligned with `DELIVERY/INBOX/待交付/TASK-0001_阶段A_R16_项目结构方案.md` and `TASK-0001_阶段A_R16_项目依赖图.mmd`). Projects are introduced progressively by authorized phase rather than created prematurely in Phase 1:
 
-- src/WinDeviceInspector.App/: WPF UI, views, view models, navigation.
-- src/WinDeviceInspector.Core/: domain models, contracts, orchestration abstractions.
-- src/WinDeviceInspector.Collectors/: PowerShell process runner and collectors.
-- src/WinDeviceInspector.Persistence/: local scan history and serialization.
-- src/WinDeviceInspector.Diagnostics/: event normalization and evidence correlation.
-- src/WinDeviceInspector.Reporting/: JSON/HTML/TXT reports and AI diagnostic briefs.
-- tests/: matching automated test projects.
+### 2.1 Phase-scoped project layout and dependency rules
 
-Do not create every project merely to match this diagram. TASK-0001 should use the smallest coherent solution that proves its required vertical slice. Add project boundaries when they provide a concrete testability or dependency benefit.
+| Project | Phase | Target Framework | Responsibilities & Hard Boundaries |
+|---|---|---|---|
+| `src/WinDeviceInspector.App/` | Phase 1 | `net10.0-windows` (WPF) | Empty-state landing UI, explicit scan consent dialog, progress/cancellation controls, local history viewer, unified export privacy prompt/save dialog, composition root. Depends on `Core` (plus `Collectors`/`Persistence` via DI abstractions; later `Diagnostics`/`Reporting` in Phases 3–4). |
+| `src/WinDeviceInspector.Core/` | Phase 1 | `net10.0` | Domain contracts (`DeviceRecord`, Schema v1), `DeviceCatalog` (8-bucket tree + 3-layer `DeviceOriginClassifier`), dual-axis status enums + `⊕` semilattice + `ChildFailureSummary`, `IStatusNormalizer` + two-layer `ValidateContext`, `CollectionCompleteness`, `ScanReportValidator`, consent/export gates. **Zero WPF UI or direct disk I/O dependencies.** |
+| `src/WinDeviceInspector.Collectors/` | Phase 1+ | `net10.0-windows` | Controlled read-only PowerShell 7 (`pwsh.exe`) & Windows PowerShell 5.1 (`powershell.exe`) process runner plus 6 independently testable collection modules (PnP/drivers, hardware inventory, interfaces/buses, sensors/storage health, reliability events, runtime precheck). **Depends only on `Core`.** |
+| `src/WinDeviceInspector.Persistence/` | Phase 1 (**C-02 Pending**) | `net10.0` | `LocalAppData` per-scan JSON history, atomic read/write, corrupt-entry isolation, raw JSON snapshot export writer. **Depends only on `Core`; does not own UI behavior.** |
+| `src/WinDeviceInspector.Diagnostics/` | **Phase 3** (not created in Phase 1) | `net10.0` | Event timeline normalization, cross-source evidence correlation (e.g., WHEA/BugCheck/Kernel-Power 41), sensor anomaly thresholding, diagnostic synthesis. **Depends strictly on `Core` only; MUST NEVER depend on `Collectors`, `Persistence`, or `App`, and MUST NEVER initiate scans or modify system state.** |
+| `src/WinDeviceInspector.Reporting/` | **Phase 4** (not created in Phase 1) | `net10.0` | Unified 4-artifact ZIP package generator (`ZipArchive` BCL): `完整诊断数据.json`, `设备状态清单.xlsx` (11 sheets, recommended `ClosedXML`), `诊断总览报告.html`, and `AI分析说明.md`, plus optional clearly separated user-redacted share copies. **Depends only on `Core` (and read-only `Diagnostics` contracts); MUST NEVER depend on `Collectors`, `Persistence`, or `App`.** (Phase 1 handles raw JSON export only.) |
+| `tests/` (`Core.Tests`, `Collectors.Tests`, `Diagnostics.Tests`, `Reporting.Tests`) | Phase 1 / Phase 3 / Phase 4 | `net10.0` / `net10.0-windows` | Phase-aligned synthetic test suites (`Core.Tests` and `Collectors.Tests` in Phase 1; `Diagnostics.Tests` in Phase 3; `Reporting.Tests` in Phase 4). Zero real host identifiers in fixtures. |
 
-Dependency direction:
-- App depends on Core abstractions and presentation-facing services.
-- Collectors implement Core collection contracts.
-- Persistence stores versioned scan contracts and does not own UI behavior.
-- Diagnostics and Reporting consume collected evidence; they do not start scans.
-- Core must not depend on WPF views.
+Dependency direction redlines:
+- Acyclic strict DAG: `Core` has zero upward dependencies (`App`/`Collectors`/`Persistence`/`Diagnostics`/`Reporting` all point toward `Core`, never back).
+- `Diagnostics` and `Reporting` consume collected evidence only; neither can launch collectors, touch `Collectors`, or trigger scans.
+- Presentation (`App`) enforces nothing alone: scan consent and export cancellation gates live in `Core` orchestration/service contracts and are independently testable without UI.
+
+### 2.2 Open structural decisions (Pending Project Lead final approval — DO NOT self-approve)
+
+Before Stage B (coding) starts, the Project Lead retains final approval over:
+- **`C-02` (Persistence boundary) — `待项目负责人最终批准`**:
+  - Option 1 (recommended in Stage A R16): standalone `WinDeviceInspector.Persistence` project (`C-02`).
+  - Option 2 (alternative): fold persistence into `WinDeviceInspector.Core/Persistence/` to minimize Phase 1 project count.
+- **`.sln` location — `待项目负责人最终批准`**:
+  - Option A (recommended in Stage A R16): repository root `WinDeviceInspector.sln`.
+  - Option B (alternative): `src/WinDeviceInspector.sln`.
+- Neither `C-02` nor `.sln` placement is decided by architecture documentation alone; Stage B remains unauthorized until explicit Project Lead sign-off.
 
 ## 3. Mandatory scan-consent boundary
 
@@ -50,28 +61,66 @@ No startup, background, scheduled, timer-driven, idle-time, resume-triggered, or
 
 Enforce this boundary in the orchestration/service layer, not only by hiding or disabling a UI button. Design the scan-start API so a confirmed user action is required and test that cancellation/startup paths never invoke a collector.
 
-## 4. Collection pipeline
+## 4. Collection pipeline and dual-axis diagnostic status model
 
-After consent has been granted:
+### 4.1 Scan execution pipeline
 
-1. Create a scan session with a unique ID, UTC timestamp, time-zone context, application version, collector version, and schema version.
-2. Execute independent collectors asynchronously with bounded concurrency.
-3. Record each collector's start/end time, duration, source, outcome, warnings, and query/lookback window.
-4. Normalize results into versioned contracts while retaining relevant source-specific evidence.
-5. Validate the complete result before presenting or persisting it.
-6. Save the scan locally according to the user's selected save behavior.
-7. Generate exports or AI briefs only after a separate user action and content review.
+After explicit user consent has been granted:
 
-Suggested category states:
-- Success
-- Partial
-- Unsupported
-- Unavailable
-- PermissionDenied
-- Failed
-- Skipped
+1. Create a scan session with a unique `scanId`, UTC timestamp (`collectedAtUtc`), `timeZoneId`, `computerName`, `applicationVersion`, `collectorVersion`, `runtimeEnvironment`, and `schemaVersion` (`1.0`).
+2. Execute independent read-only collectors asynchronously with bounded concurrency.
+3. Record each collector's timestamps, `durationMs`, `source`, orthogonal statuses, `warnings`, actual `queryParameters`, `queryResultMetadata`, and `rawEvidenceRefId`.
+4. Normalize raw results into the 51-triple admissibility domain via `IStatusNormalizer` while retaining `OriginalDataValidityStatus` and relevant original evidence.
+5. Aggregate child statuses losslessly via `⊕`, `ChildFailureSummary`, and 10 recursive pre-aggregation checks, then validate the complete report via `ScanReportValidator`.
+6. Persist the scan locally according to the user's selected behavior without touching remote hosts.
+7. Generate exports or AI briefs only after a separate explicit user action, sensitive-information notice confirmation, and content preview.
 
-A failure in one category must not discard successful results from other categories. Unknown or unavailable values must remain explicit.
+A failure in one category or device must not discard successful results from other items; unknown or unavailable values must remain explicit.
+
+### 4.2 Orthogonal status axes, Rule A, and the 51-triple admissibility domain
+
+Collection execution state and device/item health conclusion are **strictly separated** across three orthogonal enums in `Core/Contracts/Status/`:
+
+- **Axis 1 — `CollectionStatus` (7 states)**: `Success` | `Partial` | `Unsupported` | `Unavailable` | `PermissionDenied` | `Failed` | `Skipped`
+- **Axis 2 — `DiagnosticFinding` (7 states)**: `Normal` | `Warning` | `Abnormal` | `CollectionFailed` | `Unsupported` | `Unavailable` | `Unknown`
+- **Auxiliary Axis — `DataValidityStatus` (5 states)**: `Valid` | `Suspect` | `OutOfRange` | `Stale` | `Unverified`
+
+Over all $7 \times 7 \times 5 = 245$ raw triples:
+
+- **7×7 `(CollectionStatus, DiagnosticFinding)` Matrix (`49` pairs = `15` Allowed + `25` Forbidden + `9` Must Normalize)**:
+  - **15 `Allowed`**: `(Success, Normal/Warning/Abnormal/Unknown)` [4], `(Partial, Warning/Abnormal/CollectionFailed/Unsupported/Unavailable/Unknown)` [6], `(Unsupported, Unsupported)`, `(Unavailable, Unavailable)`, `(PermissionDenied, Unavailable)`, `(Failed, CollectionFailed)`, `(Skipped, Unknown)` [5].
+  - **9 `Must Normalize`**: `(Success, Unavailable)`, `(Partial, Normal)`, `(Unsupported, Unavailable)`, `(Unsupported, Unknown)`, `(Unavailable, Unknown)`, `(PermissionDenied, Unknown)`, `(Failed, Unavailable)`, `(Failed, Unknown)`, `(Skipped, Unavailable)`.
+  - **25 `Forbidden`**: all remaining unpermitted pairs (always normalized safely away before entering reports; never produce `Normal`).
+- **Rule A (`Normal => Valid`) & Non-success Rule 5**: Across all 7 `CollectionStatus` values, **`DiagnosticFinding == Normal` strictly requires `DataValidityStatus == Valid`** (`Success + Normal + Valid` is the single permitted healthy triple). All 5 non-success collection states (`Unsupported`, `Unavailable`, `PermissionDenied`, `Failed`, `Skipped`) strictly require `DataValidityStatus == Unverified` on the main axis while preserving pre-normalization validity in `OriginalDataValidityStatus` and `Warnings`.
+- **51 Admitted / 194 Rejected Triples**: `1` (`Success + Normal + Valid`) + `15` (`Success + {Warning, Abnormal, Unknown} × 5 validities`) + `30` (`Partial × 6 non-Normal findings × 5 validities`) + `5` (`{5 non-success Allowed pairs} × Unverified`) = **`51` admitted triples**. Any of the remaining `194` unnormalized triples (`Normal + non-Valid`, `Partial + Normal + *`, `Forbidden`, or non-success with `rawDv != Unverified`) is **immediately rejected** at aggregation entry, `InitLeafSummary()`, and `ScanReportValidator` deserialization (`NormalFindingRequiresValidDataValidity`, `InvalidOrUnnormalizedChildEntry`, `NonSuccessCollectionStatusRequiresUnverifiedValidity`) until normalized through `StatusNormalizer`.
+- **Empty Event Query Rule**: An empty `ReliabilityEventCollector` query defaults to `(Success, Unknown, Valid)` with `ReasonCode = NoMatchingEventsInQueryWindow` (never `Normal`); retention shorter than query window marks `Suspect`/`Stale`; denied log channels map to `(PermissionDenied, Unavailable, Unverified)`.
+
+### 4.3 `StatusNormalizer` total function (`245 → 51`), two-layer non-circular predicates, and unique `P1..P24` priority
+
+- **Dual Entrypoints & Two-Level Idempotence**:
+  - `Normalize(RawStatusInput raw, StatusNormalizationContext? ctx = null)` freezes `OriginalDataValidityStatus = raw.DataValidityStatus` and closes all `245` raw inputs cleanly into the `51`-triple domain.
+  - `Normalize(StatusNormalizationResult existing, StatusNormalizationContext? ctx = null)` **mandatorily inherits `preservedOriginDv = existing.OriginalDataValidityStatus`** (never overwriting it with main-axis `Unverified`), preserves the 51-domain output triple, and deduplicates structured `NormalizationWarning` records by `WarningDedupKey(WarningCode, SourceField, ReasonCode)` while keeping first-seen `SourceOrigin`.
+  - Both **(A) Bare 51-triple Tuple Idempotence** and **(B) Full 5-field `StatusNormalizationResult` Idempotence** (`r1 == r2 == r3` across all `245 × 24 = 5,880` vectors, including non-success 5 original validities) hold cleanly.
+- **6-Field Context Contract (`StatusNormalizationContext`)**: `(sourceType, reasonCode, exceptionCategory, recordCount, isQueryEmpty, dataValidityStatus)`.
+- **Two-Layer Non-Circular Context Classification & Unique 5-Tier `P1..P24` Global Priority**:
+  - **Layer 1 (Pure Context, zero `pair`/`Whitelist` references — `23` predicates, `103,682` abstract points, `253` pairs, 100% `hit_count == 1`)**:
+    1. **Tier 1 (`P1`)**: `EC-M1` (`ctx == null`, `ContextState.Missing`).
+    2. **Tier 2 (`P2–P8`)**: Hard conflicts `C1–C5c` (`EC-C1..EC-C7`, `ContextState.Conflict`; `C1_OutOfEnumRange > C2_DataValidityMismatch` grouped into `EC-C1 [P2]` with preserved intra-class codes). Non-short-circuit detection preserves secondary triggers in `SecondaryConflictReasons[]`, including concurrent `C5d` when a recoverable pure semantic intent violates the target pair's whitelist.
+    3. **Tier 3 (`P9–P12`)**: Field-level missing `EC-M2..EC-M5` (`ContextState.Missing` — strictly higher priority than `EC-C8`, ensuring missing fields never fall through into `EC-C8`).
+    4. **Pure-Context Valid Branches (`PureCtx(V1a..Vagg)`, 11 mutually exclusive classes)**: e.g., `PureCtx(V1c)` strictly isolates `DataMissing + {null, None}` from `PureCtx(V5)` (`{null, None, DataMissing} + NotFound`) on `Concrete \ {EventLog}` sources.
+  - **Layer 2 (Target-Pair Joint Space — `24` classes `P1..P24`, `466,578` points, `276` pairs, 100% `hit_count == 1`, zero overlaps/gaps/empty classes)**:
+    5. **Tier 4 (`P13`)**: Non-circular fallback **`EC-C8` / `C5d`** (`ContextState.Conflict`, `EC-C8 := ∨_v (PureCtx(v) ∧ ¬Whitelist(pair, v, ctx))`; `5,708` verified points; provably disjoint from every `EC_V(v)` and strictly below `Missing P9–P12`, above `Valid P14–P24`).
+    6. **Tier 5 (`P14–P24`)**: 11 admitted whitelist classes `EC_V(v) := PureCtx(v) ∧ Whitelist(pair, v, ctx)` (`ContextState.Valid`), dispatching deterministically across all 9 `Must Normalize` pairs (`1A/1B` and `2A/2B`–`9A`) and safety fallbacks (never outputting `Normal`).
+
+### 4.4 Lossless aggregation (`⊕`) and recursive `ChildFailureSummary` consistency
+
+- **`CollectionStatus` Semilattice (`⊕`)**: Commutative, associative, idempotent (`7^3 = 343` triples) join with top element `Partial` (`a == b => a`, `Partial` absorbs all, distinct mixed `Success + non-Success => Partial`, and mixed non-Success pairs take higher `NonSuccessRank`: `Failed(5) > PermissionDenied(4) > Unavailable(3) > Unsupported(2) > Skipped(1)`). Empty aggregation throws unless `isExplicitlySkipped == true` (-> `Skipped`).
+- **7-Level Diagnostic Rank & Validity Floor**: `BaseRank`: `Abnormal(6) > Warning(5) > CollectionFailed(4) > Unavailable(3) > Unsupported(2) > Unknown(1) > Normal(0)`; combined with `ValidityFloorRank` (`OutOfRange/Suspect/Stale => 5`, `Unverified => 1`, `Valid => 0`) and strict `DataValidityStatus` order `OutOfRange(4) > Suspect(3) > Stale(2) > Unverified(1) > Valid(0)`.
+- **`ChildFailureSummary` (10 required fields)**: `SuccessCount`, `FailedCount`, `PermissionDeniedCount`, `UnavailableCount`, `UnsupportedCount`, `SkippedCount`, `TotalLeafCount`, `MaxDiagnosticRank` (`0..6`), `MaxDataValidityRank` (`0..4`), `HasMaskedFailureUnderHigherSeverity` (with `[JsonIgnore]` C# computed `WorstDataValidityStatus`).
+- **Deduplicated L1..L4+ Rollup & 10 Recursive Consistency Rules**:
+  - `InitLeafSummary(leaf)` enforces Rules 3–5 + Rule A (`Normal => Valid`), rejecting invalid leaves immediately before initializing counts and ranks.
+  - Parent aggregation sums existing `NestedFailureSummary` leaf counts without double-counting composite children and merges `MaxDiagnosticRank` / `MaxDataValidityRank` via pure `max`; `HasMaskedFailureUnderHigherSeverity` is recomputed purely per layer.
+  - All L1..L4+ aggregation entries and `ScanReportValidator` enforce all **10 recursive rules**: non-empty/skip consistency, 15 `Allowed`, Rule A (`Normal => Valid`), non-success `Unverified`, non-null `NestedFailureSummary` for `Partial` with consistent count sums and internal rank floors, outer `CollectionStatus == Fold_⊕(S_leaf)`, `BaseRank >= minRequiredFailureRank(s)`, **`BaseRank >= s.MaxDiagnosticRank`** (blocking `Success` masking internal `Abnormal`/`Warning`), and **`ValidityRank >= s.MaxDataValidityRank`** (closed over all `51` admitted triples).
 
 ## 5. PowerShell integration boundary
 
@@ -90,7 +139,9 @@ PowerShell is a controlled collection backend, not the application UI and not an
 - Terminate the child process tree safely on cancellation or timeout.
 - No network requests, telemetry, uploads, registry writes, driver changes, or system configuration changes.
 
-## 6. Initial Windows data-source map
+## 6. Windows data sources, full PnP 8-bucket classification, and sensor metadata
+
+### 6.1 Initial Windows data-source map
 
 | Information | Candidate sources | Important limitations |
 |---|---|---|
@@ -98,7 +149,7 @@ PowerShell is a controlled collection backend, not the application UI and not an
 | Memory modules | Win32_PhysicalMemory and related CIM | Timings/channel topology may not be exposed |
 | GPU/display | CIM, DisplayConfig APIs, EDID | WMI memory/mode fields can be inaccurate |
 | Storage | Storage cmdlets, CIM, supported health interfaces | SMART/NVMe health depends on controller and driver |
-| PnP devices | PnP cmdlets, CIM, SetupAPI | Preserve problem codes and hardware IDs |
+| PnP devices | PnP cmdlets, CIM, SetupAPI | Preserve problem codes, presence/hidden flags, and hardware IDs |
 | Drivers | Signed-driver CIM data, PnP/SetupAPI | Signature and date fields vary |
 | Network | NetAdapter cmdlets and IP configuration APIs | IP/MAC values may identify the user/network |
 | System/application errors | Event Log APIs / Get-WinEvent | Access and retention vary by channel |
@@ -106,52 +157,76 @@ PowerShell is a controlled collection backend, not the application UI and not an
 | Reliability history | RAC data where present | Availability varies by Windows configuration |
 | WER | Windows Error Reporting metadata | Paths/messages may contain personal information |
 
-The actual collector must report unsupported or inaccessible sources rather than silently omit them.
+The collector must report unsupported, unavailable, or permission-denied sources explicitly rather than silently omit them.
 
-## 7. Result contract and schema versioning
+### 6.2 Universal PnP deduplication, 3-layer origin classification, and 8-bucket accounting
 
-The canonical scan result is a versioned JSON document containing at least:
-- schemaVersion (TASK-0001 baseline: v1)
-- scanId
-- collectedAtUtc
-- timeZoneId or equivalent time-zone context
-- computerName (local raw value where collected; unknown must be explicit)
-- applicationVersion
-- collectorVersion
-- categories
+Full PnP enumeration serves as the system-wide device baseline (never restricted to a small fixed subset of device classes):
 
-TASK-0001 must implement and test this complete top-level field set; it is not permitted to omit time-zone context or application version.
+- **Deterministic Deduplication**: Every enumerated node is deduplicated first by `NormalizedUpperInstancePath = InstancePath.Trim().ToUpperInvariant()`; conflicting attributes across sources merge into the most complete record and emit `DuplicateInstancePathMerged`.
+- **3-Layer `DeviceOriginClassifier` (Strict separation of heuristic bus clues vs verified physical hardware)**:
+  1. **Gate Check**: Missing `HardwareIds`/`CompatibleIds` OR unrecognized enumerator/bus yields `OriginUnknown` (`isVirtualOrSoftware = null`).
+  2. **Contradiction Check**: Simultaneous strong-virtual evidence and independent physical anchor yields `OriginUnknown`.
+  3. **Layer 1 — Strong Virtual/Software Evidence**: `ROOT\*`, `SWD\*`, `VMBUS\*`, `MS_*`, `*VIRTUAL*`, `LOOPBACK`, `QEMU*`, `VBOX*`, `VMWARE*`, virtual PCI vendors (`VEN_15AD`/`80EE`/`1414`/`1AF4`/`1B36`/`1234`/`5853`), known virtual services/classes/buses -> **`ConfirmedVirtualOrSoftware`** (`isVirtualOrSoftware = true`).
+  4. **Layer 2 — Independent Physical Anchor**: `IsVirtualMachineGuest == false && HasVerifiedPhysicalSlotOrFirmwareAnchor == true` (never satisfied by user-mode read-only PnP/CIM heuristic fields alone) -> **`ConfirmedPhysical`** (`isVirtualOrSoftware = false`).
+  5. **Layer 3 — Bus/Class Heuristics Only**: Physical bus/enumerator/service/class heuristics without Layer-2 anchor -> **`BusReportedHardware`** (`isVirtualOrSoftware = null`, **anti-misjudgment guarantee: NEVER promoted to `ConfirmedPhysical`**).
+  6. **Zero Signal Fallback**: -> **`OriginUnknown`** (`isVirtualOrSoftware = null`).
+- **Deterministic 8-Bucket `DevicePresenceBucket` Tree** (covering the 4 core present/virtual/historical/hidden distinctions plus explicit unknown/bus-reported/unclassified isolation):
+  1. **`PresenceUnknown`** (`isPresent == null`): counted in `totalEnumeratedDevices` and standalone `presenceUnknownCount`; **strictly excluded from `presentDevicesTotal`** and non-present counts.
+  2–5. **Present Buckets** (`isPresent == true`, summed cleanly into `presentDevicesTotal` with distinct sub-counts): **`PresentPhysical`**, **`PresentBusReportedHardware`** (never conflated with `ConfirmedPhysical`), **`PresentVirtualOrLogical`**, and **`PresentUnclassified`**.
+  6. **`HistoricalDisconnected`** (`isPresent == false` with `problemCode == 45`, `lastRemovalDateUtc != null`, or `lastArrivalDateUtc != null` outside `ROOT\`/`SWD\`): evaluated before `HiddenOrNonPresent`; **`Code 45` disconnected state alone never triggers `Abnormal`**.
+  7–8. **`HiddenOrNonPresent`** (`isPresent == false` with `isHidden == true` or `ROOT\`/`SWD\`) and **`UnclassifiedNonPresent`** (remaining `isPresent == false`), counted under `nonPresentDevicesTotal`.
 
-Each category contains:
-- Stable id and display name
-- status
-- source
-- collectedAtUtc
-- durationMs, where measurable
-- Structured data
-- warnings
-- durationMs, where measurable
-- Structured data
-- warnings
-- Relevant query window or collection parameters actually used by the collector
+### 6.3 Required sensor & hardware health metadata contract
 
-TASK-0001 category contracts must include the full field set above. Query/collection parameters must reflect actual execution and must not contain secrets or arbitrary command text.
+Every hardware/telemetry metric in `sensors[]` MUST carry:
+- **`value`**, **`unit`** (or explicit null/none unit if dimensionless), **`source`**, **`collectedAtUtc`**, and **`readMethod`** (actual CIM/API mechanism);
+- **`validityCheck`**: 5-state `DataValidityStatus` (`Valid`, `Suspect`, `OutOfRange`, `Stale`, `Unverified`) plus explicit `reason`;
+- **`referenceThresholdBasis`**: rule/threshold justification used for evaluation;
+- Orthogonal **`collectionStatus`**, **`diagnosticFinding`**, and **`rawEvidenceRefId`**.
 
-Schema changes must be deliberate and documented. Fixtures must use synthetic values, never real machine identifiers or user scan exports.
+Unverified readings MUST NOT be treated as calibrated instrument facts; implausible or out-of-range readings (e.g., `-273°C`) without verified fault evidence map via normalization to `OutOfRange + Warning` (never `Normal`).
 
-## 8. Local persistence and exports
+## 7. Result contract, completeness accounting, and schema versioning
 
-- Keep local scan history under the current user's local application data directory.
-- Do not store real scan data in the repository.
-- JSON is the canonical machine-readable snapshot format.
-- HTML and TXT are user-facing report formats.
-- Include schema version, application/collector version, scan ID, timestamps, and category outcomes in exports.
-- Allow users to open and delete local history.
-- Opening history must never initiate a new scan.
-- Export/copy must be an explicit user action.
-- For raw JSON export, show a sensitive-information warning before opening the save dialog. The user may continue or cancel; cancel must not open the save dialog or write a file. This warning is not automatic redaction: raw evidence remains unchanged.
+### 7.1 Canonical Schema v1 structure (`ScanReport`)
 
-The first implementation may use one JSON file per scan. Revisit SQLite only if history size, querying, or comparison requirements justify it.
+The canonical scan result (`schemaVersion = "1.0"`) is a versioned JSON document containing:
+- **Top-level session & runtime context**: `schemaVersion` (`"1.0"`), `scanId`, `collectedAtUtc`, `timeZoneId`, `computerName` (unknown must be explicit), `applicationVersion`, `collectorVersion`, and `runtimeEnvironment` (`powerShellEdition`, `powerShellVersion`, `isAdministrator`).
+- **Structured evidence sections**: `categories[]`, `devices[]`, `drivers[]`, `interfacesAndBuses[]`, `sensors[]`, `storageHealth[]`, `systemEvents[]`, `collectionGaps[]`, `rawEvidenceRefs[]`, and **`completeness` (`CollectionCompleteness`)**.
+- **Category & Item fields**: stable `id`/`name`, orthogonal `collectionStatus`, `diagnosticFinding`, `validityStatus` (plus `originalDataValidityStatus` when preserved), `source`, `collectedAtUtc`, `durationMs` (where measurable), structured payload, `warnings`, actual `queryParameters`, `queryResultMetadata`, `rawEvidenceRefId`, and optional `childFailureSummary` on composite nodes (`Partial` requires non-null `childFailureSummary`).
+
+`TASK-0001` must implement and test this complete contract; omitting `timeZoneId`, `applicationVersion`, or required status/completeness fields is forbidden. `queryParameters` must reflect actual execution parameters and must never contain secrets or arbitrary command text.
+
+### 7.2 `ChildFailureSummary` serialization & `CollectionCompleteness` invariants
+
+- **`childFailureSummary` Schema v1 (10 required camelCase fields)**: `successCount`, `failedCount`, `permissionDeniedCount`, `unavailableCount`, `unsupportedCount`, `skippedCount`, `totalLeafCount`, **`maxDiagnosticRank` (`0..6`)**, **`maxDataValidityRank` (`0..4`)**, and `hasMaskedFailureUnderHigherSeverity`. (`WorstDataValidityStatus` is a `[JsonIgnore]` C# computed projection from `MaxDataValidityRank`, never duplicated in JSON.)
+- **`CollectionCompleteness` Closed-Loop Accounting**:
+  - Device coverage: `totalEnumeratedDevices == presentDevicesTotal + nonPresentDevicesTotal + presenceUnknownCount`, `presentDevicesTotal == presentPhysicalCount + presentBusReportedHardwareCount + presentVirtualCount + presentUnclassifiedCount`, and `nonPresentDevicesTotal == historicalDisconnectedCount + hiddenOrNonPresentCount + unclassifiedNonPresentCount`.
+  - Per-granularity conservation: status/validity count maps (`deviceCollectionStatusCounts`, `deviceDiagnosticFindingCounts`, `categoryCollectionStatusCounts`, `categoryDiagnosticFindingCounts`, `sensorValidityCounts`, `sensorCollectionStatusCounts`, `sensorDiagnosticFindingCounts`) must sum strictly to `totalEnumeratedDevices`, `totalCategories`, and `totalSensorMetrics`, alongside `collectionGapsCount` and `countingMethod`. Top-level status or counts may never mask partial/per-device failures.
+
+### 7.3 Schema v1 evolution and strict deserialization gate
+
+- **Backward-compatible evolution (`1.0 → 1.1 → 1.2`)**: Minor revisions may only append optional fields or new enum members without mutating or removing existing semantics. Structural breaking changes increment major version to `2.0` with explicit `IScanSchemaReader` migration support in `Core`.
+- **Tolerant unknown-field read vs strict contract validation**: Deserialization ignores unrecognized forward-extension fields cleanly, **but `ScanReportValidator` and `[JsonRequired]` strictly forbid silently defaulting missing `maxDiagnosticRank` or `maxDataValidityRank` to `0`**, forbid any `diagnosticFinding == "Normal"` paired with non-`"Valid"` validity (`NormalFindingRequiresValidDataValidity`), enforce all 10 recursive `ChildFailureSummary` consistency checks, validate UTC ISO-8601 timestamps and cross-object reference integrity (`deviceId`, `driverRefId`, `rawEvidenceRefId`), and require synthetic-only values in repository fixtures (zero real machine IDs or real user scans).
+
+## 8. Local persistence, unified 4-artifact export bundle, and privacy gates
+
+- **Local scan history**: Store per-scan JSON files under the current user's `LocalAppData` directory (initially one JSON file per scan; revisit SQLite only if indexing/comparison demands justify it; `C-02` standalone project vs `Core/Persistence/` remains pending Project Lead approval). Never store real user scan exports inside the repository.
+- **Read-only history isolation**: Opening, inspecting, or deleting saved history must never invoke collectors or initiate a new scan; corrupted local JSON files are isolated safely without crashing the app.
+- **Explicit export flows across phases**:
+  - **Phase 1**: Raw canonical JSON export (`完整诊断数据.json` / snapshot JSON) only, without creating `WinDeviceInspector.Reporting`.
+  - **Phase 4 (`WinDeviceInspector.Reporting`)**: Produces the unified ZIP report bundle via BCL `System.IO.Compression.ZipArchive`, packaging all **4 required artifacts**:
+    1. `完整诊断数据.json`: canonical normalized JSON snapshot preserving raw evidence refs, orthogonal statuses, sources, and completeness (primary AI analysis input).
+    2. `设备状态清单.xlsx`: human-oriented filtering/review workbook (recommended `ClosedXML`) containing **11 sheets**: `诊断总览`, `全部当前设备` (strictly one row per present device), `异常设备`, `警告设备`, `隐藏/断开/历史设备`, `驱动信息`, `接口与总线`, `硬件传感器`, `系统事件`, `采集失败与无法检测项目`, and `采集完整性`.
+    3. `诊断总览报告.html`: safe human-readable diagnostic summary, anomaly list, event timeline, and detailed findings.
+    4. `AI分析说明.md`: self-contained Markdown analysis prompt, Schema/status definitions, scope, and explicit collection limitations.
+- **Unified pre-export privacy notice and hard cancel gate**:
+  - Before any export save dialog opens (Phase 1 raw JSON export, Phase 4 full ZIP package, or optional redacted copy), the export gate MUST show likely sensitive data categories (computer name, username, serial numbers, device instance paths/IDs, file paths, IP/MAC addresses, event text) and ask the user to continue or cancel.
+  - Canceling MUST immediately return `ExportResult.Canceled`, with zero save-dialog invocations, zero temp files, and zero bytes written.
+- **Strict separation of original raw evidence and optional redacted share copy**:
+  - Original local/exported JSON evidence remains **100% unmodified** (the warning never implies silent redaction).
+  - Any optional user-filtered or redacted share copy (Phase 4) is generated as an explicitly labeled separate artifact alongside preview controls so raw evidence integrity is never compromised.
 
 ## 9. Privacy and sharing
 
