@@ -1,0 +1,66 @@
+flowchart TD
+    %% WinDevice Inspector - TASK-0001 Stage A (R15) Project & Module Dependency Graph
+    %% Strictly aligned with TASK-0001_阶段A_R15_项目结构方案.md
+    %% Note: C-02 (Persistence boundary) and .sln location remain pending Project Owner approval.
+
+    subgraph Phase1_Src["Phase 1 源码项目（TASK-0001 阶段 B 获批后拟建）"]
+        APP["WinDeviceInspector.App<br/>(net10.0-windows / WPF)<br/>空状态首页、扫描确认弹窗、进度/取消、<br/>历史浏览、统一导出隐私提示与保存框"]
+        CORE["WinDeviceInspector.Core<br/>(net10.0 / 纯类库，零 WPF 与磁盘 I/O 依赖)<br/>全量 PnP DeviceCatalog（8 桶分类 + 三层证据 DeviceOriginClassifier）、<br/>BusReportedHardware 与 ConfirmedPhysical 严格分离、<br/>完整 CollectionStatus ⊕ 半格算子（49 格运算表与边界契约）、<br/>StatusNormalizer 双入口总函数（RawStatusInput / StatusNormalizationResult 严格继承 OriginalDataValidityStatus + Warnings 稳定键去重；三元组幂等 + 五字段幂等）、<br/>ValidateContext 全 6 字段跨字段校验 + 严格优先级总序 C1>C2>C3>C4a>C4b>C5a>C5b>C5c>C5d（ContextValidationResult 保留 SecondaryConflictReasons[]）、<br/>25 个两两互斥等价类全覆盖划分（EC-V1c 纯 DataMissing+None 与 EC-V5 NotFound 彻底互斥）、<br/>全 245 域闭合（9 项 Must Normalize 6 列表 + 35 Normal + Forbidden 降级 -> 51 准入域）、<br/>51 合法三元组契约（10 条入口强拒 + InitLeafSummary + ScanReportValidator）+ ChildFailureSummary(MaxDiagnosticRank/MaxDataValidityRank) 递归防重与无损归约、<br/>CollectionCompleteness、扫描与导出门禁、核心接口"]
+        COLL["WinDeviceInspector.Collectors<br/>(net10.0-windows / 只读采集)<br/>PS 7 & 5.1 双版本 Runner、PnpDevice / Driver /<br/>HardwareInventory（Phase 1）；<br/>InterfaceAndBus / SensorAndHealth / ReliabilityEvent（Phase 2-3）"]
+        PERS["WinDeviceInspector.Persistence<br/>(net10.0 / C-02 推荐独立项目，待批准)<br/>LocalAppData 扫描历史、原子 JSON 读写、损坏容错、<br/>原始证据 JSON 写出（若批准方案 2 则并入 Core/Persistence）"]
+    end
+
+    subgraph Phase1_Tests["Phase 1 测试项目（TASK-0001 阶段 B 获批后拟建）"]
+        TEST_CORE["WinDeviceInspector.Core.Tests<br/>(net10.0 / xUnit / 纯合成数据)<br/>确认门禁、R15-01 抽象空间机械化全域检查（24 纯上下文 C(24,2)=276 对 / 25 联合域 C(25,2)=300 对 0 交集、hit_count==1；DataMissing+NotFound->EC-V5 vs DataMissing+None->EC-V1c 唯一归属）、<br/>R15-02 C1–C5 严格优先级与 6 类多冲突并发测试（SecondaryConflictReasons[] 保留 + 永不进 Valid/Normal）、<br/>R14-01 非成功 5 种原始有效性重复规范化（1x/2x/3x Normalize(result,ctx) 保留 OriginalDataValidityStatus、Warnings 去重、双层幂等）、<br/>9 项 Must Normalize 6 列互斥 + 5 种 Partial+Normal+* + 全 7 种 CS Normal+非Valid、343 组 ⊕ 半格、<br/>51 准入/194 拒收 + R12 规则 A 四类拒收 + R10/R11 摘要秩与缺字段拒收、L2-L4 正向闭环与语义无损性、<br/>ChildFailureSummary 3/4 层嵌套 vs 扁平全排列（4!=24, 5!=120）与 51 准入全三元组结合律、<br/>虚拟设备防误判与 BusReportedHardware 降级、PresenceUnknown、Schema v1 闭环"]
+        TEST_COLL["WinDeviceInspector.Collectors.Tests<br/>(net10.0-windows / xUnit / 纯合成数据)<br/>PnP/ProblemCode 解析、畸形 JSON/stderr、<br/>PS 7 & 5.1 双版本集成测试、超时取消杀进程树"]
+    end
+
+    subgraph Future_Src["后续阶段拆分项目（Phase 1 暂不创建）"]
+        DIAG["WinDeviceInspector.Diagnostics<br/>[Phase 3 触发创建]<br/>事件时间线规范化、跨源证据关联、<br/>传感器离群校验与诊断结论综合（严禁启动扫描）"]
+        REPT["WinDeviceInspector.Reporting<br/>[Phase 4 触发创建]<br/>四件套报告包：完整诊断数据.json +<br/>设备状态清单.xlsx（11 表）+ 诊断总览报告.html +<br/>AI分析说明.md + ZipArchive 打包 + 可选脱敏副本"]
+    end
+
+    subgraph Future_Tests["后续阶段测试项目（随对应阶段创建）"]
+        TEST_DIAG["WinDeviceInspector.Diagnostics.Tests<br/>[Phase 3] 事件时间线与关联断言"]
+        TEST_REPT["WinDeviceInspector.Reporting.Tests<br/>[Phase 4] 11 表 XLSX/HTML/ZIP 与脱敏不改原件"]
+    end
+
+    %% Phase 1 Compile-Time & Composition Dependencies (Strictly Acyclic DAG)
+    APP -->|调用接口、扫描门禁与导出门禁| CORE
+    APP -->|组合根装配具体采集器| COLL
+    APP -->|组合根装配历史存储与原始写出| PERS
+
+    COLL -->|实现采集接口 / 输出双轴与 Schema v1| CORE
+    PERS -->|实现历史与原始证据写出接口| CORE
+
+    TEST_CORE -->|单元测试| CORE
+    TEST_CORE -->|临时目录持久化测试| PERS
+    TEST_COLL -->|契约与双轴断言| CORE
+    TEST_COLL -->|解析与双版本 PS 测试| COLL
+
+    %% Future Phase Dependencies (Dashed)
+    DIAG -.->|仅只读消费 Core 快照，严禁依赖 Collectors| CORE
+    REPT -.->|消费 Core 契约与只读快照，严禁依赖 App/Collectors| CORE
+    REPT -.->|可选只读消费诊断关联结果| DIAG
+    APP -.->|Phase 3-4 组合根按需装配| DIAG
+    APP -.->|Phase 4 组合根按需装配| REPT
+
+    TEST_DIAG -.-> DIAG
+    TEST_DIAG -.-> CORE
+    TEST_REPT -.-> REPT
+    TEST_REPT -.-> CORE
+
+    %% Hard Architectural Red Lines
+    RULE["强制架构红线（严禁违规边）：<br/>1. 严禁任何循环依赖（严格 DAG）<br/>2. Core 严禁依赖 App/WPF、Collectors、Persistence、Diagnostics 或 Reporting<br/>3. Persistence、Diagnostics、Reporting 均严禁依赖 Collectors（读历史/诊断/导出绝不可能触发扫描）<br/>4. StatusNormalizer 双入口强制继承 OriginalDataValidityStatus 与 Warnings 去重；ValidateContext 按严格全序 C1..C5 分流且全 25 等价类两两互斥全覆盖（hit_count==1），SecondaryConflictReasons[] 保留并发次级冲突<br/>5. 嵌套摘要必校验 Fold_⊕(S)==CollectionStatus、BaseRank(Finding)>=MaxDiagnosticRank 且 ValidityRank>=MaxDataValidityRank（任意层级递归封闭）<br/>6. C-02（Persistence 边界）与 .sln 位置保持待负责人最终批准"]
+
+    classDef active fill:#eef6ff,stroke:#1d4ed8,stroke-width:2px,color:#0f172a
+    classDef pending fill:#fef9c3,stroke:#b45309,stroke-width:2px,color:#0f172a
+    classDef test fill:#ecfdf5,stroke:#047857,stroke-width:2px,color:#0f172a
+    classDef future fill:#f8fafc,stroke:#64748b,stroke-width:1.5px,stroke-dasharray: 5 5,color:#475569
+    classDef rule fill:#fef2f2,stroke:#b91c1c,stroke-width:1.5px,color:#7f1d1d
+
+    class APP,CORE,COLL active
+    class PERS pending
+    class TEST_CORE,TEST_COLL test
+    class DIAG,REPT,TEST_DIAG,TEST_REPT future
+    class RULE rule
