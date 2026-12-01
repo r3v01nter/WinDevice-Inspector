@@ -1,17 +1,18 @@
 ﻿<#
 .SYNOPSIS
-    TASK-0001-R17-DOC-FIX 安全补正脚本（严格非破坏、先提取校验、再核验分支、不无条件覆盖）
+    TASK-0001-R17-DOC-FIX 安全补正脚本（R2 修订版：仅从本轮 DOC-FIX 提交提取并强制比对预期 SHA-256）
 .DESCRIPTION
     1. 先检查当前目录为 Git 仓库且工作区绝对洁净；
-    2. 在不切换分支前，使用 git show 从指定补正提交 (cb22ac56...) 提取材料至独立临时目录并校验存在性与 SHA-256；
-    3. 检出 delivery/TASK-0001-R17 并严格断言分支名与 HEAD == 2d780f3a6a57c4160ed51e6b963a5b09ee135cce；
-    4. 写入任何目标文件前先做存在性检查与内容比对，禁止无条件覆盖或 Expand-Archive -Force；
-    5. 任何失败立即终止并输出原因，绝不自动回滚用户已有文件。
+    2. 严禁从历史误提交 cb22ac56... 提取文件，仅从本轮 DOC-FIX 交付提交 (394430bb9310c6feafac75166bf30b1f20067e85) 以字节级原样提取增强版任务书与回执补正追加块至独立临时目录；
+    3. 对每个提取文件执行 SHA-256 计算并与脚本内置的明确预期值逐一比对，任一不匹配立即终止；
+    4. 检出 delivery/TASK-0001-R17 并严格断言分支名与 HEAD == 2d780f3a6a57c4160ed51e6b963a5b09ee135cce；
+    5. 写入任何目标文件前先做存在性检查与内容哈希比对，禁止无条件覆盖或强制覆盖解压；
+    6. 任何失败立即终止并输出原因，绝不自动回滚用户已有文件。
 #>
 
 [CmdletBinding()]
 param(
-    [string]$SourceMainCommit = "cb22ac56db651922b6907dea9b4ad53b2a99668c",
+    [string]$SourceDocFixCommit = "394430bb9310c6feafac75166bf30b1f20067e85",
     [string]$ExpectedR17Commit = "2d780f3a6a57c4160ed51e6b963a5b09ee135cce",
     [string]$TargetBranch = "delivery/TASK-0001-R17",
     [string]$OriginalBriefZip = "",
@@ -34,9 +35,46 @@ function Assert-GitSuccess {
     }
 }
 
+function Export-GitBlobExact {
+    param(
+        [string]$GitObjectSpec,
+        [string]$DestinationPath
+    )
+    $psi = New-Object System.Diagnostics.ProcessStartInfo
+    $psi.FileName = "git"
+    $psi.Arguments = "cat-file blob `"$GitObjectSpec`""
+    $psi.WorkingDirectory = $RepoRoot
+    $psi.UseShellExecute = $false
+    $psi.RedirectStandardOutput = $true
+    $psi.RedirectStandardError = $true
+    $psi.CreateNoWindow = $true
+
+    $proc = New-Object System.Diagnostics.Process
+    $proc.StartInfo = $psi
+    [void]$proc.Start()
+
+    $fs = [System.IO.File]::Create($DestinationPath)
+    try {
+        $proc.StandardOutput.BaseStream.CopyTo($fs)
+    } finally {
+        $fs.Close()
+    }
+
+    $stderr = $proc.StandardError.ReadToEnd()
+    $proc.WaitForExit()
+    if ($proc.ExitCode -ne 0) {
+        throw "字节级提取 Git 对象失败 ($GitObjectSpec)：$stderr。已立即停止，未执行任何回滚。"
+    }
+}
+
 $RepoRoot = (Get-Location).Path
 if (-not (Test-Path -LiteralPath (Join-Path $RepoRoot ".git"))) {
     throw "当前目录不是 Git 仓库根目录：$RepoRoot"
+}
+
+# 0. 硬拦截：禁止将历史误提交作为正式补正来源
+if ($SourceDocFixCommit.Trim().ToLowerInvariant().StartsWith("cb22ac56")) {
+    throw "安全策略拦截：禁止从历史 main 误提交 ($SourceDocFixCommit) 提取补正材料，必须使用本轮 DOC-FIX 专用分支交付提交。"
 }
 
 # 1. 核验工作区绝对洁净
@@ -48,48 +86,61 @@ if (-not [string]::IsNullOrWhiteSpace(($dirty | Out-String))) {
 Write-StepLog "PASS" "工作区洁净检查通过。"
 
 # 2. 核验指定提交均真实存在于对象库中
-git cat-file -e "$SourceMainCommit^{commit}" 2>$null
-Assert-GitSuccess "核验源补正提交 $SourceMainCommit"
+git cat-file -e "$SourceDocFixCommit^{commit}" 2>$null
+Assert-GitSuccess "核验本轮 DOC-FIX 源提交 $SourceDocFixCommit"
 git cat-file -e "$ExpectedR17Commit^{commit}" 2>$null
 Assert-GitSuccess "核验目标 R17 提交 $ExpectedR17Commit"
-Write-StepLog "PASS" "源提交 ($SourceMainCommit) 与目标 R17 提交 ($ExpectedR17Commit) 均存在。"
+Write-StepLog "PASS" "源提交 ($SourceDocFixCommit) 与目标 R17 提交 ($ExpectedR17Commit) 均存在。"
 
-# 3. 先从指定提交用 git show 提取材料到独立临时目录并计算 SHA-256（切分支前完成）
+# 3. 切分支前，从本轮 DOC-FIX 提交字节级提取材料至独立临时目录，并与明确预期 SHA-256 逐一比对
 $TempStage = Join-Path ([System.IO.Path]::GetTempPath()) ("wdi_r17_fix_" + [Guid]::NewGuid().ToString("N").Substring(0, 8))
 New-Item -ItemType Directory -Path $TempStage -Force | Out-Null
 Write-StepLog "INFO" "已创建独立临时提取目录：$TempStage"
 
 $ExtractSpecs = @(
-    @{ GitPath = "docs/tasks/TASK-0001_阶段A_R17_返修任务书_实现细则增强版.md"; LocalName = "enhanced_brief.md" },
-    @{ GitPath = "DELIVERY/INBOX/待交付/R17_回执补正追加块.md"; LocalName = "receipt_patch.md" }
+    @{
+        GitPath        = "DELIVERY/INBOX/待交付/TASK-0001_阶段A_R17_返修任务书_实现细则增强版.md"
+        LocalName      = "enhanced_brief.md"
+        ExpectedSha256 = "6cc8a5121db2381e07cf915c63f553306e05f37d96a7eb7e1962dd694f74e1a1"
+    },
+    @{
+        GitPath        = "DELIVERY/INBOX/待交付/TASK-0001_阶段A_R17_完成回执_补正追加块.md"
+        LocalName      = "receipt_patch.md"
+        ExpectedSha256 = "f4ded8f8d27451cb4b48906649254429daa4402dfb4c2b6e64574056792ca510"
+    }
 )
 
 $ExtractedHashes = @{}
 foreach ($spec in $ExtractSpecs) {
-    $gitObj = "{0}:{1}" -f $SourceMainCommit, $spec.GitPath
+    $gitObj = "{0}:{1}" -f $SourceDocFixCommit, $spec.GitPath
     $outFile = Join-Path $TempStage $spec.LocalName
-    $rawBytes = $null
-    # 使用 git show 检查对象存在性并提取 UTF-8 文本
+
     git cat-file -e $gitObj 2>$null
     if ($LASTEXITCODE -ne 0) {
-        throw "指定提交 $SourceMainCommit 中不存在文件：$($spec.GitPath)。已停止，未切换分支。"
+        throw "指定 DOC-FIX 提交 $SourceDocFixCommit 中不存在文件：$($spec.GitPath)。已停止，未切换分支。"
     }
-    $content = git show $gitObj
-    Assert-GitSuccess "git show $gitObj"
-    $joined = ($content -join "`n")
-    if ([string]::IsNullOrWhiteSpace($joined)) {
-        throw "提取文件为空：$gitObj"
-    }
-    [System.IO.File]::WriteAllText($outFile, $joined + "`n", [System.Text.UTF8Encoding]::new($false))
+
+    Export-GitBlobExact -GitObjectSpec $gitObj -DestinationPath $outFile
+
     if (-not (Test-Path -LiteralPath $outFile)) {
         throw "临时文件写入失败：$outFile"
     }
-    $sha = (Get-FileHash -LiteralPath $outFile -Algorithm SHA256).Hash.ToLowerInvariant()
-    $ExtractedHashes[$spec.LocalName] = $sha
-    Write-StepLog "PASS" "提取并校验 $($spec.GitPath) -> $($spec.LocalName) (SHA256: $sha)"
+    $fileInfo = Get-Item -LiteralPath $outFile
+    if ($fileInfo.Length -le 0) {
+        throw "提取文件为空：$gitObj"
+    }
+
+    $actualSha = (Get-FileHash -LiteralPath $outFile -Algorithm SHA256).Hash.ToLowerInvariant()
+    $expectedSha = $spec.ExpectedSha256.ToLowerInvariant()
+    if ($actualSha -ne $expectedSha) {
+        throw "SHA-256 校验失败（$($spec.GitPath)）：期望 $expectedSha，实际 $actualSha。已立即停止，未切换分支、未修改目标文件。"
+    }
+
+    $ExtractedHashes[$spec.LocalName] = $actualSha
+    Write-StepLog "PASS" "提取并匹配预期 SHA-256：$($spec.GitPath) == $actualSha"
 }
 
-# 如提供了原始标准版压缩包，仅安全解压到临时目录比对（禁止 Expand-Archive -Force 覆盖目标路径）
+# 如提供了原始标准版压缩包，仅安全解压到独立临时目录比对（不使用强制覆盖解压）
 $TempOrigBrief = $null
 if (-not [string]::IsNullOrWhiteSpace($OriginalBriefZip)) {
     if (-not (Test-Path -LiteralPath $OriginalBriefZip)) {
@@ -103,7 +154,7 @@ if (-not [string]::IsNullOrWhiteSpace($OriginalBriefZip)) {
     }
     $TempOrigBrief = $cand
     $origSha = (Get-FileHash -LiteralPath $TempOrigBrief -Algorithm SHA256).Hash.ToLowerInvariant()
-    Write-StepLog "PASS" "原始标准版任务书已解压至临时目录并校验 (SHA256: $origSha)"
+    Write-StepLog "PASS" "原始标准版任务书已解压至临时目录 (SHA256: $origSha)"
 }
 
 # 4. 切换至目标分支并严格断言分支名与 HEAD
@@ -129,7 +180,7 @@ if (-not $DryRun) {
     Write-StepLog "PASS" "分支与 HEAD 严格断言通过：$actualBranch @ $actualHead"
 }
 
-# 5. 目标文件写入前检查：已存在文件先逐字节/内容比对，禁止无条件覆盖
+# 5. 目标文件写入前检查：已存在文件先逐字节哈希比对，禁止无条件覆盖
 function Safe-CopyNewOrCompare {
     param([string]$SourceFile, [string]$TargetRelPath)
     $targetFull = Join-Path $RepoRoot $TargetRelPath

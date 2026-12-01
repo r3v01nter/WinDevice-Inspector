@@ -1,31 +1,39 @@
-# TASK-0001-R17-DOC-FIX｜完成回执
+# TASK-0001-R17-DOC-FIX｜完成回执（R2 修订版）
 
-- **任务编号**：TASK-0001（阶段 A — R17-DOC-FIX）
-- **文件制作方**：Gemini（独立完成全部补正文件，0 Antigravity 额度消耗）
-- **上传与交付方式**：项目负责人从 `delivery/TASK-0001-R17`（`2d780f3a6a57c4160ed51e6b963a5b09ee135cce`）创建新分支 **`delivery/TASK-0001-R17-DOC-FIX`**，将本批 7 份平面文件手动上传至 `DELIVERY/INBOX/待交付/`，再将新分支名与 GitHub 生成的实际 Commit SHA 提交给 ChatGPT 独立复审。
-- **当前审核状态**：**待 ChatGPT 独立复审（尚未取得最终通过结论；阶段 A 未正式通过；阶段 B 未授权）**
+- **任务编号**：TASK-0001（阶段 A — R17-DOC-FIX 定点返修）
+- **文件制作方**：Google Gemini（负责 `FIX-01` / `FIX-02` 定点补正）
+- **仓库提交方**：Antigravity（仅执行原样拷贝、提交与推送至 `delivery/TASK-0001-R17-DOC-FIX`）
+- **当前审核状态**：**待 ChatGPT 再次独立审查（尚未取得阶段 A 最终放行结论；阶段 B 未授权）**
 
-## 一、Git 追溯信息（严格区分原始交付与本轮补正）
+## 一、真实 Git 追溯信息（无占位符，严格区分各阶段提交）
 
 1. **R17 原始技术交付提交（保持不变）**：
    - 原始分支：`delivery/TASK-0001-R17`
    - R17 原始交付 HEAD：`2d780f3a6a57c4160ed51e6b963a5b09ee135cce`
    - 原始交付父提交：`987930053c1d70eba797eba9057289c6c3c052c6`
    - 原始交付 merge-base：`987930053c1d70eba797eba9057289c6c3c052c6`
-2. **本轮 R17-DOC-FIX 补正提交**：
-   - 补正分支：`delivery/TASK-0001-R17-DOC-FIX`（从 `2d780f3a6a57c4160ed51e6b963a5b09ee135cce` 创建，不从 `main` 创建）
-   - 补正前起点 SHA：`2d780f3a6a57c4160ed51e6b963a5b09ee135cce`
-   - 补正提交实际 HEAD SHA：**由项目负责人在 GitHub 完成上传提交后生成，并在触发 ChatGPT 审查时直接提供**（本文件不预先猜测或伪造提交 SHA）
-   - `main` 分支保护：本轮不推送 `main`，不合并 PR，不删除或覆盖 `main` 上的 `cb22ac56db651922b6907dea9b4ad53b2a99668c`
+2. **R17-DOC-FIX 首轮入库提交（已由 ChatGPT `REV-TASK-0001-R17-DOC-FIX` 核验）**：
+   - 补正分支：`delivery/TASK-0001-R17-DOC-FIX`
+   - 补正 HEAD：`394430bb9310c6feafac75166bf30b1f20067e85`
+   - 补正父提交：`2d780f3a6a57c4160ed51e6b963a5b09ee135cce`
+3. **本轮 R17-DOC-FIX R2 定点返修提交（解决 `FIX-01`、`FIX-02`）**：
+   - 提交分支：`delivery/TASK-0001-R17-DOC-FIX`
+   - 本轮提交起点（父提交）：`394430bb9310c6feafac75166bf30b1f20067e85`
+   - `main` 分支与历史证据保护：本轮不修改/不推送 `main`，不合并 PR，不删除 `main` 上的 `cb22ac56db651922b6907dea9b4ad53b2a99668c` 与 `DELIVERY/REVIEW/待返修/TASK-0001-R17-DOC-FIX-main误提交/` 中的历史副本。
 
-## 二、核心补正落实确认
+## 二、本轮定点返修落实确认
 
-- **`AUDIT-R17-DOC-01`（任务书版本与 `0..4` 秩口径）**：已分离提供修正为 `0..4` 严格全序（`Valid(0) < Unverified(1) < Stale(2) < Suspect(3) < OutOfRange(4)` 且 `ValidityFloorRank(2|3|4) == 5`）的 `TASK-0001_阶段A_R17_返修任务书_实现细则增强版.md`（带显式版本关系声明），不覆盖原始标准版 `docs/tasks/TASK-0001_阶段A_R17_返修任务书.md`。
-- **`AUDIT-R17-DOC-02`（完成回执 SHA 追溯）**：已提供 `TASK-0001_阶段A_R17_完成回执_补正追加块.md` 与本回执，完整保留 R17 原有 9 项验证证据与原样 stdout，明确区分原始交付提交与本轮补正提交。
-- **安全脚本重构**：已提供符合任务书第五节全部 9 项安全规则的 `apply_r17_doc_fix_safe.ps1`。
-- **核心算法零改动**：未修改 `TASK-0001_阶段A_R17_状态模型校验脚本.py`、未修改 R17 方案核心算法、未创建任何 `.sln`/`.csproj`/C# 源码/采集脚本/应用测试项目、未代批 `C-02` 与 `.sln` 位置、未启动阶段 B。
+- **`FIX-01`（安全脚本文件来源与 SHA-256 强制比对）**：
+  - `apply_r17_doc_fix_safe.ps1` 已切换为仅从本轮 DOC-FIX 提交 `394430bb9310c6feafac75166bf30b1f20067e85` 字节级提取新版增强版任务书与回执补正追加块，彻底移除对 `cb22ac56...` 的提取引用并增加显式拦截。
+  - 已对每个提取文件执行 SHA-256 与内置明确预期值的实际比较（不匹配立即终止），同时保留工作区洁净检查、分支与 HEAD 断言、禁止无条件覆盖、失败即停与不自动回滚。
+  - 已同步更新 `TASK-0001_R17_DOC_FIX_安全脚本验证记录.md`，严格区分沙盒静态检查（`Pass`）与 Windows 实际运行（`Not run`）。
+- **`FIX-02`（补齐真实 Git 追溯信息）**：
+  - 本回执已回填真实补正 HEAD（`394430bb9310c6feafac75166bf30b1f20067e85`）与补正父提交（`2d780f3a6a57c4160ed51e6b963a5b09ee135cce`），并删除所有待填写占位语句，完整保留 R17 原始交付追溯链。
+- **保留边界零越界**：
+  - 未修改 R17 核心算法与状态模型校验脚本；未覆盖原始标准版任务书；未提前执行补正脚本；未启动阶段 B；未代批 `C-02` 与 `.sln` 位置。
 
 ## 三、未执行项（Not run）
-- Windows 本地临时副本实跑 `apply_r17_doc_fix_safe.ps1`：**Not run**
+
+- Windows 本地运行 `apply_r17_doc_fix_safe.ps1`：**Not run**
 - `dotnet build` / `dotnet test` / Windows 11 实机采集 / PowerShell 7 & 5.1 测试：**Not run**
-- ChatGPT 独立复审：**待负责人上传并触发**
+- ChatGPT 二次独立复审：**待本次推送完成后触发**
