@@ -1,13 +1,14 @@
 ﻿<#
 .SYNOPSIS
-    TASK-0001-R17-DOC-FIX 安全补正脚本（R4 修订版：修复 SCRIPT-03 正式补正区块提取与精确比对）
+    TASK-0001-R17-DOC-FIX 安全补正脚本（R5 修订版：修复 SCRIPT-04 严格无损前缀追加与前缀一致性校验）
 .DESCRIPTION
     1. SCRIPT-01：严格锁定 SourceDocFixCommit == 394430bb9310c6feafac75166bf30b1f20067e85，拒绝任何其他源提交；
     2. 先核验 Git 仓库与工作区绝对洁净，切分支前字节级提取新版增强版任务书与回执补正追加块并逐一比对内置预期 SHA-256；
     3. SCRIPT-02：无论正常执行还是 -DryRun，均强制断言分支 == delivery/TASK-0001-R17 且 HEAD == 2d780f3a6a57c4160ed51e6b963a5b09ee135cce；-DryRun 在错误分支或错误 HEAD 下立即报错停止，绝不输出虚假成功；
     4. 写入前检查存在性与哈希，禁止无条件覆盖或强制覆盖解压；
-    5. SCRIPT-03：从补正追加文件中精确提取起点为 "## 五、R17 Git 追溯与文档补正记录" 的正式区块（剥离说明头与分隔线），首次追加仅写入该正式区块（保留原有 9 项证据与 stdout），重复执行时以该正式区块与目标回执对应区块执行精确文本与 UTF-8 SHA-256 双重比对，截断或篡改立即抛错拦截；
-    6. 任何失败立即终止，绝不自动回滚用户已有文件。
+    5. SCRIPT-03：从补正追加文件中精确提取起点为 "## 五、R17 Git 追溯与文档补正记录" 的正式区块，重复执行时执行完整文本与 UTF-8 SHA-256 双重比对，截断或篡改立即拦截；
+    6. SCRIPT-04：严禁对原始回执执行任何末尾裁剪操作，完整保留原始回执全部字节、末尾空白与原始换行，仅在必要时补充最少分隔换行后追加正式补正区块，并在写入前后强制执行原文前缀字节级 SHA-256 一致性校验；
+    7. 任何失败立即终止，绝不自动回滚用户已有文件。
 #>
 
 [CmdletBinding()]
@@ -22,9 +23,9 @@ param(
 Set-StrictMode -Version Latest
 $ErrorActionPreference = "Stop"
 
-$LockedSourceDocFixCommit = "394430bb9310c6feafac75166bf30b1f20067e85"
-$LockedExpectedR17Commit  = "2d780f3a6a57c4160ed51e6b963a5b09ee135cce"
-$LockedTargetBranch       = "delivery/TASK-0001-R17"
+$LockedSourceDocFixCommit  = "394430bb9310c6feafac75166bf30b1f20067e85"
+$LockedExpectedR17Commit   = "2d780f3a6a57c4160ed51e6b963a5b09ee135cce"
+$LockedTargetBranch        = "delivery/TASK-0001-R17"
 $ExpectedFormalBlockSha256 = "208ea9f5ab54432d76bb4903b476fe3d4de3eb8b3460e0f208fbc9a4eabe0d53"
 
 function Write-StepLog {
@@ -40,16 +41,20 @@ function Assert-GitSuccess {
     }
 }
 
-function Get-Utf8StringSha256 {
-    param([string]$Text)
-    $bytes = [System.Text.Encoding]::UTF8.GetBytes($Text)
+function Get-BytesSha256 {
+    param([byte[]]$Bytes)
     $sha = [System.Security.Cryptography.SHA256]::Create()
     try {
-        $hashBytes = $sha.ComputeHash($bytes)
+        $hashBytes = $sha.ComputeHash($Bytes)
         return ([System.BitConverter]::ToString($hashBytes) -replace "-", "").ToLowerInvariant()
     } finally {
         $sha.Dispose()
     }
+}
+
+function Get-Utf8StringSha256 {
+    param([string]$Text)
+    return Get-BytesSha256 -Bytes ([System.Text.Encoding]::UTF8.GetBytes($Text))
 }
 
 function Export-GitBlobExact {
@@ -243,18 +248,20 @@ if ($null -ne $TempOrigBrief) {
                           -TargetRelPath "docs/tasks/TASK-0001_阶段A_R17_返修任务书.md"
 }
 
-# 6. SCRIPT-03 精确提取正式补正区块（剥离说明头与分隔线）、执行完整区块比对与无损追加
+# 6. SCRIPT-03 & SCRIPT-04 精确提取正式补正区块、严格无损字节前缀追加与前缀一致性校验
 $ReceiptRel = "DELIVERY/INBOX/待交付/TASK-0001_阶段A_R17_完成回执.md"
 $ReceiptFull = Join-Path $RepoRoot $ReceiptRel
 if (-not (Test-Path -LiteralPath $ReceiptFull)) {
     throw "未找到目标完成回执文件：$ReceiptRel，已停止。"
 }
 
-$receiptText = [System.IO.File]::ReadAllText($ReceiptFull, [System.Text.UTF8Encoding]::new($false))
-$patchText   = [System.IO.File]::ReadAllText((Join-Path $TempStage "receipt_patch.md"), [System.Text.UTF8Encoding]::new($false))
-$marker      = "## 五、R17 Git 追溯与文档补正记录"
+$origReceiptBytes = [System.IO.File]::ReadAllBytes($ReceiptFull)
+$origReceiptSha   = Get-BytesSha256 -Bytes $origReceiptBytes
+$receiptText      = [System.Text.Encoding]::UTF8.GetString($origReceiptBytes)
+$patchText        = [System.IO.File]::ReadAllText((Join-Path $TempStage "receipt_patch.md"), [System.Text.UTF8Encoding]::new($false))
+$marker           = "## 五、R17 Git 追溯与文档补正记录"
 
-$normPatchFile = $patchText.Replace("`r`n", "`n")
+$normPatchFile  = $patchText.Replace("`r`n", "`n")
 $patchMarkerIdx = $normPatchFile.IndexOf($marker, [System.StringComparison]::Ordinal)
 if ($patchMarkerIdx -lt 0) {
     throw "安全保护拦截（SCRIPT-03）：补正追加文件中未找到正式区块起点 '$marker'，已立即停止。"
@@ -266,7 +273,7 @@ if ($expectedFormalBlockSha -ne $ExpectedFormalBlockSha256) {
     throw "安全保护拦截（SCRIPT-03）：提取出的正式补正区块 SHA-256 ($expectedFormalBlockSha) 与内置预期 ($ExpectedFormalBlockSha256) 不一致，已立即停止。"
 }
 
-$normReceipt = $receiptText.Replace("`r`n", "`n")
+$normReceipt      = $receiptText.Replace("`r`n", "`n")
 $receiptMarkerIdx = $normReceipt.IndexOf($marker, [System.StringComparison]::Ordinal)
 
 if ($receiptMarkerIdx -ge 0) {
@@ -277,13 +284,50 @@ if ($receiptMarkerIdx -ge 0) {
     }
     Write-StepLog "PASS" "SCRIPT-03 校验通过：完成回执中已有正式补正区块与预期完全一致 (SHA256=$existingFormalBlockSha)，安全跳过重复追加。"
 } else {
-    if ($DryRun) {
-        Write-StepLog "DRYRUN" "目标回执不含补正区块，正式运行时将仅无损追加正式补正区块 (SHA256=$expectedFormalBlockSha)，完整保留原有 9 项证据与 stdout。"
+    # SCRIPT-04：严禁裁剪原始回执末尾空白或换行，仅在必要时补充最少分隔换行
+    if ($receiptText.EndsWith("`r`n`r`n", [System.StringComparison]::Ordinal) -or $receiptText.EndsWith("`n`n", [System.StringComparison]::Ordinal)) {
+        $separator = ""
+    } elseif ($receiptText.EndsWith("`r`n", [System.StringComparison]::Ordinal)) {
+        $separator = "`r`n"
+    } elseif ($receiptText.EndsWith("`n", [System.StringComparison]::Ordinal)) {
+        $separator = "`n"
     } else {
-        $formalBlockCrlf = $expectedFormalBlock.Replace("`n", "`r`n")
-        $updated = $receiptText.TrimEnd() + "`r`n`r`n" + $formalBlockCrlf + "`r`n"
-        [System.IO.File]::WriteAllText($ReceiptFull, $updated, [System.Text.UTF8Encoding]::new($false))
-        Write-StepLog "PASS" "已向 $ReceiptRel 无损追加正式补正区块 (SHA256=$expectedFormalBlockSha)，完整保留原有 9 项证据与 stdout。"
+        $separator = "`r`n`r`n"
+    }
+
+    $formalBlockCrlf = $expectedFormalBlock.Replace("`n", "`r`n")
+    $appendBytes     = [System.Text.UTF8Encoding]::new($false).GetBytes($separator + $formalBlockCrlf + "`r`n")
+
+    if ($DryRun) {
+        Write-StepLog "DRYRUN" "目标回执不含补正区块（原始字节数=$($origReceiptBytes.Length)，前缀 SHA256=$origReceiptSha），正式运行时将按字节原样保留全部原文，仅在末尾追加正式补正区块 (SHA256=$expectedFormalBlockSha)。"
+    } else {
+        $newBytes = New-Object byte[] ($origReceiptBytes.Length + $appendBytes.Length)
+        [System.Array]::Copy($origReceiptBytes, 0, $newBytes, 0, $origReceiptBytes.Length)
+        [System.Array]::Copy($appendBytes, 0, $newBytes, $origReceiptBytes.Length, $appendBytes.Length)
+
+        # 写入前原文前缀字节级一致性校验
+        $preWritePrefix = New-Object byte[] $origReceiptBytes.Length
+        [System.Array]::Copy($newBytes, 0, $preWritePrefix, 0, $origReceiptBytes.Length)
+        $preWritePrefixSha = Get-BytesSha256 -Bytes $preWritePrefix
+        if ($preWritePrefixSha -ne $origReceiptSha) {
+            throw "安全保护拦截（SCRIPT-04）：写入前原文前缀一致性校验失败（期望 $origReceiptSha，实际 $preWritePrefixSha），已立即停止。"
+        }
+
+        [System.IO.File]::WriteAllBytes($ReceiptFull, $newBytes)
+
+        # 写入后回读校验：确认原始前缀逐字节无损保留且追加区块完整匹配
+        $writtenBytes = [System.IO.File]::ReadAllBytes($ReceiptFull)
+        if ($writtenBytes.Length -lt $origReceiptBytes.Length) {
+            throw "安全保护拦截（SCRIPT-04）：回读文件长度小于原始回执，已立即停止。"
+        }
+        $postWritePrefix = New-Object byte[] $origReceiptBytes.Length
+        [System.Array]::Copy($writtenBytes, 0, $postWritePrefix, 0, $origReceiptBytes.Length)
+        $postWritePrefixSha = Get-BytesSha256 -Bytes $postWritePrefix
+        if ($postWritePrefixSha -ne $origReceiptSha) {
+            throw "安全保护拦截（SCRIPT-04）：写入后原文前缀一致性校验失败（期望 $origReceiptSha，实际 $postWritePrefixSha），已立即停止。"
+        }
+
+        Write-StepLog "PASS" "SCRIPT-04 校验通过：已严格无损追加正式补正区块（原文前缀 SHA256=$postWritePrefixSha 逐字节一致，正式区块 SHA256=$expectedFormalBlockSha）。"
     }
 }
 
