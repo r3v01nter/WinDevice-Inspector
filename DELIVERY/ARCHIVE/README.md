@@ -13,6 +13,8 @@ This directory preserves original delivery batches by task and round, including 
 - [TASK-0001 Phase A R2](TASK-0001/R2/): R2 architecture proposal reviewed; revision required; Phase B remains unauthorized.
 - [WDI-DIAG-001 R1](WDI-DIAG-001/R1/): independent collector submission; review requires rework; Windows 11 validation not run.
 
+- [TASK-0001 R17-DOC-FIX R1–R6](TASK-0001/R17-DOC-FIX/): document-fix chain passed independent review; Windows PowerShell execution remains Not run; this does not authorize Phase B.
+
 ## Rules
 
 - Pending rework: preserve every original file and matching review report.
