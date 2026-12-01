@@ -1,8 +1,8 @@
-# TASK-0001-R17-DOC-FIX｜安全脚本验证记录（R5 修订版）
+# TASK-0001-R17-DOC-FIX｜安全脚本验证记录（R6 同步归档版）
 
-- **目标脚本**：`DELIVERY/INBOX/待交付/apply_r17_doc_fix_safe.ps1`
-- **修订后 SHA-256**：`09dcfdeed99215a9bddc42cb294facb73e4b2fe279b1f64d2f108d0c1df94b73`
-- **对应审计项**：`REV-TASK-0001-R17-DOC-FIX-R4` → `SCRIPT-04`（唯一剩余单项定点修复）
+- **目标脚本**：`DELIVERY/INBOX/待交付/apply_r17_doc_fix_safe.ps1`（定稿于 R5 提交 `932dca803fd6d8d386f0ab6b422e21fd8ec8585a`，R6 零修改）
+- **定稿脚本 SHA-256**：`09dcfdeed99215a9bddc42cb294facb73e4b2fe279b1f64d2f108d0c1df94b73`（17890 B）
+- **脚本静态审计状态**：`SCRIPT-01`、`SCRIPT-02`、`SCRIPT-03`、`SCRIPT-04` 全部经 `REV-TASK-0001-R17-DOC-FIX-R5` 独立静态审查通过
 - **正式补正区块预期 UTF-8 SHA-256**：`208ea9f5ab54432d76bb4903b476fe3d4de3eb8b3460e0f208fbc9a4eabe0d53`
 - **验证环境**：Gemini Linux 沙盒（静态规则检查 + 真实 R1 追加块字节级仿真验证；无 Windows 11 / PowerShell 运行时）
 
@@ -14,12 +14,14 @@
 | **2. 末尾无换行** | 原文末尾含尾随空格且无换行 | 不裁剪尾随空格，补 `\r\n\r\n` 后追加正式区块 | **Pass**（前缀逐字节一致 + 重复执行安全跳过 + 截断/篡改拦截） | 与追加前 100% 一致 |
 | **3. 末尾已有空行 (`\n\n`)** | 原文末尾已有双换行 | 不裁剪原文且不追加多余分隔换行，直接追加正式区块 | **Pass**（前缀逐字节一致 + 重复执行安全跳过 + 截断/篡改拦截） | 与追加前 100% 一致 |
 
-## 二、SCRIPT-01 / SCRIPT-02 / SCRIPT-03 / SCRIPT-04 静态核验（Pass）
+## 二、SCRIPT-01 / SCRIPT-02 / SCRIPT-03 / SCRIPT-04 静态核验汇总（已全部 Pass）
 
-- **`SCRIPT-04`**：静态扫描确认脚本中已彻底删除对原始回执的 `TrimEnd` 操作；采用 `[System.IO.File]::ReadAllBytes` + 字节数组拼接 + 写入前/写入后双重原文前缀 SHA-256 校验，严格保证追加前原始回执所有字符、末尾空白与原始换行逐字节保留。
-- **`SCRIPT-01`、`SCRIPT-02`、`SCRIPT-03` 及全部既有安全限制**：保持 R4 已通过逻辑不变（锁定源提交 `394430bb9310c6feafac75166bf30b1f20067e85`、DryRun 错误分支/HEAD 拦截、正式区块提取与精确比对、工作区洁净检查、禁止无条件覆盖、无自动回滚、UTF-8 BOM + CRLF、大括号平衡）。
+- **`SCRIPT-01`**：硬锁定源提交 `394430bb9310c6feafac75166bf30b1f20067e85`，拒绝任意其他源提交。
+- **`SCRIPT-02`**：`-DryRun` 与正式执行均强制断言 `delivery/TASK-0001-R17 @ 2d780f3a6a57c4160ed51e6b963a5b09ee135cce`，错误分支/HEAD 立即报错停止。
+- **`SCRIPT-03`**：精确提取起点为 `## 五、R17 Git 追溯与文档补正记录` 的正式区块并校验 UTF-8 SHA-256，重复执行、截断、篡改全覆盖。
+- **`SCRIPT-04`**：彻底删除 `TrimEnd`，采用 `ReadAllBytes` 字节数组拼接 + 写入前/后双重原文前缀 SHA-256 校验，100% 无损保留原始回执。
 
 ## 三、Windows 实际运行项（Not run — 如实声明）
 
-- **Windows 11 本地独立临时克隆副本实跑 `apply_r17_doc_fix_safe.ps1`**：**Not run**（当前为 Linux 沙盒，且按审查要求本轮禁止提前执行补正脚本）。
-- **`dotnet build` / `dotnet test` / PowerShell 7 & 5.1 真机采集测试**：**Not run**（阶段 A 未放行，阶段 B 未授权）。
+- **Windows 11 本地独立临时克隆副本实跑 `apply_r17_doc_fix_safe.ps1`**：**Not run**（当前为 Linux 沙盒，且按审查要求继续禁止提前执行补正脚本；上述沙盒仿真不冒充 Windows 实测结果）。
+- **`dotnet build` / `dotnet test` / PowerShell 7 & 5.1 真机采集测试**：**Not run**（阶段 A 尚未放行，阶段 B 未授权）。
