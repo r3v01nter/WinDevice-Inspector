@@ -1,22 +1,12 @@
-# Delivery Archive
+# 正式交付归档｜ARCHIVE
 
-This directory preserves original delivery batches by task and round, including submissions that require rework. Archiving is a recordkeeping action, not acceptance.
+本目录保存通过对应独立审查的原始交付材料及审查回执。归档不自动代表代码验证、负责人最终验收或合并 main。
 
-## Current archive entries
+## 当前归档
+- `TASK-0001/StageB-Plan/R4/`：阶段 B 规划基线 R4，六份原始规划文件与独立审查回执；规划静态审查通过，代码与真机验证未授权、未执行。
+- 既有 AI-WEB-FAST-002、WDI-AUDIT-0001、TASK-0001 Phase A R1/R2、WDI-DIAG-001 等历史归档保持不变。
 
-- [AI-WEB-FAST-002 R1](AI-WEB-FAST-002/R1/): original proposal package preserved; independent review requires rework; not approved for implementation.
-
-- [WDI-AUDIT-0001 R1](WDI-AUDIT-0001/): rework required.
-- [WDI-AUDIT-0001 R2](WDI-AUDIT-0001/R2/): rework required for R3.
-- [WDI-AUDIT-0001 R3](WDI-AUDIT-0001/R3/): review passed; owner accepted.
-- [TASK-0001 Phase A R1](TASK-0001/R1/): original architecture submission; review required revision; Phase B remains unauthorized.
-- [TASK-0001 Phase A R2](TASK-0001/R2/): R2 architecture proposal reviewed; revision required; Phase B remains unauthorized.
-- [WDI-DIAG-001 R1](WDI-DIAG-001/R1/): independent collector submission; review requires rework; Windows 11 validation not run.
-
-## Rules
-
-- Pending rework: preserve every original file and matching review report.
-- Accepted: retain original delivery for traceability; canonical accepted sources belong in their normal project locations.
-- Never overwrite an earlier round with a later round.
-- Do not archive secrets, credentials, tokens, browser profiles, real private device scan data, or unrelated personal information.
-- Archiving never implies review approval, owner acceptance, or merge to main.
+## 规则
+- 原始文件与审查报告成套保留；不覆盖较早轮次。
+- 未通过材料不得放入正式归档。
+- 归档不代表负责人最终验收，不产生开发或部署授权。
