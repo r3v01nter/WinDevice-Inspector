@@ -20,3 +20,6 @@ This directory preserves original delivery batches by task and round, including 
 - Never overwrite an earlier round with a later round.
 - Do not archive secrets, credentials, tokens, browser profiles, real private device scan data, or unrelated personal information.
 - Archiving never implies review approval, owner acceptance, or merge to main.
+
+
+- [TASK-0001 Stage B Plan R4](TASK-0001/StageB-Plan/R4/)：R4 规划基线独立静态审查通过；六份原始文件及审查回执成套保留。编码、编译测试与 Windows 真机验证尚未授权或执行。
