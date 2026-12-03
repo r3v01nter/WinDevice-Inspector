@@ -1,23 +1,24 @@
 flowchart TD
-    %% WinDevice-Inspector - TASK-0001 阶段 B 正式项目与模块依赖图（R3 修订版）
+    %% WinDevice-Inspector - TASK-0001 阶段 B 正式项目与模块依赖图（R4 修订版）
     %% 已正式纳入项目负责人批准决策（非待决）：
     %% 1. 独立建立 WinDeviceInspector.Persistence 项目（C-02 方案 1，已批准）
     %% 2. 解决方案文件位于仓库根目录 WinDeviceInspector.sln（已批准）
-    %% R3 已对齐 B-03-A（validityStatus / originalDataValidityStatus）与
-    %% B-03-B（CollectionCompleteness 全部7组计数映射与守恒关系）。
+    %% R4 已闭环 B-03-A（明确 Category/Item/Device/Sensor 4类含 validityStatus+originalDataValidityStatus，
+    %% CollectionGap 为缺口汇总不含 originalDataValidityStatus）与
+    %% B-03-B（恢复冻结字段名 presentVirtualCount 及在位四桶守恒方程）。
     %% 当前仅作规划文档，阶段 B 尚未获得编码执行授权。
 
     SLN["WinDeviceInspector.sln<br/>(仓库根目录，已批准)"]
 
     subgraph Phase1_Src["Phase 1 源码项目（首个可运行垂直切片，阶段 B 授权后创建）"]
         APP["WinDeviceInspector.App<br/>(net10.0-windows / WPF / app.manifest: asInvoker)<br/>空状态首页、扫描前显式确认弹窗、进度与取消、<br/>结果与完整性展示、本地历史浏览、导出前敏感度警告弹窗"]
-        CORE["WinDeviceInspector.Core<br/>(net10.0 / 纯类库，零 WPF 与磁盘 I/O 依赖)<br/>Schema v1 (schemaVersion='1.0'，18顶层字段，validityStatus/originalDataValidityStatus)、<br/>CollectionCompleteness(7组计数映射+八桶/类别/传感器/缺口守恒)、<br/>三层 DeviceOriginClassifier + 八桶 DevicePresenceBucket(含BusReportedHardware防误判)、<br/>R17冻结7x7x5枚举(Success/Normal..Abnormal/Valid..OutOfRange)、<br/>StatusNormalizer(245->51)、oplus() 49格全序、ChildFailureSummary(约束A-E)、<br/>PureCtx(v)/P1..P24、门禁与核心接口"]
+        CORE["WinDeviceInspector.Core<br/>(net10.0 / 纯类库，零 WPF 与磁盘 I/O 依赖)<br/>Schema v1 (schemaVersion='1.0'，18顶层字段；<br/>Category/Item/Device/Sensor 含 validityStatus+originalDataValidityStatus；<br/>CollectionGap 仅录缺口不含 originalDataValidityStatus)、<br/>CollectionCompleteness(7组计数映射+presentVirtualCount与八桶/类别/传感器/缺口守恒)、<br/>三层 DeviceOriginClassifier + 八桶 DevicePresenceBucket(含BusReportedHardware防误判)、<br/>R17冻结7x7x5枚举(Success/Normal..Abnormal/Valid..OutOfRange)、<br/>StatusNormalizer(245->51)、oplus() 49格全序、ChildFailureSummary(约束A-E)、<br/>PureCtx(v)/P1..P24、门禁与核心接口"]
         COLL["WinDeviceInspector.Collectors<br/>(net10.0-windows / 只读子进程采集层)<br/>IPowerShellRunner(UTF-8 无 BOM)、PS 7 & PS 5.1 双版本调度、<br/>Phase 1 共 6 个 ICategoryCollector（1:1 对齐 6 大首版类别）：<br/>1.SystemAndOs 2.ComputeAndMemory 3.GraphicsAndDisplay<br/>4.StorageInventory 5.NetworkAdapter 6.PnpAndDriver<br/>单类失败隔离、超时取消杀进程树、只读红线守卫"]
         PERS["WinDeviceInspector.Persistence<br/>(net10.0 / 独立持久化项目，已批准)<br/>%LOCALAPPDATA% 本地扫描历史原子 JSON 读写、<br/>损坏历史文件隔离容错、原始 JSON 导出写出（D-07=A 零静默脱敏）"]
     end
 
     subgraph Phase1_Tests["Phase 1 测试项目（阶段 B 授权后创建）"]
-        TEST_CORE["WinDeviceInspector.Core.Tests<br/>(net10.0 / xUnit / 纯合成数据)<br/>49格 oplus() 独立表、343组三元组、ChildFailureSummary 约束A-E、<br/>Skipped 负向 JSON 反例、245域(51合法/194拒绝)+双入口5字段幂等、<br/>八桶与三层分类防误判、PureCtx(v) 23谓词与 P1..P24、<br/>Schema v1(18顶层+validityStatus/originalDataValidityStatus+Completeness 7映射守恒)、门禁与历史容错"]
+        TEST_CORE["WinDeviceInspector.Core.Tests<br/>(net10.0 / xUnit / 纯合成数据)<br/>49格 oplus() 独立表、343组三元组、ChildFailureSummary 约束A-E、<br/>Skipped 负向 JSON 反例、245域(51合法/194拒绝)+双入口5字段幂等、<br/>八桶与三层分类防误判、PureCtx(v) 23谓词与 P1..P24、<br/>Schema v1(18顶层+4类validityStatus/originalDataValidityStatus+presentVirtualCount与7映射守恒)、门禁与历史容错"]
         TEST_COLL["WinDeviceInspector.Collectors.Tests<br/>(net10.0-windows / xUnit)<br/>IPowerShellRunner 离线桩测试（9类场景）、6类采集器单类失败隔离测试、<br/>PS 7 & PS 5.1 双版本真机集成测试、只读红线与 asInvoker 静态校验"]
     end
 
