@@ -1,31 +1,22 @@
-# TASK-0001 阶段 B｜规划与文档编制自检回执
+# TASK-0001 阶段 B｜规划基线 R2 自检回执
 
-- **任务编号**：TASK-0001（阶段 B 规划基线编制）
-- **编制方**：Google Gemini
-- **当前门禁状态**：**仅完成规划与文档编制，已停止并等待 ChatGPT 独立审查；阶段 B 尚未获得编码执行授权**
+- **任务编号**：TASK-0001（阶段 B 规划基线 R2 定点修订）
+- **编制方**：Google Gemini（文件修订） + Antigravity（仅原样拷贝、提交与推送）
+- **R1 审查基线**：分支 `delivery/TASK-0001-StageB-Plan`，R1 HEAD `9791e953a1456765312ff8c1e90f703475aed95f`，基准 `main` `980ecd90103e618d16e1d8aca52086a307de1964`
+- **当前门禁状态**：**待 ChatGPT 独立复审；阶段 B 尚未授权编码；未创建任何工程文件、预备代码包或源代码**
 
-## 一、10 项规划任务逐项自检结果
+## 一、R1 四项阻断问题逐项自检（Pass）
 
-| 序号 | 任务要求 | 自检结果 | 对应交付文件与核验依据 |
-| :---: | :--- | :---: | :--- |
-| 1 | 对照 `完整设备诊断与报告导出需求.md`、`TECHNICAL_ARCHITECTURE.md` 与 R17 方案重新核对完整产品需求 | **Pass** | `TASK-0001_阶段B_项目结构方案.md` 第 1 节逐一核对全部 11 大产品能力域 |
-| 2 | 更新阶段 B 项目结构、依赖图与实施范围，覆盖全量设备、硬件、驱动、接口总线、传感器、系统事件、可行电源、诊断状态、采集完整性、本地历史与隐私保护 | **Pass** | `TASK-0001_阶段B_项目结构方案.md` 第 1–3 节与 `TASK-0001_阶段B_项目依赖图.mmd` 节点 100% 对应 |
-| 3 | 明确 Phase 1 最小可运行垂直切片，不把 Phase 2–4 功能提前塞入首版 | **Pass** | `TASK-0001_阶段B_正式实施任务书.md` 第 2.1–2.2 节与结构方案第 1 节明确隔离 `Diagnostics`(Phase 3) 与 `Reporting`(Phase 4) |
-| 4 | 明确各项目职责、依赖方向、接口契约、Schema v1、测试边界与验收标准 | **Pass** | 结构方案第 3 节、实施任务书第 3–4 节完整列出 8 项核心接口、Schema v1 顶层契约与验收门禁 |
-| 5 | 原样保留 R17 `oplus()`、49 格真值表、`ChildFailureSummary`、双秩与约束 A–E 及 R16 `PureCtx(v)`/`P1..P24` | **Pass** | 结构方案第 4 节逐项锁定 `NON_SUCCESS_RANK(5..1)`、`VAL_RANK(0..4)`、`ValidityFloorRank(2|3|4)==5` 与约束 A–E，零篡改 |
-| 6 | 将负责人已批准的独立 `WinDeviceInspector.Persistence` 与根目录 `WinDeviceInspector.sln` 写入正式方案，不重提待决 | **Pass** | 正式方案、实施任务书与 Mermaid 依赖图均已固化为“已批准”正式基线 |
-| 7 | 制定 Gemini 预备代码 ZIP 交付清单（8 列字段）、`SHA256SUMS.txt` 与 `Not run` 声明要求 | **Pass** | 实施任务书第 4.1 节严格对齐 ChatGPT 修订版调度规范与最终补充条款 |
-| 8 | 明确 Antigravity Windows 11 真机验证项目（PS 5.1/7、编译、测试、WPF 启动与基本交互及有限纠错边界） | **Pass** | 实施任务书第 4.2 节明确命令、8 类必交证据、≤10 文件/≤150 行阈值及绝对停止条件 |
-| 9 | 形成完整文件存放清单，逐文件写明目标路径与是否覆盖原件 | **Pass** | `TASK-0001_阶段B_文件存放清单.md` 逐文件标注投递路径、审后目标路径、SHA-256 与严禁覆盖策略 |
-| 10 | 形成任务中心更新建议，且绝不将阶段 B 标为已授权或已启动 | **Pass** | `TASK-0001_阶段B_任务中心更新建议.md` 明确标注阶段 B 为“待审查（未授权启动编码）” |
+| 审计项 | 核验要点 | 自检结果 |
+| :---: | :--- | :---: |
+| **`B-01`** | 恢复 `CollectionStatus.Success`（全 7 态）与 `DiagnosticFinding` 7 态（`Normal(0)`..`Abnormal(6)`）及 5 级 `VAL_RANK(0..4)`，保留 49 格 `oplus()`、51 合法三元组、约束 A–E 与 `PureCtx(v)`/`P1..P24` | **Pass**（全文零出现 `Succeeded` 或错误诊断枚举名） |
+| **`B-02`** | 恢复三层 `DeviceOriginClassifier`、全部 8 桶 `DevicePresenceBucket` 与 `BusReportedHardware` 严禁升级 `ConfirmedPhysical` 约束 | **Pass**（方案、任务书、依赖图与对照表全部一致） |
+| **`B-03`** | 恢复 `schemaVersion = "1.0"` 与全部 18 个原 Schema v1 顶层契约字段（含 `runtimeEnvironment`、`devices[]`、`drivers[]`、`interfacesAndBuses[]`、`sensors[]`、`storageHealth[]`、`systemEvents[]`、`collectionGaps[]`、`rawEvidenceRefs[]`、`completeness`） | **Pass**（全文零出现三位版本号或替换字段名） |
+| **`B-04`** | 统一 Phase 1 为 6 个高内聚 `ICategoryCollector`（6 类别 = 6 模块 = 6 DTO 严格 1:1 对应，不凑数），明确职责、DTO、单类失败隔离与依赖图标注 | **Pass**（方案、任务书、目录树、依赖图 100% 一致） |
+| **负责人决策** | 保留已批准的独立 `WinDeviceInspector.Persistence` 项目与根目录 `WinDeviceInspector.sln`，未回退待审批 | **Pass** |
+| **对照表与合规** | 已补充 `TASK-0001_阶段B_R2_修订对照表.md`；零 `.sln`/`.csproj`/C#/XAML/PS1 文件；未更新正式任务中心；未启动阶段 B | **Pass** |
 
-## 二、零越界与合规自检（Pass）
+## 二、未执行项（Not run）
 
-- **零代码创建**：本轮未创建任何 `.sln`、`.csproj`、`.cs`、`.xaml`、`.ps1` 或测试工程文件。
-- **零历史覆盖**：未覆盖或删除 R17、R17-DOC-FIX 或任何历史阶段任务书与审查记录。
-- **零仓库写操作**：未修改 `main` 或任何远程分支，交由项目负责人投递并等待 ChatGPT 独立审查。
-
-## 三、未执行项声明（Not run）
-
-- `dotnet build` / `dotnet test` / PowerShell 7 & 5.1 双版本测试 / WPF 实机运行：**Not run**（本轮为纯规划文档编制，尚未启动编码）。
-- ChatGPT 对本批阶段 B 规划文档的独立审查：**待提交后触发**。
+- `dotnet build` / `dotnet test` / PowerShell 7 & 5.1 双版本测试 / WPF 实机运行：**Not run**（本轮纯规划文档修订）。
+- ChatGPT 对阶段 B 规划基线 R2 的独立复审：**待推送完成后触发**。
