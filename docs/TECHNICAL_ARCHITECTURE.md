@@ -13,37 +13,31 @@
 - Produce consistent JSON/XLSX/HTML/AI-instructions report packages.
 - Keep scan data local unless the user deliberately exports it.
 
-## 2. Proposed solution layout, phase boundaries, and pending structural decisions
+## 2. Approved solution layout and phase boundaries
 
-The solution architecture follows a strict acyclic DAG (`10` planned projects across runtime and test layers, aligned with `DELIVERY/INBOX/待交付/TASK-0001_阶段A_R16_项目结构方案.md` and `TASK-0001_阶段A_R16_项目依赖图.mmd`). Projects are introduced progressively by authorized phase rather than created prematurely in Phase 1:
+The Stage B-Plan R4 baseline passed independent static review. The Project Lead has explicitly approved both the standalone Persistence project and the repository-root solution file. This records architecture decisions only; it does not authorize implementation.
 
-### 2.1 Phase-scoped project layout and dependency rules
+### 2.1 Approved solution layout
 
 | Project | Phase | Target Framework | Responsibilities & Hard Boundaries |
 |---|---|---|---|
-| `src/WinDeviceInspector.App/` | Phase 1 | `net10.0-windows` (WPF) | Empty-state landing UI, explicit scan consent dialog, progress/cancellation controls, local history viewer, unified export privacy prompt/save dialog, composition root. Depends on `Core` (plus `Collectors`/`Persistence` via DI abstractions; later `Diagnostics`/`Reporting` in Phases 3–4). |
-| `src/WinDeviceInspector.Core/` | Phase 1 | `net10.0` | Domain contracts (`DeviceRecord`, Schema v1), `DeviceCatalog` (8-bucket tree + 3-layer `DeviceOriginClassifier`), dual-axis status enums + `⊕` semilattice + `ChildFailureSummary`, `IStatusNormalizer` + two-layer `ValidateContext`, `CollectionCompleteness`, `ScanReportValidator`, consent/export gates. **Zero WPF UI or direct disk I/O dependencies.** |
-| `src/WinDeviceInspector.Collectors/` | Phase 1+ | `net10.0-windows` | Controlled read-only PowerShell 7 (`pwsh.exe`) & Windows PowerShell 5.1 (`powershell.exe`) process runner plus 6 independently testable collection modules (PnP/drivers, hardware inventory, interfaces/buses, sensors/storage health, reliability events, runtime precheck). **Depends only on `Core`.** |
-| `src/WinDeviceInspector.Persistence/` | Phase 1 (**C-02 Pending**) | `net10.0` | `LocalAppData` per-scan JSON history, atomic read/write, corrupt-entry isolation, raw JSON snapshot export writer. **Depends only on `Core`; does not own UI behavior.** |
-| `src/WinDeviceInspector.Diagnostics/` | **Phase 3** (not created in Phase 1) | `net10.0` | Event timeline normalization, cross-source evidence correlation (e.g., WHEA/BugCheck/Kernel-Power 41), sensor anomaly thresholding, diagnostic synthesis. **Depends strictly on `Core` only; MUST NEVER depend on `Collectors`, `Persistence`, or `App`, and MUST NEVER initiate scans or modify system state.** |
-| `src/WinDeviceInspector.Reporting/` | **Phase 4** (not created in Phase 1) | `net10.0` | Unified 4-artifact ZIP package generator (`ZipArchive` BCL): `完整诊断数据.json`, `设备状态清单.xlsx` (11 sheets, recommended `ClosedXML`), `诊断总览报告.html`, and `AI分析说明.md`, plus optional clearly separated user-redacted share copies. **Depends only on `Core` (and read-only `Diagnostics` contracts); MUST NEVER depend on `Collectors`, `Persistence`, or `App`.** (Phase 1 handles raw JSON export only.) |
-| `tests/` (`Core.Tests`, `Collectors.Tests`, `Diagnostics.Tests`, `Reporting.Tests`) | Phase 1 / Phase 3 / Phase 4 | `net10.0` / `net10.0-windows` | Phase-aligned synthetic test suites (`Core.Tests` and `Collectors.Tests` in Phase 1; `Diagnostics.Tests` in Phase 3; `Reporting.Tests` in Phase 4). Zero real host identifiers in fixtures. |
+| `WinDeviceInspector.sln` | Repository root | — | Approved solution location. |
+| `src/WinDeviceInspector.App/` | Phase 1 | `net10.0-windows` (WPF) | User interface, explicit scan consent, progress/cancellation, history view, export privacy prompt and composition root. |
+| `src/WinDeviceInspector.Core/` | Phase 1 | `net10.0` | Domain contracts, Schema v1, device catalog, dual-axis status model, `oplus()`, `ChildFailureSummary`, context validation, completeness and report validation. No WPF or direct disk I/O dependencies. |
+| `src/WinDeviceInspector.Collectors/` | Phase 1+ | `net10.0-windows` | Controlled read-only PowerShell 7 and Windows PowerShell 5.1 runner plus six collection modules. Depends only on Core. |
+| `src/WinDeviceInspector.Persistence/` | Phase 1 | `net10.0` | LocalAppData scan history, atomic read/write, corrupt-entry isolation and raw JSON snapshot persistence. **Separate project approved by Project Lead; depends only on Core.** |
+| `src/WinDeviceInspector.Diagnostics/` | Phase 3 | `net10.0` | Event timeline normalization and evidence correlation. Depends only on Core; never launches collectors or changes system state. |
+| `src/WinDeviceInspector.Reporting/` | Phase 4 | `net10.0` | JSON/XLSX/HTML/AI instruction report package generation. Consumes evidence; never launches collectors. |
+| `tests/` | Phase-aligned | `net10.0` / `net10.0-windows` | Synthetic test suites introduced with the corresponding implementation phase. No real host identifiers in fixtures. |
 
-Dependency direction redlines:
-- Acyclic strict DAG: `Core` has zero upward dependencies (`App`/`Collectors`/`Persistence`/`Diagnostics`/`Reporting` all point toward `Core`, never back).
-- `Diagnostics` and `Reporting` consume collected evidence only; neither can launch collectors, touch `Collectors`, or trigger scans.
-- Presentation (`App`) enforces nothing alone: scan consent and export cancellation gates live in `Core` orchestration/service contracts and are independently testable without UI.
+### 2.2 Dependency direction and phase controls
 
-### 2.2 Open structural decisions (Pending Project Lead final approval — DO NOT self-approve)
-
-Before Stage B (coding) starts, the Project Lead retains final approval over:
-- **`C-02` (Persistence boundary) — `待项目负责人最终批准`**:
-  - Option 1 (recommended in Stage A R16): standalone `WinDeviceInspector.Persistence` project (`C-02`).
-  - Option 2 (alternative): fold persistence into `WinDeviceInspector.Core/Persistence/` to minimize Phase 1 project count.
-- **`.sln` location — `待项目负责人最终批准`**:
-  - Option A (recommended in Stage A R16): repository root `WinDeviceInspector.sln`.
-  - Option B (alternative): `src/WinDeviceInspector.sln`.
-- Neither `C-02` nor `.sln` placement is decided by architecture documentation alone; Stage B remains unauthorized until explicit Project Lead sign-off.
+- The dependency graph is acyclic; Core has no upward dependencies.
+- App, Collectors and Persistence depend on Core; Diagnostics and Reporting consume normalized evidence only.
+- Diagnostics and Reporting must never depend on Collectors, Persistence or App.
+- Projects are created only in the phase and scope explicitly authorized by the active task.
+- The R4 structure, project boundaries and solution location are frozen planning decisions. Any change requires a documented proposal and independent review; changes to frozen status rules, Schema or security boundaries require a full re-review.
+- **Stage B coding remains unauthorized.** Approval of the architecture plan is not permission to create source, project, solution or test files.
 
 ## 3. Mandatory scan-consent boundary
 
@@ -212,7 +206,7 @@ The canonical scan result (`schemaVersion = "1.0"`) is a versioned JSON document
 
 ## 8. Local persistence, unified 4-artifact export bundle, and privacy gates
 
-- **Local scan history**: Store per-scan JSON files under the current user's `LocalAppData` directory (initially one JSON file per scan; revisit SQLite only if indexing/comparison demands justify it; `C-02` standalone project vs `Core/Persistence/` remains pending Project Lead approval). Never store real user scan exports inside the repository.
+- **Local scan history**: Store per-scan JSON files under the current user's `LocalAppData` directory (initially one JSON file per scan; revisit SQLite only if indexing/comparison demands justify it; the standalone `WinDeviceInspector.Persistence` project has been approved by the Project Lead). Never store real user scan exports inside the repository.
 - **Read-only history isolation**: Opening, inspecting, or deleting saved history must never invoke collectors or initiate a new scan; corrupted local JSON files are isolated safely without crashing the app.
 - **Explicit export flows across phases**:
   - **Phase 1**: Raw canonical JSON export (`完整诊断数据.json` / snapshot JSON) only, without creating `WinDeviceInspector.Reporting`.
@@ -289,4 +283,4 @@ The product-level outcome vocabulary is Normal, Abnormal, Warning, CollectionFai
 
 ### 12.5 Architectural impact gate
 
-The new product baseline may affect project boundaries, Core contracts/schema, Collectors, Diagnostics, Reporting, persistence, test fixtures, and export/privacy flows. Before TASK-0001 Phase B is authorized, the structure proposal must be reviewed against this broader target and the implementation task brief must be updated or superseded without overwriting its historical version. This section does not itself authorize implementation or bypass C-02.
+The confirmed product baseline affects project boundaries, Core contracts/schema, Collectors, Diagnostics, Reporting, persistence, test fixtures, and export/privacy flows. Before TASK-0001 Phase B is authorized, the implementation task brief must be reconciled with this broader product target and the approved R4 architecture without overwriting historical versions. The R4 plan approval does not itself authorize implementation.
