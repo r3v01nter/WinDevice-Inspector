@@ -1,115 +1,78 @@
 # WinDevice Inspector
 
-**A user-controlled Windows device diagnostics and AI-ready report generator.**
+**Windows 设备与系统可靠性诊断工具｜用户主动扫描｜本地报告｜AI 辅助分析**
 
-WinDevice Inspector is a Windows desktop application project focused on one-click, comprehensive collection of Windows-recognized devices, hardware state, interfaces, drivers, supported sensor/health data, and operating-system reliability evidence. It preserves collection gaps and raw evidence, then exports JSON, XLSX, HTML, and AI analysis instructions as a report package.
+WinDevice Inspector 是一个面向 Windows 11 的桌面诊断软件项目。目标是把分散在设备管理器、硬件信息、驱动、接口/总线、传感器、系统事件和可靠性记录中的证据，整理成可审查、可追溯、可交给 AI 分析的统一报告。
 
-> **Project stage:** repository foundation and project-management workflow established. The Chinese task center is the project-management entry point. WDI-AUDIT-0001 R3 has passed independent review, been accepted by the owner, and is closed. WDI-DIAG-001 R1 requires rework; its R2 brief is ready for Antigravity + Gemini 4 Hydrogen Extra High. TASK-0001 Phase A R2 architecture revision is awaiting Gemini web/App production. Antigravity will upload the package on a dedicated delivery branch; ChatGPT review starts only when the owner explicitly asks. Phase B coding is not authorized until the owner approves C-02. No application implementation has been accepted yet.
+> **当前项目状态（2026-12-04）**：仓库基础与协作流程已建立；TASK-0001 阶段 A R17 核心技术静态审查通过，R17-DOC-FIX R6 文档补正门禁通过；阶段 B 规划基线 R4 通过独立静态审查。负责人已批准独立 `WinDeviceInspector.Persistence` 项目和仓库根目录 `WinDeviceInspector.sln`。**阶段 B 编码尚未授权，预备代码 ZIP 尚未生成，编译/测试和 Windows 真机验证均未执行。** 当前状态以[中文任务中心](docs/任务中心/README.md)为准。
 
-## Project management — start here
+## 从这里开始
 
-- **[AI Agent Guide](AI_AGENT_GUIDE.md)** — mandatory entry point for Gemini web, Antigravity agents, and ChatGPT.
-- **[交付中心](DELIVERY/README.md)** — single delivery, review, template, and archive management hub.
-- **[工作流执行规范](docs/工作流/README.md)** — role boundaries, capability checks, and end-to-end workflow.
+- [中文任务中心](docs/任务中心/README.md)：项目当前任务、任务索引与审查历史
+- [当前任务指针](docs/任务中心/当前任务.md)：唯一当前主线状态与下一道门禁
+- [交付中心](DELIVERY/README.md)：唯一收件入口、审查暂存、归档与模板
+- [AI 智能体统一入口](AI_AGENT_GUIDE.md)：所有参与项目的 AI 必须先读
+- [协作工作流](docs/工作流/README.md)：负责人、Gemini、Antigravity、ChatGPT 的分工
+- [完整设备诊断与报告导出需求](docs/完整设备诊断与报告导出需求.md)：已确认产品范围
+- [文档索引](docs/README.md)：产品、架构、路线图与工程文档入口
 
-- **[任务中心](docs/任务中心/README.md)** — main project-management entry point.
-- **[完整设备诊断与报告导出需求](docs/完整设备诊断与报告导出需求.md)** — confirmed product scope and report-package requirements.
-- [当前任务](docs/任务中心/当前任务.md) — the single current work pointer.
-- [Gemini 网页端快速浏览与协作规范审计任务书](docs/tasks/AI-WEB-FAST-001_Gemini网页端快速浏览与协作规范审计任务书.md) — self-contained, read-only audit brief designed to reduce repeated repository browsing.
-- [WDI-DIAG-001 R2 返修任务书](docs/tasks/WDI-DIAG-001_R2_返修任务书.md) — independent Windows diagnostic collector revision; Antigravity + Gemini 4 Hydrogen Extra High is the default implementer.
-- [TASK-0001 正式实现任务书](docs/tasks/TASK-0001_正式实现任务书.md) — current standalone task brief; Phase A proposal only is authorized.
-- [TASK-0001 开工准备与决策确认书](docs/tasks/TASK-0001_开工准备与决策确认书.md) — historical record of the owner's four decisions.
-- [任务创建与推进规范](docs/任务中心/任务创建与推进规范.md) — reusable rules for task creation, standalone briefs, progress, review, and archiving.
-- [任务索引](docs/任务中心/任务索引.md) — task status and direct links to briefs and delivery records.
-- [审查索引](docs/任务中心/审查索引.md) — independent review and verification history.
-- [唯一交付入口](DELIVERY/INBOX/待交付/) — owner-reviewed Gemini delivery files.
-- [交付归档](DELIVERY/ARCHIVE/) — preserved original delivery batches.
+## 产品目标
 
-## At a glance
+- 全面枚举 Windows 当前可识别的 PnP 设备，并清楚区分实体、总线报告、虚拟/逻辑、历史/隐藏及无法分类设备。
+- 汇总 CPU、主板/BIOS、内存、GPU、显示器、存储、网络、音频、USB、蓝牙、驱动、接口/总线及系统可靠性证据。
+- 读取受系统/硬件接口支持的传感器与存储健康信息；无法读取时明确报告缺口，不猜测、不伪造。
+- 分别呈现正常、警告、异常、未知、不可用、权限不足和采集失败等状态。
+- 保留采集来源、时间、原始证据、警告、失败原因和完整性计数。
+- 本地保存扫描历史；用户主动导出完整或专项诊断报告。
+- 目标报告包为 ZIP，包含规范 JSON、设备状态 XLSX、HTML 总览和自包含 AI 分析说明。
 
-| Area | Direction |
+## 安全与隐私原则
+
+- 不在启动、后台、定时或空闲时自动扫描。
+- 每次扫描前明确展示范围、用途和敏感信息类别，并由用户主动确认。
+- 采集只读；不自动修复系统，不安装/更新/禁用/卸载驱动。
+- 不自动上传、遥测或连接在线 AI 服务。
+- 导出前允许用户检查实际内容并决定分享范围。
+- 未知、不可用和采集失败不得伪装成正常。
+
+## 技术方向
+
+| 项目 | 当前基线 |
 |---|---|
-| Application | Native Windows desktop application |
-| Language / UI | C# / .NET 10 LTS / WPF |
-| Initial target | Windows 11 x64 |
-| Collection backend | Controlled, read-only PowerShell child process |
-| Scan behavior | Manual start + explicit confirmation every time |
-| Storage | Local scan history; versioned JSON |
-| Diagnostic output | ZIP report: JSON + XLSX + HTML + AI analysis instructions |
-| Distribution | Portable package + Windows installer |
-| Network behavior | No automatic upload, telemetry, or AI-provider connection |
-| Repair behavior | No automatic repair or driver modification |
+| 平台 | Windows 11 x64 |
+| 桌面框架 | C# / .NET 10 LTS / WPF |
+| 解决方案 | 仓库根目录 `WinDeviceInspector.sln`（负责人已批准） |
+| 核心项目 | `WinDeviceInspector.Core` |
+| 持久化 | 独立 `WinDeviceInspector.Persistence`（负责人已批准） |
+| 采集 | 受控、只读 PowerShell 子进程；兼容 PowerShell 7 与 Windows PowerShell 5.1 |
+| 数据 | Schema v1、双维状态与采集完整性 |
+| 报告 | JSON + XLSX + HTML + AI 分析说明 ZIP |
 
-## What it is intended to do
+## 当前开发门禁
 
-- Collect hardware and device inventory: CPU, motherboard, memory, GPU, monitors, storage, network, audio, USB, Bluetooth, PnP devices, and drivers.
-- Collect Windows configuration and reliability evidence, including relevant event logs, unexpected shutdowns, bugchecks, WHEA, Reliability Monitor/RAC, and WER data as supported.
-- Preserve collection sources, timestamps, warnings, and partial-failure states.
-- Save scan snapshots locally and let users inspect previous scans.
-- Generate full or issue-focused diagnostic report packages locally, for users to review and share manually.
-- Export complete JSON evidence, an Excel device workbook, an HTML overview, and AI analysis instructions in one ZIP.
+1. Stage B-Plan R4 规划基线已通过独立静态审查，六份原始文件与回执保存在 [R4 归档](DELIVERY/ARCHIVE/TASK-0001/StageB-Plan/R4/)。
+2. 下一步需负责人明确授权 Gemini 生成未运行预备代码包 `TASK-0001_StageB_PreCode_Draft_NotRun.zip`。
+3. ChatGPT 完成预备代码静态审查后，负责人再单独决定是否授权 Antigravity 在 Windows 11 真机编译、测试和运行。
+4. 任何核心状态模型、`oplus()`、`ChildFailureSummary`、Schema 或安全边界变更，必须停止并重新审查。
+5. 任务编号、审查结论、验证状态和最终验收分别记录；不得混为一谈。
 
-## What it will not do
+## 仓库结构
 
-- Start a scan when the application opens.
-- Run scheduled, periodic, idle-time, or background scans.
-- Upload scan data automatically or connect to an AI service without the user's action.
-- Install, update, disable, or remove drivers.
-- Automatically repair, tune, benchmark, or stress-test the computer.
-- Pretend unavailable hardware values are known.
+- `DELIVERY/`：交付中心（INBOX / REVIEW / ARCHIVE / TEMPLATES）
+- `docs/任务中心/`：中文任务管理入口、当前任务、任务索引和审查索引
+- `docs/tasks/`：自包含任务书
+- `docs/reviews/`：项目级审查记录
+- `docs/decisions/`：已确认架构决策
+- `src/`：正式应用与库项目（按授权逐步创建）
+- `tests/`：自动化测试与合成测试数据
 
-## User control and privacy
+## 协作规则
 
-Before each scan, the application must explain the collection scope, purpose, and known sensitive data categories. The user must confirm or cancel. Before sharing a report or AI brief, the user can review the actual content and choose which fields/categories to include. The application must neither silently redact nor silently expose sensitive fields.
-
-Scan history remains on the local computer unless the user explicitly exports it.
-
-## Project documentation
-
-Start with the [documentation index](docs/README.md).
-
-1. [Project overview](docs/PROJECT_OVERVIEW.md) — purpose, users, principles, scope, and milestones.
-2. [Product requirements](docs/PRODUCT_REQUIREMENTS.md) — confirmed functional and non-functional requirements.
-3. [Technical architecture](docs/TECHNICAL_ARCHITECTURE.md) — application layers, collection pipeline, contracts, and security boundaries.
-4. [Repository structure](docs/REPOSITORY_STRUCTURE.md) — where each type of file belongs.
-5. [Roadmap](docs/ROADMAP.md) — staged delivery plan.
-6. [Project status](docs/PROJECT_STATUS.md) — current verified state and next actions.
-7. [AI collaboration workflow](docs/AI_COLLABORATION.md) — Gemini production and ChatGPT technical leadership/review.
-8. [TASK-0001 正式实现任务书](docs/tasks/TASK-0001_正式实现任务书.md) — current implementation task brief and phase gates.
-
-Architecture decisions are recorded in `docs/decisions/`. Reusable task and completion-receipt formats are in `docs/templates/`.
-
-## Repository layout
-
-- AI_AGENT_GUIDE.md: mandatory AI entry point and role/permission rules.
-- DELIVERY/: unified delivery center with inbox, review status folders, templates, and immutable archive.
-- docs/工作流/: workflow execution rules and capability checklist.
-
-- `src/`: production application and library projects.
-- `tests/`: automated tests, utilities, and synthetic fixtures.
-- `docs/`: product, architecture, roadmap, status, decisions, tasks, templates, task center, reviews, and issues.
-- `DELIVERY/LOCAL_STAGING/待上传/`: local-only Gemini downloads; Git-ignored.
-- `DELIVERY/INBOX/待交付/`: single repository delivery inbox, populated by Antigravity on a dedicated branch.
-- `DELIVERY/ARCHIVE/`: original packages retained by task and delivery round.
-
-The `src/` and `tests/` directories initially contain placement guidance only. Gemini should inspect the current repository and the precise files named in the active task brief before creating or modifying the solution structure.
-
-## Collaboration model
-
-- **Gemini web/App:** requirements analysis, research, technical alternatives, standalone task briefs, and rework briefs. Do not assume local workspace, terminal, or Git write access.
-- **Antigravity + Gemini 4 Hydrogen Extra High:** default independent implementer; reads the approved task brief, verifies actual capabilities, edits the authorized workspace, runs available tests, and prepares a complete ZIP, receipt, and SHA-256. Git operations are performed only when actually available and authorized.
-- **ChatGPT GPT-6:** independent reviewer, rework coordinator, and archive/index maintainer after the owner explicitly triggers review.
-- **Project owner:** authorizes work, triggers review, and makes final acceptance decisions.
-
-The model/tool capability must be checked per task. No agent may silently substitute a model, claim an unrun test passed, push main, force-push, merge a PR, or expand the authorized scope. See [AI Agent Guide](AI_AGENT_GUIDE.md), [workflow rules](docs/工作流/README.md), and the [delivery center](DELIVERY/README.md).
+- **项目负责人**：确认需求、审批任务书、授权执行、手动上传交付物并作最终验收。
+- **Google/Gemini**：需求分析、规划、任务书、获授权的代码产出与自检回执。
+- **Antigravity**：按授权承担本地工程操作、Windows 编译测试和真机验证；不默认承担所有规划或编码。
+- **ChatGPT**：独立技术审查、返修意见、状态索引与交付归档；不替负责人授权，不把自检当作独立验证。
 
 ## License
 
-No license has been selected. Until a license is added, do not assume that the source may be reused, modified, or redistributed.
-
-
-## Complete device diagnostics direction
-
-The confirmed product target is comprehensive one-click device diagnostics, not a limited inventory summary. The application should enumerate all currently available PnP devices, collect supported hardware/interface/driver/sensor and reliability evidence, report every collection gap, and export a ZIP containing canonical JSON, an XLSX device workbook, an HTML overview, and AI analysis instructions. See [完整设备诊断与报告导出需求](docs/完整设备诊断与报告导出需求.md).
-
-This product direction does not change the current TASK-0001 Phase A-only authorization. C-02 approval and the explicit Phase B gate remain in force; the Phase B task brief must first reconcile the expanded product scope.
+尚未选择许可证。在正式添加许可证前，不应假定代码可被复用、修改或再分发。
