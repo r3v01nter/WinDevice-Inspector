@@ -4,6 +4,8 @@ This directory preserves original delivery batches by task and round, including 
 
 ## Current archive entries
 
+- [TASK-0001 Stage B-Plan R4](TASK-0001/StageB-Plan/R4/): six original planning files and independent static review report preserved; planning baseline passed. This does not authorize Stage B coding or Windows validation.
+
 - [AI-WEB-FAST-002 R1](AI-WEB-FAST-002/R1/): original proposal package preserved; independent review requires rework; not approved for implementation.
 
 - [WDI-AUDIT-0001 R1](WDI-AUDIT-0001/): rework required.
