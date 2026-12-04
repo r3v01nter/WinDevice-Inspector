@@ -1,0 +1,63 @@
+flowchart TD
+    %% WinDevice-Inspector - TASK-0002 Stage C-R2 模块依赖图（严格 DAG）
+    %% 统一为：1 根目录 .sln + 6 源码项目 + 3 测试项目（消除 R1 数量矛盾）
+
+    SLN["WinDeviceInspector.sln<br/>(仓库根目录，已批准)"]
+
+    subgraph Src["源码项目（6 个，Stage D 先建骨架并打通便携闭环）"]
+        APP["WinDeviceInspector.App<br/>(net10.0-windows / WPF / U盘便携)<br/>权限检测与主动UAC重启、U盘路径识别、<br/>扫描前确认、全面/专项入口、进度与报告打开"]
+        ENG["WinDeviceInspector.Engine<br/>(net10.0)<br/>扫描调度引擎、单模块隔离、超时取消、<br/>全面/专项策略、完整性台账"]
+        COLL["WinDeviceInspector.Collectors<br/>(net10.0-windows / 只读采集模块)<br/>Hardware / PnPAndUsb / Storage / Network(P0) /<br/>Settings / Power / Security / Events"]
+        RPT["WinDeviceInspector.Reporting.Txt<br/>(net10.0)<br/>双语 TXT 14章报告生成（UTF-8 BOM + CRLF）<br/>目录索引、原始字段零翻译、独立脱敏副本"]
+        PERS["WinDeviceInspector.Persistence<br/>(net10.0 / 独立持久化项目，已批准)<br/>U盘 Reports/ 检测与写入、只读/空间不足另选路径、<br/>原子写出、脱敏副本与原件物理隔离"]
+        CORE["WinDeviceInspector.Core<br/>(net10.0 / 零 WPF 与磁盘 IO 依赖)<br/>无损原始数据模型(RawEvidenceField)、统一7态、<br/>多源原生权限错误映射(R1-06)、14章领域模型与接口"]
+    end
+
+    subgraph Tests["测试项目（统一 3 个，与架构文档/路线图 100% 一致）"]
+        T_CORE["WinDeviceInspector.Core.Tests<br/>(net10.0 / xUnit)<br/>7态与多源权限映射、RawEvidencePayload无损、<br/>拓扑防臆测、Engine隔离与超时"]
+        T_COLL["WinDeviceInspector.Collectors.Tests<br/>(net10.0-windows / xUnit)<br/>API离线桩(权限/USB桥接/RAID/VPN 5条/XML) + 真机探针"]
+        T_RPT["WinDeviceInspector.ReportingAndPersistence.Tests<br/>(net10.0 / xUnit)<br/>TXT 14章与BOM/CRLF字节断言、脱敏零覆盖、<br/>U盘路径与只读/满盘回退测试"]
+    end
+
+    SLN -.-> APP
+    SLN -.-> ENG
+    SLN -.-> COLL
+    SLN -.-> RPT
+    SLN -.-> PERS
+    SLN -.-> CORE
+    SLN -.-> T_CORE
+    SLN -.-> T_COLL
+    SLN -.-> T_RPT
+
+    APP --> CORE
+    APP --> ENG
+    APP --> COLL
+    APP --> RPT
+    APP --> PERS
+
+    ENG --> CORE
+    COLL --> CORE
+    RPT --> CORE
+    PERS --> CORE
+
+    T_CORE --> CORE
+    T_CORE --> ENG
+    T_COLL --> CORE
+    T_COLL --> COLL
+    T_RPT --> CORE
+    T_RPT --> RPT
+    T_RPT --> PERS
+
+    RULE["强制架构红线：<br/>1. 严格无环 DAG；Core 零 WPF/Win32/IO 依赖<br/>2. Persistence 与 Reporting.Txt 严禁依赖 Collectors 或 Engine<br/>3. 统一 6 源码 + 3 测试项目；绝不引入 Ring 0 驱动、外网扫描或抓包"]
+
+    classDef sln fill:#f1f5f9,stroke:#334155,stroke-width:2px,color:#0f172a
+    classDef app fill:#eef6ff,stroke:#1d4ed8,stroke-width:2px,color:#0f172a
+    classDef approved fill:#dbeafe,stroke:#1e40af,stroke-width:2.5px,color:#0f172a
+    classDef test fill:#ecfdf5,stroke:#047857,stroke-width:2px,color:#0f172a
+    classDef rule fill:#fef2f2,stroke:#b91c1c,stroke-width:1.5px,color:#7f1d1d
+
+    class SLN sln
+    class APP,ENG,COLL,RPT,CORE app
+    class PERS approved
+    class T_CORE,T_COLL,T_RPT test
+    class RULE rule
