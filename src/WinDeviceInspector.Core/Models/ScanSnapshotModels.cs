@@ -2,6 +2,29 @@ using System.Collections.Immutable;
 
 namespace WinDeviceInspector.Core.Models;
 
+public sealed class ScanOperationCanceledException : OperationCanceledException
+{
+    public ScanOperationCanceledException(
+        string message,
+        string moduleId,
+        bool underlyingWorkerStillRunning,
+        string actualExecutionState,
+        long elapsedMs,
+        CancellationToken token)
+        : base(message, token)
+    {
+        ModuleId = moduleId;
+        UnderlyingWorkerStillRunning = underlyingWorkerStillRunning;
+        ActualExecutionState = actualExecutionState;
+        ElapsedMs = elapsedMs;
+    }
+
+    public string ModuleId { get; }
+    public bool UnderlyingWorkerStillRunning { get; }
+    public string ActualExecutionState { get; }
+    public long ElapsedMs { get; }
+}
+
 public sealed record ModuleExecutionResult
 {
     public required string ModuleId { get; init; }
@@ -14,6 +37,7 @@ public sealed record ModuleExecutionResult
     public required DateTimeOffset EndedAtUtc { get; init; }
     public long DurationMs => Math.Max(0L, (long)(EndedAtUtc - StartedAtUtc).TotalMilliseconds);
     public required ExecutionPrivilegeLevel Privilege { get; init; }
+    public string? ExecutionState { get; init; }
     public object? ParsedData { get; init; }
     public RawEvidencePayload RawPayload { get; init; } = new();
     public ImmutableArray<CollectionErrorDetail> Errors { get; init; } = ImmutableArray<CollectionErrorDetail>.Empty;
@@ -72,6 +96,9 @@ public sealed record ReportSaveResult
     public string? SavedFilePath { get; init; }
     public string? FailureReason { get; init; }
     public int? NativeErrorCode { get; init; }
+    public bool RenamedDueToCollision { get; init; }
+    public bool ConflictDetected { get; init; }
+    public string? OriginalRequestedFileName { get; init; }
 }
 
 public sealed record ScanProgressUpdate(

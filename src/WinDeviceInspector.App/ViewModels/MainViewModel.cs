@@ -99,7 +99,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
                 : null;
 
             var outcome = await _engine.ExecuteAsync(
-                mode, selected, _privilege, _paths.PortableRoot, "0.1.0-staged", progress, _cts.Token);
+                mode, selected, _privilege, _paths.PortableRoot, "0.1.1-stageD-r1", progress, _cts.Token);
 
             if (outcome.CancelledByUser || outcome.Snapshot is null)
             {
@@ -115,9 +115,27 @@ public sealed class MainViewModel : INotifyPropertyChanged
             var bytes = _reportGenerator.GenerateUtf8BomCrlfBytes(outcome.Snapshot, _language);
             var save = await _reportStore.SaveReportAsync(_paths, fileName, bytes, fallbackSavePrompt, CancellationToken.None);
 
-            StatusText = save.Succeeded
-                ? (_language == ReportLanguage.ZhCn ? $"扫描完成，报告已保存至：{save.SavedFilePath}" : $"Scan complete. Report saved to: {save.SavedFilePath}")
-                : (_language == ReportLanguage.ZhCn ? $"扫描完成但保存失败（未丢弃结果）：{save.FailureReason}" : $"Scan complete but save failed: {save.FailureReason}");
+            if (save.Succeeded)
+            {
+                var renameNote = save.RenamedDueToCollision
+                    ? (_language == ReportLanguage.ZhCn ? "（检测到同名文件，已自动采用新文件名避免覆盖）" : " (renamed to avoid overwriting existing report)")
+                    : string.Empty;
+                StatusText = _language == ReportLanguage.ZhCn
+                    ? $"扫描完成，报告已保存至：{save.SavedFilePath}{renameNote}"
+                    : $"Scan complete. Report saved to: {save.SavedFilePath}{renameNote}";
+            }
+            else
+            {
+                StatusText = _language == ReportLanguage.ZhCn
+                    ? $"扫描完成但保存失败（未丢弃结果）：{save.FailureReason}"
+                    : $"Scan complete but save failed (results preserved): {save.FailureReason}";
+            }
+        }
+        catch (ScanOperationCanceledException ex) when (ex.UnderlyingWorkerStillRunning)
+        {
+            StatusText = _language == ReportLanguage.ZhCn
+                ? $"已请求停止扫描，但底层查询 ({ex.ModuleId}) 尚未退出（已在后台隔离运行，未伪装为已中止）。"
+                : $"Cancellation requested, but isolated background query ({ex.ModuleId}) is still running (not falsely marked as stopped).";
         }
         catch (OperationCanceledException)
         {

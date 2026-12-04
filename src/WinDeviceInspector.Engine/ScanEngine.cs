@@ -1,4 +1,5 @@
 using System.Collections.Immutable;
+using System.Diagnostics;
 using WinDeviceInspector.Core.Classification;
 using WinDeviceInspector.Core.Interfaces;
 using WinDeviceInspector.Core.Models;
@@ -7,6 +8,8 @@ namespace WinDeviceInspector.Engine;
 
 public sealed class ScanEngine : IScanEngine
 {
+    private static readonly TimeSpan CancellationGraceWindow = TimeSpan.FromMilliseconds(50);
+
     private static readonly (string ModuleId, int Chapter, string Zh, string En)[] PlannedFutureModules =
     [
         ("gpu_info", 3, "显卡信息（Stage E 计划实现）", "GPU Information (Planned Stage E)"),
@@ -66,6 +69,7 @@ public sealed class ScanEngine : IScanEngine
                     StartedAtUtc = nowUtc,
                     EndedAtUtc = nowUtc,
                     Privilege = privilege,
+                    ExecutionState = "SkippedByTargetedFilter",
                     Notes = ImmutableArray.Create("Targeted scan: module not selected.")
                 });
                 continue;
@@ -75,20 +79,71 @@ public sealed class ScanEngine : IScanEngine
             progress?.Report(new ScanProgressUpdate(collector.ModuleId, collector.DisplayNameZh, completed, total, "Collecting"));
 
             var modStart = DateTimeOffset.UtcNow;
+            var sw = Stopwatch.StartNew();
             using var timeoutCts = new CancellationTokenSource(collector.DefaultTimeout);
             using var linkedCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, timeoutCts.Token);
 
+            // Isolate each collector execution on a dedicated LongRunning background task so
+            // synchronous/blocking native or WMI calls NEVER occupy the WPF UI thread and
+            // NEVER defeat ScanEngine timeout/cancellation semantics.
+            var moduleTask = Task.Factory.StartNew(
+                () => collector.CollectAsync(privilege, linkedCts.Token),
+                CancellationToken.None,
+                TaskCreationOptions.LongRunning,
+                TaskScheduler.Default).Unwrap();
+
             try
             {
-                var res = await collector.CollectAsync(privilege, linkedCts.Token).ConfigureAwait(false);
-                results.Add(res);
+                var res = await moduleTask.WaitAsync(linkedCts.Token).ConfigureAwait(false);
+                sw.Stop();
+                results.Add(res.ExecutionState is null ? res with { ExecutionState = "Completed" } : res);
             }
-            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            catch (ScanOperationCanceledException) when (cancellationToken.IsCancellationRequested)
             {
                 throw;
             }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                await Task.WhenAny(moduleTask, Task.Delay(CancellationGraceWindow)).ConfigureAwait(false);
+                sw.Stop();
+                var stillRunning = !moduleTask.IsCompleted;
+                if (stillRunning)
+                {
+                    ObserveDetachedFaults(moduleTask);
+                }
+
+                var actualState = stillRunning
+                    ? "DetachedBackgroundWorkerStillRunning"
+                    : "CooperativelyCancelled";
+                var cancelMsg = stillRunning
+                    ? $"User cancelled scan while module '{collector.ModuleId}' was running ({sw.ElapsedMilliseconds} ms elapsed), but the isolated background worker did not respond to cancellation and remains detached/running (not falsely marked as stopped)."
+                    : $"User cancelled scan during module '{collector.ModuleId}' after {sw.ElapsedMilliseconds} ms; worker stopped cooperatively.";
+
+                throw new ScanOperationCanceledException(
+                    cancelMsg,
+                    collector.ModuleId,
+                    stillRunning,
+                    actualState,
+                    sw.ElapsedMilliseconds,
+                    cancellationToken);
+            }
             catch (OperationCanceledException)
             {
+                await Task.WhenAny(moduleTask, Task.Delay(CancellationGraceWindow)).ConfigureAwait(false);
+                sw.Stop();
+                var stillRunning = !moduleTask.IsCompleted;
+                if (stillRunning)
+                {
+                    ObserveDetachedFaults(moduleTask);
+                }
+
+                var actualState = stillRunning
+                    ? "DetachedBackgroundWorkerStillRunning"
+                    : "CooperativelyStoppedAfterTimeout";
+                var rawTimeoutMessage = stillRunning
+                    ? $"Module '{collector.ModuleId}' exceeded timeout of {collector.DefaultTimeout.TotalSeconds:F2}s (elapsed {sw.ElapsedMilliseconds} ms). Isolated background worker did not respond to cancellation and remains detached/running in background; not falsely marked as cancelled."
+                    : $"Module '{collector.ModuleId}' exceeded timeout of {collector.DefaultTimeout.TotalSeconds:F2}s (elapsed {sw.ElapsedMilliseconds} ms) and stopped cooperatively.";
+
                 results.Add(new ModuleExecutionResult
                 {
                     ModuleId = collector.ModuleId,
@@ -100,17 +155,20 @@ public sealed class ScanEngine : IScanEngine
                     StartedAtUtc = modStart,
                     EndedAtUtc = DateTimeOffset.UtcNow,
                     Privilege = privilege,
+                    ExecutionState = actualState,
                     Errors = ImmutableArray.Create(new CollectionErrorDetail
                     {
                         DataSource = collector.ModuleId,
-                        ErrorCode = "MODULE_TIMEOUT",
-                        RawErrorMessage = $"Module exceeded timeout of {collector.DefaultTimeout.TotalSeconds:F1}s.",
+                        ErrorCode = stillRunning ? "MODULE_TIMEOUT_DETACHED" : "MODULE_TIMEOUT",
+                        RawErrorMessage = rawTimeoutMessage,
                         ExceptionType = nameof(TimeoutException)
-                    })
+                    }),
+                    Notes = ImmutableArray.Create($"ExecutionState={actualState}; ElapsedMs={sw.ElapsedMilliseconds}")
                 });
             }
             catch (Exception ex)
             {
+                sw.Stop();
                 var mapped = NativeErrorClassifier.ClassifyException(NativeApiNamespace.Win32, ex);
                 results.Add(new ModuleExecutionResult
                 {
@@ -123,6 +181,7 @@ public sealed class ScanEngine : IScanEngine
                     StartedAtUtc = modStart,
                     EndedAtUtc = DateTimeOffset.UtcNow,
                     Privilege = privilege,
+                    ExecutionState = "Faulted",
                     Errors = ImmutableArray.Create(new CollectionErrorDetail
                     {
                         DataSource = collector.ModuleId,
@@ -156,6 +215,7 @@ public sealed class ScanEngine : IScanEngine
                 StartedAtUtc = stamp,
                 EndedAtUtc = stamp,
                 Privilege = privilege,
+                ExecutionState = "NotImplementedInStageD",
                 Notes = ImmutableArray.Create("Stage D MVP scope: collector not implemented yet; explicitly marked NotExecuted.")
             });
         }
@@ -182,5 +242,14 @@ public sealed class ScanEngine : IScanEngine
         };
 
         return new ScanRunOutcome(CancelledByUser: false, Snapshot: snapshot);
+    }
+
+    private static void ObserveDetachedFaults(Task task)
+    {
+        _ = task.ContinueWith(
+            static t => _ = t.Exception,
+            CancellationToken.None,
+            TaskContinuationOptions.OnlyOnFaulted | TaskContinuationOptions.ExecuteSynchronously,
+            TaskScheduler.Default);
     }
 }

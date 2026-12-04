@@ -15,5 +15,6 @@
   <ItemGroup>
     <ProjectReference Include="..\..\src\WinDeviceInspector.Core\WinDeviceInspector.Core.csproj" />
     <ProjectReference Include="..\..\src\WinDeviceInspector.Collectors\WinDeviceInspector.Collectors.csproj" />
+    <ProjectReference Include="..\..\src\WinDeviceInspector.Engine\WinDeviceInspector.Engine.csproj" />
   </ItemGroup>
 </Project>
