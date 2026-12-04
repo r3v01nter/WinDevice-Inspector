@@ -1,28 +1,24 @@
-# Documentation Index
+# 文档索引 | Documentation Index
 
-This directory contains the maintained product, architecture, workflow, task, and verification documentation.
+本目录维护产品需求、项目状态、技术架构、任务、审查与协作规范。中文[任务中心](任务中心/README.md)是当前项目管理入口。
 
-## Live project navigation
+## 当前权威入口
+- [产品需求总纲](完整设备诊断与报告导出需求.md)：当前产品范围、采集原则和双语 TXT 报告规范。
+- [当前任务](任务中心/当前任务.md)：当前主线和下一道门禁。
+- [任务索引](任务中心/任务索引.md)：任务状态、任务书和历史记录。
+- [审查索引](任务中心/审查索引.md)：独立审查和验证历史。
+- [项目状态](PROJECT_STATUS.md)：当前状态摘要。
+- [路线图](ROADMAP.md)：分阶段计划。
+- [项目概览](PROJECT_OVERVIEW.md)：产品定位和用户流程。
 
-- [中文任务中心](任务中心/README.md): authoritative project-management entry point.
-- [当前任务](任务中心/当前任务.md): single current mainline pointer.
-- [任务索引](任务中心/任务索引.md): task status and source documents.
-- [审查索引](任务中心/审查索引.md): independent review and validation history.
-- [项目状态](PROJECT_STATUS.md): concise project snapshot.
-- [路线图](ROADMAP.md): staged product delivery plan.
-
-## Product and engineering
-
-- [项目概览](PROJECT_OVERVIEW.md)
-- [产品需求](PRODUCT_REQUIREMENTS.md)
-- [完整设备诊断与报告导出需求](完整设备诊断与报告导出需求.md)
-- [技术架构](TECHNICAL_ARCHITECTURE.md)
+## 产品与工程
+- [产品需求摘要（English）](PRODUCT_REQUIREMENTS.md)
+- [技术架构](TECHNICAL_ARCHITECTURE.md)：既有工程起点；最新产品范围的架构影响评估待完成。
 - [仓库结构](REPOSITORY_STRUCTURE.md)
 - [架构决策记录](decisions/)
 - [正式任务书目录](tasks/)
 
-## Collaboration and delivery
-
+## 协作与交付
 - [AI 智能体统一入口](../AI_AGENT_GUIDE.md)
 - [协作规范](AI_COLLABORATION.md)
 - [工作流执行规范](工作流/README.md)
@@ -30,12 +26,11 @@ This directory contains the maintained product, architecture, workflow, task, an
 - [任务创建与推进规范](任务中心/任务创建与推进规范.md)
 - [任务与审查模板](templates/)
 
-## Document precedence
+## 文档优先级
+1. 项目负责人最新明确确认的产品需求总纲和架构决策。
+2. 已接受的架构决策记录、冻结的数据契约；如与最新产品需求冲突，必须登记差异并重新审查，不得静默覆盖。
+3. 当前技术架构（完成新一轮影响评估前，视为既有工程起点而非已适配最新需求的最终方案）。
+4. 当前有效任务书；任务书不得自行推翻更高层级决策或扩大授权。
+5. 路线图和状态摘要。
 
-1. Explicitly owner-confirmed product and architecture decisions.
-2. Accepted architecture decision records and frozen data contracts.
-3. Current technical architecture.
-4. Active task brief, which must be reconciled if it conflicts with higher-level decisions.
-5. Roadmap and status summaries.
-
-The Chinese task center is the live work tracker. Historical task briefs and old review reports remain immutable evidence; they do not override the current task pointer.
+历史任务书、审查报告、交付物和旧规划保留为历史证据，不覆盖、不删除；当前任务指针决定正在推进的主线。
