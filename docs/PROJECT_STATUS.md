@@ -3,54 +3,43 @@
 - Repository: https://github.com/r3v01nter/WinDevice-Inspector
 - Default branch: `main`
 - Status snapshot: 2026-12-04
-- Product direction: complete Windows device and system reliability diagnostics with user-controlled, local-first report export.
-- Current work: TASK-0001 Stage B planning baseline R4 passed independent static review.
-- Implementation authorization: **Not granted**.
-- Application source accepted: None.
-- Build/test and Windows device validation: Not run.
+- Product baseline: owner-confirmed scope in [完整设备诊断与报告导出需求](完整设备诊断与报告导出需求.md).
+- Current work: product baseline and repository documentation reconciliation.
+- Implementation authorization: **Not granted by this documentation update**.
+- Build/test and Windows device validation: no new execution performed by this update.
 
-For the authoritative live task state, use the Chinese [任务中心](任务中心/README.md), especially [当前任务](任务中心/当前任务.md), [任务索引](任务中心/任务索引.md), and [审查索引](任务中心/审查索引.md).
+## Current product direction
+Offline-first and USB-portable Windows diagnostics; manual full or focused scans; default UAC request with normal-permission fallback; read-only collection; comprehensive current PnP/device inventory; precise current storage, network, Windows configuration, power and security data; targeted relevant event evidence; one fixed-structure bilingual TXT report with Ctrl+F support.
 
-## Confirmed product baseline
+The first chapter is a computer overview and current hardware environment. Device details remain comprehensive; other modules collect data with diagnostic value rather than dumping everything available.
 
-WinDevice Inspector is intended to collect Windows-recognized devices, hardware inventory/state, drivers, interfaces/buses, supported sensors/storage-health information, and OS reliability evidence. It must preserve collection sources, uncertainty, failures, and completeness accounting.
+## Report baseline
+- First release: TXT only.
+- Chinese and English labels appear together in the same report.
+- Fixed section order, field labels, report index and report-local identifiers.
+- Preserve original system names, IDs, error messages, Provider, Event ID and timestamps.
+- UTF-8 with BOM; CRLF; readable in Notepad, Word, macOS and mobile text viewers.
+- Full scan: one full report; focused scan: corresponding topic report.
+- Default output: USB drive `Reports` folder.
+- No first-release JSON/XLSX/HTML/PDF/ZIP report package.
 
-The target report package is a ZIP containing:
-- Canonical JSON evidence.
-- XLSX device and diagnostic workbook.
-- HTML human-readable overview.
-- Self-contained AI analysis instructions.
+## Engineering decisions retained as starting points
+- C# / .NET 10 LTS / WPF; Windows 11 x64 initial target.
+- Root-level `WinDeviceInspector.sln` location was previously approved.
+- Separate `WinDeviceInspector.Persistence` project boundary was previously approved.
+- Existing Stage B R4 plan passed an independent static review as a historical planning baseline.
 
-All scans require explicit user initiation and confirmation. Collection is read-only. No automatic upload, telemetry, repair, driver modification, background scan, or unsupported-value guessing is allowed.
+These decisions do not prove the old plan supports the updated product scope. Report architecture, data contracts, collection modules, permissions, portability, tests and old R4 boundaries require an explicit impact review before new implementation authorization.
 
-## Confirmed engineering decisions
-
-- C# / .NET 10 LTS / WPF; Windows 11 x64 first.
-- Root-level `WinDeviceInspector.sln`.
-- Separate `WinDeviceInspector.Persistence` project, depending only on Core.
-- Core owns stable domain contracts and state rules.
-- Collectors use controlled read-only PowerShell child processes; PowerShell 7 and Windows PowerShell 5.1 compatibility must be tested.
-- Schema v1 and the R17 status/completeness rules are frozen unless a formal re-review is authorized.
-
-## TASK-0001 status
-
-| Gate | Status |
+## Status boundaries
+| Item | Current status |
 |---|---|
-| R17 core technical static review | Passed |
-| R17-DOC-FIX R6 document correction gate | Passed |
-| Stage B-Plan R4 planning baseline | Passed |
-| Persistence project boundary | Owner-approved |
-| Root solution location | Owner-approved |
-| Gemini pre-code ZIP | Not generated; owner authorization required |
-| `dotnet build/test` | Not run |
-| PowerShell 5.1 / 7 runtime checks | Not run |
-| WPF Windows 11 validation | Not run |
-| Final owner acceptance | Not started |
+| Updated product requirements | Owner-confirmed direction documented |
+| Repository documentation reconciliation | In progress |
+| Technical feasibility / architecture impact review | Pending |
+| Revised implementation task brief | Pending |
+| New implementation authorization | Not granted |
+| Build / automated tests / Windows device validation | Not run by this documentation update |
+| Final product acceptance | Not started |
 
-## Next gate
-
-The owner may explicitly authorize Gemini to prepare `TASK-0001_StageB_PreCode_Draft_NotRun.zip`. This package must be clearly marked not run and include source/project files, file placement manifest, per-file size and SHA-256, and honest validation status. ChatGPT performs independent static review. Only after that review passes may the owner separately authorize Antigravity to build, test, and run the application on Windows 11.
-
-## Historical records
-
-Older R1–R17 and Stage B planning rounds remain preserved in delivery archives, review folders, and historical branches. Their prior conclusions are not rewritten. Current status is maintained in the task center.
+Historical task reviews, delivery records and archived files remain preserved. A prior static review result remains a historical fact and is not retroactively rewritten.
