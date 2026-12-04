@@ -25,3 +25,8 @@
 | `stageE_delivery_docs/TASK-0003_StageE_构建与测试日志_NotRun.md` | 4798 | `3de1cc2619176ffe5be2af40af838cf54aacecf69530ee65e22303baef8a8bdb` |
 | `tests/WinDeviceInspector.Collectors.Tests/StageECollectorsTests.cs` | 16090 | `019e2a83a8e70cd9e7f9e2d0a4d0f8b0fed5d3f0c1dd549799707e23877b900d` |
 | `tests/WinDeviceInspector.ReportingAndPersistence.Tests/TxtAndPortableStoreTests.cs` | 25264 | `cca6de78da66d60d6cb26a4a99613f3e4a29caef2608b4c74e9dcc57d2188ad6` |
+| `docs/testing/StageE-Test-and-Acceptance-Standard.md` | 25008 | `3878029e92f0866db0c346d13fe8642d2c305c294bd46a8eb66efd11e8dea82e` |
+| `stageE_delivery_docs/TASK-0003_StageE_测试验收标准变更说明.md` | 1133 | `a4855d2b0ec72548225eb4768c7d0f284195ef69a1375308d55ebc282fba66c7` |
+| `stageE_delivery_docs/TASK-0003_StageE_按标执行记录与最终回执.md` | 21507 | `81428aac7595671e91c434bc1940a8b23819b93915899d74499a9f2f61bfaec0` |
+| `stageE_delivery_docs/live_evidence/WDI_全面扫描_DESKTOP-H8FIMHM_20261204_232215_606_57dfe1de.txt` | 194863 | `46c683531e514f99a9b20ff552c8f6c2f23a03c1029a26aedd7a74ce8424f2a4` |
+| `stageE_delivery_docs/live_evidence/WDI_FullScan_DESKTOP-H8FIMHM_20261204_232215_606_57dfe1de.txt` | 192403 | `365130a770bcfc255c4fcc4c3f27fcd5b768277aea54a05ff66366561e771005` |
