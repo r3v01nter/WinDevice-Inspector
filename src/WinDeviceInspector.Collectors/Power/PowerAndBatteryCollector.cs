@@ -6,8 +6,8 @@ namespace WinDeviceInspector.Collectors.Power;
 
 /// <summary>
 /// E06 Windows 电源配置与电池状态采集器。
-/// 台式机无电池时如实记录 BatteryPresence=NotPresent 且模块状态为 Success（不视为采集失败）；
-/// 绝不推断台式机 PSU 品牌/功率/供电质量，绝不修改电源计划。
+/// 台式机明确无电池时记录 BatteryPresence=NotPresent 且模块为 Success；
+/// 无法确认状态或查询失败时保留 Unknown 与原生错误，绝不误报正常。
 /// </summary>
 public sealed class PowerAndBatteryCollector : IDiagnosticCollectorModule
 {
@@ -36,6 +36,12 @@ public sealed class PowerAndBatteryCollector : IDiagnosticCollectorModule
                 ? CollectionItemStatus.PartialSuccess
                 : CollectionItemStatus.Success;
 
+        var execState = outcome.BackgroundWorkerStillRunning
+            ? (outcome.Succeeded ? "CompletedWithDetachedCimWorker" : "DetachedBackgroundWorkerStillRunning")
+            : outcome.AnyTimedOut
+                ? (outcome.Succeeded ? "CompletedWithTimeout" : "TimedOut")
+                : (outcome.Succeeded ? "Completed" : "Faulted");
+
         return new ModuleExecutionResult
         {
             ModuleId = ModuleId,
@@ -47,7 +53,7 @@ public sealed class PowerAndBatteryCollector : IDiagnosticCollectorModule
             StartedAtUtc = startedUtc,
             EndedAtUtc = DateTimeOffset.UtcNow,
             Privilege = privilege,
-            ExecutionState = "Completed",
+            ExecutionState = execState,
             ParsedData = outcome.Snapshot,
             Errors = outcome.Errors,
             Notes = outcome.Notes

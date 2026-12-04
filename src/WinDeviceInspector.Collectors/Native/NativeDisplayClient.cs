@@ -11,7 +11,9 @@ public sealed record DisplayQueryOutcome(
     ImmutableArray<MonitorDisplayInfo> Displays,
     ImmutableArray<CollectionErrorDetail> Errors,
     ImmutableArray<string> Notes,
-    bool PartialData = false);
+    bool PartialData = false,
+    bool BackgroundWorkerStillRunning = false,
+    bool AnyTimedOut = false);
 
 public interface IDisplayQueryClient
 {
@@ -42,19 +44,23 @@ public sealed class NativeDisplayClient : IDisplayQueryClient
         var errors = ImmutableArray.CreateBuilder<CollectionErrorDetail>();
         var notes = ImmutableArray.CreateBuilder<string>();
 
-        // 1. Query WMI root\wmi monitor descriptors (EDID summary + video output technology) off UI thread
+        // 1. Query WMI root\wmi monitor descriptors (bounded by caller timeout) off UI thread
+        var subTimeout = timeout > TimeSpan.Zero
+            ? TimeSpan.FromTicks(Math.Min(timeout.Ticks / 2, TimeSpan.FromSeconds(5).Ticks))
+            : TimeSpan.FromSeconds(5);
+
         var wmiIdOutcome = await _cimClient.QueryClassRowsAsync(
             @"\\.\root\wmi",
             "WmiMonitorID",
             ["InstanceName", "ManufacturerName", "ProductCodeID", "SerialNumberID", "UserFriendlyName", "YearOfManufacture", "WeekOfManufacture"],
-            TimeSpan.FromSeconds(5),
+            subTimeout,
             cancellationToken).ConfigureAwait(false);
 
         var wmiConnOutcome = await _cimClient.QueryClassRowsAsync(
             @"\\.\root\wmi",
             "WmiMonitorConnectionParams",
             ["InstanceName", "VideoOutputTechnology", "Active"],
-            TimeSpan.FromSeconds(5),
+            subTimeout,
             cancellationToken).ConfigureAwait(false);
 
         if (!wmiIdOutcome.Succeeded && wmiIdOutcome.Error is not null)
@@ -62,10 +68,26 @@ public sealed class NativeDisplayClient : IDisplayQueryClient
             errors.Add(new CollectionErrorDetail
             {
                 DataSource = @"root\wmi:WmiMonitorID",
-                ErrorCode = wmiIdOutcome.TimedOut ? "WMI_MONITOR_ID_TIMEOUT" : "WMI_MONITOR_ID_FAILED",
+                ErrorCode = wmiIdOutcome.TimedOut
+                    ? (wmiIdOutcome.BackgroundWorkerStillRunning ? "WMI_MONITOR_ID_TIMEOUT_DETACHED" : "WMI_MONITOR_ID_TIMEOUT")
+                    : "WMI_MONITOR_ID_FAILED",
                 RawErrorMessage = wmiIdOutcome.Error.Message,
                 ExceptionType = wmiIdOutcome.Error.GetType().FullName,
                 HResult = wmiIdOutcome.Error.HResult
+            });
+        }
+
+        if (!wmiConnOutcome.Succeeded && wmiConnOutcome.Error is not null)
+        {
+            errors.Add(new CollectionErrorDetail
+            {
+                DataSource = @"root\wmi:WmiMonitorConnectionParams",
+                ErrorCode = wmiConnOutcome.TimedOut
+                    ? (wmiConnOutcome.BackgroundWorkerStillRunning ? "WMI_MONITOR_CONN_TIMEOUT_DETACHED" : "WMI_MONITOR_CONN_TIMEOUT")
+                    : "WMI_MONITOR_CONN_FAILED",
+                RawErrorMessage = wmiConnOutcome.Error.Message,
+                ExceptionType = wmiConnOutcome.Error.GetType().FullName,
+                HResult = wmiConnOutcome.Error.HResult
             });
         }
 
@@ -100,7 +122,9 @@ public sealed class NativeDisplayClient : IDisplayQueryClient
             Displays: displays,
             Errors: errors.ToImmutable(),
             Notes: notes.ToImmutable(),
-            PartialData: errors.Count > 0 && displays.Length > 0);
+            PartialData: errors.Count > 0 && displays.Length > 0,
+            BackgroundWorkerStillRunning: wmiIdOutcome.BackgroundWorkerStillRunning || wmiConnOutcome.BackgroundWorkerStillRunning,
+            AnyTimedOut: wmiIdOutcome.TimedOut || wmiConnOutcome.TimedOut);
     }
 
     private static ImmutableArray<MonitorDisplayInfo> EnumerateUser32Displays(
@@ -171,8 +195,10 @@ public sealed class NativeDisplayClient : IDisplayQueryClient
                 IsVirtualDisplay = isVirtual,
                 CurrentWidthPx = hasMode ? (int)devMode.dmPelsWidth : null,
                 CurrentHeightPx = hasMode ? (int)devMode.dmPelsHeight : null,
-                DesktopEffectiveWidthPx = hasMode ? (int)devMode.dmPelsWidth : null,
-                DesktopEffectiveHeightPx = hasMode ? (int)devMode.dmPelsHeight : null,
+                // Independent per-monitor logical DPI desktop resolution is not queried via EnumDisplaySettingsExW;
+                // leave null instead of duplicating physical dmPelsWidth/Height as a fake independent measurement.
+                DesktopEffectiveWidthPx = null,
+                DesktopEffectiveHeightPx = null,
                 RefreshRateHz = hasMode && devMode.dmDisplayFrequency > 0 ? (int)devMode.dmDisplayFrequency : null,
                 Orientation = hasMode ? MapOrientation(devMode.dmDisplayOrientation) : null,
                 ScalePercent = null, // Requires per-monitor DPI awareness context; explicitly left unavailable rather than guessed

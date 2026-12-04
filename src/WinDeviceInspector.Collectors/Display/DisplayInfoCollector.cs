@@ -45,6 +45,12 @@ public sealed class DisplayInfoCollector : IDiagnosticCollectorModule
                     ? CollectionItemStatus.PartialSuccess
                     : CollectionItemStatus.Success;
 
+        var execState = outcome.BackgroundWorkerStillRunning
+            ? (status == CollectionItemStatus.Failed ? "DetachedBackgroundWorkerStillRunning" : "CompletedWithDetachedCimWorker")
+            : outcome.AnyTimedOut
+                ? (status == CollectionItemStatus.Failed ? "TimedOut" : "CompletedWithTimeout")
+                : (status == CollectionItemStatus.Failed ? "Faulted" : "Completed");
+
         return new ModuleExecutionResult
         {
             ModuleId = ModuleId,
@@ -56,7 +62,7 @@ public sealed class DisplayInfoCollector : IDiagnosticCollectorModule
             StartedAtUtc = startedUtc,
             EndedAtUtc = DateTimeOffset.UtcNow,
             Privilege = privilege,
-            ExecutionState = "Completed",
+            ExecutionState = execState,
             ParsedData = dto,
             Errors = outcome.Errors,
             Notes = outcome.Notes

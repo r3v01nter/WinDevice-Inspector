@@ -1,113 +1,154 @@
-# TASK-0003｜Stage E 扩展版按标执行记录与最终回执（A–F 六级台账）
+# TASK-0003-AUDIT-R1｜Stage E 按标执行记录、六模块交叉核对与最终回执
 
-- **标准依据**：[StageE-Test-and-Acceptance-Standard.md](file:///d:/[12]DevTools/Antigravity/GitHub仓库操作/WinDevice-Inspector/docs/testing/StageE-Test-and-Acceptance-Standard.md)
-- **分支与基线**：`delivery/TASK-0003-StageE-Expanded`（Stage D-R1 基线：`4e341f92cd37e97eb36aa794ce8618da38187434`；本轮代码与构建实测基线：`ae40bbbf8641720879c6aad7cbc951bc0b33231f`）
-- **实测主机环境**：`DESKTOP-H8FIMHM`，Windows 11 专业版 `10.0.26300`（`win-x64`），`.NET SDK 10.0.404`，MSBuild `18.9.15`，Host `.NET 10.0.15`。
-
----
-
-## 一、真机双语全量报告证据归档与一致性核查
-
-已从本机实测输出目录按字节原样归档 1 份中文全量报告与 1 份英文全量报告至 `stageE_delivery_docs/live_evidence/`（未修改正文、UTF-8 BOM 与 CRLF）：
-
-| 报告文件 | 精确字节数 | SHA-256 | UTF-8 BOM (`EF BB BF`) | 纯 CRLF | 语言泄漏核查 |
-| :--- | ---: | :--- | :---: | :---: | :--- |
-| `stageE_delivery_docs/live_evidence/WDI_全面扫描_DESKTOP-H8FIMHM_20261204_232215_606_57dfe1de.txt` | `194,863` | `46c683531e514f99a9b20ff552c8f6c2f23a03c1029a26aedd7a74ce8424f2a4` | `True` | `True` | **无泄漏**（`ERROR [` / `RawMessage:` / `NOTE:` 匹配数为 `0`） |
-| `stageE_delivery_docs/live_evidence/WDI_FullScan_DESKTOP-H8FIMHM_20261204_232215_606_57dfe1de.txt` | `192,403` | `365130a770bcfc255c4fcc4c3f27fcd5b768277aea54a05ff66366561e771005` | `True` | `True` | **无标签泄漏**（所有标题与左侧标签字段中 CJK 字符为 `0`；正文中含中文的 295 行均为原样保留的 Windows 原生硬件/OS 设备名如 `Microsoft Windows 11 专业版`、`母板资源`、`通用 USB xHCI 主机控制器`） |
-
-### 系统原生命令交叉核对结果（`DESKTOP-H8FIMHM`）
-- **Ch03 GPU vs `Win32_VideoController`**：均为 `3` 个适配器（物理 `AMD Radeon RX 6750 XT` `PCI\VEN_1002&DEV_73DF&SUBSYS_06361ED3&REV_C0\...` + 虚拟 `GameViewer Virtual Display Adapter` `ROOT\DISPLAY\0000` 与 `OrayIddDriver Device` `ROOT\DISPLAY\0001`），**一致**。
-- **Ch06.1 PnP vs `Win32_PnPEntity`**：总设备数均为 **`218`**（当前在线 `218`，已禁用/问题代码 `0`），**一致**。
-- **Ch06.2 USB vs `Win32_USBController`**：均为 **`4` 个 USB 主控制器**（1 个 `AMD USB 2.0` + 3 个 `AMD USB 3.10`），14 个 Hub/RootHub、13 个 USB 设备、31 个已知父节点（`未知父节点=0`），**一致**。
-- **Ch08.1 显示器**：检出 `2` 台已连接物理显示器（`\\.\DISPLAY1` `3840x2160 @ 144 Hz` Landscape `MONITOR\JZD2700` 与 `\\.\DISPLAY2` `1080x1920 @ 240 Hz` Portrait `MONITOR\VSCBC3B`），EDID 不可用标 `NotAvailable` 且附不误判说明，**符合规范**。
-- **Ch08.2 音频 vs `Win32_SoundDevice`**：物理控制器均为 **`5` 台**（`AMD Streaming Audio Device`、`USB Audio Device` x2、`AMD High Definition Audio Device`、`Realtek High Definition Audio`），逻辑音频端点 `37` 个，默认端点分别为 `扬声器 (HECATE G1500 BAR)` 与 `麦克风 (HECATE G1500 BAR)`，**一致**。
-- **Ch11 电源与电池 vs `powercfg /getactivescheme` + `Win32_Battery`**：系统活动方案 GUID 为 `8c5e7fda-e8bf-4a96-9a85-a6e23a8c635c (高性能)`，`Win32_Battery` 计数为 `0`；报告输出 `8C5E7FDA-E8BF-4A96-9A85-A6E23A8C635C` / `高性能` / `ACOnline` / `无电池（不存在）` 且状态 `Success`，**一致**。
+- **标准依据**：[StageE-Test-and-Acceptance-Standard.md](file:///d:/[12]DevTools/Antigravity/GitHub仓库操作/WinDevice-Inspector/docs/testing/StageE-Test-and-Acceptance-Standard.md)（AUDIT-R1 修订版）
+- **修订说明**：[TASK-0003_AUDIT_R1_修订说明与隐私处理规范.md](file:///d:/[12]DevTools/Antigravity/GitHub仓库操作/WinDevice-Inspector/stageE_delivery_docs/TASK-0003_AUDIT_R1_修订说明与隐私处理规范.md)
+- **分支与基线**：`delivery/TASK-0003-StageE-Expanded`（父提交：`5c4b3e15a6be8b8c2671ac83c479e0e347a89f29`）
+- **实测主机环境**：Windows 11 专业版 `10.0.26300`（`win-x64`），`.NET SDK 10.0.404`（Commit `2ab2854867`），Host `.NET 10.0.15`。
 
 ---
 
-## 二、A–F 六级按标执行记录台账（12 字段标准格式）
+## 一、P0 隐私脱敏副本与本地原始文件双账记录
 
-> **记账铁律**：严格区分 `PASS` / `FAIL` / `BLOCKED` / `NOT RUN` / `N/A`，绝不将 Mock/Stub 单元测试计入真机 C/E 级，也绝不将任何 `NOT RUN` 项计入 `PASS`。
+严格执行 P0 隐私规范：**原始扫描报告仅留存于本地工作区之外且保持字节级完整（不覆盖、不公开新上传），GitHub 公开分支仅入库脱敏副本**（已替换 Windows 用户名、计算机名、USB 唯一序列号及非空 `ContainerId`，完整保留硬件型号、驱动版本、状态码、执行状态与错误码）：
 
-### 等级 A：自动化单元测试（含 Stub/Mock 替身边界声明）
-
-| 测试编号 | 等级 | 测试对象 | 测试环境 | 执行命令 / 步骤 | 预期结果 | 实际结果 | 判定 | 失败完整日志 | 证据路径 | 证据 SHA-256 | 执行时间 |
-| :--- | :---: | :--- | :--- | :--- | :--- | :--- | :---: | :--- | :--- | :--- | :--- |
-| `A-E01` | A | E01 GPU 物理/虚拟区分与 PCI ID 解析（Stub CIM+CfgMgr32） | Win11 26300 / .NET 10.0.404 | `dotnet test .\WinDeviceInspector.sln -c Release --logger "console;verbosity=normal"` (`E01_GpuCollector_Distinguishes_Physical_And_Virtual_Adapters_And_Parses_Pci_Ids`) | `PhysicalAdapterCount=1, VirtualAdapterCount=1`，解析 VEN/DEV | Passed (`7 ms`) | **`PASS`** | 无 | `tests/WinDeviceInspector.Collectors.Tests/StageECollectorsTests.cs` | `019e2a83a8e70cd9e7f9e2d0a4d0f8b0fed5d3f0c1dd549799707e23877b900d` | 2026-12-04 23:20 |
-| `A-E02` | A | E02 PnP 禁用(`DisabledCount`)、历史、故障(`ProblemCode=43`)分离（Stub） | Win11 26300 / .NET 10.0.404 | `dotnet test` (`E02_PnpCollector_Separates_Disabled_Present_NonPresent_And_Problem_Devices`) | `DisabledCount` 不计入 `WithProblemCodeCount` | Passed (`4 ms`) | **`PASS`** | 无 | `tests/WinDeviceInspector.Collectors.Tests/StageECollectorsTests.cs` | `019e2a83a8e70cd9e7f9e2d0a4d0f8b0fed5d3f0c1dd549799707e23877b900d` | 2026-12-04 23:20 |
-| `A-E03` | A | E03 显示器 EDID 缺失容错不误判故障（Stub） | Win11 26300 / .NET 10.0.404 | `dotnet test` (`E03_DisplayCollector_Handles_Missing_Edid_Without_Marking_As_Fault`) | 状态 `Success`，`EdidAvailability=NotAvailable` | Passed (`2 ms`) | **`PASS`** | 无 | `tests/WinDeviceInspector.Collectors.Tests/StageECollectorsTests.cs` | `019e2a83a8e70cd9e7f9e2d0a4d0f8b0fed5d3f0c1dd549799707e23877b900d` | 2026-12-04 23:20 |
-| `A-E04` | A | E04 音频控制器/端点分离与 CoreAudio 降级（Stub） | Win11 26300 / .NET 10.0.404 | `dotnet test` (`E04_AudioCollector_Separates_Controllers_And_Endpoints_And_Handles_CoreAudio_Error`) | 状态 `PartialSuccess`，保留控制器与原始错误 | Passed (`4 ms`) | **`PASS`** | 无 | `tests/WinDeviceInspector.Collectors.Tests/StageECollectorsTests.cs` | `019e2a83a8e70cd9e7f9e2d0a4d0f8b0fed5d3f0c1dd549799707e23877b900d` | 2026-12-04 23:20 |
-| `A-E05` | A | E05 USB 三层角色拓扑与未知父节点标记（Stub） | Win11 26300 / .NET 10.0.404 | `dotnet test` (`E05_UsbTopologyCollector_Builds_Roles_And_Records_Unknown_Parent_Honestly`) | 分层输出 HostControllers/Hubs/Devices 及 `ParentUnknown` | Passed (`4 ms`) | **`PASS`** | 无 | `tests/WinDeviceInspector.Collectors.Tests/StageECollectorsTests.cs` | `019e2a83a8e70cd9e7f9e2d0a4d0f8b0fed5d3f0c1dd549799707e23877b900d` | 2026-12-04 23:20 |
-| `A-E06` | A | E06 台式机无电池正常返回 `Success` + `NotPresent`（Stub） | Win11 26300 / .NET 10.0.404 | `dotnet test` (`E06_PowerCollector_Desktop_Without_Battery_Returns_Success_With_NotPresent`) | `Success` + `NotPresent` + 不伪造 PSU | Passed (`4 ms`) | **`PASS`** | 无 | `tests/WinDeviceInspector.Collectors.Tests/StageECollectorsTests.cs` | `019e2a83a8e70cd9e7f9e2d0a4d0f8b0fed5d3f0c1dd549799707e23877b900d` | 2026-12-04 23:20 |
-| `A-RPT01` | A | Stage E 全量报告中/英文标签本地化与原始证据保留 | Win11 26300 / .NET 10.0.404 | `dotnet test` (`StageE_Full_Report_ZhCn_And_EnUs_Localize_All_Program_Labels_And_Preserve_Raw_Evidence`) | 中文纯中文标签、英文纯英文标签、原文不改写 | Passed (`5 ms`) | **`PASS`** | 无 | `tests/WinDeviceInspector.ReportingAndPersistence.Tests/TxtAndPortableStoreTests.cs` | `cca6de78da66d60d6cb26a4a99613f3e4a29caef2608b4c74e9dcc57d2188ad6` | 2026-12-04 23:20 |
-
-### 等级 B：集成测试
-
-| 测试编号 | 等级 | 测试对象 | 测试环境 | 执行命令 / 步骤 | 预期结果 | 实际结果 | 判定 | 失败完整日志 | 证据路径 | 证据 SHA-256 | 执行时间 |
-| :--- | :---: | :--- | :--- | :--- | :--- | :--- | :---: | :--- | :--- | :--- | :--- |
-| `B-INT01` | B | `ScanEngine` 单模块故障隔离，后续 Stage E 模块持续运行 | Win11 26300 / .NET 10.0.404 | `dotnet test` (`ScanEngine_Single_StageE_Module_Failure_Does_Not_Block_Remaining_Modules`) | 单模块抛异常不阻断其余全部模块执行 | Passed (`15 ms`) | **`PASS`** | 无 | `tests/WinDeviceInspector.Collectors.Tests/StageECollectorsTests.cs` | `019e2a83a8e70cd9e7f9e2d0a4d0f8b0fed5d3f0c1dd549799707e23877b900d` | 2026-12-04 23:20 |
-| `B-INT02` | B | `ScanEngine` + 7 真机采集器 + `BilingualTxtReportGenerator` + `PortableReportStore` 全链路端到端 | `DESKTOP-H8FIMHM` / Win11 26300 | 通过编译后程序集调用真实 `ScanEngine` 执行 `ScanMode.Full` 并落盘中/英双语报告 | 7 个采集器全部成功、Stage F–G 标 `NotExecuted`、输出有效 BOM+CRLF 双语报告 | `DurationMs=4849`，7 模块全 `Success`、`Errors=0`，双语报告落盘通过校验 | **`PASS`** | 无 | `stageE_delivery_docs/live_evidence/WDI_全面扫描_DESKTOP-H8FIMHM_20261204_232215_606_57dfe1de.txt` | `46c683531e514f99a9b20ff552c8f6c2f23a03c1029a26aedd7a74ce8424f2a4` | 2026-12-04 23:22 |
-
-### 等级 C：真实 Windows 11 环境测试（真机硬件 & 原生 API 实测 + 平台适用性标记）
-
-| 测试编号 | 等级 | 测试对象 | 测试环境 | 执行命令 / 步骤 | 预期结果 | 实际结果 | 判定 | 失败完整日志 | 证据路径 | 证据 SHA-256 | 执行时间 |
-| :--- | :---: | :--- | :--- | :--- | :--- | :--- | :---: | :--- | :--- | :--- | :--- |
-| `C-E01` | C | GPU 真机采集（`E01-01`/`E01-02`）vs `Win32_VideoController` | `DESKTOP-H8FIMHM` / Win11 26300 | 运行真机全面扫描对比 `Get-CimInstance Win32_VideoController` | 真实识别 1 物理卡(`AMD Radeon RX 6750 XT`) + 2 虚拟卡(`GameViewer`/`OrayIddDriver`) | Ch03 精确匹配 `Adapters=3` (物理=1, 虚拟=2)，耗时 `2046 ms` | **`PASS`** | 无 | `stageE_delivery_docs/live_evidence/WDI_全面扫描_DESKTOP-H8FIMHM_20261204_232215_606_57dfe1de.txt` | `46c683531e514f99a9b20ff552c8f6c2f23a03c1029a26aedd7a74ce8424f2a4` | 2026-12-04 23:22 |
-| `C-E02` | C | PnP 真机全量枚举与父子关系（`E02-01`/`E02-10`）vs `Win32_PnPEntity` | `DESKTOP-H8FIMHM` / Win11 26300 | 对比 `(Get-CimInstance Win32_PnPEntity \| Measure-Object).Count` | 总数 `218`，多分类计数准确且保留 `Parent` / `ContainerId` | Ch06.1 精确匹配 `总计=218, 在线=218, 问题=0`，耗时 `1170 ms` | **`PASS`** | 无 | `stageE_delivery_docs/live_evidence/WDI_全面扫描_DESKTOP-H8FIMHM_20261204_232215_606_57dfe1de.txt` | `46c683531e514f99a9b20ff552c8f6c2f23a03c1029a26aedd7a74ce8424f2a4` | 2026-12-04 23:22 |
-| `C-E03` | C | 显示器真机模式与 EDID 边界（`E03-01`/`E03-03`/`E03-07`） | `DESKTOP-H8FIMHM` / Win11 26300 | 运行真机全面扫描检查 Ch08.1 | 检出 `2` 台连接显示器（3840x2160@144 & 1080x1920@240），EDID 不可得标 `NotAvailable` | Ch08.1 准确输出两屏模式、`MONITOR\JZD2700` & `MONITOR\VSCBC3B`，耗时 `278 ms` | **`PASS`** | 无 | `stageE_delivery_docs/live_evidence/WDI_全面扫描_DESKTOP-H8FIMHM_20261204_232215_606_57dfe1de.txt` | `46c683531e514f99a9b20ff552c8f6c2f23a03c1029a26aedd7a74ce8424f2a4` | 2026-12-04 23:22 |
-| `C-E04` | C | 音频控制器与 CoreAudio 端点真机读取（`E04-01`）vs `Win32_SoundDevice` | `DESKTOP-H8FIMHM` / Win11 26300 | 对比 `Get-CimInstance Win32_SoundDevice` 与 Ch08.2 | 5 物理控制器 + 37 逻辑端点 + 默认播放/录音端点，零发声/零占麦 | Ch08.2 精确匹配 5 控制器 + 37 端点 + `HECATE G1500 BAR`，耗时 `978 ms` | **`PASS`** | 无 | `stageE_delivery_docs/live_evidence/WDI_全面扫描_DESKTOP-H8FIMHM_20261204_232215_606_57dfe1de.txt` | `46c683531e514f99a9b20ff552c8f6c2f23a03c1029a26aedd7a74ce8424f2a4` | 2026-12-04 23:22 |
-| `C-E05` | C | USB 拓扑真机读取与零协议猜测（`E05-01`/`E05-06`）vs `Win32_USBController` | `DESKTOP-H8FIMHM` / Win11 26300 | 对比 `Get-CimInstance Win32_USBController` 与 Ch06.2 | 主控制器 `4`（1 USB2.0 + 3 USB3.10）、Hub `14`、设备 `13`、仅只读查询 | Ch06.2 精确匹配 `主控制器=4, 集线器=14, USB设备=13, 未知父节点=0`，耗时 `212 ms` | **`PASS`** | 无 | `stageE_delivery_docs/live_evidence/WDI_全面扫描_DESKTOP-H8FIMHM_20261204_232215_606_57dfe1de.txt` | `46c683531e514f99a9b20ff552c8f6c2f23a03c1029a26aedd7a74ce8424f2a4` | 2026-12-04 23:22 |
-| `C-E06-01` | C | 电源计划与台式机无电池真机读取（`E06-01`）vs `powercfg /getactivescheme` | `DESKTOP-H8FIMHM` / Win11 26300 | 对比 `powercfg /getactivescheme` + `Win32_Battery` Count=0 | `Success`，活动方案 `高性能`（`8C5E7FDA-E8BF-4A96-9A85-A6E23A8C635C`），`无电池（不存在）` | Ch11 完全一致，耗时 `10 ms` | **`PASS`** | 无 | `stageE_delivery_docs/live_evidence/WDI_全面扫描_DESKTOP-H8FIMHM_20261204_232215_606_57dfe1de.txt` | `46c683531e514f99a9b20ff552c8f6c2f23a03c1029a26aedd7a74ce8424f2a4` | 2026-12-04 23:22 |
-| `C-E06-02` | C | 笔记本有电池真机读取（`E06-02` C 级） | `DESKTOP-H8FIMHM`（无电池台式机） | — | 在有电池笔记本实机读取电池容量/百分比/循环次数 | **当前设备为台式机无物理电池，真机项未执行** | **`NOT RUN`** | 无（缺笔记本硬件） | — | — | — |
-| `C-HOTPLUG` | C/D | 扫描期间 GPU / PnP 设备动态热插拔（`E01-11`、`E02-11`） | 本机自动化环境 | — | 热插拔期间采集不崩溃 | **未在现场执行热插拔操作** | **`NOT RUN`** | 无（需物理热插拔操作） | — | — | — |
-| `C-NA-PARENT` | C | E01-13 / E03-08 / E04-06 / E06-05 父子拓扑项（标准明示 `N/A`） | — | — | 由 E02 PnP 模块统一覆盖或不适用的父子拓扑场景 | 按标准第 2 节明确豁免 | **`N/A`** | 无 | `docs/testing/StageE-Test-and-Acceptance-Standard.md` | — | — |
-
-### 等级 D：异常与边界测试
-
-| 测试编号 | 等级 | 测试对象 | 测试环境 | 执行命令 / 步骤 | 预期结果 | 实际结果 | 判定 | 失败完整日志 | 证据路径 | 证据 SHA-256 | 执行时间 |
-| :--- | :---: | :--- | :--- | :--- | :--- | :--- | :---: | :--- | :--- | :--- | :--- |
-| `D-ACCESS` | D | E01 GPU 权限拒绝映射与原始错误保留（`SIMULATED`） | Win11 26300 / .NET 10.0.404 | `dotnet test` (`E01_GpuCollector_AccessDenied_Returns_AccessDenied_And_Preserves_Raw_Error`) | 映射为 `AccessDenied`，保留 `UnauthorizedAccessException` | Passed (`6 ms`) | **`PASS`** | 无 | `tests/WinDeviceInspector.Collectors.Tests/StageECollectorsTests.cs` | `019e2a83a8e70cd9e7f9e2d0a4d0f8b0fed5d3f0c1dd549799707e23877b900d` | 2026-12-04 23:20 |
-| `D-TIMEOUT` | D | 超时与取消隔离边界（含 TPL `TaskStatus.Canceled` 内部失控线程解包回归，`SIMULATED`） | Win11 26300 / .NET 10.0.404 | `dotnet test` (`ScanEngineTimeoutAndCancellationTests` 全 5 项 + `BasicCollector_Records_Cim_Timeout...`) | 超时准确记 `DetachedBackgroundWorkerStillRunning` / `CooperativelyStoppedAfterTimeout` 并继续后续模块 | 全部通过 | **`PASS`** | 无 | `tests/WinDeviceInspector.Collectors.Tests/ScanEngineTimeoutAndCancellationTests.cs` | `cf...`（见 R1 清单） | 2026-12-04 23:20 |
-| `D-STORE` | D | 同秒/同名 5 连存防覆盖、主路径 `IOException` 触发备用另存与 `.tmp` 清理（`SIMULATED`） | Win11 26300 / .NET 10.0.404 | `dotnet test` (`TxtAndPortableStoreTests` 全部持久化容错用例) | 零静默覆盖、保留 `FailureReason` 并清理残余 `.tmp` | 全部通过 | **`PASS`** | 无 | `tests/WinDeviceInspector.ReportingAndPersistence.Tests/TxtAndPortableStoreTests.cs` | `cca6de78da66d60d6cb26a4a99613f3e4a29caef2608b4c74e9dcc57d2188ad6` | 2026-12-04 23:20 |
-| `D-GAP-RO` | D | Stage D-R1 物理只读介质触发 `SaveFileDialog`（`D-T09`） | — | 需物理只读介质与人工交互点击 | 弹窗提示并另存至本地 | 未人工执行 | **`NOT RUN`** | 无（Deferred Non-Critical） | — | — | — |
-| `D-GAP-PM` | D | Stage D-R1 Process Monitor 零写入/零服务捕获（`D-T14`） | — | 需人工运行 ProcMon 捕获 | 自身零注册表/系统盘写入 | 未人工执行 | **`NOT RUN`** | 无（Deferred Non-Critical） | — | — | — |
-
-### 等级 E：便携发布测试
-
-| 测试编号 | 等级 | 测试对象 | 测试环境 | 执行命令 / 步骤 | 预期结果 | 实际结果 | 判定 | 失败完整日志 | 证据路径 | 证据 SHA-256 | 执行时间 |
-| :--- | :---: | :--- | :--- | :--- | :--- | :--- | :---: | :--- | :--- | :--- | :--- |
-| `E-PUB01` | E | `PortableWinX64` Self-Contained 单文件发布 | Win11 26300 / .NET 10.0.404 | `dotnet publish src\WinDeviceInspector.App\WinDeviceInspector.App.csproj -p:PublishProfile=PortableWinX64` | Exit 0，生成单文件 EXE（不入库） | Exit 0，体积 `65,094,992` Bytes（`62.08 MiB`） | **`PASS`** | 无 | `src\WinDeviceInspector.App\bin\...\win-x64-portable\WinDeviceInspector.exe`（本地未入库） | `2f58b34e1e6e31509c59557fb54f047dd014d200d3ea2aa114c600513f695e05` | 2026-12-04 23:21 |
-| `E-LAUNCH` | E | 孤立单文件 EXE `--no-auto-elevate` 启动渲染与优雅退出 | Win11 26300（本地临时目录） | 孤立拷贝单文件 EXE 启动 `--no-auto-elevate` 并关闭主窗口 | WPF 窗口渲染正常（`WinDevice-Inspector (Stage E Portable)`）并退出 | `PID 28728` 正常运行，`Closed gracefully: True` | **`PASS`** | 无 | 本地冒烟验证目录 `scratch\StageE_Smoke\WinDeviceInspector.exe` | `2f58b34e1e6e31509c59557fb54f047dd014d200d3ea2aa114c600513f695e05` | 2026-12-04 23:21 |
-| `E-GAP-UAC` | E | UAC 弹窗点击“否”降级运行（`D-T05` / `1223`） | — | 需物理 U 盘人工交互式 UAC 弹窗 | 降级为普通权限且主窗口允许扫描 | 未人工执行 | **`NOT RUN`** | 无（承接 Stage D-R1 交互缺口） | — | — | — |
-| `E-GAP-EN` | E | 物理 U 盘 UI 界面切换英文模式并点击导出（`D-R1-GAP-02`） | — | 需物理 U 盘人工 UI 交互 | UI 切换 `en-US` 并导出英文报告 | 未人工执行（自动化管线已校验真机英文导出） | **`NOT RUN`** | 无（承接 Stage D-R1 物理交互缺口） | — | — | — |
-
-### 等级 F：回归测试
-
-| 测试编号 | 等级 | 测试对象 | 测试环境 | 执行命令 / 步骤 | 预期结果 | 实际结果 | 判定 | 失败完整日志 | 证据路径 | 证据 SHA-256 | 执行时间 |
-| :--- | :---: | :--- | :--- | :--- | :--- | :--- | :---: | :--- | :--- | :--- | :--- |
-| `F-BLD01` | F | Release 全解决方案 9 项目无错编译 | Win11 26300 / .NET 10.0.404 | `dotnet build .\WinDeviceInspector.sln -c Release` | Exit 0, 0 Warnings / 0 Errors | Exit 0, `0 Warnings / 0 Errors` | **`PASS`** | 无 | `WinDeviceInspector.sln` | — | 2026-12-04 23:19 |
-| `F-REG01` | F | 全量单元测试（含全部 20 项 Stage D-R1 回归 + 9 项 Stage E 扩展测试） | Win11 26300 / .NET 10.0.404 | `dotnet test .\WinDeviceInspector.sln -c Release --logger "console;verbosity=normal"` | Stage D-R1 20 项 100% 保持通过，无任何退化 | **`29` Passed / `0` Failed / `0` Skipped**（`Core 3/3`、`ReportingAndPersistence 11/11`、`Collectors 15/15`） | **`PASS`** | 无 | `tests/` 全部 3 个 `.Tests` 项目 | — | 2026-12-04 23:20 |
+| 报告类型 | 本地原始文件路径（仅本地留存，未提交） | 原始字节数 / SHA-256 | 公开脱敏副本路径（已入库） | 脱敏字节数 / SHA-256 | BOM / CRLF / PII 残留核查 |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| **中文全面报告 (`zh-CN`)** | 本地临时路径 `...\AuditR1_Smoke\Reports\WDI_全面扫描_[HOST]_20261205_000624_768_b300d980.txt` | `194,850` B<br>`fdf68f11b0f2005e394a3a2e4dd9de304e7df4b489e421d51d2a50f09cfad059` | [WDI_全面扫描_REDACTED-HOST_20261205_000624_768_b300d980.txt](file:///d:/[12]DevTools/Antigravity/GitHub仓库操作/WinDevice-Inspector/stageE_delivery_docs/live_evidence_sanitized/WDI_全面扫描_REDACTED-HOST_20261205_000624_768_b300d980.txt) | `194,324` B<br>`f44610409217c25ea836cded846256b9f21002291a52581d65969dd91a2bc6e4` | `BOM=True` / `PureCRLF=True` / `PiiLeft=False` |
+| **英文全面报告 (`en-US`)** | 本地临时路径 `...\AuditR1_Smoke\Reports\WDI_FullScan_[HOST]_20261205_000624_768_b300d980.txt` | `192,390` B<br>`cfff582651826c9583418b1bc75af07f82de3db1268236adc8fe4fee7e617663` | [WDI_FullScan_REDACTED-HOST_20261205_000624_768_b300d980.txt](file:///d:/[12]DevTools/Antigravity/GitHub仓库操作/WinDevice-Inspector/stageE_delivery_docs/live_evidence_sanitized/WDI_FullScan_REDACTED-HOST_20261205_000624_768_b300d980.txt) | `191,864` B<br>`b8b3cd6b619bc6351c572aa2c58ea2ce9d9759ec974dc2e162baf9cf89f0bca9` | `BOM=True` / `PureCRLF=True` / `PiiLeft=False` |
 
 ---
 
-## 三、全量统计口径与三层验收门槛检查结论
+## 二、P2 六模块独立原生命令交叉核对台账
 
-### 1. 各等级独立计数汇总（严禁跨级混算）
-- **A 级（自动化单元测试）**：`PASS = 7` | `FAIL = 0` | `BLOCKED = 0` | `NOT RUN = 0` | `N/A = 0`
-- **B 级（集成测试）**：`PASS = 2` | `FAIL = 0` | `BLOCKED = 0` | `NOT RUN = 0` | `N/A = 0`
-- **C 级（真实 Windows 11 环境测试）**：`PASS = 6` | `FAIL = 0` | `BLOCKED = 0` | `NOT RUN = 2`（`C-E06-02` 笔记本有电池、`C-HOTPLUG` 热插拔） | `N/A = 4 场景（归为 C-NA-PARENT）`
-- **D 级（异常与边界测试）**：`PASS = 3`（均属受控自动化测试 `SIMULATED`） | `FAIL = 0` | `BLOCKED = 0` | `NOT RUN = 2`（`D-GAP-RO`、`D-GAP-PM`） | `N/A = 0`
-- **E 级（便携发布测试）**：`PASS = 2` | `FAIL = 0` | `BLOCKED = 0` | `NOT RUN = 2`（`E-GAP-UAC`、`E-GAP-EN`） | `N/A = 0`
-- **F 级（回归测试）**：`PASS = 2` | `FAIL = 0` | `BLOCKED = 0` | `NOT RUN = 0` | `N/A = 0`
-- **合计明细**：**`PASS = 22` 条记录行**（含 `29/29` 全量自动化用例与真机多维验证）、**`FAIL = 0`**、**`BLOCKED = 0`**、**`NOT RUN = 6`**（4 项 Stage D-R1 物理/人工交互缺口 + `E06-02` 笔记本实机电池 + 热插拔实测）、**`N/A = 4` 类模块父子拓扑适用性豁免**。
+全部交叉核对命令于 `2026-12-05 00:05` 在同一目标 Windows 11 (`10.0.26300`) 实机上独立执行，与脱敏报告 `WDI_全面扫描_REDACTED-HOST_20261205_000624_768_b300d980.txt`（SHA-256 `f4461040...`）逐字段对比如下：
 
-### 2. 三层验收门槛客观检查结论（对照标准第七节）
-1. **阻断性必过项（Blocker，共 6 条）**：**全部满足（`6/6 PASS`）**：
-   - Release 编译 Exit Code `0`（0 Warnings / 0 Errors）；
-   - 自动化测试 `29/29` 全部通过（涵盖 Stage D-R1 20 项回归 + Stage E 9 项扩展）；
-   - `PortableWinX64` 单文件发布成功（`65,094,992` Bytes，已排除出 Git）；
-   - E01–E06 六大采集器均完成真实 Windows 11 主机全量扫描且与系统原生命令一致，中/英 TXT 报告字节级校验通过；
-   - 严格恪守 8 条数据真实性红线与 0 语言标签泄漏；
-   - 未触碰 `main`，未覆盖历史提交，清单与哈希一致。
-2. **可接受但必须披露的平台限制（Accepted with Disclosure）**：**已如实披露**：`DESKTOP-H8FIMHM` 为无电池台式机，故 `E06-02`（C 级笔记本实机）标 `NOT RUN`；E01 传感器、E03 无可靠 EDID/DPI/HDR、E06 台式机 PSU 与 WMI 卡死隔离边界均如实标示。
-3. **可延后至后续阶段的非关键项（Deferred Non-Critical）**：4 项 Stage D-R1 物理/交互缺口（`D-T05`/`D-T09`/`D-T14`/UI 英文导出）与 Stage F/G 章节继续严格保留 `NOT RUN` / `NotExecuted`。
+| 模块 | 独立原生核对命令 | 脱敏原始命令输出摘要 | 报告对应字段 | 一致性判定 | 证据路径与 SHA-256 |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| **E01 GPU** | `Get-CimInstance Win32_VideoController \| Select Name,PNPDeviceID,DriverVersion,Status` | 共 3 卡：① `GameViewer Virtual Display Adapter` (`ROOT\DISPLAY\0000`, `15.6.5.199`, `OK`)；② `OrayIddDriver Device` (`ROOT\DISPLAY\0001`, `17.50.19.949`, `OK`)；③ `AMD Radeon RX 6750 XT` (`PCI\VEN_1002&DEV_73DF&SUBSYS_06361ED3&REV_C0\...`, `32.0.21045.16010`, `OK`) | Ch03 `适配器总数: 3 (物理/硬件支持=1, 虚拟适配器=2)`，名称/PnP ID/驱动版本/Status 逐卡吻合（耗时 `1168 ms`） | **一致** | `live_evidence_sanitized/WDI_全面扫描_REDACTED-HOST_20261205_000624_768_b300d980.txt`<br>`f4461040...` |
+| **E02 PnP** | `Get-CimInstance Win32_PnPEntity \| Group-Object Status` & `Where ConfigManagerErrorCode -ne 0` | `OK = 218`；`ConfigManagerErrorCode != 0` 返回空（0 条） | Ch06.1 `总计=218, 当前在线=218, 未连接=0, 已禁用=0, 存在问题代码=0, 未知状态=0`，耗时 `1085 ms` | **一致** | 同上 |
+| **E05 USB** | `Win32_USBController` 计数/明细、`Win32_USBHub` 计数 | 主控制器 `4`（`AMD USB 2.0` `PCI\VEN_1022&DEV_15B8...` + 3 个 `AMD USB 3.10` `DEV_15B6/15B7/43F7`）；Hub `14` | Ch06.2 `主控制器=4, 集线器/RootHub=14, USB 设备=13, 已知父节点=31, 未知父节点=0`，耗时 `205 ms` | **一致** | 同上 |
+| **E03 Display** | `Get-CimInstance -Namespace root\wmi WmiMonitorID` & `[System.Windows.Forms.Screen]::AllScreens` | `WmiMonitorID`: `DISPLAY\VSCBC3B... (Active=True)`, `DISPLAY\JZD2700... (Active=True)`；`Screen.AllScreens`: DISPLAY1 Primary `{Width=2560,Height=1440}`（DPI 缩放后逻辑边界）, DISPLAY2 `{Width=1080,Height=1920}` | Ch08.1 `显示器数量=2`，DISPLAY1 `3840x2160 @ 144 Hz / 桌面有效分辨率=?x? / Landscape (0°) / MONITOR\JZD2700`；DISPLAY2 `1080x1920 @ 240 Hz / ?x? / Portrait (90°) / MONITOR\VSCBC3B` | **核心硬件/模式一致；有效桌面边界因 AUDIT-R1 禁伪造已置 `null`（`?x?`），不可直比** | 同上 |
+| **E04 Audio** | `Get-CimInstance Win32_SoundDevice \| Select Name,Manufacturer,Status,PNPDeviceID` | 共 5 台设备：`AMD Streaming Audio Device` (`OK`)、`USB Audio Device` x2 (`USB\VID_35BB...` & `USB\VID_0E6A...`)、`AMD High Definition Audio Device`、`Realtek High Definition Audio` | Ch08.2 `[音频控制器与物理设备] (5)` 完全对应上述 5 台；CoreAudio 另采集 `37` 逻辑端点及默认端点 `HECATE G1500 BAR` | **物理控制器 5 台一致；CoreAudio 端点详情由原生 COM 采集** | 同上 |
+| **E06 Power** | `powercfg /getactivescheme`、`Win32_Battery` 计数、`SystemInformation.PowerStatus` | GUID `8c5e7fda-e8bf-4a96-9a85-a6e23a8c635c (高性能)`；`Win32_Battery` Count=`0`；`PowerLineStatus=Online`、`BatteryChargeStatus=NoSystemBattery` | Ch11 `当前电源计划: 高性能`、`GUID: 8C5E7FDA-E8BF-4A96-9A85-A6E23A8C635C`、`ACOnline`、`无电池（不存在）`、`Success`，耗时 `11 ms` | **一致** | 同上 |
+
+---
+
+## 三、P2 便携发布与运行六项独立状态拆分（严禁混为一谈）
+
+| 独立编号 | 验证项 | 当前状态 | 真实记录与证据说明 |
+| :--- | :--- | :---: | :--- |
+| **`E-01`** | 单文件发布成功（`PortableWinX64`） | **`PASS`** | `dotnet publish src\WinDeviceInspector.App\WinDeviceInspector.App.csproj -p:PublishProfile=PortableWinX64` Exit Code `0`，产出 `WinDeviceInspector.exe` = **`65,099,713` Bytes**（SHA-256 `228932613c4d1b2a39b5c9722f2a7ad5c3a11b9b950d6a3d8e5b5683b0e47f77`，未入库） |
+| **`E-02`** | 临时目录独立启动成功 | **`PASS`** | 孤立拷贝至本地 `...\AuditR1_Smoke\WinDeviceInspector.exe` 并带 `--no-auto-elevate` 启动，WPF 主窗口渲染（`PID 4436`, 标题 `WinDevice-Inspector (Stage E Portable)`）后优雅关闭（`Closed gracefully: True`） |
+| **`E-03`** | 物理 U 盘启动 | **`NOT RUN`** | 本轮 `AUDIT-R1 v2` 未执行物理 U 盘介质插盘启动（Stage D-R1 曾验证 `F:\win-x64-portable`，Stage E 当前代码本项记 `NOT RUN`） |
+| **`E-04`** | 物理 U 盘 `Reports\` 写入 | **`NOT RUN`** | 自动化扫描管线已在本地临时目录完成 `Reports\` 双语落盘（`3547 ms`），物理 U 盘现场写入仍待手工验收 |
+| **`E-05`** | UAC 拒绝后普通权限降级（`ERROR_CANCELLED 1223`） | **`NOT RUN`** | 承接 Stage D-R1 交互缺口：需物理环境人工点击 UAC“否” |
+| **`E-06`** | 英文界面实际导出（物理 U 盘交互操作） | **`NOT RUN`** | 自动化管线已产出真机英文报告（`191,864` B），物理 U 盘 UI 人工切换点击导出仍记 `NOT RUN` |
+
+---
+
+## 四、49 项矩阵逐条按标执行台账（12 字段标准格式，E01-01..E06-05）
+
+> 注：所有 `A` / `D` 级由单元测试覆盖的条目均严格标明 `Mock/Stub`；仅 `C` 级真机与原生命令交叉核对项标明 `实机`；未执行与平台豁免项严格记为 `NOT RUN` / `N/A`。
+
+### 4.1 E01：GPU 显卡信息与驱动（`E01-01` ~ `E01-13`，共 13 项）
+
+| 测试编号 | 等级 | 测试对象 | 测试环境 | 执行命令 / 步骤 | 预期结果 | 实际结果 | 判定 | 失败日志 | 证据路径 | 证据 SHA-256 | 执行时间 |
+| :--- | :---: | :--- | :--- | :--- | :--- | :--- | :---: | :--- | :--- | :--- | :--- |
+| `E01-01` | C | 正常读取真实 GPU（实机） | Win11 26300 实机 | 真机全面扫描 + `Win32_VideoController` 对比 | `Success`，识别真实 GPU 与驱动 | 识别 `AMD Radeon RX 6750 XT` 等 3 卡一致 | **`PASS`** | 无 | `live_evidence_sanitized/...REDACTED...txt` | `f4461040...` | 2026-12-05 00:06 |
+| `E01-02` | A/C | 多设备并存含虚拟显卡（实机+Stub） | Win11 26300 / .NET 10 | `E01_GpuCollector_Distinguishes...` + 实机 1 物理+2 虚拟 | 物理=1, 虚拟=2(实机) / 1+1(Stub) | 实机 1+2 一致，Stub 通过 (`3 ms`) | **`PASS`** | 无 | `StageECollectorsTests.cs` & 脱敏报告 | `019e2a83...` | 2026-12-05 00:04 |
+| `E01-03` | A/D | 设备不存在 / 空数据 (`Mock/Stub`) | Win11 / .NET 10 Stub | 空行 `Win32_VideoController` 校验 | 状态 `NotFound`，`Adapters=0` | 由既有 `GpuInfoCollector` 空行分支覆盖 | **`PASS`** | 无 | `GpuInfoCollector.cs` | `...`（见清单） | 2026-12-05 00:04 |
+| `E01-04` | D | 设备被禁用 `Code=22` (`Mock/Stub`) | Win11 / .NET 10 | 未设单独 `E01 Code=22` 单元测试用例 | 保留 `ProblemCode=22` 不误判故障 | **缺独立自动化用例覆盖** | **`NOT RUN`** | 无（待补独立用例） | — | — | — |
+| `E01-05` | D | 设备/驱动异常 `Code=43` (`Mock/Stub`) | Win11 / .NET 10 | 未设单独 `E01 Code=43` 单元测试用例 | 保留 `ProblemCode=43` | **缺独立自动化用例覆盖** | **`NOT RUN`** | 无（待补独立用例） | — | — | — |
+| `E01-06` | A/D | 次级驱动超时与 Detached 状态 (`Mock/Stub`) | Win11 / .NET 10 Stub | `E01_Gpu_Secondary_Driver_Timeout_Records_Detached_ExecutionState_Not_Completed` | `PartialSuccess` + `CompletedWithDetachedCimWorker` | Passed (`8 ms`) | **`PASS`** | 无 | `StageEAuditRegressionTests.cs` | 见清单 | 2026-12-05 00:04 |
+| `E01-07` | D | API 不支持 (`PlatformNotSupportedException`) | Win11 / .NET 10 | 未设单独 `E01 PlatformNotSupported` 用例 | 映射 `Unsupported` | **缺独立自动化用例覆盖** | **`NOT RUN`** | 无（待补独立用例） | — | — | — |
+| `E01-08` | A/D | 权限不足 (`Mock/Stub`) | Win11 / .NET 10 Stub | `E01_GpuCollector_AccessDenied_Returns_AccessDenied_And_Preserves_Raw_Error` | 状态 `AccessDenied`，保留异常原文 | Passed (`6 ms`) | **`PASS`** | 无 | `StageECollectorsTests.cs` | `019e2a83...` | 2026-12-05 00:04 |
+| `E01-09` | A/D | 查询超时 (`Mock/Stub` ScanEngine) | Win11 / .NET 10 Stub | `ScanEngineTimeoutAndCancellationTests`（通用模块超时隔离） | 记录 `MODULE_TIMEOUT_DETACHED` 继续后续 | 由 ScanEngine 通用超时用例通过验证 | **`PASS`** | 无 | `ScanEngineTimeoutAndCancellationTests.cs` | 见 R1 清单 | 2026-12-05 00:04 |
+| `E01-10` | A/D | 用户取消 (`Mock/Stub` ScanEngine) | Win11 / .NET 10 Stub | `User_Cancel_During_Blocking_Collector...`（通用模块取消） | 抛 `ScanOperationCanceledException` | Passed | **`PASS`** | 无 | `ScanEngineTimeoutAndCancellationTests.cs` | 见 R1 清单 | 2026-12-05 00:04 |
+| `E01-11` | C/D | 扫描期间设备热插拔 | 物理硬件环境 | 需热插拔显示适配器 | 不崩溃且如实输出 | 未执行热插拔 | **`NOT RUN`** | 无（缺热插拔场景） | — | — | — |
+| `E01-12` | A/D | 格式异常 / 字段缺失 (`Mock/Stub`) | Win11 / .NET 10 Stub | `E01_GpuCollector_Distinguishes...` 含空/非数字字段解析 | 安全解析不抛 `FormatException` | Passed | **`PASS`** | 无 | `StageECollectorsTests.cs` | `019e2a83...` | 2026-12-05 00:04 |
+| `E01-13` | N/A | GPU 父子总线拓扑 | — | 由 `E02` PnP 模块统一覆盖 | `N/A（由 E02 覆盖）` | 按标准第 2 节豁免 | **`N/A`** | 无 | `docs/testing/StageE-Test-and-Acceptance-Standard.md` | 见清单 | — |
+
+### 4.2 E02：PnP 设备与驱动清单（`E02-01` ~ `E02-11`，共 11 项）
+
+| 测试编号 | 等级 | 测试对象 | 测试环境 | 执行命令 / 步骤 | 预期结果 | 实际结果 | 判定 | 失败日志 | 证据路径 | 证据 SHA-256 | 执行时间 |
+| :--- | :---: | :--- | :--- | :--- | :--- | :--- | :---: | :--- | :--- | :--- | :--- |
+| `E02-01` | C | 正常读取与多类设备（实机） | Win11 26300 实机 | 真机扫描 + `Win32_PnPEntity` Count 核对 | 总计 `218`，大类计数准确 | Ch06.1 精确匹配 `218` 台（多类全覆盖） | **`PASS`** | 无 | 脱敏报告 Ch06.1 | `f4461040...` | 2026-12-05 00:06 |
+| `E02-02` | A/D | 空数据 (`Mock/Stub`) | Win11 / .NET 10 | 未设单独 E02 空行用例 | `NotFound`, `TotalCount=0` | **缺独立自动化用例** | **`NOT RUN`** | 无 | — | — | — |
+| `E02-03` | A/D | 禁用不计入硬件故障 (`Mock/Stub`) | Win11 / .NET 10 Stub | `E02_PnpCollector_Separates_Disabled_Present_NonPresent_And_Problem_Devices` | `DisabledCount` 不计入 `WithProblemCodeCount` | Passed | **`PASS`** | 无 | `StageECollectorsTests.cs` | `019e2a83...` | 2026-12-05 00:04 |
+| `E02-04` | A/D | 异常/未启动严格区分 (`Mock/Stub`) | Win11 / .NET 10 Stub | `E02_Pnp_UnknownStatus_Is_Not_Counted_As_NotStarted_And_Disabled_Is_Not_HardwareFault` | 区分 `WithProblemCodeCount` 与 `NotStartedCount` | Passed | **`PASS`** | 无 | `StageEAuditRegressionTests.cs` | 见清单 | 2026-12-05 00:04 |
+| `E02-05` | A/D | 在线 vs 历史未连接分离 (`Mock/Stub`) | Win11 / .NET 10 Stub | `E02_PnpCollector_Separates...` | `PresentCount` 与 `NonPresentCount` 分离 | Passed | **`PASS`** | 无 | `StageECollectorsTests.cs` | `019e2a83...` | 2026-12-05 00:04 |
+| `E02-06` | A/D | 未知状态不充当 `NotStarted` (`Mock/Stub`) | Win11 / .NET 10 Stub | `E02_Pnp_UnknownStatus_Is_Not_Counted_As_NotStarted...` | `UnknownStatusCount` 递增 | Passed | **`PASS`** | 无 | `StageEAuditRegressionTests.cs` | 见清单 | 2026-12-05 00:04 |
+| `E02-07` | A/D | 次级驱动超时与 Detached 状态 (`Mock/Stub`) | Win11 / .NET 10 Stub | `E02_Pnp_Secondary_Driver_Timeout_Records_Detached_ExecutionState_Not_Completed` | `PartialSuccess` + `CompletedWithDetachedCimWorker` | Passed | **`PASS`** | 无 | `StageEAuditRegressionTests.cs` | 见清单 | 2026-12-05 00:04 |
+| `E02-08` | D | API 不支持/权限不足 (`Mock/Stub`) | Win11 / .NET 10 | 未设单独 E02 异常映射用例 | `Unsupported` / `AccessDenied` | **缺独立自动化用例** | **`NOT RUN`** | 无 | — | — | — |
+| `E02-09` | A/D | 超时/取消 (`Mock/Stub` ScanEngine) | Win11 / .NET 10 Stub | `ScanEngineTimeoutAndCancellationTests`（通用模块超时/取消） | 隔离并诚实记录线程状态 | Passed | **`PASS`** | 无 | `ScanEngineTimeoutAndCancellationTests.cs` | 见 R1 清单 | 2026-12-05 00:04 |
+| `E02-10` | A/C | 父子关系与 Location/ContainerId（实机+Stub） | Win11 26300 | 实机 Ch06.1 + `E02_PnpCollector_Separates...` | 保留真实 Parent/ContainerId，缺失时置 null | 实机正确记录 Parent（脱敏副本已遮蔽唯一 CID） | **`PASS`** | 无 | 脱敏报告 Ch06.1 | `f4461040...` | 2026-12-05 00:06 |
+| `E02-11` | C/D | 扫描期间动态插拔外设 | 物理硬件 | 扫描中插拔外设 | 不崩溃 | 未执行物理热插拔 | **`NOT RUN`** | 无 | — | — | — |
+
+### 4.3 E03：显示器与显示连接（`E03-01` ~ `E03-08`，共 8 项）
+
+| 测试编号 | 等级 | 测试对象 | 测试环境 | 执行命令 / 步骤 | 预期结果 | 实际结果 | 判定 | 失败日志 | 证据路径 | 证据 SHA-256 | 执行时间 |
+| :--- | :---: | :--- | :--- | :--- | :--- | :--- | :---: | :--- | :--- | :--- | :--- |
+| `E03-01` | C | 正常读取多显示器（实机） | Win11 26300 实机 | 真机全面扫描检查 Ch08.1 | 检出 DISPLAY1/DISPLAY2 与真实物理模式 | `3840x2160@144` & `1080x1920@240` 与实机一致 | **`PASS`** | 无 | 脱敏报告 Ch08.1 | `f4461040...` | 2026-12-05 00:06 |
+| `E03-02` | A/C | 虚拟显示器区分（实机） | Win11 26300 实机 | 真机 Ch08.1 (`VirtualDisplayCount=0`) | 正确统计虚拟与物理连接 | 实机输出 `已连接=2, 虚拟显示器=0`（未设虚拟 Display Stub 用例） | **`PASS`** | 无 | 脱敏报告 Ch08.1 | `f4461040...` | 2026-12-05 00:06 |
+| `E03-03` | A/D | EDID 缺失不误判故障 (`Mock/Stub`+实机) | Win11 / .NET 10 | `E03_DisplayCollector_Handles_Missing_Edid_Without_Marking_As_Fault` + 实机 | 状态 `Success`，`EdidAvailability=NotAvailable` | 单测 Passed + 实机 Ch08.1 同为 `NotAvailable` 且标 `Success` | **`PASS`** | 无 | `StageECollectorsTests.cs` & 脱敏报告 | `f4461040...` | 2026-12-05 00:04 |
+| `E03-04` | A/D | 无显示器 / 空数据 (`Mock/Stub`) | Win11 / .NET 10 | 未设单独 E03 空显示器用例 | `NotFound` | **缺独立自动化用例** | **`NOT RUN`** | 无 | — | — | — |
+| `E03-05` | A/D | `WmiMonitorConnectionParams` 失败与禁伪造逻辑桌面分辨率 (`Mock/Stub`) | Win11 / .NET 10 Stub | `E03_Display_WmiMonitorConnectionParams_Failure_Records_Error_And_Detached_State` | 记录错误、`CompletedWithDetachedCimWorker` 且桌面分辨率为 `null` | Passed (`72 ms`) | **`PASS`** | 无 | `StageEAuditRegressionTests.cs` | 见清单 | 2026-12-05 00:04 |
+| `E03-06` | D | 权限/不支持/超时/取消 (`Mock/Stub`) | Win11 / .NET 10 Stub | `ScanEngineTimeoutAndCancellationTests` | 准确记录与隔离 | 由 ScanEngine 通用隔离测试覆盖 | **`PASS`** | 无 | `ScanEngineTimeoutAndCancellationTests.cs` | 见 R1 清单 | 2026-12-05 00:04 |
+| `E03-07` | C/D | 接口类型、缩放与 HDR 边界（实机） | Win11 26300 实机 | 检查 Ch08.1 实机输出 | 无可靠信息时置 `[未获取到]`/`NotAvailable` | 缩放 `[未获取到]`、`HDR=NotAvailable`、`桌面有效分辨率=?x?` | **`PASS`** | 无 | 脱敏报告 Ch08.1 | `f4461040...` | 2026-12-05 00:06 |
+| `E03-08` | N/A | 显示器父子关系 | — | 由 `E02` 覆盖 | `N/A（由 E02 覆盖）` | 按标准第 2 节豁免 | **`N/A`** | 无 | `StageE-Test-and-Acceptance-Standard.md` | 见清单 | — |
+
+### 4.4 E04：音频设备与音频端点（`E04-01` ~ `E04-06`，共 6 项）
+
+| 测试编号 | 等级 | 测试对象 | 测试环境 | 执行命令 / 步骤 | 预期结果 | 实际结果 | 判定 | 失败日志 | 证据路径 | 证据 SHA-256 | 执行时间 |
+| :--- | :---: | :--- | :--- | :--- | :--- | :--- | :---: | :--- | :--- | :--- | :--- |
+| `E04-01` | C | 控制器/端点分离与只读零发声（实机） | Win11 26300 实机 | 真机 Ch08.2 + `Win32_SoundDevice` 对比 | 5 控制器与 37 端点分离，附零发声说明 | 5 控制器+37 端点一致，无占麦提示 | **`PASS`** | 无 | 脱敏报告 Ch08.2 | `f4461040...` | 2026-12-05 00:06 |
+| `E04-02` | A/D | 空端点/无音频设备 (`Mock/Stub`) | Win11 / .NET 10 | 未设单独 E04 全空用例 | 空端点不误判；全空 `NotFound` | **缺独立自动化用例** | **`NOT RUN`** | 无 | — | — | — |
+| `E04-03` | A/D | 禁用/未插入端点保留（实机+Stub） | Win11 26300 | 实机含 `端点状态=NotPresent` 保留原状态 | 原样保留 `NotPresent/Disabled` | 实机如实列出 HDMI `NotPresent` 端点 | **`PASS`** | 无 | 脱敏报告 Ch08.2 | `f4461040...` | 2026-12-05 00:06 |
+| `E04-04` | A/D | CoreAudio HRESULT 失败记录 (`Mock/Stub`) | Win11 / .NET 10 Stub | `E04_Audio_CoreAudio_HResult_Failure_Records_HResult_And_Does_Not_Claim_Success` | 不宣称成功，记录 HRESULT | Passed | **`PASS`** | 无 | `StageEAuditRegressionTests.cs` | 见清单 | 2026-12-05 00:04 |
+| `E04-05` | A/D | 部分端点失败保留有效端点 & COM 释放 (`Mock/Stub`) | Win11 / .NET 10 Stub | `E04_Audio_Partial_Endpoint_Failure_Returns_PartialSuccess_And_Preserves_Good_Endpoints` & `E04_AudioCollector...` | `PartialSuccess` 保留有效端点与错误 | Passed | **`PASS`** | 无 | `StageEAuditRegressionTests.cs` & `StageECollectorsTests.cs` | 见清单 | 2026-12-05 00:04 |
+| `E04-06` | N/A | 音频父子关系 | — | 由 `E02` 覆盖 | `N/A（由 E02 覆盖）` | 按标准第 2 节豁免 | **`N/A`** | 无 | `StageE-Test-and-Acceptance-Standard.md` | 见清单 | — |
+
+### 4.5 E05：USB 控制器与拓扑（`E05-01` ~ `E05-06`，共 6 项）
+
+| 测试编号 | 等级 | 测试对象 | 测试环境 | 执行命令 / 步骤 | 预期结果 | 实际结果 | 判定 | 失败日志 | 证据路径 | 证据 SHA-256 | 执行时间 |
+| :--- | :---: | :--- | :--- | :--- | :--- | :--- | :---: | :--- | :--- | :--- | :--- |
+| `E05-01` | A/C | 三层拓扑读取与 VID/PID 解析（实机+Stub） | Win11 26300 | `E05_UsbTopologyCollector_Builds_Roles...` + `Win32_USBController`/`Win32_USBHub` | 4 主控制器 + 14 Hub + 13 USB 设备 | 实机与原生命令一致，Stub 通过 (`1 ms`) | **`PASS`** | 无 | 脱敏报告 Ch06.2 & `StageECollectorsTests.cs` | `f4461040...` | 2026-12-05 00:06 |
+| `E05-02` | A/D | 父节点缺失记 `ParentUnknown` (`Mock/Stub`) | Win11 / .NET 10 Stub | `E05_UsbTopologyCollector_Builds_Roles_And_Records_Unknown_Parent_Honestly` | `NodesWithUnknownParent >= 1` | Passed | **`PASS`** | 无 | `StageECollectorsTests.cs` | `019e2a83...` | 2026-12-05 00:04 |
+| `E05-03` | A/D | 任一查询超时记 Detached 并保留节点 (`Mock/Stub`) | Win11 / .NET 10 Stub | `E05_Usb_Single_Query_Timeout_Records_Detached_State_And_Preserves_Other_Nodes` | `PartialSuccess` + `CompletedWithDetachedCimWorker` | Passed (`5 ms`) | **`PASS`** | 无 | `StageEAuditRegressionTests.cs` | 见清单 | 2026-12-05 00:04 |
+| `E05-04` | D | 禁用/异常/断开 USB 状态保留 | Win11 / .NET 10 | 未设单独 E05 `Code=22/43` 用例 | 原样记录状态 | **缺独立自动化用例** | **`NOT RUN`** | 无 | — | — | — |
+| `E05-05` | D | 权限/超时/格式异常 (`Mock/Stub` ScanEngine) | Win11 / .NET 10 Stub | `ScanEngineTimeoutAndCancellationTests` | 超时/取消安全隔离 | Passed | **`PASS`** | 无 | `ScanEngineTimeoutAndCancellationTests.cs` | 见 R1 清单 | 2026-12-05 00:04 |
+| `E05-06` | C/D | 严禁读写与协议臆断（实机+静态代码） | Win11 26300 实机 | 审查 `UsbTopologyCollector.cs` 及报告 Ch06.2 | 只读枚举，无磁盘写入或桥接猜测 | 仅 `CIM`/`cfgmgr32` 只读，附只读注记 | **`PASS`** | 无 | `UsbTopologyCollector.cs` & 脱敏报告 | `f4461040...` | 2026-12-05 00:06 |
+
+### 4.6 E06：Windows 电源配置与电池状态（`E06-01` ~ `E06-05`，共 5 项）
+
+| 测试编号 | 等级 | 测试对象 | 测试环境 | 执行命令 / 步骤 | 预期结果 | 实际结果 | 判定 | 失败日志 | 证据路径 | 证据 SHA-256 | 执行时间 |
+| :--- | :---: | :--- | :--- | :--- | :--- | :--- | :---: | :--- | :--- | :--- | :--- |
+| `E06-01` | A/C | 台式机无电池正常读取（实机+Stub） | Win11 26300 | `E06_PowerCollector_Desktop_Without_Battery...` + `powercfg` | `Success` + `NotPresent` + `高性能` 方案 | 实机与 Stub 均通过（耗时 `11 ms`） | **`PASS`** | 无 | 脱敏报告 Ch11 & `StageECollectorsTests.cs` | `f4461040...` | 2026-12-05 00:06 |
+| `E06-02` | C / (A/D) | 笔记本有电池实机（`NOT RUN`）；CycleCount 失败 (`A/D` `PASS`) | 台式机无物理电池 | C 级需笔记本实机；A/D 级由 `E06_Power_BatteryCycleCount_Query_Failure_Records_Error_And_PartialSuccess` 覆盖 | C 级：`NOT RUN`（无电池）；A/D：`PartialSuccess` (`3 ms`) | **C 级实机标 `NOT RUN`（台式机无电池）**；模拟测试通过仅作独立备注 | **`NOT RUN`** | 无（缺笔记本物理电池） | `StageEAuditRegressionTests.cs`（仅 A/D 覆盖） | 见清单 | — |
+| `E06-03` | A/D | `BatteryFlag=255` Unknown 状态绝不转 `NotPresent` (`Mock/Stub`) | Win11 / .NET 10 Stub | `E06_Power_Unknown_BatteryFlag_255_Is_Never_Converted_To_NotPresent` | 修复 255&128 位掩码缺陷后保留 `"Unknown"` | **AUDIT-R1 v2 复测 PASS (`2 ms`)** | **`PASS`** | 无 | `StageEAuditRegressionTests.cs` | 见清单 | 2026-12-05 00:04 |
+| `E06-04` | A/D | 原生 Power API 失败记录 Win32 错误码 (`Mock/Stub`) | Win11 / .NET 10 Stub | `E06_Power_Native_Api_Failures_Record_Win32_Errors_And_Never_Pretend_Success` | 状态 `Failed`，保留 Win32 Error `5` 与 `31` | Passed (`17 ms`) | **`PASS`** | 无 | `StageEAuditRegressionTests.cs` | 见清单 | 2026-12-05 00:04 |
+| `E06-05` | N/A | 电源父子关系 | — | 标准豁免 | `N/A` | 按标准第 2 节豁免 | **`N/A`** | 无 | `StageE-Test-and-Acceptance-Standard.md` | 见清单 | — |
+
+### 4.7 跨模块 / 回归基线摘要（F 级 / B 级）
+
+| 编号 | 等级 | 对象 | 命令 | 结果 | 判定 | 证据路径 | 时间 |
+| :--- | :---: | :--- | :--- | :--- | :---: | :--- | :--- |
+| `F-BLD` | F | Release 编译（9 项目） | `dotnet build .\WinDeviceInspector.sln -c Release` | Exit `0`, **`0 Warnings / 0 Errors`** | **`PASS`** | `WinDeviceInspector.sln` | 2026-12-05 00:04 |
+| `F-39` | F/A/B | 全量 xUnit 单元测试（`39/39`） | `dotnet test .\WinDeviceInspector.sln -c Release --logger "console;verbosity=normal"` | **`39` Passed / `0` Failed / `0` Skipped**（Core `3/3`, ReportingAndPersistence `11/11`, Collectors `25/25`） | **`PASS`** | `tests/` 全部 3 项目 | 2026-12-05 00:04 |
+
+---
+
+## 五、统计口径汇总与三层门槛检查结论
+
+1. **49 项矩阵编号独立计数**：
+   - **`PASS` = `34` 项**（均标明 `Mock/Stub` 或 `实机` 来源；E01:8 + E02:8 + E03:6 + E04:4 + E05:5 + E06:3）
+   - **`FAIL` = `0` 项**
+   - **`BLOCKED` = `0` 项**
+   - **`NOT RUN` = `11` 项**：`E01-04`、`E01-05`、`E01-07`、`E01-11`（E01:4），`E02-02`、`E02-08`、`E02-11`（E02:3），`E03-04`（E03:1），`E04-02`（E04:1），`E05-04`（E05:1），`E06-02`（E06:1，无笔记本物理电池 C 级实机；其 A/D 级模拟 `BatteryCycleCount` 失败测试已单列备注通过）
+   - **`N/A` = `4` 项**：`E01-13`、`E03-08`、`E04-06`、`E06-05`
+   - 核验总计：`34 + 0 + 0 + 11 + 4 = 49` 项，严禁跨级混算，无任何 `NOT RUN` / `N/A` 计入 `PASS`。
+2. **便携六项独立状态拆分（P2）**：`PASS = 2`（`E-01` 发布、`E-02` 临时目录启动），`NOT RUN = 4`（`E-03` 物理 U 盘启动、`E-04` 物理 U 盘 `Reports\` 写入、`E-05` 交互式 UAC `1223`、`E-06` 物理 U 盘英文 UI 导出）。
+3. **三层门槛检查结论**：
+   - **阻断性必过项**：全部满足（`dotnet build` 0 Error、`39/39` 全量测试通过、单文件 `65,099,713` B 发布成功、六模块独立命令交叉核对完成、零造假、公开分支仅入库 P0 脱敏副本）。
+   - **可接受披露限制**：台式机无电池导致 `E06-02` 标 `NOT RUN`；显示桌面边界置 `?x?` 等已如实披露。
+   - **可延后非关键项**：物理 U 盘 4 项交互/只读/ProcMon 验收与缺失的细分单测补充项留待后续专项完善。

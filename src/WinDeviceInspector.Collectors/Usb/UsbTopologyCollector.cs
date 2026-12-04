@@ -67,7 +67,9 @@ public sealed partial class UsbTopologyCollector : IDiagnosticCollectorModule
                 errors.Add(new CollectionErrorDetail
                 {
                     DataSource = src,
-                    ErrorCode = o.TimedOut ? "CIM_USB_TIMEOUT" : $"CIM_USB_{st.ToString().ToUpperInvariant()}",
+                    ErrorCode = o.TimedOut
+                        ? (o.BackgroundWorkerStillRunning ? "CIM_USB_TIMEOUT_DETACHED" : "CIM_USB_TIMEOUT")
+                        : $"CIM_USB_{st.ToString().ToUpperInvariant()}",
                     RawErrorMessage = o.Error.Message,
                     ExceptionType = o.Error.GetType().FullName,
                     HResult = o.Error.HResult
@@ -176,7 +178,11 @@ public sealed partial class UsbTopologyCollector : IDiagnosticCollectorModule
             StartedAtUtc = startedUtc,
             EndedAtUtc = DateTimeOffset.UtcNow,
             Privilege = privilege,
-            ExecutionState = "Completed",
+            ExecutionState = (ctrlOutcome.BackgroundWorkerStillRunning || hubOutcome.BackgroundWorkerStillRunning || pnpOutcome.BackgroundWorkerStillRunning)
+                ? (status == CollectionItemStatus.Failed ? "DetachedBackgroundWorkerStillRunning" : "CompletedWithDetachedCimWorker")
+                : (ctrlOutcome.TimedOut || hubOutcome.TimedOut || pnpOutcome.TimedOut)
+                    ? (status == CollectionItemStatus.Failed ? "TimedOut" : "CompletedWithTimeout")
+                    : (status == CollectionItemStatus.Failed ? "Faulted" : "Completed"),
             ParsedData = dto,
             Errors = errors.ToImmutable(),
             Notes = notes.ToImmutable()

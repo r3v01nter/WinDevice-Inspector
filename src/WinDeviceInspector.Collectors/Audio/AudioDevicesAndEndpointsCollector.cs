@@ -9,7 +9,7 @@ using WinDeviceInspector.Core.Models;
 namespace WinDeviceInspector.Collectors.Audio;
 
 /// <summary>
-/// E04 音频设备与音频端点采集器：区分音频控制器/物理设备与逻辑端点，全程只读（不播放声音、不录音）。
+/// E04 音频设备与音频端点采集器：区分音频控制器/物理设备与逻辑端点，全程只读并完整保留 COM HRESULT 与次级查询超时状态。
 /// </summary>
 public sealed class AudioDevicesAndEndpointsCollector : IDiagnosticCollectorModule
 {
@@ -57,14 +57,34 @@ public sealed class AudioDevicesAndEndpointsCollector : IDiagnosticCollectorModu
             errors.Add(new CollectionErrorDetail
             {
                 DataSource = "CIM:Win32_SoundDevice",
-                ErrorCode = soundOutcome.TimedOut ? "CIM_SOUND_TIMEOUT" : "CIM_SOUND_FAILED",
+                ErrorCode = soundOutcome.TimedOut
+                    ? (soundOutcome.BackgroundWorkerStillRunning ? "CIM_SOUND_TIMEOUT_DETACHED" : "CIM_SOUND_TIMEOUT")
+                    : "CIM_SOUND_FAILED",
                 RawErrorMessage = soundOutcome.Error.Message,
                 ExceptionType = soundOutcome.Error.GetType().FullName,
                 HResult = soundOutcome.Error.HResult
             });
         }
 
-        if (!epOutcome.Succeeded && epOutcome.Error is not null)
+        if (!drvOutcome.Succeeded && drvOutcome.Error is not null)
+        {
+            errors.Add(new CollectionErrorDetail
+            {
+                DataSource = "CIM:Win32_PnPSignedDriver(Audio)",
+                ErrorCode = drvOutcome.TimedOut
+                    ? (drvOutcome.BackgroundWorkerStillRunning ? "CIM_AUDIO_DRIVER_TIMEOUT_DETACHED" : "CIM_AUDIO_DRIVER_TIMEOUT")
+                    : "CIM_AUDIO_DRIVER_FAILED",
+                RawErrorMessage = drvOutcome.Error.Message,
+                ExceptionType = drvOutcome.Error.GetType().FullName,
+                HResult = drvOutcome.Error.HResult
+            });
+        }
+
+        if (!epOutcome.Errors.IsDefaultOrEmpty)
+        {
+            errors.AddRange(epOutcome.Errors);
+        }
+        else if (!epOutcome.Succeeded && epOutcome.Error is not null)
         {
             var epSt = NativeErrorClassifier.ClassifyException(NativeApiNamespace.ComOrWmi, epOutcome.Error);
             errors.Add(new CollectionErrorDetail
@@ -117,14 +137,23 @@ public sealed class AudioDevicesAndEndpointsCollector : IDiagnosticCollectorModu
             DefaultRecordingEndpointName = epOutcome.DefaultRecordingName
         };
 
+        bool anyDetached = soundOutcome.BackgroundWorkerStillRunning || drvOutcome.BackgroundWorkerStillRunning;
+        bool anyTimedOut = soundOutcome.TimedOut || drvOutcome.TimedOut;
         var anyData = devices.Count > 0 || epOutcome.Endpoints.Length > 0;
-        var status = !soundOutcome.Succeeded && !epOutcome.Succeeded
+
+        var status = !soundOutcome.Succeeded && !epOutcome.Succeeded && !anyData
             ? CollectionItemStatus.Failed
             : !anyData && errors.Count == 0
                 ? CollectionItemStatus.NotFound
-                : errors.Count > 0
+                : errors.Count > 0 || epOutcome.PartialData
                     ? CollectionItemStatus.PartialSuccess
                     : CollectionItemStatus.Success;
+
+        var execState = anyDetached
+            ? (status == CollectionItemStatus.Failed ? "DetachedBackgroundWorkerStillRunning" : "CompletedWithDetachedCimWorker")
+            : anyTimedOut
+                ? (status == CollectionItemStatus.Failed ? "TimedOut" : "CompletedWithTimeout")
+                : (status == CollectionItemStatus.Failed ? "Faulted" : "Completed");
 
         return new ModuleExecutionResult
         {
@@ -137,7 +166,7 @@ public sealed class AudioDevicesAndEndpointsCollector : IDiagnosticCollectorModu
             StartedAtUtc = startedUtc,
             EndedAtUtc = DateTimeOffset.UtcNow,
             Privilege = privilege,
-            ExecutionState = "Completed",
+            ExecutionState = execState,
             ParsedData = dto,
             Errors = errors.ToImmutable(),
             Notes = notes.ToImmutable()

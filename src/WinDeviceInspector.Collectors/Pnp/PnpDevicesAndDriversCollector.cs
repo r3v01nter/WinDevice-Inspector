@@ -91,7 +91,9 @@ public sealed class PnpDevicesAndDriversCollector : IDiagnosticCollectorModule
             errors.Add(new CollectionErrorDetail
             {
                 DataSource = "CIM:Win32_PnPSignedDriver",
-                ErrorCode = drvOutcome.TimedOut ? "CIM_PNPDRIVER_TIMEOUT" : "CIM_PNPDRIVER_FAILED",
+                ErrorCode = drvOutcome.TimedOut
+                    ? (drvOutcome.BackgroundWorkerStillRunning ? "CIM_PNPDRIVER_TIMEOUT_DETACHED" : "CIM_PNPDRIVER_TIMEOUT")
+                    : "CIM_PNPDRIVER_FAILED",
                 RawErrorMessage = drvOutcome.Error.Message,
                 ExceptionType = drvOutcome.Error.GetType().FullName,
                 HResult = drvOutcome.Error.HResult
@@ -112,16 +114,24 @@ public sealed class PnpDevicesAndDriversCollector : IDiagnosticCollectorModule
             bool? isPresent = GetBool(row, "Present") ?? (cfg is { Found: true } ? cfg.IsPresent : null);
             int? prob = GetInt(row, "ConfigManagerErrorCode") ?? (cfg is { Found: true } ? (int)cfg.ProblemCode : null);
             var statusRaw = GetStr(row, "Status");
+            // Mutually clear classification definitions:
+            // - isDisabled: ProblemCode == 22 (CM_PROB_DISABLED); never counted as hardware fault or NotStarted.
+            // - isUnknownStatus: neither Status nor ProblemCode available; never counted as NotStarted.
+            // - hasNonDisabledProblem: ProblemCode is known, non-zero, and not CM_PROB_DISABLED.
+            // - isStarted: Present == true and ProblemCode == 0.
+            // - isNotStarted: Present == true, status is known (not UnknownStatus), not Disabled, and not Started.
             bool isDisabled = prob == CM_PROB_DISABLED;
+            bool isUnknownStatus = string.IsNullOrWhiteSpace(statusRaw) && !prob.HasValue;
             bool isStarted = prob == 0 && isPresent == true;
+            bool hasNonDisabledProblem = prob.HasValue && prob.Value != 0 && !isDisabled;
 
             if (isPresent == true) presentCount++;
             else if (isPresent == false) nonPresentCount++;
 
             if (isDisabled) disabledCount++;
-            if (!isStarted && isPresent == true && !isDisabled) notStartedCount++;
-            if (prob.HasValue && prob.Value != 0 && !isDisabled) problemCount++;
-            if (string.IsNullOrWhiteSpace(statusRaw) && !prob.HasValue) unknownStatusCount++;
+            if (isUnknownStatus) unknownStatusCount++;
+            if (hasNonDisabledProblem) problemCount++;
+            if (isPresent == true && !isDisabled && !isUnknownStatus && !isStarted) notStartedCount++;
 
             var pnpClass = GetStr(row, "PNPClass");
             var category = ClassifyCategory(devId, pnpClass);
@@ -183,7 +193,11 @@ public sealed class PnpDevicesAndDriversCollector : IDiagnosticCollectorModule
             StartedAtUtc = startedUtc,
             EndedAtUtc = DateTimeOffset.UtcNow,
             Privilege = privilege,
-            ExecutionState = "Completed",
+            ExecutionState = drvOutcome.BackgroundWorkerStillRunning
+                ? "CompletedWithDetachedCimWorker"
+                : drvOutcome.TimedOut
+                    ? "CompletedWithTimeout"
+                    : "Completed",
             ParsedData = dto,
             Errors = errors.ToImmutable()
         };

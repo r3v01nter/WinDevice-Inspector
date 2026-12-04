@@ -1,0 +1,1638 @@
+﻿================================================================================
+WinDevice-Inspector 诊断证据报告
+================================================================================
+[报告元数据]
+计算机名称               : [REDACTED_HOST]
+扫描模式                : 全面扫描
+报告语言                : 简体中文 (zh-CN)
+扫描标识                : b300d980-feb3-4548-bb5c-7d5bbf8bc841
+开始时间(本地)            : 2026-12-05 00:06:24 +08:00
+结束时间(本地)            : 2026-12-05 00:06:28 +08:00
+总耗时                 : 3547 ms
+目标时区                : China Standard Time (UTC+08:00)
+开始时间(UTC)           : 2026-12-04T16:06:24Z
+结束时间(UTC)           : 2026-12-04T16:06:28Z
+执行权限                : 普通用户权限
+软件版本                : 0.2.0-stageE-expanded
+便携根目录               : C:\Users\[REDACTED_USER]\.gemini\antigravity\brain\538fed3f-ec47-4967-b3c6-ef6643eaf9fb\scratch\AuditR1_Smoke
+
+================================================================================
+[目录索引]
+================================================================================
+[01] 计算机基本信息与当前硬件环境
+[02] 处理器信息
+[03] 显卡信息与驱动
+[04] 主板与 BIOS
+[05] 内存信息
+[06] PnP 设备、驱动与 USB 拓扑
+[07] 存储与磁盘管理
+[08] 显示器与音频设备
+[09] 网络配置
+[10] Windows 系统设置
+[11] 电源管理与电池状态
+[12] Windows 安全
+[13] 系统错误与事件记录
+[14] 采集完整性与数据来源
+
+================================================================================
+[01] 计算机基本信息与当前硬件环境
+================================================================================
+采集状态                : 成功
+数据来源                : Environment + CIMv2 (Win32_OperatingSystem, Win32_ComputerSystem, Win32_Processor, Win32_BaseBoard, Win32_BIOS)
+采集耗时                : 102 ms
+执行状态                : 已完成
+计算机名称               : [REDACTED_HOST]
+操作系统                : Microsoft Windows 11 专业版
+系统版本/Build          : 10.0.26300 / 26300
+系统架构                : 64 位
+当前权限                : 普通用户权限
+
+================================================================================
+[02] 处理器信息
+================================================================================
+采集状态                : 成功
+处理器名称               : AMD Ryzen 5 7500F 6-Core Processor             
+核心/逻辑处理器            : 6 / 12
+基准频率 (MHz)          : 5201
+
+================================================================================
+[03] 显卡信息与驱动
+================================================================================
+采集状态                : 成功
+数据来源                : CIMv2 (Win32_VideoController, Win32_PnPSignedDriver) + CfgMgr32
+采集耗时                : 1168 ms
+执行状态                : 已完成
+适配器总数               : 3 (物理/硬件支持=1, 虚拟适配器=2)
+  [显卡适配器 #1]
+    设备名称              : GameViewer Virtual Display Adapter
+    适配器分类             : 虚拟显示适配器 (VirtualDisplayAdapter)
+    厂商                : GameViewer
+    PnP 设备 ID         : ROOT\DISPLAY\0000
+    设备实例路径            : ROOT\DISPLAY\0000
+    PCI 标识            : VEN=[未获取到] DEV=[未获取到] SUBSYS=[未获取到] REV=[未获取到]
+    Hardware IDs      : Root\GameViewerIddDriver
+    Compatible IDs    : [未获取到]
+    驱动提供商             : GameViewer
+    驱动版本/日期           : 15.6.5.199 / 20260228000000.000000-000
+    INF 文件            : oem25.inf
+    设备状态/加载状态         : OK / OffLine
+    问题代码              : 0
+  [显卡适配器 #2]
+    设备名称              : OrayIddDriver Device
+    适配器分类             : 虚拟显示适配器 (VirtualDisplayAdapter)
+    厂商                : Shanghai Best Oray Information Technology Co., Ltd.
+    PnP 设备 ID         : ROOT\DISPLAY\0001
+    设备实例路径            : ROOT\DISPLAY\0001
+    PCI 标识            : VEN=[未获取到] DEV=[未获取到] SUBSYS=[未获取到] REV=[未获取到]
+    Hardware IDs      : Root\OrayIddDriver
+    Compatible IDs    : [未获取到]
+    驱动提供商             : Shanghai Best Oray Information Technology Co., Ltd.
+    驱动版本/日期           : 17.50.19.949 / 20250611000000.000000-000
+    INF 文件            : oem45.inf
+    设备状态/加载状态         : OK / Running/FullPower
+    问题代码              : 0
+  [显卡适配器 #3]
+    设备名称              : AMD Radeon RX 6750 XT
+    适配器分类             : 物理/硬件显示适配器 (PciHardwareAdapter)
+    厂商                : Advanced Micro Devices, Inc.
+    PnP 设备 ID         : PCI\VEN_1002&DEV_73DF&SUBSYS_06361ED3&REV_C0\6&1BAAABE7&0&00000009
+    设备实例路径            : PCI\VEN_1002&DEV_73DF&SUBSYS_06361ED3&REV_C0\6&1BAAABE7&0&00000009
+    PCI 标识            : VEN=1002 DEV=73DF SUBSYS=06361ED3 REV=C0
+    Hardware IDs      : PCI\VEN_1002&DEV_73DF&SUBSYS_06361ED3&REV_C0
+    Compatible IDs    : PCI\VEN_1002&DEV_73DF&REV_C0
+    驱动提供商             : Advanced Micro Devices, Inc.
+    驱动版本/日期           : 32.0.21045.16010 / 20261016000000.000000-000
+    INF 文件            : oem3.inf
+    设备状态/加载状态         : OK / Running/FullPower
+    问题代码              : 0
+
+================================================================================
+[04] 主板与 BIOS
+================================================================================
+采集状态                : 成功
+主板厂商/产品             : JGINYUE / B650M Snow Dream WIFI
+BIOS 厂商/版本          : American Megatrends International, LLC. / AM5MH007
+BIOS 日期原文           : 20251016000000.000000+000
+
+================================================================================
+[05] 内存信息
+================================================================================
+采集状态                : 成功
+物理内存总容量             : 16767688704 Bytes (15991 MiB)
+
+================================================================================
+[06] PnP 设备、驱动与 USB 拓扑
+================================================================================
+--- [06.1] PnP 设备与驱动清单 ---
+采集状态                : 成功
+数据来源                : CIMv2 (Win32_PnPEntity, Win32_PnPSignedDriver) + CfgMgr32
+采集耗时                : 1085 ms
+执行状态                : 已完成
+设备统计                : 总计=218, 当前在线=218, 未连接/历史=0, 已禁用(非故障)=0, 存在问题代码=0, 未知状态=0
+分类计数                : ACPI=15, Audio=12, Bluetooth=4, Display=5, Network=14, Other=55, PCI=1, Storage=7, System=78, USB=27
+  - [Display] GameViewer Virtual Display Adapter | 在线 | 状态=OK | ProblemCode=0
+      InstanceId=ROOT\DISPLAY\0000 | Class=Display ({4d36e968-e325-11ce-bfc1-08002be10318}) | Service=WUDFRd
+      厂商/驱动=GameViewer | Provider=GameViewer | Ver=15.6.5.199 | Date=20260228000000.******+*** | INF=oem25.inf
+      Parent=HTREE\ROOT\0 | ContainerId={00000000-0000-0000-FFFF-FFFFFFFFFFFF} | Location=[未获取到]
+      HardwareIds=Root\GameViewerIddDriver
+  - [Display] OrayIddDriver Device | 在线 | 状态=OK | ProblemCode=0
+      InstanceId=ROOT\DISPLAY\0001 | Class=Display ({4d36e968-e325-11ce-bfc1-08002be10318}) | Service=WUDFRd
+      厂商/驱动=Shanghai Best Oray Information Technology Co., Ltd. | Provider=Shanghai Best Oray Information Technology Co., Ltd. | Ver=17.50.19.949 | Date=20250611000000.******+*** | INF=oem45.inf
+      Parent=HTREE\ROOT\0 | ContainerId={00000000-0000-0000-FFFF-FFFFFFFFFFFF} | Location=[未获取到]
+      HardwareIds=Root\OrayIddDriver
+  - [System] 母板资源 | 在线 | 状态=OK | ProblemCode=0
+      InstanceId=ACPI\PNP0C02\0 | Class=System ({4d36e97d-e325-11ce-bfc1-08002be10318}) | Service=[未获取到]
+      厂商/驱动=(标准系统设备) | Provider=Microsoft | Ver=10.0.26100.9974 | Date=20060621000000.******+*** | INF=machine.inf
+      Parent=PCI\VEN_1022&DEV_790E&SUBSYS_790E1022&REV_51\3&11583659&0&A3 | ContainerId={00000000-0000-0000-FFFF-FFFFFFFFFFFF} | Location=ACPI(_SB_)#ACPI(PCI0)#ACPI(SBRG)#ACPI(SIO1)
+      HardwareIds=ACPI\VEN_PNP&DEV_0C02; ACPI\PNP0C02; *PNP0C02
+  - [USB] AMD USB 2.0 可扩展主机控制器 - 1.20 (Microsoft) | 在线 | 状态=OK | ProblemCode=0
+      InstanceId=PCI\VEN_1022&DEV_15B8&SUBSYS_15B61022&REV_00\4&2C288D56&0&0043 | Class=USB ({36fc9e60-c465-11cf-8056-444553540000}) | Service=USBXHCI
+      厂商/驱动=通用 USB xHCI 主机控制器 | Provider=Microsoft | Ver=10.0.26100.9974 | Date=20261108000000.******+*** | INF=usbxhci.inf
+      Parent=PCI\VEN_1022&DEV_14DD&SUBSYS_14DD1022&REV_00\3&11583659&0&43 | ContainerId={00000000-0000-0000-FFFF-FFFFFFFFFFFF} | Location=PCIROOT(0)#PCI(0803)#PCI(0000); ACPI(_SB_)#ACPI(PCI0)#ACPI(GP19)#ACPI(XHC2)
+      HardwareIds=PCI\VEN_1022&DEV_15B8&SUBSYS_15B61022&REV_00; PCI\VEN_1022&DEV_15B8&SUBSYS_15B61022; PCI\VEN_1022&DEV_15B8&CC_0C0330; PCI\VEN_1022&DEV_15B8&CC_0C03
+      CompatibleIds=PCI\VEN_1022&DEV_15B8&REV_00; PCI\VEN_1022&DEV_15B8; PCI\VEN_1022&CC_0C0330; PCI\VEN_1022&CC_0C03; PCI\VEN_1022; PCI\CC_0C0330&DT_0; PCI\CC_0C0330; PCI\CC_0C03&DT_0; PCI\CC_0C03
+  - [Other] 卷 | 在线 | 状态=OK | ProblemCode=0
+      InstanceId=STORAGE\VOLUME\{FD8324E9-9511-11F1-8FEB-806E6F6E6963}#0000003E8D900000 | Class=Volume ({71a27cdd-812a-11d0-bec7-08002be2092f}) | Service=volume
+      厂商/驱动=Microsoft | Provider=Microsoft | Ver=10.0.26100.5074 | Date=20060621000000.******+*** | INF=volume.inf
+      Parent=ROOT\VOLMGR\0000 | ContainerId={00000000-0000-0000-FFFF-FFFFFFFFFFFF} | Location=[未获取到]
+      HardwareIds=STORAGE\Volume
+  - [Other] 符合 HID 标准的触摸屏 | 在线 | 状态=OK | ProblemCode=0
+      InstanceId=HID\HID_DEVICE_SYSTEM_VHF&COL05\2&CB88041&0&0004 | Class=HIDClass ({745a17a0-74d3-11d0-b6fe-00a0c90f57da}) | Service=[未获取到]
+      厂商/驱动=(标准系统设备) | Provider=Microsoft | Ver=10.0.26100.9974 | Date=20060621000000.******+*** | INF=input.inf
+      Parent=VHF\HID_DEVICE_SYSTEM_VHF\1&1A590E2C&0&{CA50716D-48D2-5883-8CEF-9AC95E4FFDA5} | ContainerId={00000000-0000-0000-FFFF-FFFFFFFFFFFF} | Location=[未获取到]
+      HardwareIds=HID\HID_DEVICE_SYSTEM_VHF&Col05; HID\VID_5E2A&PID_71B4&Col05; HID\VID_5E2A&UP:000D_U:0004; HID_DEVICE_UP:000D_U:0004; HID_DEVICE
+  - [USB] USB 输入设备 | 在线 | 状态=OK | ProblemCode=0
+      InstanceId=USB\VID_258A&PID_00DE&MI_00\9&20129643&0&0000 | Class=HIDClass ({745a17a0-74d3-11d0-b6fe-00a0c90f57da}) | Service=HidUsb
+      厂商/驱动=(标准系统设备) | Provider=Microsoft | Ver=10.0.26100.9974 | Date=20060621000000.******+*** | INF=input.inf
+      Parent=USB\VID_258A&PID_00DE\8&F2CB6FA&0&17 | ContainerId={[REDACTED_CONTAINER_ID]} | Location=PCIROOT(0)#PCI(0201)#PCI(0000)#PCI(0C00)#PCI(0000)#USBROOT(0)#USB(17)#USBMI(0); PCIROOT(0)#PCI(0201)#PCI(0000)#PCI(0C00)#PCI(0000)#USBROOT(0)#USB(17)#USB(17); ACPI(_SB_)#ACPI(PCI0)#ACPI(GPP7)#ACPI(UP00)#ACPI(DP60)#ACPI(XH00)#ACPI(RHUB)#ACPI(POTH)#USBMI(0); ACPI(_SB_)#ACPI(PCI0)#ACPI(GPP7)#ACPI(UP00)#ACPI(DP60)#ACPI(XH00)#ACPI(RHUB)#ACPI(POTH)#USB(17)
+      HardwareIds=USB\VID_258A&PID_00DE&REV_1001&MI_00; USB\VID_258A&PID_00DE&MI_00
+      CompatibleIds=USB\COMPAT_VID_258a&Class_03&SubClass_01&Prot_01; USB\COMPAT_VID_258a&Class_03&SubClass_01; USB\COMPAT_VID_258a&Class_03; USB\Class_03&SubClass_01&Prot_01; USB\Class_03&SubClass_01; USB\Class_03
+  - [Other] 卷 | 在线 | 状态=OK | ProblemCode=0
+      InstanceId=STORAGE\VOLUME\{FD8324E9-9511-11F1-8FEB-806E6F6E6963}#0000003E50500000 | Class=Volume ({71a27cdd-812a-11d0-bec7-08002be2092f}) | Service=volume
+      厂商/驱动=Microsoft | Provider=Microsoft | Ver=10.0.26100.5074 | Date=20060621000000.******+*** | INF=volume.inf
+      Parent=ROOT\VOLMGR\0000 | ContainerId={00000000-0000-0000-FFFF-FFFFFFFFFFFF} | Location=[未获取到]
+      HardwareIds=STORAGE\Volume
+  - [System] PCI 标准主机 CPU 桥 | 在线 | 状态=OK | ProblemCode=0
+      InstanceId=PCI\VEN_1022&DEV_14E4&SUBSYS_00000000&REV_00\3&11583659&0&C4 | Class=System ({4d36e97d-e325-11ce-bfc1-08002be10318}) | Service=[未获取到]
+      厂商/驱动=(标准系统设备) | Provider=Microsoft | Ver=10.0.26100.9974 | Date=20060621000000.******+*** | INF=machine.inf
+      Parent=ACPI\PNP0A08\0 | ContainerId={00000000-0000-0000-FFFF-FFFFFFFFFFFF} | Location=PCIROOT(0)#PCI(1804); ACPI(_SB_)#ACPI(PCI0)#PCI(1804)
+      HardwareIds=PCI\VEN_1022&DEV_14E4&SUBSYS_00000000&REV_00; PCI\VEN_1022&DEV_14E4&SUBSYS_00000000; PCI\VEN_1022&DEV_14E4&REV_00; PCI\VEN_1022&DEV_14E4; PCI\VEN_1022&DEV_14E4&CC_060000; PCI\VEN_1022&DEV_14E4&CC_0600
+      CompatibleIds=PCI\VEN_1022&CC_060000; PCI\VEN_1022&CC_0600; PCI\VEN_1022; PCI\CC_060000; PCI\CC_0600
+  - [System] 系统 CMOS/实时时钟 | 在线 | 状态=OK | ProblemCode=0
+      InstanceId=ACPI\PNP0B00\4&34FF65F&0 | Class=System ({4d36e97d-e325-11ce-bfc1-08002be10318}) | Service=[未获取到]
+      厂商/驱动=(标准系统设备) | Provider=Microsoft | Ver=10.0.26100.9974 | Date=20060621000000.******+*** | INF=machine.inf
+      Parent=PCI\VEN_1022&DEV_790E&SUBSYS_790E1022&REV_51\3&11583659&0&A3 | ContainerId={00000000-0000-0000-FFFF-FFFFFFFFFFFF} | Location=ACPI(_SB_)#ACPI(PCI0)#ACPI(SBRG)#ACPI(RTC0)
+      HardwareIds=ACPI\VEN_PNP&DEV_0B00; ACPI\PNP0B00; *PNP0B00
+  - [Other] HID-compliant mouse | 在线 | 状态=OK | ProblemCode=0
+      InstanceId=HID\HID_DEVICE_SYSTEM_VHF&COL04\2&CB88041&0&0003 | Class=Mouse ({4d36e96f-e325-11ce-bfc1-08002be10318}) | Service=mouhid
+      厂商/驱动=Netease | Provider=Netease | Ver=11.16.10.978 | Date=20260909000000.******+*** | INF=oem37.inf
+      Parent=VHF\HID_DEVICE_SYSTEM_VHF\1&1A590E2C&0&{CA50716D-48D2-5883-8CEF-9AC95E4FFDA5} | ContainerId={00000000-0000-0000-FFFF-FFFFFFFFFFFF} | Location=[未获取到]
+      HardwareIds=HID\HID_DEVICE_SYSTEM_VHF&Col04; HID\VID_5E2A&PID_71B4&Col04; HID\VID_5E2A&UP:0001_U:0002; HID_DEVICE_SYSTEM_MOUSE; HID_DEVICE_UP:0001_U:0002; HID_DEVICE
+  - [Storage] NETAPP  X316_TTCRE06TA0 SCSI Disk Device | 在线 | 状态=OK | ProblemCode=0
+      InstanceId=SCSI\DISK&VEN_NETAPP&PROD__X316_TTCRE06TA0\9&35B9924C&0&000000 | Class=DiskDrive ({4d36e967-e325-11ce-bfc1-08002be10318}) | Service=disk
+      厂商/驱动=(标准磁盘驱动器) | Provider=Microsoft | Ver=10.0.26100.9974 | Date=20060621000000.******+*** | INF=disk.inf
+      Parent=USB\VID_1000&PID_6711\[REDACTED_SERIAL] | ContainerId={[REDACTED_CONTAINER_ID]} | Location=[未获取到]
+      HardwareIds=SCSI\DiskNETAPP___X316_TTCRE06TA00157; SCSI\DiskNETAPP___X316_TTCRE06TA0; SCSI\DiskNETAPP__; SCSI\NETAPP___X316_TTCRE06TA00; NETAPP___X316_TTCRE06TA00; GenDisk
+      CompatibleIds=SCSI\Disk; SCSI\RAW
+  - [USB] USB 根集线器(USB 3.0) | 在线 | 状态=OK | ProblemCode=0
+      InstanceId=USB\ROOT_HUB30\5&132641F2&0&0 | Class=USB ({36fc9e60-c465-11cf-8056-444553540000}) | Service=USBHUB3
+      厂商/驱动=(标准 USB 集线器) | Provider=Microsoft | Ver=10.0.26100.9974 | Date=20261108000000.******+*** | INF=usbhub3.inf
+      Parent=PCI\VEN_1022&DEV_15B7&SUBSYS_15B61022&REV_00\4&16012499&0&0441 | ContainerId={00000000-0000-0000-FFFF-FFFFFFFFFFFF} | Location=PCIROOT(0)#PCI(0801)#PCI(0004)#USBROOT(0); ACPI(_SB_)#ACPI(PCI0)#ACPI(GP17)#ACPI(XHC1)#ACPI(RHUB)
+      HardwareIds=USB\ROOT_HUB30&VID1022&PID15B7&REV0000; USB\ROOT_HUB30&VID1022&PID15B7; USB\ROOT_HUB30
+  - [Other] 根打印队列 | 在线 | 状态=OK | ProblemCode=0
+      InstanceId=SWD\PRINTENUM\PRINTQUEUES | Class=PrintQueue ({1ed2bbf9-11f0-4084-b21f-ad83a8e6dcdc}) | Service=[未获取到]
+      厂商/驱动=Microsoft | Provider=Microsoft | Ver=10.0.26100.1 | Date=20060621000000.******+*** | INF=printqueue.inf
+      Parent=HTREE\ROOT\0 | ContainerId={00000000-0000-0000-FFFF-FFFFFFFFFFFF} | Location=[未获取到]
+      HardwareIds=PRINTENUM\LocalPrintQueue
+      CompatibleIds=SWD\GenericRaw; SWD\Generic
+  - [System] AMD GPIO Controller | 在线 | 状态=OK | ProblemCode=0
+      InstanceId=ACPI\AMDIF031\0 | Class=System ({4d36e97d-e325-11ce-bfc1-08002be10318}) | Service=amdgpio3
+      厂商/驱动=Advanced Micro Devices, Inc. | Provider=Advanced Micro Devices, Inc. | Ver=3.0.5.0 | Date=20251110000000.******+*** | INF=oem13.inf
+      Parent=ACPI_HAL\PNP0C08\0 | ContainerId={00000000-0000-0000-FFFF-FFFFFFFFFFFF} | Location=ACPI(_SB_)#ACPI(PTIO)
+      HardwareIds=ACPI\VEN_AMDI&DEV_F031; ACPI\AMDIF031; *AMDIF031
+      CompatibleIds=ACPI\AMDIF031; AMDIF031
+  - [USB] USB 输入设备 | 在线 | 状态=OK | ProblemCode=0
+      InstanceId=USB\VID_391D&PID_1A23&MI_02\A&D7CD0DD&0&0002 | Class=HIDClass ({745a17a0-74d3-11d0-b6fe-00a0c90f57da}) | Service=HidUsb
+      厂商/驱动=(标准系统设备) | Provider=Microsoft | Ver=10.0.26100.9974 | Date=20060621000000.******+*** | INF=input.inf
+      Parent=USB\VID_391D&PID_1A23\[REDACTED_SERIAL] | ContainerId={[REDACTED_CONTAINER_ID]} | Location=PCIROOT(0)#PCI(0201)#PCI(0000)#PCI(0C00)#PCI(0000)#USBROOT(0)#USB(11)#USBMI(2); ACPI(_SB_)#ACPI(PCI0)#ACPI(GPP7)#ACPI(UP00)#ACPI(DP60)#ACPI(XH00)#ACPI(RHUB)#ACPI(POTB)#USBMI(2)
+      HardwareIds=USB\VID_391D&PID_1A23&REV_0108&MI_02; USB\VID_391D&PID_1A23&MI_02
+      CompatibleIds=USB\COMPAT_VID_391d&Class_03&SubClass_00&Prot_00; USB\COMPAT_VID_391d&Class_03&SubClass_00; USB\COMPAT_VID_391d&Class_03; USB\Class_03&SubClass_00&Prot_00; USB\Class_03&SubClass_00; USB\Class_03
+  - [Other] HID-compliant mouse | 在线 | 状态=OK | ProblemCode=0
+      InstanceId=HID\HID_DEVICE_SYSTEM_VHF&COL03\2&CB88041&0&0002 | Class=Mouse ({4d36e96f-e325-11ce-bfc1-08002be10318}) | Service=mouhid
+      厂商/驱动=Microsoft | Provider=Microsoft | Ver=10.0.26100.9974 | Date=20060621000000.******+*** | INF=msmouse.inf
+      Parent=VHF\HID_DEVICE_SYSTEM_VHF\1&1A590E2C&0&{CA50716D-48D2-5883-8CEF-9AC95E4FFDA5} | ContainerId={00000000-0000-0000-FFFF-FFFFFFFFFFFF} | Location=[未获取到]
+      HardwareIds=HID\HID_DEVICE_SYSTEM_VHF&Col03; HID\VID_5E2A&PID_71B4&Col03; HID\VID_5E2A&UP:0001_U:0002; HID_DEVICE_SYSTEM_MOUSE; HID_DEVICE_UP:0001_U:0002; HID_DEVICE
+  - [System] 卷管理器 | 在线 | 状态=OK | ProblemCode=0
+      InstanceId=ROOT\VOLMGR\0000 | Class=System ({4d36e97d-e325-11ce-bfc1-08002be10318}) | Service=volmgr
+      厂商/驱动=Microsoft | Provider=Microsoft | Ver=10.0.26100.9818 | Date=20060621000000.******+*** | INF=volmgr.inf
+      Parent=HTREE\ROOT\0 | ContainerId={00000000-0000-0000-FFFF-FFFFFFFFFFFF} | Location=[未获取到]
+      HardwareIds=ROOT\VOLMGR
+      CompatibleIds=DETECTEDInternal\volmgr; DETECTED\volmgr
+  - [System] 高精度事件计时器 | 在线 | 状态=OK | ProblemCode=0
+      InstanceId=ACPI\PNP0103\2&DABA3FF&0 | Class=System ({4d36e97d-e325-11ce-bfc1-08002be10318}) | Service=[未获取到]
+      厂商/驱动=(标准系统设备) | Provider=Microsoft | Ver=10.0.26100.9974 | Date=20060621000000.******+*** | INF=machine.inf
+      Parent=ACPI_HAL\PNP0C08\0 | ContainerId={00000000-0000-0000-FFFF-FFFFFFFFFFFF} | Location=ACPI(_SB_)#ACPI(HPET)
+      HardwareIds=ACPI\VEN_PNP&DEV_0103; ACPI\PNP0103; *PNP0103
+  - [Other] AMD-Windows Support Components | 在线 | 状态=OK | ProblemCode=0
+      InstanceId=SWD\DRIVERENUM\AMDWIN&7&17618DBC&0 | Class=SoftwareComponent ({5c4c3332-344d-483c-8739-259e934c9cc8}) | Service=[未获取到]
+      厂商/驱动=Advanced Micro Devices, Inc. | Provider=Advanced Micro Devices, Inc. | Ver=32.0.21045.16010 | Date=20261016000000.******+*** | INF=oem17.inf
+      Parent=PCI\VEN_1002&DEV_73DF&SUBSYS_06361ED3&REV_C0\6&1BAAABE7&0&00000009 | ContainerId={00000000-0000-0000-FFFF-FFFFFFFFFFFF} | Location=[未获取到]
+      HardwareIds=SWC\AMDWIN-25.10
+      CompatibleIds=SWC\Generic; SWD\GenericRaw; SWD\Generic
+  - [Other] 符合 HID 标准的用户控制设备 | 在线 | 状态=OK | ProblemCode=0
+      InstanceId=HID\VID_0E6A&PID_0110&MI_03\B&38F6D397&0&0000 | Class=HIDClass ({745a17a0-74d3-11d0-b6fe-00a0c90f57da}) | Service=[未获取到]
+      厂商/驱动=Microsoft | Provider=Microsoft | Ver=10.0.26100.1 | Date=20060621000000.******+*** | INF=hidserv.inf
+      Parent=USB\VID_0E6A&PID_0110&MI_03\A&2618AE87&0&0003 | ContainerId={[REDACTED_CONTAINER_ID]} | Location=[未获取到]
+      HardwareIds=HID\VID_0E6A&PID_0110&REV_0100&MI_03; HID\VID_0E6A&PID_0110&MI_03; HID\VID_0E6A&UP:000C_U:0001; HID_DEVICE_SYSTEM_CONSUMER; HID_DEVICE_UP:000C_U:0001; HID_DEVICE
+  - [USB] USB 输入设备 | 在线 | 状态=OK | ProblemCode=0
+      InstanceId=USB\VID_391D&PID_1A23&MI_01\A&D7CD0DD&0&0001 | Class=HIDClass ({745a17a0-74d3-11d0-b6fe-00a0c90f57da}) | Service=HidUsb
+      厂商/驱动=(标准系统设备) | Provider=Microsoft | Ver=10.0.26100.9974 | Date=20060621000000.******+*** | INF=input.inf
+      Parent=USB\VID_391D&PID_1A23\[REDACTED_SERIAL] | ContainerId={[REDACTED_CONTAINER_ID]} | Location=PCIROOT(0)#PCI(0201)#PCI(0000)#PCI(0C00)#PCI(0000)#USBROOT(0)#USB(11)#USBMI(1); ACPI(_SB_)#ACPI(PCI0)#ACPI(GPP7)#ACPI(UP00)#ACPI(DP60)#ACPI(XH00)#ACPI(RHUB)#ACPI(POTB)#USBMI(1)
+      HardwareIds=USB\VID_391D&PID_1A23&REV_0108&MI_01; USB\VID_391D&PID_1A23&MI_01
+      CompatibleIds=USB\COMPAT_VID_391d&Class_03&SubClass_00&Prot_00; USB\COMPAT_VID_391d&Class_03&SubClass_00; USB\COMPAT_VID_391d&Class_03; USB\Class_03&SubClass_00&Prot_00; USB\Class_03&SubClass_00; USB\Class_03
+  - [Other] 符合 HID 标准的用户控制设备 | 在线 | 状态=OK | ProblemCode=0
+      InstanceId=HID\HID_DEVICE_SYSTEM_VHF&COL02\2&CB88041&0&0001 | Class=HIDClass ({745a17a0-74d3-11d0-b6fe-00a0c90f57da}) | Service=[未获取到]
+      厂商/驱动=Microsoft | Provider=Microsoft | Ver=10.0.26100.1 | Date=20060621000000.******+*** | INF=hidserv.inf
+      Parent=VHF\HID_DEVICE_SYSTEM_VHF\1&1A590E2C&0&{CA50716D-48D2-5883-8CEF-9AC95E4FFDA5} | ContainerId={00000000-0000-0000-FFFF-FFFFFFFFFFFF} | Location=[未获取到]
+      HardwareIds=HID\HID_DEVICE_SYSTEM_VHF&Col02; HID\VID_5E2A&PID_71B4&Col02; HID\VID_5E2A&UP:000C_U:0001; HID_DEVICE_SYSTEM_CONSUMER; HID_DEVICE_UP:000C_U:0001; HID_DEVICE
+  - [Other] 符合 HID 标准的系统控制器 | 在线 | 状态=OK | ProblemCode=0
+      InstanceId=HID\VID_258A&PID_00DE&MI_01&COL01\A&1B0C7D82&0&0000 | Class=HIDClass ({745a17a0-74d3-11d0-b6fe-00a0c90f57da}) | Service=[未获取到]
+      厂商/驱动=(标准系统设备) | Provider=Microsoft | Ver=10.0.26100.9974 | Date=20060621000000.******+*** | INF=input.inf
+      Parent=USB\VID_258A&PID_00DE&MI_01\9&20129643&0&0001 | ContainerId={[REDACTED_CONTAINER_ID]} | Location=[未获取到]
+      HardwareIds=HID\VID_258A&PID_00DE&REV_1001&MI_01&Col01; HID\VID_258A&PID_00DE&MI_01&Col01; HID\VID_258A&UP:0001_U:0080; HID_DEVICE_SYSTEM_CONTROL; HID_DEVICE_UP:0001_U:0080; HID_DEVICE
+  - [System] PCI Express 下游交换机端口 | 在线 | 状态=OK | ProblemCode=0
+      InstanceId=PCI\VEN_1022&DEV_43F5&SUBSYS_33281B21&REV_01\5&2B8B9E2F&0&680011 | Class=System ({4d36e97d-e325-11ce-bfc1-08002be10318}) | Service=pci
+      厂商/驱动=(标准系统设备) | Provider=Microsoft | Ver=10.0.26100.9974 | Date=20060621000000.******+*** | INF=pci.inf
+      Parent=PCI\VEN_1022&DEV_43F4&SUBSYS_33281B21&REV_01\4&2C14E217&0&0011 | ContainerId={00000000-0000-0000-FFFF-FFFFFFFFFFFF} | Location=PCIROOT(0)#PCI(0201)#PCI(0000)#PCI(0D00); ACPI(_SB_)#ACPI(PCI0)#ACPI(GPP7)#ACPI(UP00)#ACPI(DP68)
+      HardwareIds=PCI\VEN_1022&DEV_43F5&SUBSYS_33281B21&REV_01; PCI\VEN_1022&DEV_43F5&SUBSYS_33281B21; PCI\VEN_1022&DEV_43F5&CC_060400; PCI\VEN_1022&DEV_43F5&CC_0604
+      CompatibleIds=PCI\VEN_1022&DEV_43F5&REV_01; PCI\VEN_1022&DEV_43F5; PCI\VEN_1022&CC_060400; PCI\VEN_1022&CC_0604; PCI\VEN_1022; PCI\CC_060400&DT_6; PCI\CC_060400; PCI\CC_0604&DT_6; PCI\CC_0604
+  - [Other] ACP HDA Node | 在线 | 状态=OK | ProblemCode=0
+      InstanceId=ACP\DEVTYPE_0001&DEVREV_0000&VEN_1022&DEV_15E2&SUBSYS_102215E2&REV_62\5&2F18E2C1&1&01 | Class=[未获取到] ([未获取到]) | Service=[未获取到]
+      厂商/驱动=[未获取到] | Provider=[未获取到] | Ver=[未获取到] | Date=[未获取到] | INF=[未获取到]
+      Parent=PCI\VEN_1022&DEV_15E2&SUBSYS_15E21022&REV_62\4&16012499&0&0541 | ContainerId={00000000-0000-0000-FFFF-FFFFFFFFFFFF} | Location=[未获取到]
+      HardwareIds=ACP\DEVTYPE_0001&DEVREV_0000&VEN_1022&DEV_15E2&SUBSYS_102215E2&REV_62; ACP\DEVTYPE_0001&DEVREV_0000&VEN_1022&DEV_15E2&SUBSYS_102215E2; ACP\DEVTYPE_0001&DEVREV_0000&VEN_1022&DEV_15E2
+  - [Other] 卷 | 在线 | 状态=OK | ProblemCode=0
+      InstanceId=STORAGE\VOLUME\{FD8324E9-9511-11F1-8FEB-806E6F6E6963}#[REDACTED_SERIAL]0100000 | Class=Volume ({71a27cdd-812a-11d0-bec7-08002be2092f}) | Service=volume
+      厂商/驱动=Microsoft | Provider=Microsoft | Ver=10.0.26100.5074 | Date=20060621000000.******+*** | INF=volume.inf
+      Parent=ROOT\VOLMGR\0000 | ContainerId={00000000-0000-0000-FFFF-FFFFFFFFFFFF} | Location=[未获取到]
+      HardwareIds=STORAGE\Volume
+  - [Bluetooth] Microsoft 蓝牙枚举器 | 在线 | 状态=OK | ProblemCode=0
+      InstanceId=BTH\MS_BTHBRB\A&1B851EC9&0&1 | Class=Bluetooth ({e0cbf06c-cd8b-4647-bb8a-263b43f0f974}) | Service=BthEnum
+      厂商/驱动=Microsoft | Provider=Microsoft | Ver=10.0.26100.9974 | Date=20060621000000.******+*** | INF=bth.inf
+      Parent=USB\VID_0E8D&PID_7902&MI_00\9&15417CE8&0&0000 | ContainerId={[REDACTED_CONTAINER_ID]} | Location=[未获取到]
+      HardwareIds=BTH\MS_BTHBRB
+  - [USB] USB 输入设备 | 在线 | 状态=OK | ProblemCode=0
+      InstanceId=USB\VID_391D&PID_1A23&MI_00\A&D7CD0DD&0&0000 | Class=HIDClass ({745a17a0-74d3-11d0-b6fe-00a0c90f57da}) | Service=HidUsb
+      厂商/驱动=(标准系统设备) | Provider=Microsoft | Ver=10.0.26100.9974 | Date=20060621000000.******+*** | INF=input.inf
+      Parent=USB\VID_391D&PID_1A23\[REDACTED_SERIAL] | ContainerId={[REDACTED_CONTAINER_ID]} | Location=PCIROOT(0)#PCI(0201)#PCI(0000)#PCI(0C00)#PCI(0000)#USBROOT(0)#USB(11)#USBMI(0); PCIROOT(0)#PCI(0201)#PCI(0000)#PCI(0C00)#PCI(0000)#USBROOT(0)#USB(11)#USB(11); ACPI(_SB_)#ACPI(PCI0)#ACPI(GPP7)#ACPI(UP00)#ACPI(DP60)#ACPI(XH00)#ACPI(RHUB)#ACPI(POTB)#USBMI(0); ACPI(_SB_)#ACPI(PCI0)#ACPI(GPP7)#ACPI(UP00)#ACPI(DP60)#ACPI(XH00)#ACPI(RHUB)#ACPI(POTB)#USB(11)
+      HardwareIds=USB\VID_391D&PID_1A23&REV_0108&MI_00; USB\VID_391D&PID_1A23&MI_00
+      CompatibleIds=USB\COMPAT_VID_391d&Class_03&SubClass_01&Prot_02; USB\COMPAT_VID_391d&Class_03&SubClass_01; USB\COMPAT_VID_391d&Class_03; USB\Class_03&SubClass_01&Prot_02; USB\Class_03&SubClass_01; USB\Class_03
+  - [Storage] USB Attached SCSI (UAS) 大容量存储设备 | 在线 | 状态=OK | ProblemCode=0
+      InstanceId=USB\VID_1000&PID_6711\[REDACTED_SERIAL] | Class=SCSIAdapter ({4d36e97b-e325-11ce-bfc1-08002be10318}) | Service=UASPStor
+      厂商/驱动=USB Attached SCSI (UAS) 兼容设备 | Provider=Microsoft | Ver=10.0.26100.9818 | Date=20060621000000.******+*** | INF=uaspstor.inf
+      Parent=USB\ROOT_HUB30\7&DACBA&0&0 | ContainerId={[REDACTED_CONTAINER_ID]} | Location=PCIROOT(0)#PCI(0201)#PCI(0000)#PCI(0C00)#PCI(0000)#USBROOT(0)#USB(5); ACPI(_SB_)#ACPI(PCI0)#ACPI(GPP7)#ACPI(UP00)#ACPI(DP60)#ACPI(XH00)#ACPI(RHUB)#ACPI(POT5)
+      HardwareIds=USB\VID_1000&PID_6711&REV_0157; USB\VID_1000&PID_6711
+      CompatibleIds=USB\COMPAT_VID_1000&Class_08&SubClass_06&Prot_62; USB\COMPAT_VID_1000&Class_08&SubClass_06; USB\COMPAT_VID_1000&Class_08; USB\Class_08&SubClass_06&Prot_62; USB\Class_08&SubClass_06; USB\Class_08
+  - [Other] HID Keyboard Device | 在线 | 状态=OK | ProblemCode=0
+      InstanceId=HID\HID_DEVICE_SYSTEM_VHF&COL01\2&CB88041&0&0000 | Class=Keyboard ({4d36e96b-e325-11ce-bfc1-08002be10318}) | Service=kbdhid
+      厂商/驱动=(标准键盘) | Provider=Microsoft | Ver=10.0.26100.9818 | Date=20060621000000.******+*** | INF=keyboard.inf
+      Parent=VHF\HID_DEVICE_SYSTEM_VHF\1&1A590E2C&0&{CA50716D-48D2-5883-8CEF-9AC95E4FFDA5} | ContainerId={00000000-0000-0000-FFFF-FFFFFFFFFFFF} | Location=[未获取到]
+      HardwareIds=HID\HID_DEVICE_SYSTEM_VHF&Col01; HID\VID_5E2A&PID_71B4&Col01; HID\VID_5E2A&UP:0001_U:0006; HID_DEVICE_SYSTEM_KEYBOARD; HID_DEVICE_UP:0001_U:0006; HID_DEVICE
+  - [Network] WAN Miniport (PPPOE) | 在线 | 状态=OK | ProblemCode=0
+      InstanceId=SWD\MSRRAS\MS_PPPOEMINIPORT | Class=Net ({4d36e972-e325-11ce-bfc1-08002be10318}) | Service=RasPppoe
+      厂商/驱动=Microsoft | Provider=Microsoft | Ver=10.0.26100.1 | Date=20060621000000.******+*** | INF=netrasa.inf
+      Parent=SWD\MSRRAS\{5E259276-BC7E-40E3-B93B-8F89B5F3ABC0} | ContainerId={00000000-0000-0000-FFFF-FFFFFFFFFFFF} | Location=[未获取到]
+      HardwareIds=ms_pppoeminiport
+      CompatibleIds=SWD\Generic
+  - [Audio] 5 - UP27RA (AMD High Definition Audio Device) | 在线 | 状态=OK | ProblemCode=0
+      InstanceId=SWD\MMDEVAPI\{0.0.0.00000000}.{2FAC06F3-9A08-4A16-A58F-1E5777EBE943} | Class=AudioEndpoint ({c166523c-fe0c-4a94-a586-f1a80cfbbf3e}) | Service=[未获取到]
+      厂商/驱动=Microsoft | Provider=Microsoft | Ver=10.0.26100.1 | Date=20240331000000.******+*** | INF=audioendpoint.inf
+      Parent=HDAUDIO\FUNC_01&VEN_1002&DEV_AA01&SUBSYS_00AA0100&REV_1008\7&1AA9EC&0&0001 | ContainerId={[REDACTED_CONTAINER_ID]} | Location=[未获取到]
+      HardwareIds=MMDEVAPI\AudioEndpoints
+      CompatibleIds=GenericAudioEndpoint; SWD\GenericRaw; SWD\Generic
+  - [System] Microsoft 基本显示驱动程序 | 在线 | 状态=OK | ProblemCode=0
+      InstanceId=ROOT\BASICDISPLAY\0000 | Class=System ({4d36e97d-e325-11ce-bfc1-08002be10318}) | Service=BasicDisplay
+      厂商/驱动=(标准显示器类型) | Provider=Microsoft | Ver=10.0.26100.8521 | Date=20060621000000.******+*** | INF=basicdisplay.inf
+      Parent=HTREE\ROOT\0 | ContainerId={00000000-0000-0000-FFFF-FFFFFFFFFFFF} | Location=[未获取到]
+      HardwareIds=ROOT\BasicDisplay
+  - [System] AMD Audio CoProcessor | 在线 | 状态=OK | ProblemCode=0
+      InstanceId=PCI\VEN_1022&DEV_15E2&SUBSYS_15E21022&REV_62\4&16012499&0&0541 | Class=System ({4d36e97d-e325-11ce-bfc1-08002be10318}) | Service=amdacpbus
+      厂商/驱动=AMD | Provider=AMD | Ver=6.0.2.126 | Date=20260831000000.******+*** | INF=oem39.inf
+      Parent=PCI\VEN_1022&DEV_14DD&SUBSYS_14DD1022&REV_00\3&11583659&0&41 | ContainerId={00000000-0000-0000-FFFF-FFFFFFFFFFFF} | Location=PCIROOT(0)#PCI(0801)#PCI(0005); ACPI(_SB_)#ACPI(PCI0)#ACPI(GP17)#ACPI(ACP_)
+      HardwareIds=PCI\VEN_1022&DEV_15E2&SUBSYS_15E21022&REV_62; PCI\VEN_1022&DEV_15E2&SUBSYS_15E21022; PCI\VEN_1022&DEV_15E2&CC_048000; PCI\VEN_1022&DEV_15E2&CC_0480
+      CompatibleIds=PCI\VEN_1022&DEV_15E2&REV_62; PCI\VEN_1022&DEV_15E2; PCI\VEN_1022&CC_048000; PCI\VEN_1022&CC_0480; PCI\VEN_1022; PCI\CC_048000&DT_0; PCI\CC_048000; PCI\CC_0480&DT_0; PCI\CC_0480
+  - [System] PCI 标准主机 CPU 桥 | 在线 | 状态=OK | ProblemCode=0
+      InstanceId=PCI\VEN_1022&DEV_14E1&SUBSYS_00000000&REV_00\3&11583659&0&C1 | Class=System ({4d36e97d-e325-11ce-bfc1-08002be10318}) | Service=[未获取到]
+      厂商/驱动=(标准系统设备) | Provider=Microsoft | Ver=10.0.26100.9974 | Date=20060621000000.******+*** | INF=machine.inf
+      Parent=ACPI\PNP0A08\0 | ContainerId={00000000-0000-0000-FFFF-FFFFFFFFFFFF} | Location=PCIROOT(0)#PCI(1801); ACPI(_SB_)#ACPI(PCI0)#PCI(1801)
+      HardwareIds=PCI\VEN_1022&DEV_14E1&SUBSYS_00000000&REV_00; PCI\VEN_1022&DEV_14E1&SUBSYS_00000000; PCI\VEN_1022&DEV_14E1&REV_00; PCI\VEN_1022&DEV_14E1; PCI\VEN_1022&DEV_14E1&CC_060000; PCI\VEN_1022&DEV_14E1&CC_0600
+      CompatibleIds=PCI\VEN_1022&CC_060000; PCI\VEN_1022&CC_0600; PCI\VEN_1022; PCI\CC_060000; PCI\CC_0600
+  - [System] AMD Controller Emulation | 在线 | 状态=OK | ProblemCode=0
+      InstanceId=ROOT\AMDXE\0000 | Class=System ({4d36e97d-e325-11ce-bfc1-08002be10318}) | Service=AMDXE
+      厂商/驱动=AMD | Provider=AMD | Ver=25.10.0.1 | Date=20250923000000.******+*** | INF=oem4.inf
+      Parent=HTREE\ROOT\0 | ContainerId={00000000-0000-0000-FFFF-FFFFFFFFFFFF} | Location=[未获取到]
+      HardwareIds=ROOT\AMDXE
+  - [System] Microsoft 虚拟机监控程序服务 | 在线 | 状态=OK | ProblemCode=0
+      InstanceId=ROOT\HVSERVICE\0000 | Class=System ({4d36e97d-e325-11ce-bfc1-08002be10318}) | Service=hvservice
+      厂商/驱动=Microsoft | Provider=Microsoft | Ver=10.0.26100.9818 | Date=20060621000000.******+*** | INF=hvservice.inf
+      Parent=HTREE\ROOT\0 | ContainerId={00000000-0000-0000-FFFF-FFFFFFFFFFFF} | Location=[未获取到]
+      HardwareIds=ROOT\hvservice
+  - [System] AMD GPIO Controller | 在线 | 状态=OK | ProblemCode=0
+      InstanceId=ACPI\AMDI0030\0 | Class=System ({4d36e97d-e325-11ce-bfc1-08002be10318}) | Service=amdgpio2
+      厂商/驱动=Advanced Micro Devices, Inc | Provider=Advanced Micro Devices, Inc | Ver=2.2.0.137 | Date=20260322000000.******+*** | INF=oem9.inf
+      Parent=ACPI_HAL\PNP0C08\0 | ContainerId={00000000-0000-0000-FFFF-FFFFFFFFFFFF} | Location=ACPI(_SB_)#ACPI(GPIO)
+      HardwareIds=ACPI\VEN_AMDI&DEV_0030; ACPI\AMDI0030; *AMDI0030
+      CompatibleIds=ACPI\AMDI0030; AMDI0030
+  - [Storage] 标准 SATA AHCI 控制器 | 在线 | 状态=OK | ProblemCode=0
+      InstanceId=PCI\VEN_1022&DEV_43F6&SUBSYS_10621B21&REV_01\6&3AE87E62&0&00680011 | Class=HDC ({4d36e96a-e325-11ce-bfc1-08002be10318}) | Service=storahci
+      厂商/驱动=标准 SATA AHCI 控制器 | Provider=Microsoft | Ver=10.0.26100.9974 | Date=20060621000000.******+*** | INF=mshdc.inf
+      Parent=PCI\VEN_1022&DEV_43F5&SUBSYS_33281B21&REV_01\5&2B8B9E2F&0&680011 | ContainerId={00000000-0000-0000-FFFF-FFFFFFFFFFFF} | Location=PCIROOT(0)#PCI(0201)#PCI(0000)#PCI(0D00)#PCI(0000); ACPI(_SB_)#ACPI(PCI0)#ACPI(GPP7)#ACPI(UP00)#ACPI(DP68)#ACPI(SA00)
+      HardwareIds=PCI\VEN_1022&DEV_43F6&SUBSYS_10621B21&REV_01; PCI\VEN_1022&DEV_43F6&SUBSYS_10621B21; PCI\VEN_1022&DEV_43F6&CC_010601; PCI\VEN_1022&DEV_43F6&CC_0106
+      CompatibleIds=PCI\VEN_1022&DEV_43F6&REV_01; PCI\VEN_1022&DEV_43F6; PCI\VEN_1022&CC_010601; PCI\VEN_1022&CC_0106; PCI\VEN_1022; PCI\CC_010601&DT_1; PCI\CC_010601; PCI\CC_0106&DT_1; PCI\CC_0106
+  - [Other] Microsoft RRAS Root Enumerator | 在线 | 状态=OK | ProblemCode=0
+      InstanceId=SWD\MSRRAS\{5E259276-BC7E-40E3-B93B-8F89B5F3ABC0} | Class=SoftwareDevice ({62f9c741-b25a-46ce-b54c-9bccce08b6f2}) | Service=[未获取到]
+      厂商/驱动=Microsoft | Provider=Microsoft | Ver=10.0.26100.1 | Date=20060621000000.******+*** | INF=c_swdevice.inf
+      Parent=HTREE\ROOT\0 | ContainerId={00000000-0000-0000-FFFF-FFFFFFFFFFFF} | Location=[未获取到]
+      CompatibleIds=SWD\GenericRaw; SWD\Generic
+  - [System] ACPI 处理器容器设备 | 在线 | 状态=OK | ProblemCode=0
+      InstanceId=ACPI\ACPI0010\1 | Class=System ({4d36e97d-e325-11ce-bfc1-08002be10318}) | Service=[未获取到]
+      厂商/驱动=(标准系统设备) | Provider=Microsoft | Ver=10.0.26100.9974 | Date=20060621000000.******+*** | INF=machine.inf
+      Parent=ACPI_HAL\PNP0C08\0 | ContainerId={00000000-0000-0000-FFFF-FFFFFFFFFFFF} | Location=ACPI(_SB_)#ACPI(PLTF)
+      HardwareIds=ACPI\VEN_ACPI&DEV_0010; ACPI\ACPI0010; *ACPI0010
+      CompatibleIds=*PNP0A05
+  - [Bluetooth] Bluetooth Device (RFCOMM Protocol TDI) | 在线 | 状态=OK | ProblemCode=0
+      InstanceId=BTH\MS_RFCOMM\A&1B851EC9&0&0 | Class=Bluetooth ({e0cbf06c-cd8b-4647-bb8a-263b43f0f974}) | Service=RFCOMM
+      厂商/驱动=Microsoft | Provider=Microsoft | Ver=10.0.26100.9818 | Date=20060621000000.******+*** | INF=tdibth.inf
+      Parent=USB\VID_0E8D&PID_7902&MI_00\9&15417CE8&0&0000 | ContainerId={[REDACTED_CONTAINER_ID]} | Location=[未获取到]
+      HardwareIds=BTH\MS_RFCOMM
+  - [Other] 新加卷 | 在线 | 状态=OK | ProblemCode=0
+      InstanceId=SWD\WPDBUSENUM\{BD405DAA-EBA8-11F1-906D-1C792D497691}#[REDACTED_SERIAL]1000000 | Class=WPD ({eec5ad98-8080-425f-922a-dabf3de3f69a}) | Service=WUDFWpdFs
+      厂商/驱动=NETAPP   | Provider=Microsoft | Ver=10.0.26100.9818 | Date=20060621000000.******+*** | INF=wpdfs.inf
+      Parent=STORAGE\VOLUME\{BD405DAA-EBA8-11F1-906D-1C792D497691}#[REDACTED_SERIAL]1000000 | ContainerId={[REDACTED_CONTAINER_ID]} | Location=[未获取到]
+      CompatibleIds=wpdbusenum\fs; SWD\Generic
+  - [Network] Bluetooth Device (Personal Area Network) | 在线 | 状态=OK | ProblemCode=0
+      InstanceId=BTH\MS_BTHPAN\A&1B851EC9&0&2 | Class=Net ({4d36e972-e325-11ce-bfc1-08002be10318}) | Service=BthPan
+      厂商/驱动=Microsoft | Provider=Microsoft | Ver=10.0.26100.9974 | Date=20060621000000.******+*** | INF=bthpan.inf
+      Parent=USB\VID_0E8D&PID_7902&MI_00\9&15417CE8&0&0000 | ContainerId={[REDACTED_CONTAINER_ID]} | Location=[未获取到]
+      HardwareIds=BTH\MS_BTHPAN
+  - [USB] 通用 USB 集线器 | 在线 | 状态=OK | ProblemCode=0
+      InstanceId=USB\VID_05E3&PID_0610\8&F2CB6FA&0&8 | Class=USB ({36fc9e60-c465-11cf-8056-444553540000}) | Service=USBHUB3
+      厂商/驱动=(标准 USB 集线器) | Provider=Microsoft | Ver=10.0.26100.9974 | Date=20261108000000.******+*** | INF=usbhub3.inf
+      Parent=USB\ROOT_HUB30\7&DACBA&0&0 | ContainerId={[REDACTED_CONTAINER_ID]} | Location=PCIROOT(0)#PCI(0201)#PCI(0000)#PCI(0C00)#PCI(0000)#USBROOT(0)#USB(8); ACPI(_SB_)#ACPI(PCI0)#ACPI(GPP7)#ACPI(UP00)#ACPI(DP60)#ACPI(XH00)#ACPI(RHUB)#ACPI(POT8)
+      HardwareIds=USB\VID_05E3&PID_0610&REV_0663; USB\VID_05E3&PID_0610
+      CompatibleIds=USB\USB20_HUB
+  - [Network] WAN Miniport (PPTP) | 在线 | 状态=OK | ProblemCode=0
+      InstanceId=SWD\MSRRAS\MS_PPTPMINIPORT | Class=Net ({4d36e972-e325-11ce-bfc1-08002be10318}) | Service=PptpMiniport
+      厂商/驱动=Microsoft | Provider=Microsoft | Ver=10.0.26100.1 | Date=20060621000000.******+*** | INF=netrasa.inf
+      Parent=SWD\MSRRAS\{5E259276-BC7E-40E3-B93B-8F89B5F3ABC0} | ContainerId={00000000-0000-0000-FFFF-FFFFFFFFFFFF} | Location=[未获取到]
+      HardwareIds=ms_pptpminiport
+      CompatibleIds=SWD\Generic
+  - [USB] USB Composite Device | 在线 | 状态=OK | ProblemCode=0
+      InstanceId=USB\VID_1A86&PID_E30B\[REDACTED_SERIAL] | Class=USB ({36fc9e60-c465-11cf-8056-444553540000}) | Service=usbccgp
+      厂商/驱动=(标准 USB 主控制器) | Provider=Microsoft | Ver=10.0.26100.9818 | Date=20060621000000.******+*** | INF=usb.inf
+      Parent=USB\ROOT_HUB30\5&12BCC287&0&0 | ContainerId={[REDACTED_CONTAINER_ID]} | Location=PCIROOT(0)#PCI(0803)#PCI(0000)#USBROOT(0)#USB(1); ACPI(_SB_)#ACPI(PCI0)#ACPI(GP19)#ACPI(XHC2)#ACPI(RHUB)#ACPI(PRT1)
+      HardwareIds=USB\VID_1A86&PID_E30B&REV_0064; USB\VID_1A86&PID_E30B
+      CompatibleIds=USB\COMPAT_VID_1A86&DevClass_00&SubClass_00&Prot00; USB\COMPAT_VID_1A86&DevClass_00&SubClass_00; USB\COMPAT_VID_1A86&DevClass_00; USB\DevClass_00&SubClass_00&Prot_00; USB\DevClass_00&SubClass_00; USB\DevClass_00; USB\COMPOSITE
+  - [USB] AMD USB 3.10 可扩展主机控制器 - 1.20 (Microsoft) | 在线 | 状态=OK | ProblemCode=0
+      InstanceId=PCI\VEN_1022&DEV_15B6&SUBSYS_15B61022&REV_00\4&16012499&0&0341 | Class=USB ({36fc9e60-c465-11cf-8056-444553540000}) | Service=USBXHCI
+      厂商/驱动=通用 USB xHCI 主机控制器 | Provider=Microsoft | Ver=10.0.26100.9974 | Date=20261108000000.******+*** | INF=usbxhci.inf
+      Parent=PCI\VEN_1022&DEV_14DD&SUBSYS_14DD1022&REV_00\3&11583659&0&41 | ContainerId={00000000-0000-0000-FFFF-FFFFFFFFFFFF} | Location=PCIROOT(0)#PCI(0801)#PCI(0003); ACPI(_SB_)#ACPI(PCI0)#ACPI(GP17)#ACPI(XHC0)
+      HardwareIds=PCI\VEN_1022&DEV_15B6&SUBSYS_15B61022&REV_00; PCI\VEN_1022&DEV_15B6&SUBSYS_15B61022; PCI\VEN_1022&DEV_15B6&CC_0C0330; PCI\VEN_1022&DEV_15B6&CC_0C03
+      CompatibleIds=PCI\VEN_1022&DEV_15B6&REV_00; PCI\VEN_1022&DEV_15B6; PCI\VEN_1022&CC_0C0330; PCI\VEN_1022&CC_0C03; PCI\VEN_1022; PCI\CC_0C0330&DT_0; PCI\CC_0C0330; PCI\CC_0C03&DT_0; PCI\CC_0C03
+  - [System] Microsoft Hyper-V 虚拟化基础结构驱动程序 | 在线 | 状态=OK | ProblemCode=0
+      InstanceId=ROOT\VID\0000 | Class=System ({4d36e97d-e325-11ce-bfc1-08002be10318}) | Service=Vid
+      厂商/驱动=Microsoft | Provider=Microsoft | Ver=10.0.26100.9974 | Date=20060621000000.******+*** | INF=wvid.inf
+      Parent=HTREE\ROOT\0 | ContainerId={00000000-0000-0000-FFFF-FFFFFFFFFFFF} | Location=[未获取到]
+      HardwareIds=ROOT\VID
+  - [USB] USB 输入设备 | 在线 | 状态=OK | ProblemCode=0
+      InstanceId=USB\VID_258A&PID_00DE&MI_01\9&20129643&0&0001 | Class=HIDClass ({745a17a0-74d3-11d0-b6fe-00a0c90f57da}) | Service=HidUsb
+      厂商/驱动=(标准系统设备) | Provider=Microsoft | Ver=10.0.26100.9974 | Date=20060621000000.******+*** | INF=input.inf
+      Parent=USB\VID_258A&PID_00DE\8&F2CB6FA&0&17 | ContainerId={[REDACTED_CONTAINER_ID]} | Location=PCIROOT(0)#PCI(0201)#PCI(0000)#PCI(0C00)#PCI(0000)#USBROOT(0)#USB(17)#USBMI(1); ACPI(_SB_)#ACPI(PCI0)#ACPI(GPP7)#ACPI(UP00)#ACPI(DP60)#ACPI(XH00)#ACPI(RHUB)#ACPI(POTH)#USBMI(1)
+      HardwareIds=USB\VID_258A&PID_00DE&REV_1001&MI_01; USB\VID_258A&PID_00DE&MI_01
+      CompatibleIds=USB\COMPAT_VID_258a&Class_03&SubClass_00&Prot_00; USB\COMPAT_VID_258a&Class_03&SubClass_00; USB\COMPAT_VID_258a&Class_03; USB\Class_03&SubClass_00&Prot_00; USB\Class_03&SubClass_00; USB\Class_03
+  - [Storage] Samsung SSD 980 1TB | 在线 | 状态=OK | ProblemCode=0
+      InstanceId=SCSI\DISK&VEN_NVME&PROD_SAMSUNG_SSD_980\5&12BEEE2F&0&000000 | Class=DiskDrive ({4d36e967-e325-11ce-bfc1-08002be10318}) | Service=disk
+      厂商/驱动=(标准磁盘驱动器) | Provider=Microsoft | Ver=10.0.26100.9974 | Date=20060621000000.******+*** | INF=disk.inf
+      Parent=PCI\VEN_144D&DEV_A809&SUBSYS_A801144D&REV_00\4&218BD16B&0&000A | ContainerId={00000000-0000-0000-FFFF-FFFFFFFFFFFF} | Location=[未获取到]
+      HardwareIds=SCSI\DiskNVMe_________________________Samsung_SSD_980_1TB2B4QFXO7; SCSI\DiskNVMe_________________________Samsung_SSD_980_1TB; SCSI\DiskNVMe____Samsung_SSD_980_FXO7; SCSI\DiskNVMe____Samsung_SSD_980_; SCSI\DiskNVMe____; SCSI\NVMe____Samsung_SSD_980_F; NVMe____Samsung_SSD_980_F; GenDisk
+      CompatibleIds=SCSI\Disk; SCSI\RAW; Disk1667
+  - [Network] WAN Miniport (IKEv2) | 在线 | 状态=OK | ProblemCode=0
+      InstanceId=SWD\MSRRAS\MS_AGILEVPNMINIPORT | Class=Net ({4d36e972-e325-11ce-bfc1-08002be10318}) | Service=RasAgileVpn
+      厂商/驱动=Microsoft | Provider=Microsoft | Ver=10.0.26100.1 | Date=20060621000000.******+*** | INF=netavpna.inf
+      Parent=SWD\MSRRAS\{5E259276-BC7E-40E3-B93B-8F89B5F3ABC0} | ContainerId={00000000-0000-0000-FFFF-FFFFFFFFFFFF} | Location=[未获取到]
+      HardwareIds=ms_agilevpnminiport
+      CompatibleIds=SWD\Generic
+  - [System] 复合总线枚举器 | 在线 | 状态=OK | ProblemCode=0
+      InstanceId=ROOT\COMPOSITEBUS\0000 | Class=System ({4d36e97d-e325-11ce-bfc1-08002be10318}) | Service=CompositeBus
+      厂商/驱动=Microsoft | Provider=Microsoft | Ver=10.0.26100.1150 | Date=20060621000000.******+*** | INF=compositebus.inf
+      Parent=HTREE\ROOT\0 | ContainerId={00000000-0000-0000-FFFF-FFFFFFFFFFFF} | Location=[未获取到]
+      HardwareIds=ROOT\CompositeBus
+  - [System] Microsoft 虚拟驱动器枚举器 | 在线 | 状态=OK | ProblemCode=0
+      InstanceId=ROOT\VDRVROOT\0000 | Class=System ({4d36e97d-e325-11ce-bfc1-08002be10318}) | Service=vdrvroot
+      厂商/驱动=Microsoft | Provider=Microsoft | Ver=10.0.26100.1591 | Date=20060621000000.******+*** | INF=vdrvroot.inf
+      Parent=HTREE\ROOT\0 | ContainerId={00000000-0000-0000-FFFF-FFFFFFFFFFFF} | Location=[未获取到]
+      HardwareIds=ROOT\vdrvroot
+  - [Storage] 标准 NVM Express 控制器 | 在线 | 状态=OK | ProblemCode=0
+      InstanceId=PCI\VEN_144D&DEV_A809&SUBSYS_A801144D&REV_00\4&218BD16B&0&000A | Class=SCSIAdapter ({4d36e97b-e325-11ce-bfc1-08002be10318}) | Service=stornvme
+      厂商/驱动=标准 NVM Express 控制器 | Provider=Microsoft | Ver=10.0.26100.9974 | Date=20060621000000.******+*** | INF=stornvme.inf
+      Parent=PCI\VEN_1022&DEV_14DB&SUBSYS_14531022&REV_00\3&11583659&0&0A | ContainerId={00000000-0000-0000-FFFF-FFFFFFFFFFFF} | Location=PCIROOT(0)#PCI(0102)#PCI(0000); ACPI(_SB_)#ACPI(PCI0)#ACPI(GPP1)#ACPI(NVME)
+      HardwareIds=PCI\VEN_144D&DEV_A809&SUBSYS_A801144D&REV_00; PCI\VEN_144D&DEV_A809&SUBSYS_A801144D; PCI\VEN_144D&DEV_A809&CC_010802; PCI\VEN_144D&DEV_A809&CC_0108
+      CompatibleIds=PCI\VEN_144D&DEV_A809&REV_00; PCI\VEN_144D&DEV_A809; PCI\VEN_144D&CC_010802; PCI\VEN_144D&CC_0108; PCI\VEN_144D; PCI\CC_010802&DT_0; PCI\CC_010802; PCI\CC_0108&DT_0; PCI\CC_0108
+  - [Other] 卷 | 在线 | 状态=OK | ProblemCode=0
+      InstanceId=STORAGE\VOLUME\{BD405DAA-EBA8-11F1-906D-1C792D497691}#[REDACTED_SERIAL]0004400 | Class=Volume ({71a27cdd-812a-11d0-bec7-08002be2092f}) | Service=volume
+      厂商/驱动=Microsoft | Provider=Microsoft | Ver=10.0.26100.5074 | Date=20060621000000.******+*** | INF=volume.inf
+      Parent=ROOT\VOLMGR\0000 | ContainerId={[REDACTED_CONTAINER_ID]} | Location=[未获取到]
+      HardwareIds=STORAGE\Volume
+  - [Other] HID Keyboard Device | 在线 | 状态=OK | ProblemCode=0
+      InstanceId=HID\VID_258A&PID_00DE&MI_00\A&348F13D&0&0000 | Class=Keyboard ({4d36e96b-e325-11ce-bfc1-08002be10318}) | Service=kbdhid
+      厂商/驱动=(标准键盘) | Provider=Microsoft | Ver=10.0.26100.9818 | Date=20060621000000.******+*** | INF=keyboard.inf
+      Parent=USB\VID_258A&PID_00DE&MI_00\9&20129643&0&0000 | ContainerId={[REDACTED_CONTAINER_ID]} | Location=[未获取到]
+      HardwareIds=HID\VID_258A&PID_00DE&REV_1001&MI_00; HID\VID_258A&PID_00DE&MI_00; HID\VID_258A&UP:0001_U:0006; HID_DEVICE_SYSTEM_KEYBOARD; HID_DEVICE_UP:0001_U:0006; HID_DEVICE
+  - [Storage] Microsoft 存储空间控制器 | 在线 | 状态=OK | ProblemCode=0
+      InstanceId=ROOT\SPACEPORT\0000 | Class=SCSIAdapter ({4d36e97b-e325-11ce-bfc1-08002be10318}) | Service=spaceport
+      厂商/驱动=Microsoft | Provider=Microsoft | Ver=10.0.26100.9974 | Date=20060621000000.******+*** | INF=spaceport.inf
+      Parent=HTREE\ROOT\0 | ContainerId={00000000-0000-0000-FFFF-FFFFFFFFFFFF} | Location=[未获取到]
+      HardwareIds=Root\Spaceport
+      CompatibleIds=DETECTEDInternal\spaceport; DETECTED\spaceport
+  - [Display] Generic Monitor (VX2578-HD-PRO) | 在线 | 状态=OK | ProblemCode=0
+      InstanceId=DISPLAY\VSCBC3B\7&17618DBC&0&UID268 | Class=Monitor ({4d36e96e-e325-11ce-bfc1-08002be10318}) | Service=monitor
+      厂商/驱动=(标准监视器类型) | Provider=Microsoft | Ver=10.0.26100.9818 | Date=20060621000000.******+*** | INF=monitor.inf
+      Parent=PCI\VEN_1002&DEV_73DF&SUBSYS_06361ED3&REV_C0\6&1BAAABE7&0&00000009 | ContainerId={[REDACTED_CONTAINER_ID]} | Location=[未获取到]
+      HardwareIds=MONITOR\VSCBC3B
+      CompatibleIds=*PNP09FF
+  - [System] PCI 标准主机 CPU 桥 | 在线 | 状态=OK | ProblemCode=0
+      InstanceId=PCI\VEN_1022&DEV_14E6&SUBSYS_00000000&REV_00\3&11583659&0&C6 | Class=System ({4d36e97d-e325-11ce-bfc1-08002be10318}) | Service=[未获取到]
+      厂商/驱动=(标准系统设备) | Provider=Microsoft | Ver=10.0.26100.9974 | Date=20060621000000.******+*** | INF=machine.inf
+      Parent=ACPI\PNP0A08\0 | ContainerId={00000000-0000-0000-FFFF-FFFFFFFFFFFF} | Location=PCIROOT(0)#PCI(1806); ACPI(_SB_)#ACPI(PCI0)#PCI(1806)
+      HardwareIds=PCI\VEN_1022&DEV_14E6&SUBSYS_00000000&REV_00; PCI\VEN_1022&DEV_14E6&SUBSYS_00000000; PCI\VEN_1022&DEV_14E6&REV_00; PCI\VEN_1022&DEV_14E6; PCI\VEN_1022&DEV_14E6&CC_060000; PCI\VEN_1022&DEV_14E6&CC_0600
+      CompatibleIds=PCI\VEN_1022&CC_060000; PCI\VEN_1022&CC_0600; PCI\VEN_1022; PCI\CC_060000; PCI\CC_0600
+  - [Other] 符合 HID 标准的用户控制设备 | 在线 | 状态=OK | ProblemCode=0
+      InstanceId=HID\VID_258A&PID_00DE&MI_01&COL02\A&1B0C7D82&0&0001 | Class=HIDClass ({745a17a0-74d3-11d0-b6fe-00a0c90f57da}) | Service=[未获取到]
+      厂商/驱动=Microsoft | Provider=Microsoft | Ver=10.0.26100.1 | Date=20060621000000.******+*** | INF=hidserv.inf
+      Parent=USB\VID_258A&PID_00DE&MI_01\9&20129643&0&0001 | ContainerId={[REDACTED_CONTAINER_ID]} | Location=[未获取到]
+      HardwareIds=HID\VID_258A&PID_00DE&REV_1001&MI_01&Col02; HID\VID_258A&PID_00DE&MI_01&Col02; HID\VID_258A&UP:000C_U:0001; HID_DEVICE_SYSTEM_CONSUMER; HID_DEVICE_UP:000C_U:0001; HID_DEVICE
+  - [ACPI] 通信端口 (COM1) | 在线 | 状态=OK | ProblemCode=0
+      InstanceId=ACPI\PNP0501\0 | Class=Ports ({4d36e978-e325-11ce-bfc1-08002be10318}) | Service=Serial
+      厂商/驱动=(标准端口类型) | Provider=Microsoft | Ver=10.0.26100.9818 | Date=20060621000000.******+*** | INF=msports.inf
+      Parent=PCI\VEN_1022&DEV_790E&SUBSYS_790E1022&REV_51\3&11583659&0&A3 | ContainerId={00000000-0000-0000-FFFF-FFFFFFFFFFFF} | Location=ACPI(_SB_)#ACPI(PCI0)#ACPI(SBRG)#ACPI(UAR1)
+      HardwareIds=ACPI\VEN_PNP&DEV_0501; ACPI\PNP0501; *PNP0501
+  - [Other] 卷 | 在线 | 状态=OK | ProblemCode=0
+      InstanceId=STORAGE\VOLUME\{E0EF61C9-EFCB-11F1-907C-1C792D497691}#[REDACTED_SERIAL]0100000 | Class=Volume ({71a27cdd-812a-11d0-bec7-08002be2092f}) | Service=volume
+      厂商/驱动=Microsoft | Provider=Microsoft | Ver=10.0.26100.5074 | Date=20060621000000.******+*** | INF=volume.inf
+      Parent=ROOT\VOLMGR\0000 | ContainerId={[REDACTED_CONTAINER_ID]} | Location=[未获取到]
+      HardwareIds=STORAGE\Volume
+  - [Network] Microsoft Kernel Debug Network Adapter | 在线 | 状态=OK | ProblemCode=0
+      InstanceId=ROOT\KDNIC\0000 | Class=Net ({4d36e972-e325-11ce-bfc1-08002be10318}) | Service=kdnic
+      厂商/驱动=Microsoft | Provider=Microsoft | Ver=10.0.26100.8521 | Date=20060621000000.******+*** | INF=kdnic.inf
+      Parent=HTREE\ROOT\0 | ContainerId={00000000-0000-0000-FFFF-FFFFFFFFFFFF} | Location=[未获取到]
+      HardwareIds=root\kdnic
+  - [System] High Definition Audio Bus | 在线 | 状态=OK | ProblemCode=0
+      InstanceId=PCI\VEN_1002&DEV_AB28&SUBSYS_AB281002&REV_00\6&1BAAABE7&0&01000009 | Class=System ({4d36e97d-e325-11ce-bfc1-08002be10318}) | Service=HDAudBus
+      厂商/驱动=AMD | Provider=AMD | Ver=25.30.0.1 | Date=20250821000000.******+*** | INF=oem7.inf
+      Parent=PCI\VEN_1002&DEV_1479&SUBSYS_14791002&REV_00\5&35809E57&7&000009 | ContainerId={00000000-0000-0000-FFFF-FFFFFFFFFFFF} | Location=PCIROOT(0)#PCI(0101)#PCI(0000)#PCI(0000)#PCI(0001); ACPI(_SB_)#ACPI(PCI0)#ACPI(GPP0)#ACPI(SWUS)#ACPI(SWDS)#ACPI(HDAU)
+      HardwareIds=PCI\VEN_1002&DEV_AB28&SUBSYS_AB281002&REV_00; PCI\VEN_1002&DEV_AB28&SUBSYS_AB281002; PCI\VEN_1002&DEV_AB28&CC_040300; PCI\VEN_1002&DEV_AB28&CC_0403
+      CompatibleIds=PCI\VEN_1002&DEV_AB28&REV_00; PCI\VEN_1002&DEV_AB28; PCI\VEN_1002&CC_040300; PCI\VEN_1002&CC_0403; PCI\VEN_1002; PCI\CC_040300&DT_1; PCI\CC_040300; PCI\CC_0403&DT_1; PCI\CC_0403
+  - [USB] 通用 USB 集线器 | 在线 | 状态=OK | ProblemCode=0
+      InstanceId=USB\VID_05E3&PID_0608\8&F2CB6FA&0&16 | Class=USB ({36fc9e60-c465-11cf-8056-444553540000}) | Service=USBHUB3
+      厂商/驱动=(标准 USB 集线器) | Provider=Microsoft | Ver=10.0.26100.9974 | Date=20261108000000.******+*** | INF=usbhub3.inf
+      Parent=USB\ROOT_HUB30\7&DACBA&0&0 | ContainerId={[REDACTED_CONTAINER_ID]} | Location=PCIROOT(0)#PCI(0201)#PCI(0000)#PCI(0C00)#PCI(0000)#USBROOT(0)#USB(16); ACPI(_SB_)#ACPI(PCI0)#ACPI(GPP7)#ACPI(UP00)#ACPI(DP60)#ACPI(XH00)#ACPI(RHUB)#ACPI(POTG)
+      HardwareIds=USB\VID_05E3&PID_0608&REV_8536; USB\VID_05E3&PID_0608
+      CompatibleIds=USB\USB20_HUB
+  - [Other] 通用卷影复制 | 在线 | 状态=OK | ProblemCode=0
+      InstanceId=STORAGE\VOLUMESNAPSHOT\HARDDISKVOLUMESNAPSHOT1 | Class=VolumeSnapshot ({533c5b84-ec70-11d2-9505-00c04f79deaf}) | Service=[未获取到]
+      厂商/驱动=Microsoft | Provider=Microsoft | Ver=10.0.26100.1 | Date=20060621000000.******+*** | INF=volsnap.inf
+      Parent=STORAGE\VOLUME\{FD8324E9-9511-11F1-8FEB-806E6F6E6963}#[REDACTED_SERIAL]D900000 | ContainerId={00000000-0000-0000-FFFF-FFFFFFFFFFFF} | Location=[未获取到]
+      HardwareIds=STORAGE\VolumeSnapshot
+  - [Other] 通用卷影复制 | 在线 | 状态=OK | ProblemCode=0
+      InstanceId=STORAGE\VOLUMESNAPSHOT\HARDDISKVOLUMESNAPSHOT3 | Class=VolumeSnapshot ({533c5b84-ec70-11d2-9505-00c04f79deaf}) | Service=[未获取到]
+      厂商/驱动=Microsoft | Provider=Microsoft | Ver=10.0.26100.1 | Date=20060621000000.******+*** | INF=volsnap.inf
+      Parent=STORAGE\VOLUME\{FD8324E9-9511-11F1-8FEB-806E6F6E6963}#[REDACTED_SERIAL]D900000 | ContainerId={00000000-0000-0000-FFFF-FFFFFFFFFFFF} | Location=[未获取到]
+      HardwareIds=STORAGE\VolumeSnapshot
+  - [Other] 通用卷影复制 | 在线 | 状态=OK | ProblemCode=0
+      InstanceId=STORAGE\VOLUMESNAPSHOT\HARDDISKVOLUMESNAPSHOT4 | Class=VolumeSnapshot ({533c5b84-ec70-11d2-9505-00c04f79deaf}) | Service=[未获取到]
+      厂商/驱动=Microsoft | Provider=Microsoft | Ver=10.0.26100.1 | Date=20060621000000.******+*** | INF=volsnap.inf
+      Parent=STORAGE\VOLUME\{FD8324E9-9511-11F1-8FEB-806E6F6E6963}#[REDACTED_SERIAL]D900000 | ContainerId={00000000-0000-0000-FFFF-FFFFFFFFFFFF} | Location=[未获取到]
+      HardwareIds=STORAGE\VolumeSnapshot
+  - [Other] 通用卷影复制 | 在线 | 状态=OK | ProblemCode=0
+      InstanceId=STORAGE\VOLUMESNAPSHOT\HARDDISKVOLUMESNAPSHOT5 | Class=VolumeSnapshot ({533c5b84-ec70-11d2-9505-00c04f79deaf}) | Service=[未获取到]
+      厂商/驱动=Microsoft | Provider=Microsoft | Ver=10.0.26100.1 | Date=20060621000000.******+*** | INF=volsnap.inf
+      Parent=STORAGE\VOLUME\{FD8324E9-9511-11F1-8FEB-806E6F6E6963}#[REDACTED_SERIAL]D900000 | ContainerId={00000000-0000-0000-FFFF-FFFFFFFFFFFF} | Location=[未获取到]
+      HardwareIds=STORAGE\VolumeSnapshot
+  - [Other] 通用卷影复制 | 在线 | 状态=OK | ProblemCode=0
+      InstanceId=STORAGE\VOLUMESNAPSHOT\HARDDISKVOLUMESNAPSHOT6 | Class=VolumeSnapshot ({533c5b84-ec70-11d2-9505-00c04f79deaf}) | Service=[未获取到]
+      厂商/驱动=Microsoft | Provider=Microsoft | Ver=10.0.26100.1 | Date=20060621000000.******+*** | INF=volsnap.inf
+      Parent=STORAGE\VOLUME\{FD8324E9-9511-11F1-8FEB-806E6F6E6963}#[REDACTED_SERIAL]D900000 | ContainerId={00000000-0000-0000-FFFF-FFFFFFFFFFFF} | Location=[未获取到]
+      HardwareIds=STORAGE\VolumeSnapshot
+  - [Audio] AMD Streaming Audio Device | 在线 | 状态=OK | ProblemCode=0
+      InstanceId=ROOT\AMDSAFD&FUN_01&REV_01\0000 | Class=MEDIA ({4d36e96c-e325-11ce-bfc1-08002be10318}) | Service=AMDSAFD
+      厂商/驱动=AMD | Provider=AMD | Ver=1.0.0.14 | Date=20240605000000.******+*** | INF=oem20.inf
+      Parent=HTREE\ROOT\0 | ContainerId={00000000-0000-0000-FFFF-FFFFFFFFFFFF} | Location=[未获取到]
+      HardwareIds=Root\AMDSAFD&FUN_01&REV_01
+  - [System] PCI Express 根端口 | 在线 | 状态=OK | ProblemCode=0
+      InstanceId=PCI\VEN_1022&DEV_14DB&SUBSYS_14531022&REV_00\3&11583659&0&09 | Class=System ({4d36e97d-e325-11ce-bfc1-08002be10318}) | Service=pci
+      厂商/驱动=(标准系统设备) | Provider=Microsoft | Ver=10.0.26100.9974 | Date=20060621000000.******+*** | INF=pci.inf
+      Parent=ACPI\PNP0A08\0 | ContainerId={00000000-0000-0000-FFFF-FFFFFFFFFFFF} | Location=PCIROOT(0)#PCI(0101); ACPI(_SB_)#ACPI(PCI0)#ACPI(GPP0)
+      HardwareIds=PCI\VEN_1022&DEV_14DB&SUBSYS_14531022&REV_00; PCI\VEN_1022&DEV_14DB&SUBSYS_14531022; PCI\VEN_1022&DEV_14DB&CC_060400; PCI\VEN_1022&DEV_14DB&CC_0604
+      CompatibleIds=PCI\VEN_1022&DEV_14DB&REV_00; PCI\VEN_1022&DEV_14DB; PCI\VEN_1022&CC_060400; PCI\VEN_1022&CC_0604; PCI\VEN_1022; PCI\CC_060400&DT_4; PCI\CC_060400; PCI\CC_0604&DT_4; PCI\CC_0604
+  - [System] PCI Express 根端口 | 在线 | 状态=OK | ProblemCode=0
+      InstanceId=PCI\VEN_1022&DEV_14DB&SUBSYS_14531022&REV_00\3&11583659&0&0A | Class=System ({4d36e97d-e325-11ce-bfc1-08002be10318}) | Service=pci
+      厂商/驱动=(标准系统设备) | Provider=Microsoft | Ver=10.0.26100.9974 | Date=20060621000000.******+*** | INF=pci.inf
+      Parent=ACPI\PNP0A08\0 | ContainerId={00000000-0000-0000-FFFF-FFFFFFFFFFFF} | Location=PCIROOT(0)#PCI(0102); ACPI(_SB_)#ACPI(PCI0)#ACPI(GPP1)
+      HardwareIds=PCI\VEN_1022&DEV_14DB&SUBSYS_14531022&REV_00; PCI\VEN_1022&DEV_14DB&SUBSYS_14531022; PCI\VEN_1022&DEV_14DB&CC_060400; PCI\VEN_1022&DEV_14DB&CC_0604
+      CompatibleIds=PCI\VEN_1022&DEV_14DB&REV_00; PCI\VEN_1022&DEV_14DB; PCI\VEN_1022&CC_060400; PCI\VEN_1022&CC_0604; PCI\VEN_1022; PCI\CC_060400&DT_4; PCI\CC_060400; PCI\CC_0604&DT_4; PCI\CC_0604
+  - [System] PCI Express 根端口 | 在线 | 状态=OK | ProblemCode=0
+      InstanceId=PCI\VEN_1022&DEV_14DB&SUBSYS_14531022&REV_00\3&11583659&0&11 | Class=System ({4d36e97d-e325-11ce-bfc1-08002be10318}) | Service=pci
+      厂商/驱动=(标准系统设备) | Provider=Microsoft | Ver=10.0.26100.9974 | Date=20060621000000.******+*** | INF=pci.inf
+      Parent=ACPI\PNP0A08\0 | ContainerId={00000000-0000-0000-FFFF-FFFFFFFFFFFF} | Location=PCIROOT(0)#PCI(0201); ACPI(_SB_)#ACPI(PCI0)#ACPI(GPP7)
+      HardwareIds=PCI\VEN_1022&DEV_14DB&SUBSYS_14531022&REV_00; PCI\VEN_1022&DEV_14DB&SUBSYS_14531022; PCI\VEN_1022&DEV_14DB&CC_060400; PCI\VEN_1022&DEV_14DB&CC_0604
+      CompatibleIds=PCI\VEN_1022&DEV_14DB&REV_00; PCI\VEN_1022&DEV_14DB; PCI\VEN_1022&CC_060400; PCI\VEN_1022&CC_0604; PCI\VEN_1022; PCI\CC_060400&DT_4; PCI\CC_060400; PCI\CC_0604&DT_4; PCI\CC_0604
+  - [Other] JGINYUE B650M Snow Dream WIFI | 在线 | 状态=OK | ProblemCode=0
+      InstanceId=SWD\COMPUTER\MFG_JGINYUE&FAM_DEFAULT_STRING&PROD_B650M_SNOW_DREAM_WIFI&SKU_DEFAULT_STRING | Class=Computer ({4d36e966-e325-11ce-bfc1-08002be10318}) | Service=[未获取到]
+      厂商/驱动=Microsoft | Provider=Microsoft | Ver=10.0.26100.1 | Date=20060621000000.******+*** | INF=compdev.inf
+      Parent=HTREE\ROOT\0 | ContainerId={00000000-0000-0000-FFFF-FFFFFFFFFFFF} | Location=[未获取到]
+      HardwareIds=COMPUTER\{ABDE0AC8-0C37-5597-8C13-17CA8FE2A4CC}; COMPUTER\{B633C13F-701E-5557-8F3F-17380491764A}; COMPUTER\{B2A10C2F-420D-57EC-823A-18F2BA38B70B}; COMPUTER\{589A2CC9-6A74-532B-BA8C-1ED8C6036238}; COMPUTER\{BDBEEAA8-9B40-5C34-95DB-30E4694BE477}; COMPUTER\{CC0DE446-5959-5DD6-9E56-279FB664BC45}; COMPUTER\{13A51411-D153-586B-AB0A-5C9674E9F1FB}; COMPUTER\{60D2F2E7-22D2-5F1E-8AC5-EB5A9D3F6931}; COMPUTER\{7EBC8FE3-B0AE-5D4E-8748-51C0C170BE1A}; COMPUTER\{CF5CAB3D-8C13-5DAE-940E-F7FA393D9F46}; COMPUTER\{13A51411-D153-586B-AB0A-5C9674E9F1FB}; COMPUTER\{60D2F2E7-22D2-5F1E-8AC5-EB5A9D3F6931}
+      CompatibleIds=COMPUTER\Generic; SWD\GenericRaw; SWD\Generic
+  - [Other] HID-compliant mouse | 在线 | 状态=OK | ProblemCode=0
+      InstanceId=HID\VID_391D&PID_1A23&MI_00&COL05\B&D4FBC0B&0&0004 | Class=Mouse ({4d36e96f-e325-11ce-bfc1-08002be10318}) | Service=mouhid
+      厂商/驱动=Microsoft | Provider=Microsoft | Ver=10.0.26100.9974 | Date=20060621000000.******+*** | INF=msmouse.inf
+      Parent=USB\VID_391D&PID_1A23&MI_00\A&D7CD0DD&0&0000 | ContainerId={[REDACTED_CONTAINER_ID]} | Location=[未获取到]
+      HardwareIds=HID\VID_391D&PID_1A23&REV_0108&MI_00&Col05; HID\VID_391D&PID_1A23&MI_00&Col05; HID\VID_391D&UP:0001_U:0002; HID_DEVICE_SYSTEM_MOUSE; HID_DEVICE_UP:0001_U:0002; HID_DEVICE
+  - [Audio] 扬声器 (HECATE G1500 BAR) | 在线 | 状态=OK | ProblemCode=0
+      InstanceId=SWD\MMDEVAPI\{0.0.0.00000000}.{E7023461-2C60-4E46-A9B7-F42330A1C068} | Class=AudioEndpoint ({c166523c-fe0c-4a94-a586-f1a80cfbbf3e}) | Service=[未获取到]
+      厂商/驱动=Microsoft | Provider=Microsoft | Ver=10.0.26100.1 | Date=20240331000000.******+*** | INF=audioendpoint.inf
+      Parent=USB\VID_35BB&PID_B001&MI_00\A&8537B4C&0&0000 | ContainerId={[REDACTED_CONTAINER_ID]} | Location=[未获取到]
+      HardwareIds=MMDEVAPI\AudioEndpoints
+      CompatibleIds=GenericAudioEndpoint; SWD\GenericRaw; SWD\Generic
+  - [USB] USB 输入设备 | 在线 | 状态=OK | ProblemCode=0
+      InstanceId=USB\VID_0E6A&PID_0110&MI_03\A&2618AE87&0&0003 | Class=HIDClass ({745a17a0-74d3-11d0-b6fe-00a0c90f57da}) | Service=HidUsb
+      厂商/驱动=(标准系统设备) | Provider=Microsoft | Ver=10.0.26100.9974 | Date=20060621000000.******+*** | INF=input.inf
+      Parent=USB\VID_0E6A&PID_0110\[REDACTED_SERIAL] | ContainerId={[REDACTED_CONTAINER_ID]} | Location=PCIROOT(0)#PCI(0201)#PCI(0000)#PCI(0C00)#PCI(0000)#USBROOT(0)#USB(10)#USBMI(3); ACPI(_SB_)#ACPI(PCI0)#ACPI(GPP7)#ACPI(UP00)#ACPI(DP60)#ACPI(XH00)#ACPI(RHUB)#ACPI(POTA)#USBMI(3)
+      HardwareIds=USB\VID_0E6A&PID_0110&REV_0100&MI_03; USB\VID_0E6A&PID_0110&MI_03
+      CompatibleIds=USB\COMPAT_VID_0e6a&Class_03&SubClass_00&Prot_00; USB\COMPAT_VID_0e6a&Class_03&SubClass_00; USB\COMPAT_VID_0e6a&Class_03; USB\Class_03&SubClass_00&Prot_00; USB\Class_03&SubClass_00; USB\Class_03
+  - [System] 可编程中断控制器 | 在线 | 状态=OK | ProblemCode=0
+      InstanceId=ACPI\PNP0000\4&34FF65F&0 | Class=System ({4d36e97d-e325-11ce-bfc1-08002be10318}) | Service=[未获取到]
+      厂商/驱动=(标准系统设备) | Provider=Microsoft | Ver=10.0.26100.9974 | Date=20060621000000.******+*** | INF=machine.inf
+      Parent=PCI\VEN_1022&DEV_790E&SUBSYS_790E1022&REV_51\3&11583659&0&A3 | ContainerId={00000000-0000-0000-FFFF-FFFFFFFFFFFF} | Location=ACPI(_SB_)#ACPI(PCI0)#ACPI(SBRG)#ACPI(PIC_)
+      HardwareIds=ACPI\VEN_PNP&DEV_0000; ACPI\PNP0000; *PNP0000
+  - [Other] HID Keyboard Device | 在线 | 状态=OK | ProblemCode=0
+      InstanceId=HID\VID_391D&PID_1A23&MI_00&COL04\B&D4FBC0B&0&0003 | Class=Keyboard ({4d36e96b-e325-11ce-bfc1-08002be10318}) | Service=kbdhid
+      厂商/驱动=(标准键盘) | Provider=Microsoft | Ver=10.0.26100.9818 | Date=20060621000000.******+*** | INF=keyboard.inf
+      Parent=USB\VID_391D&PID_1A23&MI_00\A&D7CD0DD&0&0000 | ContainerId={[REDACTED_CONTAINER_ID]} | Location=[未获取到]
+      HardwareIds=HID\VID_391D&PID_1A23&REV_0108&MI_00&Col04; HID\VID_391D&PID_1A23&MI_00&Col04; HID\VID_391D&UP:0001_U:0006; HID_DEVICE_SYSTEM_KEYBOARD; HID_DEVICE_UP:0001_U:0006; HID_DEVICE
+  - [Other] 蓝牙 | 在线 | 状态=OK | ProblemCode=0
+      InstanceId=SWD\RADIO\BLUETOOTH_1C792D497691 | Class=SoftwareDevice ({62f9c741-b25a-46ce-b54c-9bccce08b6f2}) | Service=[未获取到]
+      厂商/驱动=Microsoft | Provider=Microsoft | Ver=10.0.26100.1 | Date=20060621000000.******+*** | INF=c_swdevice.inf
+      Parent=SWD\RADIO\{3DB5895D-CC28-44B3-AD3D-6F01A782B8D2} | ContainerId={00000000-0000-0000-FFFF-FFFFFFFFFFFF} | Location=[未获取到]
+      CompatibleIds=SWD\GenericRaw; SWD\Generic
+  - [Other] 卷 | 在线 | 状态=OK | ProblemCode=0
+      InstanceId=STORAGE\VOLUME\{BD405DAA-EBA8-11F1-906D-1C792D497691}#[REDACTED_SERIAL]1000000 | Class=Volume ({71a27cdd-812a-11d0-bec7-08002be2092f}) | Service=volume
+      厂商/驱动=Microsoft | Provider=Microsoft | Ver=10.0.26100.5074 | Date=20060621000000.******+*** | INF=volume.inf
+      Parent=ROOT\VOLMGR\0000 | ContainerId={[REDACTED_CONTAINER_ID]} | Location=[未获取到]
+      HardwareIds=STORAGE\Volume
+  - [USB] HECATE Co-Installer Audio | 在线 | 状态=OK | ProblemCode=0
+      InstanceId=USB\VID_35BB&PID_B001&MI_03\A&8537B4C&0&0003 | Class=HIDClass ({745a17a0-74d3-11d0-b6fe-00a0c90f57da}) | Service=HidUsb
+      厂商/驱动=HECATE | Provider=HECATE | Ver=1.0.0.0 | Date=20231125000000.******+*** | INF=oem8.inf
+      Parent=USB\VID_35BB&PID_B001\[REDACTED_SERIAL] | ContainerId={[REDACTED_CONTAINER_ID]} | Location=PCIROOT(0)#PCI(0201)#PCI(0000)#PCI(0C00)#PCI(0000)#USBROOT(0)#USB(16)#USB(2)#USBMI(3); ACPI(_SB_)#ACPI(PCI0)#ACPI(GPP7)#ACPI(UP00)#ACPI(DP60)#ACPI(XH00)#ACPI(RHUB)#ACPI(POTG)#USB(2)#USBMI(3)
+      HardwareIds=USB\VID_35BB&PID_B001&REV_0100&MI_03; USB\VID_35BB&PID_B001&MI_03
+      CompatibleIds=USB\COMPAT_VID_35bb&Class_03&SubClass_00&Prot_00; USB\COMPAT_VID_35bb&Class_03&SubClass_00; USB\COMPAT_VID_35bb&Class_03; USB\Class_03&SubClass_00&Prot_00; USB\Class_03&SubClass_00; USB\Class_03
+  - [Other] Voice Clarity | 在线 | 状态=OK | ProblemCode=0
+      InstanceId=SWD\DRIVERENUM\{96BEDF2C-18CB-4A15-B821-5E95ED0FEA61}#VOCAEFFECTPACK&1&1367ABC&0 | Class=AudioProcessingObject ({5989fce8-9cd0-467d-8a6a-5419e31529d4}) | Service=[未获取到]
+      厂商/驱动=Microsoft Corporation | Provider=Microsoft Corporation | Ver=1.0.4.7057 | Date=20260616000000.******+*** | INF=oem2.inf
+      Parent=SWD\COMPUTER\MFG_JGINYUE&FAM_DEFAULT_STRING&PROD_B650M_SNOW_DREAM_WIFI&SKU_DEFAULT_STRING | ContainerId={00000000-0000-0000-FFFF-FFFFFFFFFFFF} | Location=[未获取到]
+      HardwareIds=SWC\VEN_MSFT&AUDIO_EFFECTPACK_VOICECLARITY
+      CompatibleIds=SWC\Generic; SWD\GenericRaw; SWD\Generic
+  - [Other] 符合 HID 标准的系统控制器 | 在线 | 状态=OK | ProblemCode=0
+      InstanceId=HID\VID_391D&PID_1A23&MI_00&COL03\B&D4FBC0B&0&0002 | Class=HIDClass ({745a17a0-74d3-11d0-b6fe-00a0c90f57da}) | Service=[未获取到]
+      厂商/驱动=(标准系统设备) | Provider=Microsoft | Ver=10.0.26100.9974 | Date=20060621000000.******+*** | INF=input.inf
+      Parent=USB\VID_391D&PID_1A23&MI_00\A&D7CD0DD&0&0000 | ContainerId={[REDACTED_CONTAINER_ID]} | Location=[未获取到]
+      HardwareIds=HID\VID_391D&PID_1A23&REV_0108&MI_00&Col03; HID\VID_391D&PID_1A23&MI_00&Col03; HID\VID_391D&UP:0001_U:0080; HID_DEVICE_SYSTEM_CONTROL; HID_DEVICE_UP:0001_U:0080; HID_DEVICE
+  - [Other] WLAN | 在线 | 状态=OK | ProblemCode=0
+      InstanceId=SWD\RADIO\{E020FE33-565A-4010-81B5-9ED00E9EDDFF} | Class=SoftwareDevice ({62f9c741-b25a-46ce-b54c-9bccce08b6f2}) | Service=[未获取到]
+      厂商/驱动=Microsoft | Provider=Microsoft | Ver=10.0.26100.1 | Date=20060621000000.******+*** | INF=c_swdevice.inf
+      Parent=SWD\RADIO\{3DB5895D-CC28-44B3-AD3D-6F01A782B8D2} | ContainerId={00000000-0000-0000-FFFF-FFFFFFFFFFFF} | Location=[未获取到]
+      CompatibleIds=SWD\GenericRaw; SWD\Generic
+  - [Other] Microsoft Print to PDF | 在线 | 状态=OK | ProblemCode=0
+      InstanceId=SWD\PRINTENUM\{68EA1BC2-CC99-47B1-91C9-F768E73BFBE8} | Class=PrintQueue ({1ed2bbf9-11f0-4084-b21f-ad83a8e6dcdc}) | Service=[未获取到]
+      厂商/驱动=Microsoft | Provider=Microsoft | Ver=10.0.26100.1 | Date=20060621000000.******+*** | INF=printqueue.inf
+      Parent=SWD\PRINTENUM\PRINTQUEUES | ContainerId={[REDACTED_CONTAINER_ID]} | Location=[未获取到]
+      HardwareIds=PRINTENUM\{084f01fa-e634-4d77-83ee-074817c03581}; PRINTENUM\LocalPrintQueue; {084f01fa-e634-4d77-83ee-074817c03581}
+      CompatibleIds=GenPrintQueue; SWD\GenericRaw; SWD\Generic
+  - [Other] 符合 HID 标准的用户控制设备 | 在线 | 状态=OK | ProblemCode=0
+      InstanceId=HID\VID_391D&PID_1A23&MI_00&COL02\B&D4FBC0B&0&0001 | Class=HIDClass ({745a17a0-74d3-11d0-b6fe-00a0c90f57da}) | Service=[未获取到]
+      厂商/驱动=Microsoft | Provider=Microsoft | Ver=10.0.26100.1 | Date=20060621000000.******+*** | INF=hidserv.inf
+      Parent=USB\VID_391D&PID_1A23&MI_00\A&D7CD0DD&0&0000 | ContainerId={[REDACTED_CONTAINER_ID]} | Location=[未获取到]
+      HardwareIds=HID\VID_391D&PID_1A23&REV_0108&MI_00&Col02; HID\VID_391D&PID_1A23&MI_00&Col02; HID\VID_391D&UP:000C_U:0001; HID_DEVICE_SYSTEM_CONSUMER; HID_DEVICE_UP:000C_U:0001; HID_DEVICE
+  - [System] PCI 标准主机 CPU 桥 | 在线 | 状态=OK | ProblemCode=0
+      InstanceId=PCI\VEN_1022&DEV_14E3&SUBSYS_00000000&REV_00\3&11583659&0&C3 | Class=System ({4d36e97d-e325-11ce-bfc1-08002be10318}) | Service=[未获取到]
+      厂商/驱动=(标准系统设备) | Provider=Microsoft | Ver=10.0.26100.9974 | Date=20060621000000.******+*** | INF=machine.inf
+      Parent=ACPI\PNP0A08\0 | ContainerId={00000000-0000-0000-FFFF-FFFFFFFFFFFF} | Location=PCIROOT(0)#PCI(1803); ACPI(_SB_)#ACPI(PCI0)#PCI(1803)
+      HardwareIds=PCI\VEN_1022&DEV_14E3&SUBSYS_00000000&REV_00; PCI\VEN_1022&DEV_14E3&SUBSYS_00000000; PCI\VEN_1022&DEV_14E3&REV_00; PCI\VEN_1022&DEV_14E3; PCI\VEN_1022&DEV_14E3&CC_060000; PCI\VEN_1022&DEV_14E3&CC_0600
+      CompatibleIds=PCI\VEN_1022&CC_060000; PCI\VEN_1022&CC_0600; PCI\VEN_1022; PCI\CC_060000; PCI\CC_0600
+  - [Audio] 麦克风 (iKF-V11 Pro(7.1)) | 在线 | 状态=OK | ProblemCode=0
+      InstanceId=SWD\MMDEVAPI\{0.0.1.00000000}.{9F0FFE1B-B247-4B88-B950-40CB4D26CFB2} | Class=AudioEndpoint ({c166523c-fe0c-4a94-a586-f1a80cfbbf3e}) | Service=[未获取到]
+      厂商/驱动=Microsoft | Provider=Microsoft | Ver=10.0.26100.1 | Date=20240331000000.******+*** | INF=audioendpoint.inf
+      Parent=USB\VID_0E6A&PID_0110&MI_00\A&2618AE87&0&0000 | ContainerId={[REDACTED_CONTAINER_ID]} | Location=[未获取到]
+      HardwareIds=MMDEVAPI\AudioEndpoints
+      CompatibleIds=GenericAudioEndpoint; SWD\GenericRaw; SWD\Generic
+  - [Other] HID Keyboard Device | 在线 | 状态=OK | ProblemCode=0
+      InstanceId=HID\VID_391D&PID_1A23&MI_00&COL01\B&D4FBC0B&0&0000 | Class=Keyboard ({4d36e96b-e325-11ce-bfc1-08002be10318}) | Service=kbdhid
+      厂商/驱动=(标准键盘) | Provider=Microsoft | Ver=10.0.26100.9818 | Date=20060621000000.******+*** | INF=keyboard.inf
+      Parent=USB\VID_391D&PID_1A23&MI_00\A&D7CD0DD&0&0000 | ContainerId={[REDACTED_CONTAINER_ID]} | Location=[未获取到]
+      HardwareIds=HID\VID_391D&PID_1A23&REV_0108&MI_00&Col01; HID\VID_391D&PID_1A23&MI_00&Col01; HID\VID_391D&UP:0001_U:0006; HID_DEVICE_SYSTEM_KEYBOARD; HID_DEVICE_UP:0001_U:0006; HID_DEVICE
+  - [System] PCI 标准主机 CPU 桥 | 在线 | 状态=OK | ProblemCode=0
+      InstanceId=PCI\VEN_1022&DEV_14D8&SUBSYS_14D81022&REV_00\3&11583659&0&00 | Class=System ({4d36e97d-e325-11ce-bfc1-08002be10318}) | Service=[未获取到]
+      厂商/驱动=(标准系统设备) | Provider=Microsoft | Ver=10.0.26100.9974 | Date=20060621000000.******+*** | INF=machine.inf
+      Parent=ACPI\PNP0A08\0 | ContainerId={00000000-0000-0000-FFFF-FFFFFFFFFFFF} | Location=PCIROOT(0)#PCI(0000); ACPI(_SB_)#ACPI(PCI0)#ACPI(GNBD)
+      HardwareIds=PCI\VEN_1022&DEV_14D8&SUBSYS_14D81022&REV_00; PCI\VEN_1022&DEV_14D8&SUBSYS_14D81022; PCI\VEN_1022&DEV_14D8&CC_060000; PCI\VEN_1022&DEV_14D8&CC_0600
+      CompatibleIds=PCI\VEN_1022&DEV_14D8&REV_00; PCI\VEN_1022&DEV_14D8; PCI\VEN_1022&CC_060000; PCI\VEN_1022&CC_0600; PCI\VEN_1022; PCI\CC_060000; PCI\CC_0600
+  - [System] UMBus Root Bus Enumerator | 在线 | 状态=OK | ProblemCode=0
+      InstanceId=ROOT\UMBUS\0000 | Class=System ({4d36e97d-e325-11ce-bfc1-08002be10318}) | Service=umbus
+      厂商/驱动=Microsoft | Provider=Microsoft | Ver=10.0.26100.1150 | Date=20060621000000.******+*** | INF=umbus.inf
+      Parent=HTREE\ROOT\0 | ContainerId={00000000-0000-0000-FFFF-FFFFFFFFFFFF} | Location=[未获取到]
+      HardwareIds=root\umbus
+  - [Audio] HECATE G1500 BAR | 在线 | 状态=OK | ProblemCode=0
+      InstanceId=USB\VID_35BB&PID_B001&MI_00\A&8537B4C&0&0000 | Class=MEDIA ({4d36e96c-e325-11ce-bfc1-08002be10318}) | Service=usbaudio
+      厂商/驱动=(通用 USB 音频) | Provider=Microsoft | Ver=10.0.26100.9974 | Date=20261108000000.******+*** | INF=wdma_usb.inf
+      Parent=USB\VID_35BB&PID_B001\[REDACTED_SERIAL] | ContainerId={[REDACTED_CONTAINER_ID]} | Location=PCIROOT(0)#PCI(0201)#PCI(0000)#PCI(0C00)#PCI(0000)#USBROOT(0)#USB(16)#USB(2)#USBMI(0); PCIROOT(0)#PCI(0201)#PCI(0000)#PCI(0C00)#PCI(0000)#USBROOT(0)#USB(16)#USB(2)#USB(2); ACPI(_SB_)#ACPI(PCI0)#ACPI(GPP7)#ACPI(UP00)#ACPI(DP60)#ACPI(XH00)#ACPI(RHUB)#ACPI(POTG)#USB(2)#USBMI(0); ACPI(_SB_)#ACPI(PCI0)#ACPI(GPP7)#ACPI(UP00)#ACPI(DP60)#ACPI(XH00)#ACPI(RHUB)#ACPI(POTG)#USB(2)#USB(2)
+      HardwareIds=USB\VID_35BB&PID_B001&REV_0100&MI_00; USB\VID_35BB&PID_B001&MI_00
+      CompatibleIds=USB\COMPAT_VID_35bb&Class_01&SubClass_01&Prot_00; USB\COMPAT_VID_35bb&Class_01&SubClass_01; USB\COMPAT_VID_35bb&Class_01; USB\Class_01&SubClass_01&Prot_00; USB\Class_01&SubClass_01; USB\Class_01
+  - [Audio] 耳机 (iKF-V11 Pro(7.1)) | 在线 | 状态=OK | ProblemCode=0
+      InstanceId=SWD\MMDEVAPI\{0.0.0.00000000}.{5E9E1553-D2E3-4676-9F2C-ED3F174FA9BB} | Class=AudioEndpoint ({c166523c-fe0c-4a94-a586-f1a80cfbbf3e}) | Service=[未获取到]
+      厂商/驱动=Microsoft | Provider=Microsoft | Ver=10.0.26100.1 | Date=20240331000000.******+*** | INF=audioendpoint.inf
+      Parent=USB\VID_0E6A&PID_0110&MI_00\A&2618AE87&0&0000 | ContainerId={[REDACTED_CONTAINER_ID]} | Location=[未获取到]
+      HardwareIds=MMDEVAPI\AudioEndpoints
+      CompatibleIds=GenericAudioEndpoint; SWD\GenericRaw; SWD\Generic
+  - [System] PCI 标准 ISA 桥 | 在线 | 状态=OK | ProblemCode=0
+      InstanceId=PCI\VEN_1022&DEV_790E&SUBSYS_790E1022&REV_51\3&11583659&0&A3 | Class=System ({4d36e97d-e325-11ce-bfc1-08002be10318}) | Service=msisadrv
+      厂商/驱动=(标准系统设备) | Provider=Microsoft | Ver=10.0.26100.9974 | Date=20060621000000.******+*** | INF=machine.inf
+      Parent=ACPI\PNP0A08\0 | ContainerId={00000000-0000-0000-FFFF-FFFFFFFFFFFF} | Location=PCIROOT(0)#PCI(1403); ACPI(_SB_)#ACPI(PCI0)#ACPI(SBRG)
+      HardwareIds=PCI\VEN_1022&DEV_790E&SUBSYS_790E1022&REV_51; PCI\VEN_1022&DEV_790E&SUBSYS_790E1022; PCI\VEN_1022&DEV_790E&CC_060100; PCI\VEN_1022&DEV_790E&CC_0601
+      CompatibleIds=PCI\VEN_1022&DEV_790E&REV_51; PCI\VEN_1022&DEV_790E; PCI\VEN_1022&CC_060100; PCI\VEN_1022&CC_0601; PCI\VEN_1022; PCI\CC_060100; PCI\CC_0601
+  - [Other] Microsoft Radio Device Enumeration Bus | 在线 | 状态=OK | ProblemCode=0
+      InstanceId=SWD\RADIO\{3DB5895D-CC28-44B3-AD3D-6F01A782B8D2} | Class=SoftwareDevice ({62f9c741-b25a-46ce-b54c-9bccce08b6f2}) | Service=[未获取到]
+      厂商/驱动=Microsoft | Provider=Microsoft | Ver=10.0.26100.1 | Date=20060621000000.******+*** | INF=c_swdevice.inf
+      Parent=HTREE\ROOT\0 | ContainerId={00000000-0000-0000-FFFF-FFFFFFFFFFFF} | Location=[未获取到]
+      CompatibleIds=SWD\GenericRaw; SWD\Generic
+  - [System] PCI Express 下游交换机端口 | 在线 | 状态=OK | ProblemCode=0
+      InstanceId=PCI\VEN_1022&DEV_43F5&SUBSYS_33281B21&REV_01\5&2B8B9E2F&0&000011 | Class=System ({4d36e97d-e325-11ce-bfc1-08002be10318}) | Service=pci
+      厂商/驱动=(标准系统设备) | Provider=Microsoft | Ver=10.0.26100.9974 | Date=20060621000000.******+*** | INF=pci.inf
+      Parent=PCI\VEN_1022&DEV_43F4&SUBSYS_33281B21&REV_01\4&2C14E217&0&0011 | ContainerId={00000000-0000-0000-FFFF-FFFFFFFFFFFF} | Location=PCIROOT(0)#PCI(0201)#PCI(0000)#PCI(0000); ACPI(_SB_)#ACPI(PCI0)#ACPI(GPP7)#ACPI(UP00)#PCI(0000)
+      HardwareIds=PCI\VEN_1022&DEV_43F5&SUBSYS_33281B21&REV_01; PCI\VEN_1022&DEV_43F5&SUBSYS_33281B21; PCI\VEN_1022&DEV_43F5&CC_060400; PCI\VEN_1022&DEV_43F5&CC_0604
+      CompatibleIds=PCI\VEN_1022&DEV_43F5&REV_01; PCI\VEN_1022&DEV_43F5; PCI\VEN_1022&CC_060400; PCI\VEN_1022&CC_0604; PCI\VEN_1022; PCI\CC_060400&DT_6; PCI\CC_060400; PCI\CC_0604&DT_6; PCI\CC_0604
+  - [USB] USB 大容量存储设备 | 在线 | 状态=OK | ProblemCode=0
+      InstanceId=USB\VID_24A9&PID_205A\[REDACTED_SERIAL] | Class=USB ({36fc9e60-c465-11cf-8056-444553540000}) | Service=USBSTOR
+      厂商/驱动=兼容 USB 存储设备 | Provider=Microsoft | Ver=10.0.26100.9818 | Date=20060621000000.******+*** | INF=usbstor.inf
+      Parent=USB\VID_05E3&PID_0626\8&F2CB6FA&0&1 | ContainerId={[REDACTED_CONTAINER_ID]} | Location=PCIROOT(0)#PCI(0201)#PCI(0000)#PCI(0C00)#PCI(0000)#USBROOT(0)#USB(6)#USB(1); ACPI(_SB_)#ACPI(PCI0)#ACPI(GPP7)#ACPI(UP00)#ACPI(DP60)#ACPI(XH00)#ACPI(RHUB)#ACPI(POT6)#USB(1)
+      HardwareIds=USB\VID_24A9&PID_205A&REV_0110; USB\VID_24A9&PID_205A
+      CompatibleIds=USB\COMPAT_VID_24A9&Class_08&SubClass_06&Prot_50; USB\COMPAT_VID_24A9&Class_08&SubClass_06; USB\COMPAT_VID_24A9&Class_08; USB\Class_08&SubClass_06&Prot_50; USB\Class_08&SubClass_06; USB\Class_08
+  - [System] 系统板 | 在线 | 状态=OK | ProblemCode=0
+      InstanceId=ACPI\PNP0C01\C8 | Class=System ({4d36e97d-e325-11ce-bfc1-08002be10318}) | Service=[未获取到]
+      厂商/驱动=(标准系统设备) | Provider=Microsoft | Ver=10.0.26100.9974 | Date=20060621000000.******+*** | INF=machine.inf
+      Parent=ACPI\PNP0A08\0 | ContainerId={00000000-0000-0000-FFFF-FFFFFFFFFFFF} | Location=ACPI(_SB_)#ACPI(PCI0)#ACPI(AMDN)
+      HardwareIds=ACPI\VEN_PNP&DEV_0C01; ACPI\PNP0C01; *PNP0C01
+  - [Other] Microsoft Device Association Root Enumerator | 在线 | 状态=OK | ProblemCode=0
+      InstanceId=SWD\MSDAS\{CE958E9A-424F-4C88-86F4-11314821E75A} | Class=SoftwareDevice ({62f9c741-b25a-46ce-b54c-9bccce08b6f2}) | Service=[未获取到]
+      厂商/驱动=Microsoft | Provider=Microsoft | Ver=10.0.26100.1 | Date=20060621000000.******+*** | INF=c_swdevice.inf
+      Parent=HTREE\ROOT\0 | ContainerId={00000000-0000-0000-FFFF-FFFFFFFFFFFF} | Location=[未获取到]
+      CompatibleIds=SWD\GenericRaw; SWD\Generic
+  - [Other] 基于 ACPI x64 的电脑 | 在线 | 状态=OK | ProblemCode=0
+      InstanceId=ROOT\ACPI_HAL\0000 | Class=Computer ({4d36e966-e325-11ce-bfc1-08002be10318}) | Service=\Driver\ACPI_HAL
+      厂商/驱动=(标准计算机) | Provider=Microsoft | Ver=10.0.26100.1 | Date=20060621000000.******+*** | INF=hal.inf
+      Parent=HTREE\ROOT\0 | ContainerId={00000000-0000-0000-FFFF-FFFFFFFFFFFF} | Location=[未获取到]
+      HardwareIds=acpiapic
+      CompatibleIds=DETECTEDInternal\ACPI_HAL; DETECTED\ACPI_HAL
+  - [System] PCI Express 上游交换机端口 | 在线 | 状态=OK | ProblemCode=0
+      InstanceId=PCI\VEN_1022&DEV_43F4&SUBSYS_33281B21&REV_01\4&2C14E217&0&0011 | Class=System ({4d36e97d-e325-11ce-bfc1-08002be10318}) | Service=pci
+      厂商/驱动=(标准系统设备) | Provider=Microsoft | Ver=10.0.26100.9974 | Date=20060621000000.******+*** | INF=pci.inf
+      Parent=PCI\VEN_1022&DEV_14DB&SUBSYS_14531022&REV_00\3&11583659&0&11 | ContainerId={00000000-0000-0000-FFFF-FFFFFFFFFFFF} | Location=PCIROOT(0)#PCI(0201)#PCI(0000); ACPI(_SB_)#ACPI(PCI0)#ACPI(GPP7)#ACPI(UP00)
+      HardwareIds=PCI\VEN_1022&DEV_43F4&SUBSYS_33281B21&REV_01; PCI\VEN_1022&DEV_43F4&SUBSYS_33281B21; PCI\VEN_1022&DEV_43F4&CC_060400; PCI\VEN_1022&DEV_43F4&CC_0604
+      CompatibleIds=PCI\VEN_1022&DEV_43F4&REV_01; PCI\VEN_1022&DEV_43F4; PCI\VEN_1022&CC_060400; PCI\VEN_1022&CC_0604; PCI\VEN_1022; PCI\CC_060400&DT_5; PCI\CC_060400; PCI\CC_0604&DT_5; PCI\CC_0604
+  - [Network] WAN Miniport (Network Monitor) | 在线 | 状态=OK | ProblemCode=0
+      InstanceId=SWD\MSRRAS\MS_NDISWANBH | Class=Net ({4d36e972-e325-11ce-bfc1-08002be10318}) | Service=NdisWan
+      厂商/驱动=Microsoft | Provider=Microsoft | Ver=10.0.26100.1 | Date=20060621000000.******+*** | INF=netrasa.inf
+      Parent=SWD\MSRRAS\{5E259276-BC7E-40E3-B93B-8F89B5F3ABC0} | ContainerId={00000000-0000-0000-FFFF-FFFFFFFFFFFF} | Location=[未获取到]
+      HardwareIds=ms_ndiswanbh
+      CompatibleIds=SWD\Generic
+  - [Network] WAN Miniport (IP) | 在线 | 状态=OK | ProblemCode=0
+      InstanceId=SWD\MSRRAS\MS_NDISWANIP | Class=Net ({4d36e972-e325-11ce-bfc1-08002be10318}) | Service=NdisWan
+      厂商/驱动=Microsoft | Provider=Microsoft | Ver=10.0.26100.1 | Date=20060621000000.******+*** | INF=netrasa.inf
+      Parent=SWD\MSRRAS\{5E259276-BC7E-40E3-B93B-8F89B5F3ABC0} | ContainerId={00000000-0000-0000-FFFF-FFFFFFFFFFFF} | Location=[未获取到]
+      HardwareIds=ms_ndiswanip
+      CompatibleIds=SWD\Generic
+  - [System] Microsoft Windows Management Interface for ACPI | 在线 | 状态=OK | ProblemCode=0
+      InstanceId=ACPI\PNP0C14\AOD | Class=System ({4d36e97d-e325-11ce-bfc1-08002be10318}) | Service=WmiAcpi
+      厂商/驱动=Microsoft | Provider=Microsoft | Ver=10.0.26100.1150 | Date=20060621000000.******+*** | INF=wmiacpi.inf
+      Parent=ACPI_HAL\PNP0C08\0 | ContainerId={00000000-0000-0000-FFFF-FFFFFFFFFFFF} | Location=ACPI(_SB_)#ACPI(AOD_)
+      HardwareIds=ACPI\VEN_PNP&DEV_0C14; ACPI\PNP0C14; *PNP0C14
+  - [System] PCI Express 根复合体 | 在线 | 状态=OK | ProblemCode=0
+      InstanceId=ACPI\PNP0A08\0 | Class=System ({4d36e97d-e325-11ce-bfc1-08002be10318}) | Service=pci
+      厂商/驱动=(标准系统设备) | Provider=Microsoft | Ver=10.0.26100.9974 | Date=20060621000000.******+*** | INF=pci.inf
+      Parent=ACPI_HAL\PNP0C08\0 | ContainerId={00000000-0000-0000-FFFF-FFFFFFFFFFFF} | Location=ACPI(_SB_)#ACPI(PCI0)
+      HardwareIds=ACPI\VEN_PNP&DEV_0A08; ACPI\PNP0A08; *PNP0A08
+      CompatibleIds=*PNP0A03
+  - [Other] 符合 HID 标准的供应商定义设备 | 在线 | 状态=OK | ProblemCode=0
+      InstanceId=HID\VID_258A&PID_00DE&MI_01&COL03\A&1B0C7D82&0&0002 | Class=HIDClass ({745a17a0-74d3-11d0-b6fe-00a0c90f57da}) | Service=[未获取到]
+      厂商/驱动=(标准系统设备) | Provider=Microsoft | Ver=10.0.26100.9974 | Date=20060621000000.******+*** | INF=input.inf
+      Parent=USB\VID_258A&PID_00DE&MI_01\9&20129643&0&0001 | ContainerId={[REDACTED_CONTAINER_ID]} | Location=[未获取到]
+      HardwareIds=HID\VID_258A&PID_00DE&REV_1001&MI_01&Col03; HID\VID_258A&PID_00DE&MI_01&Col03; HID\VID_258A&UP:FF00_U:0001; HID_DEVICE_UP:FF00_U:0001; HID_DEVICE_UPR:FF00-FFFF; HID_DEVICE
+  - [System] PCI Express 根端口 | 在线 | 状态=OK | ProblemCode=0
+      InstanceId=PCI\VEN_1022&DEV_14DD&SUBSYS_14DD1022&REV_00\3&11583659&0&41 | Class=System ({4d36e97d-e325-11ce-bfc1-08002be10318}) | Service=pci
+      厂商/驱动=(标准系统设备) | Provider=Microsoft | Ver=10.0.26100.9974 | Date=20060621000000.******+*** | INF=pci.inf
+      Parent=ACPI\PNP0A08\0 | ContainerId={00000000-0000-0000-FFFF-FFFFFFFFFFFF} | Location=PCIROOT(0)#PCI(0801); ACPI(_SB_)#ACPI(PCI0)#ACPI(GP17)
+      HardwareIds=PCI\VEN_1022&DEV_14DD&SUBSYS_14DD1022&REV_00; PCI\VEN_1022&DEV_14DD&SUBSYS_14DD1022; PCI\VEN_1022&DEV_14DD&CC_060400; PCI\VEN_1022&DEV_14DD&CC_0604
+      CompatibleIds=PCI\VEN_1022&DEV_14DD&REV_00; PCI\VEN_1022&DEV_14DD; PCI\VEN_1022&CC_060400; PCI\VEN_1022&CC_0604; PCI\VEN_1022; PCI\CC_060400&DT_4; PCI\CC_060400; PCI\CC_0604&DT_4; PCI\CC_0604
+  - [System] PCI Express 根端口 | 在线 | 状态=OK | ProblemCode=0
+      InstanceId=PCI\VEN_1022&DEV_14DD&SUBSYS_14DD1022&REV_00\3&11583659&0&43 | Class=System ({4d36e97d-e325-11ce-bfc1-08002be10318}) | Service=pci
+      厂商/驱动=(标准系统设备) | Provider=Microsoft | Ver=10.0.26100.9974 | Date=20060621000000.******+*** | INF=pci.inf
+      Parent=ACPI\PNP0A08\0 | ContainerId={00000000-0000-0000-FFFF-FFFFFFFFFFFF} | Location=PCIROOT(0)#PCI(0803); ACPI(_SB_)#ACPI(PCI0)#ACPI(GP19)
+      HardwareIds=PCI\VEN_1022&DEV_14DD&SUBSYS_14DD1022&REV_00; PCI\VEN_1022&DEV_14DD&SUBSYS_14DD1022; PCI\VEN_1022&DEV_14DD&CC_060400; PCI\VEN_1022&DEV_14DD&CC_0604
+      CompatibleIds=PCI\VEN_1022&DEV_14DD&REV_00; PCI\VEN_1022&DEV_14DD; PCI\VEN_1022&CC_060400; PCI\VEN_1022&CC_0604; PCI\VEN_1022; PCI\CC_060400&DT_4; PCI\CC_060400; PCI\CC_0604&DT_4; PCI\CC_0604
+  - [Audio] AMD High Definition Audio Device | 在线 | 状态=OK | ProblemCode=0
+      InstanceId=HDAUDIO\FUNC_01&VEN_1002&DEV_AA01&SUBSYS_00AA0100&REV_1008\7&1AA9EC&0&0001 | Class=MEDIA ({4d36e96c-e325-11ce-bfc1-08002be10318}) | Service=AtiHDAudioService
+      厂商/驱动=Advanced Micro Devices | Provider=Advanced Micro Devices | Ver=10.0.1.42 | Date=20251104000000.******+*** | INF=oem19.inf
+      Parent=PCI\VEN_1002&DEV_AB28&SUBSYS_AB281002&REV_00\6&1BAAABE7&0&01000009 | ContainerId={00000000-0000-0000-FFFF-FFFFFFFFFFFF} | Location=[未获取到]
+      HardwareIds=HDAUDIO\FUNC_01&VEN_1002&DEV_AA01&SUBSYS_00AA0100&REV_1008; HDAUDIO\FUNC_01&VEN_1002&DEV_AA01&SUBSYS_00AA0100
+      CompatibleIds=HDAUDIO\FUNC_01&CTLR_VEN_1002&CTLR_DEV_AB28&VEN_1002&DEV_AA01&REV_1008; HDAUDIO\FUNC_01&CTLR_VEN_1002&VEN_1002&DEV_AA01&REV_1008; HDAUDIO\FUNC_01&VEN_1002&DEV_AA01&REV_1008; HDAUDIO\FUNC_01&CTLR_VEN_1002&CTLR_DEV_AB28&VEN_1002&DEV_AA01; HDAUDIO\FUNC_01&CTLR_VEN_1002&VEN_1002&DEV_AA01; HDAUDIO\FUNC_01&VEN_1002&DEV_AA01; HDAUDIO\FUNC_01&CTLR_VEN_1002&CTLR_DEV_AB28&VEN_1002; HDAUDIO\FUNC_01&CTLR_VEN_1002&VEN_1002; HDAUDIO\FUNC_01&VEN_1002; HDAUDIO\FUNC_01&CTLR_VEN_1002&CTLR_DEV_AB28; HDAUDIO\FUNC_01&CTLR_VEN_1002; HDAUDIO\FUNC_01&GF&VEN_1002&DEV_AA01&SUBSYS_00AA0100&REV_1008; HDAUDIO\FUNC_01
+  - [Other] UUYCInput Virtual HID (VHF) | 在线 | 状态=OK | ProblemCode=0
+      InstanceId={C0B7A4F1-2E5D-4B8A-9C3E-1F6A7D2B8E40}\UUYCINPUT\1&1A590E2C&0&0 | Class=[未获取到] ([未获取到]) | Service=[未获取到]
+      厂商/驱动=[未获取到] | Provider=[未获取到] | Ver=[未获取到] | Date=[未获取到] | INF=[未获取到]
+      Parent=ROOT\SYSTEM\0002 | ContainerId={[REDACTED_CONTAINER_ID]} | Location=[未获取到]
+  - [System] PCI 标准主机 CPU 桥 | 在线 | 状态=OK | ProblemCode=0
+      InstanceId=PCI\VEN_1022&DEV_14E0&SUBSYS_00000000&REV_00\3&11583659&0&C0 | Class=System ({4d36e97d-e325-11ce-bfc1-08002be10318}) | Service=[未获取到]
+      厂商/驱动=(标准系统设备) | Provider=Microsoft | Ver=10.0.26100.9974 | Date=20060621000000.******+*** | INF=machine.inf
+      Parent=ACPI\PNP0A08\0 | ContainerId={00000000-0000-0000-FFFF-FFFFFFFFFFFF} | Location=PCIROOT(0)#PCI(1800); ACPI(_SB_)#ACPI(PCI0)#PCI(1800)
+      HardwareIds=PCI\VEN_1022&DEV_14E0&SUBSYS_00000000&REV_00; PCI\VEN_1022&DEV_14E0&SUBSYS_00000000; PCI\VEN_1022&DEV_14E0&REV_00; PCI\VEN_1022&DEV_14E0; PCI\VEN_1022&DEV_14E0&CC_060000; PCI\VEN_1022&DEV_14E0&CC_0600
+      CompatibleIds=PCI\VEN_1022&CC_060000; PCI\VEN_1022&CC_0600; PCI\VEN_1022; PCI\CC_060000; PCI\CC_0600
+  - [System] AMD PCI | 在线 | 状态=OK | ProblemCode=0
+      InstanceId=PCI\VEN_1022&DEV_14DE&SUBSYS_164E1002&REV_00\4&16012499&0&0041 | Class=System ({4d36e97d-e325-11ce-bfc1-08002be10318}) | Service=AMDPCIDev
+      厂商/驱动=Advanced Micro Devices | Provider=Advanced Micro Devices | Ver=1.0.0.90 | Date=20250909000000.******+*** | INF=oem10.inf
+      Parent=PCI\VEN_1022&DEV_14DD&SUBSYS_14DD1022&REV_00\3&11583659&0&41 | ContainerId={00000000-0000-0000-FFFF-FFFFFFFFFFFF} | Location=PCIROOT(0)#PCI(0801)#PCI(0000); ACPI(_SB_)#ACPI(PCI0)#ACPI(GP17)#ACPI(VGA_)
+      HardwareIds=PCI\VEN_1022&DEV_14DE&SUBSYS_164E1002&REV_00; PCI\VEN_1022&DEV_14DE&SUBSYS_164E1002; PCI\VEN_1022&DEV_14DE&CC_130000; PCI\VEN_1022&DEV_14DE&CC_1300
+      CompatibleIds=PCI\VEN_1022&DEV_14DE&REV_00; PCI\VEN_1022&DEV_14DE; PCI\VEN_1022&CC_130000; PCI\VEN_1022&CC_1300; PCI\VEN_1022; PCI\CC_130000&DT_1; PCI\CC_130000; PCI\CC_1300&DT_1; PCI\CC_1300
+  - [Other] 卷 | 在线 | 状态=OK | ProblemCode=0
+      InstanceId=STORAGE\VOLUME\{FD8324E9-9511-11F1-8FEB-806E6F6E6963}#[REDACTED_SERIAL]D900000 | Class=Volume ({71a27cdd-812a-11d0-bec7-08002be2092f}) | Service=volume
+      厂商/驱动=Microsoft | Provider=Microsoft | Ver=10.0.26100.5074 | Date=20060621000000.******+*** | INF=volume.inf
+      Parent=ROOT\VOLMGR\0000 | ContainerId={00000000-0000-0000-FFFF-FFFFFFFFFFFF} | Location=[未获取到]
+      HardwareIds=STORAGE\Volume
+  - [Display] Generic Monitor (UP27RA) | 在线 | 状态=OK | ProblemCode=0
+      InstanceId=DISPLAY\JZD2700\7&17618DBC&0&UID264 | Class=Monitor ({4d36e96e-e325-11ce-bfc1-08002be10318}) | Service=monitor
+      厂商/驱动=(标准监视器类型) | Provider=Microsoft | Ver=10.0.26100.9818 | Date=20060621000000.******+*** | INF=monitor.inf
+      Parent=PCI\VEN_1002&DEV_73DF&SUBSYS_06361ED3&REV_C0\6&1BAAABE7&0&00000009 | ContainerId={[REDACTED_CONTAINER_ID]} | Location=[未获取到]
+      HardwareIds=MONITOR\JZD2700
+      CompatibleIds=*PNP09FF
+  - [System] Microsoft ACPI-Compliant System | 在线 | 状态=OK | ProblemCode=0
+      InstanceId=ACPI_HAL\PNP0C08\0 | Class=System ({4d36e97d-e325-11ce-bfc1-08002be10318}) | Service=ACPI
+      厂商/驱动=Microsoft | Provider=Microsoft | Ver=10.0.26100.9818 | Date=20060621000000.******+*** | INF=acpi.inf
+      Parent=ROOT\ACPI_HAL\0000 | ContainerId={00000000-0000-0000-FFFF-FFFFFFFFFFFF} | Location=[未获取到]
+      HardwareIds=ACPI_HAL\PNP0C08; *PNP0C08
+  - [Other] [未获取到] | 在线 | 状态=OK | ProblemCode=0
+      InstanceId=HTREE\ROOT\0 | Class=[未获取到] ([未获取到]) | Service=[未获取到]
+      厂商/驱动=[未获取到] | Provider=[未获取到] | Ver=[未获取到] | Date=[未获取到] | INF=[未获取到]
+      Parent=[未获取到] | ContainerId={00000000-0000-0000-FFFF-FFFFFFFFFFFF} | Location=[未获取到]
+  - [System] Microsoft 基本呈现驱动程序 | 在线 | 状态=OK | ProblemCode=0
+      InstanceId=ROOT\BASICRENDER\0000 | Class=System ({4d36e97d-e325-11ce-bfc1-08002be10318}) | Service=BasicRender
+      厂商/驱动=Microsoft | Provider=Microsoft | Ver=10.0.26100.9818 | Date=20060621000000.******+*** | INF=basicrender.inf
+      Parent=HTREE\ROOT\0 | ContainerId={00000000-0000-0000-FFFF-FFFFFFFFFFFF} | Location=[未获取到]
+      HardwareIds=ROOT\BasicRender
+  - [Other] 虚拟 HID 框架(VHF) HID 设备 | 在线 | 状态=OK | ProblemCode=0
+      InstanceId=VHF\HID_DEVICE_SYSTEM_VHF\1&1A590E2C&0&{CA50716D-48D2-5883-8CEF-9AC95E4FFDA5} | Class=HIDClass ({745a17a0-74d3-11d0-b6fe-00a0c90f57da}) | Service=mshidkmdf
+      厂商/驱动=Microsoft | Provider=Microsoft | Ver=10.0.26100.9818 | Date=20060621000000.******+*** | INF=hidvhf.inf
+      Parent=ROOT\SYSTEM\0002 | ContainerId={00000000-0000-0000-FFFF-FFFFFFFFFFFF} | Location=[未获取到]
+      HardwareIds=HID_DEVICE_SYSTEM_VHF; VHF\VID_5E2A&PID_71B4
+  - [System] AMD PCI Express Upstream Switch Port | 在线 | 状态=OK | ProblemCode=0
+      InstanceId=PCI\VEN_1002&DEV_1478&SUBSYS_00000000&REV_C0\4&D0BDF66&0&0009 | Class=System ({4d36e97d-e325-11ce-bfc1-08002be10318}) | Service=pci
+      厂商/驱动=(标准系统设备) | Provider=Microsoft | Ver=10.0.26100.9974 | Date=20060621000000.******+*** | INF=pci.inf
+      Parent=PCI\VEN_1022&DEV_14DB&SUBSYS_14531022&REV_00\3&11583659&0&09 | ContainerId={00000000-0000-0000-FFFF-FFFFFFFFFFFF} | Location=PCIROOT(0)#PCI(0101)#PCI(0000); ACPI(_SB_)#ACPI(PCI0)#ACPI(GPP0)#ACPI(SWUS)
+      HardwareIds=PCI\VEN_1002&DEV_1478&SUBSYS_00000000&REV_C0; PCI\VEN_1002&DEV_1478&SUBSYS_00000000; PCI\VEN_1002&DEV_1478&REV_C0; PCI\VEN_1002&DEV_1478; PCI\VEN_1002&DEV_1478&CC_060400; PCI\VEN_1002&DEV_1478&CC_0604
+      CompatibleIds=PCI\VEN_1002&CC_060400; PCI\VEN_1002&CC_0604; PCI\VEN_1002; PCI\CC_060400&DT_5; PCI\CC_060400; PCI\CC_0604&DT_5; PCI\CC_0604
+  - [ACPI] AMD Ryzen 5 7500F 6-Core Processor              | 在线 | 状态=OK | ProblemCode=0
+      InstanceId=ACPI\AUTHENTICAMD_-_AMD64_FAMILY_25_MODEL_97_-_AMD_RYZEN_5_7500F_6-CORE_PROCESSOR_____________\0 | Class=Processor ({50127dc3-0f36-415e-a6cc-4cb3be910b65}) | Service=AmdPPM
+      厂商/驱动=Advanced Micro Devices | Provider=Microsoft | Ver=10.0.26100.9818 | Date=20090421000000.******+*** | INF=cpu.inf
+      Parent=ACPI\ACPI0010\1 | ContainerId={00000000-0000-0000-FFFF-FFFFFFFFFFFF} | Location=ACPI(_SB_)#ACPI(PLTF)#ACPI(C000)
+      HardwareIds=ACPI\VEN_ACPI&DEV_0007; ACPI\AuthenticAMD_-_AMD64_Family_25_Model_97; *AuthenticAMD_-_AMD64_Family_25_Model_97; ACPI\AuthenticAMD_-_AMD64_Family_25; *AuthenticAMD_-_AMD64_Family_25; ACPI\AuthenticAMD_-_AMD64; *AuthenticAMD_-_AMD64
+      CompatibleIds=ACPI\Processor
+  - [ACPI] AMD Ryzen 5 7500F 6-Core Processor              | 在线 | 状态=OK | ProblemCode=0
+      InstanceId=ACPI\AUTHENTICAMD_-_AMD64_FAMILY_25_MODEL_97_-_AMD_RYZEN_5_7500F_6-CORE_PROCESSOR_____________\1 | Class=Processor ({50127dc3-0f36-415e-a6cc-4cb3be910b65}) | Service=AmdPPM
+      厂商/驱动=Advanced Micro Devices | Provider=Microsoft | Ver=10.0.26100.9818 | Date=20090421000000.******+*** | INF=cpu.inf
+      Parent=ACPI\ACPI0010\1 | ContainerId={00000000-0000-0000-FFFF-FFFFFFFFFFFF} | Location=ACPI(_SB_)#ACPI(PLTF)#ACPI(C001)
+      HardwareIds=ACPI\VEN_ACPI&DEV_0007; ACPI\AuthenticAMD_-_AMD64_Family_25_Model_97; *AuthenticAMD_-_AMD64_Family_25_Model_97; ACPI\AuthenticAMD_-_AMD64_Family_25; *AuthenticAMD_-_AMD64_Family_25; ACPI\AuthenticAMD_-_AMD64; *AuthenticAMD_-_AMD64
+      CompatibleIds=ACPI\Processor
+  - [ACPI] AMD Ryzen 5 7500F 6-Core Processor              | 在线 | 状态=OK | ProblemCode=0
+      InstanceId=ACPI\AUTHENTICAMD_-_AMD64_FAMILY_25_MODEL_97_-_AMD_RYZEN_5_7500F_6-CORE_PROCESSOR_____________\2 | Class=Processor ({50127dc3-0f36-415e-a6cc-4cb3be910b65}) | Service=AmdPPM
+      厂商/驱动=Advanced Micro Devices | Provider=Microsoft | Ver=10.0.26100.9818 | Date=20090421000000.******+*** | INF=cpu.inf
+      Parent=ACPI\ACPI0010\1 | ContainerId={00000000-0000-0000-FFFF-FFFFFFFFFFFF} | Location=ACPI(_SB_)#ACPI(PLTF)#ACPI(C002)
+      HardwareIds=ACPI\VEN_ACPI&DEV_0007; ACPI\AuthenticAMD_-_AMD64_Family_25_Model_97; *AuthenticAMD_-_AMD64_Family_25_Model_97; ACPI\AuthenticAMD_-_AMD64_Family_25; *AuthenticAMD_-_AMD64_Family_25; ACPI\AuthenticAMD_-_AMD64; *AuthenticAMD_-_AMD64
+      CompatibleIds=ACPI\Processor
+  - [ACPI] AMD Ryzen 5 7500F 6-Core Processor              | 在线 | 状态=OK | ProblemCode=0
+      InstanceId=ACPI\AUTHENTICAMD_-_AMD64_FAMILY_25_MODEL_97_-_AMD_RYZEN_5_7500F_6-CORE_PROCESSOR_____________\3 | Class=Processor ({50127dc3-0f36-415e-a6cc-4cb3be910b65}) | Service=AmdPPM
+      厂商/驱动=Advanced Micro Devices | Provider=Microsoft | Ver=10.0.26100.9818 | Date=20090421000000.******+*** | INF=cpu.inf
+      Parent=ACPI\ACPI0010\1 | ContainerId={00000000-0000-0000-FFFF-FFFFFFFFFFFF} | Location=ACPI(_SB_)#ACPI(PLTF)#ACPI(C003)
+      HardwareIds=ACPI\VEN_ACPI&DEV_0007; ACPI\AuthenticAMD_-_AMD64_Family_25_Model_97; *AuthenticAMD_-_AMD64_Family_25_Model_97; ACPI\AuthenticAMD_-_AMD64_Family_25; *AuthenticAMD_-_AMD64_Family_25; ACPI\AuthenticAMD_-_AMD64; *AuthenticAMD_-_AMD64
+      CompatibleIds=ACPI\Processor
+  - [ACPI] AMD Ryzen 5 7500F 6-Core Processor              | 在线 | 状态=OK | ProblemCode=0
+      InstanceId=ACPI\AUTHENTICAMD_-_AMD64_FAMILY_25_MODEL_97_-_AMD_RYZEN_5_7500F_6-CORE_PROCESSOR_____________\4 | Class=Processor ({50127dc3-0f36-415e-a6cc-4cb3be910b65}) | Service=AmdPPM
+      厂商/驱动=Advanced Micro Devices | Provider=Microsoft | Ver=10.0.26100.9818 | Date=20090421000000.******+*** | INF=cpu.inf
+      Parent=ACPI\ACPI0010\1 | ContainerId={00000000-0000-0000-FFFF-FFFFFFFFFFFF} | Location=ACPI(_SB_)#ACPI(PLTF)#ACPI(C004)
+      HardwareIds=ACPI\VEN_ACPI&DEV_0007; ACPI\AuthenticAMD_-_AMD64_Family_25_Model_97; *AuthenticAMD_-_AMD64_Family_25_Model_97; ACPI\AuthenticAMD_-_AMD64_Family_25; *AuthenticAMD_-_AMD64_Family_25; ACPI\AuthenticAMD_-_AMD64; *AuthenticAMD_-_AMD64
+      CompatibleIds=ACPI\Processor
+  - [ACPI] AMD Ryzen 5 7500F 6-Core Processor              | 在线 | 状态=OK | ProblemCode=0
+      InstanceId=ACPI\AUTHENTICAMD_-_AMD64_FAMILY_25_MODEL_97_-_AMD_RYZEN_5_7500F_6-CORE_PROCESSOR_____________\5 | Class=Processor ({50127dc3-0f36-415e-a6cc-4cb3be910b65}) | Service=AmdPPM
+      厂商/驱动=Advanced Micro Devices | Provider=Microsoft | Ver=10.0.26100.9818 | Date=20090421000000.******+*** | INF=cpu.inf
+      Parent=ACPI\ACPI0010\1 | ContainerId={00000000-0000-0000-FFFF-FFFFFFFFFFFF} | Location=ACPI(_SB_)#ACPI(PLTF)#ACPI(C005)
+      HardwareIds=ACPI\VEN_ACPI&DEV_0007; ACPI\AuthenticAMD_-_AMD64_Family_25_Model_97; *AuthenticAMD_-_AMD64_Family_25_Model_97; ACPI\AuthenticAMD_-_AMD64_Family_25; *AuthenticAMD_-_AMD64_Family_25; ACPI\AuthenticAMD_-_AMD64; *AuthenticAMD_-_AMD64
+      CompatibleIds=ACPI\Processor
+  - [ACPI] AMD Ryzen 5 7500F 6-Core Processor              | 在线 | 状态=OK | ProblemCode=0
+      InstanceId=ACPI\AUTHENTICAMD_-_AMD64_FAMILY_25_MODEL_97_-_AMD_RYZEN_5_7500F_6-CORE_PROCESSOR_____________\6 | Class=Processor ({50127dc3-0f36-415e-a6cc-4cb3be910b65}) | Service=AmdPPM
+      厂商/驱动=Advanced Micro Devices | Provider=Microsoft | Ver=10.0.26100.9818 | Date=20090421000000.******+*** | INF=cpu.inf
+      Parent=ACPI\ACPI0010\1 | ContainerId={00000000-0000-0000-FFFF-FFFFFFFFFFFF} | Location=ACPI(_SB_)#ACPI(PLTF)#ACPI(C006)
+      HardwareIds=ACPI\VEN_ACPI&DEV_0007; ACPI\AuthenticAMD_-_AMD64_Family_25_Model_97; *AuthenticAMD_-_AMD64_Family_25_Model_97; ACPI\AuthenticAMD_-_AMD64_Family_25; *AuthenticAMD_-_AMD64_Family_25; ACPI\AuthenticAMD_-_AMD64; *AuthenticAMD_-_AMD64
+      CompatibleIds=ACPI\Processor
+  - [ACPI] AMD Ryzen 5 7500F 6-Core Processor              | 在线 | 状态=OK | ProblemCode=0
+      InstanceId=ACPI\AUTHENTICAMD_-_AMD64_FAMILY_25_MODEL_97_-_AMD_RYZEN_5_7500F_6-CORE_PROCESSOR_____________\7 | Class=Processor ({50127dc3-0f36-415e-a6cc-4cb3be910b65}) | Service=AmdPPM
+      厂商/驱动=Advanced Micro Devices | Provider=Microsoft | Ver=10.0.26100.9818 | Date=20090421000000.******+*** | INF=cpu.inf
+      Parent=ACPI\ACPI0010\1 | ContainerId={00000000-0000-0000-FFFF-FFFFFFFFFFFF} | Location=ACPI(_SB_)#ACPI(PLTF)#ACPI(C007)
+      HardwareIds=ACPI\VEN_ACPI&DEV_0007; ACPI\AuthenticAMD_-_AMD64_Family_25_Model_97; *AuthenticAMD_-_AMD64_Family_25_Model_97; ACPI\AuthenticAMD_-_AMD64_Family_25; *AuthenticAMD_-_AMD64_Family_25; ACPI\AuthenticAMD_-_AMD64; *AuthenticAMD_-_AMD64
+      CompatibleIds=ACPI\Processor
+  - [ACPI] AMD Ryzen 5 7500F 6-Core Processor              | 在线 | 状态=OK | ProblemCode=0
+      InstanceId=ACPI\AUTHENTICAMD_-_AMD64_FAMILY_25_MODEL_97_-_AMD_RYZEN_5_7500F_6-CORE_PROCESSOR_____________\8 | Class=Processor ({50127dc3-0f36-415e-a6cc-4cb3be910b65}) | Service=AmdPPM
+      厂商/驱动=Advanced Micro Devices | Provider=Microsoft | Ver=10.0.26100.9818 | Date=20090421000000.******+*** | INF=cpu.inf
+      Parent=ACPI\ACPI0010\1 | ContainerId={00000000-0000-0000-FFFF-FFFFFFFFFFFF} | Location=ACPI(_SB_)#ACPI(PLTF)#ACPI(C008)
+      HardwareIds=ACPI\VEN_ACPI&DEV_0007; ACPI\AuthenticAMD_-_AMD64_Family_25_Model_97; *AuthenticAMD_-_AMD64_Family_25_Model_97; ACPI\AuthenticAMD_-_AMD64_Family_25; *AuthenticAMD_-_AMD64_Family_25; ACPI\AuthenticAMD_-_AMD64; *AuthenticAMD_-_AMD64
+      CompatibleIds=ACPI\Processor
+  - [ACPI] AMD Ryzen 5 7500F 6-Core Processor              | 在线 | 状态=OK | ProblemCode=0
+      InstanceId=ACPI\AUTHENTICAMD_-_AMD64_FAMILY_25_MODEL_97_-_AMD_RYZEN_5_7500F_6-CORE_PROCESSOR_____________\9 | Class=Processor ({50127dc3-0f36-415e-a6cc-4cb3be910b65}) | Service=AmdPPM
+      厂商/驱动=Advanced Micro Devices | Provider=Microsoft | Ver=10.0.26100.9818 | Date=20090421000000.******+*** | INF=cpu.inf
+      Parent=ACPI\ACPI0010\1 | ContainerId={00000000-0000-0000-FFFF-FFFFFFFFFFFF} | Location=ACPI(_SB_)#ACPI(PLTF)#ACPI(C009)
+      HardwareIds=ACPI\VEN_ACPI&DEV_0007; ACPI\AuthenticAMD_-_AMD64_Family_25_Model_97; *AuthenticAMD_-_AMD64_Family_25_Model_97; ACPI\AuthenticAMD_-_AMD64_Family_25; *AuthenticAMD_-_AMD64_Family_25; ACPI\AuthenticAMD_-_AMD64; *AuthenticAMD_-_AMD64
+      CompatibleIds=ACPI\Processor
+  - [ACPI] AMD Ryzen 5 7500F 6-Core Processor              | 在线 | 状态=OK | ProblemCode=0
+      InstanceId=ACPI\AUTHENTICAMD_-_AMD64_FAMILY_25_MODEL_97_-_AMD_RYZEN_5_7500F_6-CORE_PROCESSOR_____________\A | Class=Processor ({50127dc3-0f36-415e-a6cc-4cb3be910b65}) | Service=AmdPPM
+      厂商/驱动=Advanced Micro Devices | Provider=Microsoft | Ver=10.0.26100.9818 | Date=20090421000000.******+*** | INF=cpu.inf
+      Parent=ACPI\ACPI0010\1 | ContainerId={00000000-0000-0000-FFFF-FFFFFFFFFFFF} | Location=ACPI(_SB_)#ACPI(PLTF)#ACPI(C00A)
+      HardwareIds=ACPI\VEN_ACPI&DEV_0007; ACPI\AuthenticAMD_-_AMD64_Family_25_Model_97; *AuthenticAMD_-_AMD64_Family_25_Model_97; ACPI\AuthenticAMD_-_AMD64_Family_25; *AuthenticAMD_-_AMD64_Family_25; ACPI\AuthenticAMD_-_AMD64; *AuthenticAMD_-_AMD64
+      CompatibleIds=ACPI\Processor
+  - [ACPI] AMD Ryzen 5 7500F 6-Core Processor              | 在线 | 状态=OK | ProblemCode=0
+      InstanceId=ACPI\AUTHENTICAMD_-_AMD64_FAMILY_25_MODEL_97_-_AMD_RYZEN_5_7500F_6-CORE_PROCESSOR_____________\B | Class=Processor ({50127dc3-0f36-415e-a6cc-4cb3be910b65}) | Service=AmdPPM
+      厂商/驱动=Advanced Micro Devices | Provider=Microsoft | Ver=10.0.26100.9818 | Date=20090421000000.******+*** | INF=cpu.inf
+      Parent=ACPI\ACPI0010\1 | ContainerId={00000000-0000-0000-FFFF-FFFFFFFFFFFF} | Location=ACPI(_SB_)#ACPI(PLTF)#ACPI(C00B)
+      HardwareIds=ACPI\VEN_ACPI&DEV_0007; ACPI\AuthenticAMD_-_AMD64_Family_25_Model_97; *AuthenticAMD_-_AMD64_Family_25_Model_97; ACPI\AuthenticAMD_-_AMD64_Family_25; *AuthenticAMD_-_AMD64_Family_25; ACPI\AuthenticAMD_-_AMD64; *AuthenticAMD_-_AMD64
+      CompatibleIds=ACPI\Processor
+  - [Network] WAN Miniport (SSTP) | 在线 | 状态=OK | ProblemCode=0
+      InstanceId=SWD\MSRRAS\MS_SSTPMINIPORT | Class=Net ({4d36e972-e325-11ce-bfc1-08002be10318}) | Service=RasSstp
+      厂商/驱动=Microsoft | Provider=Microsoft | Ver=10.0.26100.1 | Date=20060621000000.******+*** | INF=netsstpa.inf
+      Parent=SWD\MSRRAS\{5E259276-BC7E-40E3-B93B-8F89B5F3ABC0} | ContainerId={00000000-0000-0000-FFFF-FFFFFFFFFFFF} | Location=[未获取到]
+      HardwareIds=ms_sstpminiport
+      CompatibleIds=SWD\Generic
+  - [USB] USB 输入设备 | 在线 | 状态=OK | ProblemCode=0
+      InstanceId=USB\VID_1A86&PID_E30B&MI_00\7&973D2A&0&0000 | Class=HIDClass ({745a17a0-74d3-11d0-b6fe-00a0c90f57da}) | Service=HidUsb
+      厂商/驱动=(标准系统设备) | Provider=Microsoft | Ver=10.0.26100.9974 | Date=20060621000000.******+*** | INF=input.inf
+      Parent=USB\VID_1A86&PID_E30B\[REDACTED_SERIAL] | ContainerId={[REDACTED_CONTAINER_ID]} | Location=PCIROOT(0)#PCI(0803)#PCI(0000)#USBROOT(0)#USB(1)#USBMI(0); PCIROOT(0)#PCI(0803)#PCI(0000)#USBROOT(0)#USB(1)#USB(1); ACPI(_SB_)#ACPI(PCI0)#ACPI(GP19)#ACPI(XHC2)#ACPI(RHUB)#ACPI(PRT1)#USBMI(0); ACPI(_SB_)#ACPI(PCI0)#ACPI(GP19)#ACPI(XHC2)#ACPI(RHUB)#ACPI(PRT1)#USB(1)
+      HardwareIds=USB\VID_1A86&PID_E30B&REV_0064&MI_00; USB\VID_1A86&PID_E30B&MI_00
+      CompatibleIds=USB\COMPAT_VID_1a86&Class_03&SubClass_00&Prot_00; USB\COMPAT_VID_1a86&Class_03&SubClass_00; USB\COMPAT_VID_1a86&Class_03; USB\Class_03&SubClass_00&Prot_00; USB\Class_03&SubClass_00; USB\Class_03
+  - [Other] 符合 HID 标准的用户控制设备 | 在线 | 状态=OK | ProblemCode=0
+      InstanceId=HID\VID_35BB&PID_B001&MI_03&COL02\B&759183F&0&0001 | Class=HIDClass ({745a17a0-74d3-11d0-b6fe-00a0c90f57da}) | Service=[未获取到]
+      厂商/驱动=Microsoft | Provider=Microsoft | Ver=10.0.26100.1 | Date=20060621000000.******+*** | INF=hidserv.inf
+      Parent=USB\VID_35BB&PID_B001&MI_03\A&8537B4C&0&0003 | ContainerId={[REDACTED_CONTAINER_ID]} | Location=[未获取到]
+      HardwareIds=HID\VID_35BB&PID_B001&REV_0100&MI_03&Col02; HID\VID_35BB&PID_B001&MI_03&Col02; HID\VID_35BB&UP:000C_U:0001; HID_DEVICE_SYSTEM_CONSUMER; HID_DEVICE_UP:000C_U:0001; HID_DEVICE
+  - [Audio] 麦克风 (HECATE G1500 BAR) | 在线 | 状态=OK | ProblemCode=0
+      InstanceId=SWD\MMDEVAPI\{0.0.1.00000000}.{6E67BC3B-6135-4B8E-A6B3-077F480B1D34} | Class=AudioEndpoint ({c166523c-fe0c-4a94-a586-f1a80cfbbf3e}) | Service=[未获取到]
+      厂商/驱动=Microsoft | Provider=Microsoft | Ver=10.0.26100.1 | Date=20240331000000.******+*** | INF=audioendpoint.inf
+      Parent=USB\VID_35BB&PID_B001&MI_00\A&8537B4C&0&0000 | ContainerId={[REDACTED_CONTAINER_ID]} | Location=[未获取到]
+      HardwareIds=MMDEVAPI\AudioEndpoints
+      CompatibleIds=GenericAudioEndpoint; SWD\GenericRaw; SWD\Generic
+  - [USB] USB Composite Device | 在线 | 状态=OK | ProblemCode=0
+      InstanceId=USB\VID_0E8D&PID_7902\[REDACTED_SERIAL] | Class=USB ({36fc9e60-c465-11cf-8056-444553540000}) | Service=usbccgp
+      厂商/驱动=(标准 USB 主控制器) | Provider=Microsoft | Ver=10.0.26100.9818 | Date=20060621000000.******+*** | INF=usb.inf
+      Parent=USB\ROOT_HUB30\7&DACBA&0&0 | ContainerId={[REDACTED_CONTAINER_ID]} | Location=PCIROOT(0)#PCI(0201)#PCI(0000)#PCI(0C00)#PCI(0000)#USBROOT(0)#USB(15); ACPI(_SB_)#ACPI(PCI0)#ACPI(GPP7)#ACPI(UP00)#ACPI(DP60)#ACPI(XH00)#ACPI(RHUB)#ACPI(POTF)
+      HardwareIds=USB\VID_0E8D&PID_7902&REV_0100; USB\VID_0E8D&PID_7902
+      CompatibleIds=USB\COMPAT_VID_0E8D&DevClass_00&SubClass_00&Prot00; USB\COMPAT_VID_0E8D&DevClass_00&SubClass_00; USB\COMPAT_VID_0E8D&DevClass_00; USB\DevClass_00&SubClass_00&Prot_00; USB\DevClass_00&SubClass_00; USB\DevClass_00; USB\COMPOSITE
+  - [ACPI] 受信任的平台模块 2.0 | 在线 | 状态=OK | ProblemCode=0
+      InstanceId=ACPI\MSFT0101\1 | Class=SecurityDevices ({d94ee5d8-d189-4994-83d2-f68d7d41b0e6}) | Service=TPM
+      厂商/驱动=(标准) | Provider=Microsoft | Ver=10.0.26100.9818 | Date=20060621000000.******+*** | INF=tpm.inf
+      Parent=ACPI_HAL\PNP0C08\0 | ContainerId={00000000-0000-0000-FFFF-FFFFFFFFFFFF} | Location=ACPI(_SB_)#ACPI(TPM_)
+      HardwareIds=ACPI\VEN_MSFT&DEV_0101; ACPI\MSFT0101; *MSFT0101
+  - [Storage] USB Device | 在线 | 状态=OK | ProblemCode=0
+      InstanceId=USBSTOR\DISK&VEN_&PROD_&REV_\[REDACTED_SERIAL]&0 | Class=DiskDrive ({4d36e967-e325-11ce-bfc1-08002be10318}) | Service=disk
+      厂商/驱动=(标准磁盘驱动器) | Provider=Microsoft | Ver=10.0.26100.9974 | Date=20060621000000.******+*** | INF=disk.inf
+      Parent=USB\VID_24A9&PID_205A\[REDACTED_SERIAL] | ContainerId={[REDACTED_CONTAINER_ID]} | Location=[未获取到]
+      HardwareIds=USBSTOR\Disk____________________________; USBSTOR\Disk________________________; USBSTOR\Disk________; USBSTOR\_________________________; _________________________; USBSTOR\GenDisk; GenDisk
+      CompatibleIds=USBSTOR\Disk; USBSTOR\RAW; GenDisk
+  - [Other] 符合 HID 标准的用户控制设备 | 在线 | 状态=OK | ProblemCode=0
+      InstanceId=HID\VID_35BB&PID_B001&MI_03&COL01\B&759183F&0&0000 | Class=HIDClass ({745a17a0-74d3-11d0-b6fe-00a0c90f57da}) | Service=[未获取到]
+      厂商/驱动=Microsoft | Provider=Microsoft | Ver=10.0.26100.1 | Date=20060621000000.******+*** | INF=hidserv.inf
+      Parent=USB\VID_35BB&PID_B001&MI_03\A&8537B4C&0&0003 | ContainerId={[REDACTED_CONTAINER_ID]} | Location=[未获取到]
+      HardwareIds=HID\VID_35BB&PID_B001&REV_0100&MI_03&Col01; HID\VID_35BB&PID_B001&MI_03&Col01; HID\VID_35BB&UP:000C_U:0001; HID_DEVICE_SYSTEM_CONSUMER; HID_DEVICE_UP:000C_U:0001; HID_DEVICE
+  - [System] ACPI 固定功能按钮 | 在线 | 状态=OK | ProblemCode=0
+      InstanceId=ACPI\FIXEDBUTTON\2&DABA3FF&0 | Class=System ({4d36e97d-e325-11ce-bfc1-08002be10318}) | Service=[未获取到]
+      厂商/驱动=(标准系统设备) | Provider=Microsoft | Ver=10.0.26100.9974 | Date=20060621000000.******+*** | INF=machine.inf
+      Parent=ACPI_HAL\PNP0C08\0 | ContainerId={00000000-0000-0000-FFFF-FFFFFFFFFFFF} | Location=[未获取到]
+      HardwareIds=ACPI\FixedButton; *FixedButton
+  - [Other] OneNote (Desktop) | 在线 | 状态=OK | ProblemCode=0
+      InstanceId=SWD\PRINTENUM\{68B8ED86-2CCA-4E6F-8A62-4A94E0582F06} | Class=PrintQueue ({1ed2bbf9-11f0-4084-b21f-ad83a8e6dcdc}) | Service=[未获取到]
+      厂商/驱动=Microsoft | Provider=Microsoft | Ver=10.0.26100.1 | Date=20060621000000.******+*** | INF=printqueue.inf
+      Parent=SWD\PRINTENUM\PRINTQUEUES | ContainerId={[REDACTED_CONTAINER_ID]} | Location=[未获取到]
+      HardwareIds=PRINTENUM\{3ee39114-30b4-45a4-a109-19d4a40fcc22}; PRINTENUM\LocalPrintQueue; {3ee39114-30b4-45a4-a109-19d4a40fcc22}
+      CompatibleIds=GenPrintQueue; SWD\GenericRaw; SWD\Generic
+  - [System] PCI Express 下游交换机端口 | 在线 | 状态=OK | ProblemCode=0
+      InstanceId=PCI\VEN_1022&DEV_43F5&SUBSYS_33281B21&REV_01\5&2B8B9E2F&0&200011 | Class=System ({4d36e97d-e325-11ce-bfc1-08002be10318}) | Service=pci
+      厂商/驱动=(标准系统设备) | Provider=Microsoft | Ver=10.0.26100.9974 | Date=20060621000000.******+*** | INF=pci.inf
+      Parent=PCI\VEN_1022&DEV_43F4&SUBSYS_33281B21&REV_01\4&2C14E217&0&0011 | ContainerId={00000000-0000-0000-FFFF-FFFFFFFFFFFF} | Location=PCIROOT(0)#PCI(0201)#PCI(0000)#PCI(0400); ACPI(_SB_)#ACPI(PCI0)#ACPI(GPP7)#ACPI(UP00)#PCI(0400)
+      HardwareIds=PCI\VEN_1022&DEV_43F5&SUBSYS_33281B21&REV_01; PCI\VEN_1022&DEV_43F5&SUBSYS_33281B21; PCI\VEN_1022&DEV_43F5&CC_060400; PCI\VEN_1022&DEV_43F5&CC_0604
+      CompatibleIds=PCI\VEN_1022&DEV_43F5&REV_01; PCI\VEN_1022&DEV_43F5; PCI\VEN_1022&CC_060400; PCI\VEN_1022&CC_0604; PCI\VEN_1022; PCI\CC_060400&DT_6; PCI\CC_060400; PCI\CC_0604&DT_6; PCI\CC_0604
+  - [USB] USB Composite Device | 在线 | 状态=OK | ProblemCode=0
+      InstanceId=USB\VID_0E6A&PID_0110\[REDACTED_SERIAL] | Class=USB ({36fc9e60-c465-11cf-8056-444553540000}) | Service=usbccgp
+      厂商/驱动=(标准 USB 主控制器) | Provider=Microsoft | Ver=10.0.26100.9818 | Date=20060621000000.******+*** | INF=usb.inf
+      Parent=USB\ROOT_HUB30\7&DACBA&0&0 | ContainerId={[REDACTED_CONTAINER_ID]} | Location=PCIROOT(0)#PCI(0201)#PCI(0000)#PCI(0C00)#PCI(0000)#USBROOT(0)#USB(10); ACPI(_SB_)#ACPI(PCI0)#ACPI(GPP7)#ACPI(UP00)#ACPI(DP60)#ACPI(XH00)#ACPI(RHUB)#ACPI(POTA)
+      HardwareIds=USB\VID_0E6A&PID_0110&REV_0100; USB\VID_0E6A&PID_0110
+      CompatibleIds=USB\COMPAT_VID_0E6A&DevClass_00&SubClass_00&Prot00; USB\COMPAT_VID_0E6A&DevClass_00&SubClass_00; USB\COMPAT_VID_0E6A&DevClass_00; USB\DevClass_00&SubClass_00&Prot_00; USB\DevClass_00&SubClass_00; USB\DevClass_00; USB\COMPOSITE
+  - [USB] USB Composite Device | 在线 | 状态=OK | ProblemCode=0
+      InstanceId=USB\VID_35BB&PID_B001\[REDACTED_SERIAL] | Class=USB ({36fc9e60-c465-11cf-8056-444553540000}) | Service=usbccgp
+      厂商/驱动=(标准 USB 主控制器) | Provider=Microsoft | Ver=10.0.26100.9818 | Date=20060621000000.******+*** | INF=usb.inf
+      Parent=USB\VID_05E3&PID_0608\8&F2CB6FA&0&16 | ContainerId={[REDACTED_CONTAINER_ID]} | Location=PCIROOT(0)#PCI(0201)#PCI(0000)#PCI(0C00)#PCI(0000)#USBROOT(0)#USB(16)#USB(2); ACPI(_SB_)#ACPI(PCI0)#ACPI(GPP7)#ACPI(UP00)#ACPI(DP60)#ACPI(XH00)#ACPI(RHUB)#ACPI(POTG)#USB(2)
+      HardwareIds=USB\VID_35BB&PID_B001&REV_0100; USB\VID_35BB&PID_B001
+      CompatibleIds=USB\COMPAT_VID_35BB&DevClass_00&SubClass_00&Prot00; USB\COMPAT_VID_35BB&DevClass_00&SubClass_00; USB\COMPAT_VID_35BB&DevClass_00; USB\DevClass_00&SubClass_00&Prot_00; USB\DevClass_00&SubClass_00; USB\DevClass_00; USB\COMPOSITE
+  - [System] 母板资源 | 在线 | 状态=OK | ProblemCode=0
+      InstanceId=ACPI\PNP0C02\14 | Class=System ({4d36e97d-e325-11ce-bfc1-08002be10318}) | Service=[未获取到]
+      厂商/驱动=(标准系统设备) | Provider=Microsoft | Ver=10.0.26100.9974 | Date=20060621000000.******+*** | INF=machine.inf
+      Parent=PCI\VEN_1022&DEV_14D8&SUBSYS_14D81022&REV_00\3&11583659&0&00 | ContainerId={00000000-0000-0000-FFFF-FFFFFFFFFFFF} | Location=ACPI(_SB_)#ACPI(PCI0)#ACPI(GNBD)#ACPI(BROD)
+      HardwareIds=ACPI\VEN_PNP&DEV_0C02; ACPI\PNP0C02; *PNP0C02
+  - [System] 母板资源 | 在线 | 状态=OK | ProblemCode=0
+      InstanceId=ACPI\PNP0C02\15 | Class=System ({4d36e97d-e325-11ce-bfc1-08002be10318}) | Service=[未获取到]
+      厂商/驱动=(标准系统设备) | Provider=Microsoft | Ver=10.0.26100.9974 | Date=20060621000000.******+*** | INF=machine.inf
+      Parent=ACPI\PNP0A08\0 | ContainerId={00000000-0000-0000-FFFF-FFFFFFFFFFFF} | Location=ACPI(_SB_)#ACPI(PCI0)#ACPI(IOMA)
+      HardwareIds=ACPI\VEN_PNP&DEV_0C02; ACPI\PNP0C02; *PNP0C02
+  - [System] 母板资源 | 在线 | 状态=OK | ProblemCode=0
+      InstanceId=ACPI\PNP0C02\8B | Class=System ({4d36e97d-e325-11ce-bfc1-08002be10318}) | Service=[未获取到]
+      厂商/驱动=(标准系统设备) | Provider=Microsoft | Ver=10.0.26100.9974 | Date=20060621000000.******+*** | INF=machine.inf
+      Parent=ACPI_HAL\PNP0C08\0 | ContainerId={00000000-0000-0000-FFFF-FFFFFFFFFFFF} | Location=ACPI(_SB_)#ACPI(AWR0)
+      HardwareIds=ACPI\VEN_PNP&DEV_0C02; ACPI\PNP0C02; *PNP0C02
+  - [System] 母板资源 | 在线 | 状态=OK | ProblemCode=0
+      InstanceId=ACPI\PNP0C02\8C | Class=System ({4d36e97d-e325-11ce-bfc1-08002be10318}) | Service=[未获取到]
+      厂商/驱动=(标准系统设备) | Provider=Microsoft | Ver=10.0.26100.9974 | Date=20060621000000.******+*** | INF=machine.inf
+      Parent=ACPI_HAL\PNP0C08\0 | ContainerId={00000000-0000-0000-FFFF-FFFFFFFFFFFF} | Location=ACPI(_SB_)#ACPI(AWR1)
+      HardwareIds=ACPI\VEN_PNP&DEV_0C02; ACPI\PNP0C02; *PNP0C02
+  - [USB] 通用 SuperSpeed USB 集线器 | 在线 | 状态=OK | ProblemCode=0
+      InstanceId=USB\VID_05E3&PID_0626\8&F2CB6FA&0&1 | Class=USB ({36fc9e60-c465-11cf-8056-444553540000}) | Service=USBHUB3
+      厂商/驱动=(标准 USB 集线器) | Provider=Microsoft | Ver=10.0.26100.9974 | Date=20261108000000.******+*** | INF=usbhub3.inf
+      Parent=USB\ROOT_HUB30\7&DACBA&0&0 | ContainerId={[REDACTED_CONTAINER_ID]} | Location=PCIROOT(0)#PCI(0201)#PCI(0000)#PCI(0C00)#PCI(0000)#USBROOT(0)#USB(6); ACPI(_SB_)#ACPI(PCI0)#ACPI(GPP7)#ACPI(UP00)#ACPI(DP60)#ACPI(XH00)#ACPI(RHUB)#ACPI(POT6)
+      HardwareIds=USB\VID_05E3&PID_0626&REV_0663; USB\VID_05E3&PID_0626
+      CompatibleIds=USB\USB30_HUB
+  - [USB] USB Composite Device | 在线 | 状态=OK | ProblemCode=0
+      InstanceId=USB\VID_391D&PID_1A23\[REDACTED_SERIAL] | Class=USB ({36fc9e60-c465-11cf-8056-444553540000}) | Service=usbccgp
+      厂商/驱动=(标准 USB 主控制器) | Provider=Microsoft | Ver=10.0.26100.9818 | Date=20060621000000.******+*** | INF=usb.inf
+      Parent=USB\ROOT_HUB30\7&DACBA&0&0 | ContainerId={[REDACTED_CONTAINER_ID]} | Location=PCIROOT(0)#PCI(0201)#PCI(0000)#PCI(0C00)#PCI(0000)#USBROOT(0)#USB(11); ACPI(_SB_)#ACPI(PCI0)#ACPI(GPP7)#ACPI(UP00)#ACPI(DP60)#ACPI(XH00)#ACPI(RHUB)#ACPI(POTB)
+      HardwareIds=USB\VID_391D&PID_1A23&REV_0108; USB\VID_391D&PID_1A23
+      CompatibleIds=USB\COMPAT_VID_391D&DevClass_00&SubClass_00&Prot00; USB\COMPAT_VID_391D&DevClass_00&SubClass_00; USB\COMPAT_VID_391D&DevClass_00; USB\DevClass_00&SubClass_00&Prot_00; USB\DevClass_00&SubClass_00; USB\DevClass_00; USB\COMPOSITE
+  - [System] PCI 标准主机 CPU 桥 | 在线 | 状态=OK | ProblemCode=0
+      InstanceId=PCI\VEN_1022&DEV_14E5&SUBSYS_00000000&REV_00\3&11583659&0&C5 | Class=System ({4d36e97d-e325-11ce-bfc1-08002be10318}) | Service=[未获取到]
+      厂商/驱动=(标准系统设备) | Provider=Microsoft | Ver=10.0.26100.9974 | Date=20060621000000.******+*** | INF=machine.inf
+      Parent=ACPI\PNP0A08\0 | ContainerId={00000000-0000-0000-FFFF-FFFFFFFFFFFF} | Location=PCIROOT(0)#PCI(1805); ACPI(_SB_)#ACPI(PCI0)#PCI(1805)
+      HardwareIds=PCI\VEN_1022&DEV_14E5&SUBSYS_00000000&REV_00; PCI\VEN_1022&DEV_14E5&SUBSYS_00000000; PCI\VEN_1022&DEV_14E5&REV_00; PCI\VEN_1022&DEV_14E5; PCI\VEN_1022&DEV_14E5&CC_060000; PCI\VEN_1022&DEV_14E5&CC_0600
+      CompatibleIds=PCI\VEN_1022&CC_060000; PCI\VEN_1022&CC_0600; PCI\VEN_1022; PCI\CC_060000; PCI\CC_0600
+  - [Display] AMD Radeon RX 6750 XT | 在线 | 状态=OK | ProblemCode=0
+      InstanceId=PCI\VEN_1002&DEV_73DF&SUBSYS_06361ED3&REV_C0\6&1BAAABE7&0&00000009 | Class=Display ({4d36e968-e325-11ce-bfc1-08002be10318}) | Service=amduw23g-205305-f16b1d83
+      厂商/驱动=Advanced Micro Devices, Inc. | Provider=Advanced Micro Devices, Inc. | Ver=32.0.21045.16010 | Date=20261016000000.******+*** | INF=oem3.inf
+      Parent=PCI\VEN_1002&DEV_1479&SUBSYS_14791002&REV_00\5&35809E57&7&000009 | ContainerId={00000000-0000-0000-FFFF-FFFFFFFFFFFF} | Location=PCIROOT(0)#PCI(0101)#PCI(0000)#PCI(0000)#PCI(0000); ACPI(_SB_)#ACPI(PCI0)#ACPI(GPP0)#ACPI(SWUS)#ACPI(SWDS)#ACPI(VGA_)
+      HardwareIds=PCI\VEN_1002&DEV_73DF&SUBSYS_06361ED3&REV_C0; PCI\VEN_1002&DEV_73DF&SUBSYS_06361ED3; PCI\VEN_1002&DEV_73DF&CC_030000; PCI\VEN_1002&DEV_73DF&CC_0300
+      CompatibleIds=PCI\VEN_1002&DEV_73DF&REV_C0; PCI\VEN_1002&DEV_73DF; PCI\VEN_1002&CC_030000; PCI\VEN_1002&CC_0300; PCI\VEN_1002; PCI\CC_030000&DT_1; PCI\CC_030000; PCI\CC_0300&DT_1; PCI\CC_0300
+  - [System] 系统计时器 | 在线 | 状态=OK | ProblemCode=0
+      InstanceId=ACPI\PNP0100\4&34FF65F&0 | Class=System ({4d36e97d-e325-11ce-bfc1-08002be10318}) | Service=[未获取到]
+      厂商/驱动=(标准系统设备) | Provider=Microsoft | Ver=10.0.26100.9974 | Date=20060621000000.******+*** | INF=machine.inf
+      Parent=PCI\VEN_1022&DEV_790E&SUBSYS_790E1022&REV_51\3&11583659&0&A3 | ContainerId={00000000-0000-0000-FFFF-FFFFFFFFFFFF} | Location=ACPI(_SB_)#ACPI(PCI0)#ACPI(SBRG)#ACPI(TMR_)
+      HardwareIds=ACPI\VEN_PNP&DEV_0100; ACPI\PNP0100; *PNP0100
+  - [Other] 卷 | 在线 | 状态=OK | ProblemCode=0
+      InstanceId=STORAGE\VOLUME\{FD8324E9-9511-11F1-8FEB-806E6F6E6963}#[REDACTED_SERIAL]C900000 | Class=Volume ({71a27cdd-812a-11d0-bec7-08002be2092f}) | Service=volume
+      厂商/驱动=Microsoft | Provider=Microsoft | Ver=10.0.26100.5074 | Date=20060621000000.******+*** | INF=volume.inf
+      Parent=ROOT\VOLMGR\0000 | ContainerId={00000000-0000-0000-FFFF-FFFFFFFFFFFF} | Location=[未获取到]
+      HardwareIds=STORAGE\Volume
+  - [Other] HID Keyboard Device | 在线 | 状态=OK | ProblemCode=0
+      InstanceId=HID\VID_258A&PID_00DE&MI_01&COL04\A&1B0C7D82&0&0003 | Class=Keyboard ({4d36e96b-e325-11ce-bfc1-08002be10318}) | Service=kbdhid
+      厂商/驱动=(标准键盘) | Provider=Microsoft | Ver=10.0.26100.9818 | Date=20060621000000.******+*** | INF=keyboard.inf
+      Parent=USB\VID_258A&PID_00DE&MI_01\9&20129643&0&0001 | ContainerId={[REDACTED_CONTAINER_ID]} | Location=[未获取到]
+      HardwareIds=HID\VID_258A&PID_00DE&REV_1001&MI_01&Col04; HID\VID_258A&PID_00DE&MI_01&Col04; HID\VID_258A&UP:0001_U:0006; HID_DEVICE_SYSTEM_KEYBOARD; HID_DEVICE_UP:0001_U:0006; HID_DEVICE
+  - [Audio] 1 - VX2578-HD-PRO (AMD High Definition Audio Device) | 在线 | 状态=OK | ProblemCode=0
+      InstanceId=SWD\MMDEVAPI\{0.0.0.00000000}.{2008E795-E5BB-4582-874D-ABFA90C95CA4} | Class=AudioEndpoint ({c166523c-fe0c-4a94-a586-f1a80cfbbf3e}) | Service=[未获取到]
+      厂商/驱动=Microsoft | Provider=Microsoft | Ver=10.0.26100.1 | Date=20240331000000.******+*** | INF=audioendpoint.inf
+      Parent=HDAUDIO\FUNC_01&VEN_1002&DEV_AA01&SUBSYS_00AA0100&REV_1008\7&1AA9EC&0&0001 | ContainerId={[REDACTED_CONTAINER_ID]} | Location=[未获取到]
+      HardwareIds=MMDEVAPI\AudioEndpoints
+      CompatibleIds=GenericAudioEndpoint; SWD\GenericRaw; SWD\Generic
+  - [System] PCI Express 下游交换机端口 | 在线 | 状态=OK | ProblemCode=0
+      InstanceId=PCI\VEN_1022&DEV_43F5&SUBSYS_33281B21&REV_01\5&2B8B9E2F&0&300011 | Class=System ({4d36e97d-e325-11ce-bfc1-08002be10318}) | Service=pci
+      厂商/驱动=(标准系统设备) | Provider=Microsoft | Ver=10.0.26100.9974 | Date=20060621000000.******+*** | INF=pci.inf
+      Parent=PCI\VEN_1022&DEV_43F4&SUBSYS_33281B21&REV_01\4&2C14E217&0&0011 | ContainerId={00000000-0000-0000-FFFF-FFFFFFFFFFFF} | Location=PCIROOT(0)#PCI(0201)#PCI(0000)#PCI(0600); ACPI(_SB_)#ACPI(PCI0)#ACPI(GPP7)#ACPI(UP00)#ACPI(DP30)
+      HardwareIds=PCI\VEN_1022&DEV_43F5&SUBSYS_33281B21&REV_01; PCI\VEN_1022&DEV_43F5&SUBSYS_33281B21; PCI\VEN_1022&DEV_43F5&CC_060400; PCI\VEN_1022&DEV_43F5&CC_0604
+      CompatibleIds=PCI\VEN_1022&DEV_43F5&REV_01; PCI\VEN_1022&DEV_43F5; PCI\VEN_1022&CC_060400; PCI\VEN_1022&CC_0604; PCI\VEN_1022; PCI\CC_060400&DT_6; PCI\CC_060400; PCI\CC_0604&DT_6; PCI\CC_0604
+  - [Network] Microsoft Wi-Fi Direct Virtual Adapter | 在线 | 状态=OK | ProblemCode=0
+      InstanceId={5D624F94-8850-40C3-A3FA-A4FD2080BAF3}\VWIFIMP_WFD\7&3087D9A6&0&11 | Class=Net ({4d36e972-e325-11ce-bfc1-08002be10318}) | Service=vwifimp
+      厂商/驱动=Microsoft | Provider=Microsoft | Ver=10.0.26100.9818 | Date=20060621000000.******+*** | INF=netvwifimp.inf
+      Parent=PCI\VEN_14C3&DEV_7902&SUBSYS_790214C3&REV_00\6&2DEE31DF&0&00300011 | ContainerId={00000000-0000-0000-FFFF-FFFFFFFFFFFF} | Location=[未获取到]
+      HardwareIds={5d624f94-8850-40c3-a3fa-a4fd2080baf3}\vwifimp_wfd
+      CompatibleIds={5d624f94-8850-40c3-a3fa-a4fd2080baf3}\vwifimp_wfd
+  - [Network] Microsoft Wi-Fi Direct Virtual Adapter #2 | 在线 | 状态=OK | ProblemCode=0
+      InstanceId={5D624F94-8850-40C3-A3FA-A4FD2080BAF3}\VWIFIMP_WFD\7&3087D9A6&0&12 | Class=Net ({4d36e972-e325-11ce-bfc1-08002be10318}) | Service=vwifimp
+      厂商/驱动=Microsoft | Provider=Microsoft | Ver=10.0.26100.9818 | Date=20060621000000.******+*** | INF=netvwifimp.inf
+      Parent=PCI\VEN_14C3&DEV_7902&SUBSYS_790214C3&REV_00\6&2DEE31DF&0&00300011 | ContainerId={00000000-0000-0000-FFFF-FFFFFFFFFFFF} | Location=[未获取到]
+      HardwareIds={5d624f94-8850-40c3-a3fa-a4fd2080baf3}\vwifimp_wfd
+      CompatibleIds={5d624f94-8850-40c3-a3fa-a4fd2080baf3}\vwifimp_wfd
+  - [Other] Microsoft GS 波表合成器 | 在线 | 状态=OK | ProblemCode=0
+      InstanceId=SWD\MMDEVAPI\MICROSOFTGSWAVETABLESYNTH | Class=SoftwareDevice ({62f9c741-b25a-46ce-b54c-9bccce08b6f2}) | Service=[未获取到]
+      厂商/驱动=Microsoft | Provider=Microsoft | Ver=10.0.26100.1 | Date=20060621000000.******+*** | INF=c_swdevice.inf
+      Parent=HTREE\ROOT\0 | ContainerId={00000000-0000-0000-FFFF-FFFFFFFFFFFF} | Location=[未获取到]
+      CompatibleIds=SWD\GenericRaw; SWD\Generic
+  - [System] ACPI 电源按钮 | 在线 | 状态=OK | ProblemCode=0
+      InstanceId=ACPI\PNP0C0C\AA | Class=System ({4d36e97d-e325-11ce-bfc1-08002be10318}) | Service=[未获取到]
+      厂商/驱动=(标准系统设备) | Provider=Microsoft | Ver=10.0.26100.9974 | Date=20060621000000.******+*** | INF=machine.inf
+      Parent=ACPI_HAL\PNP0C08\0 | ContainerId={00000000-0000-0000-FFFF-FFFFFFFFFFFF} | Location=ACPI(_SB_)#ACPI(PWRB)
+      HardwareIds=ACPI\VEN_PNP&DEV_0C0C; ACPI\PNP0C0C; *PNP0C0C
+  - [Bluetooth] MediaTek Bluetooth Adapter | 在线 | 状态=OK | ProblemCode=0
+      InstanceId=USB\VID_0E8D&PID_7902&MI_00\9&15417CE8&0&0000 | Class=Bluetooth ({e0cbf06c-cd8b-4647-bb8a-263b43f0f974}) | Service=BTHUSB
+      厂商/驱动=Mediatek Inc. | Provider=Mediatek Inc. | Ver=1.1041.0.494 | Date=20241225000000.******+*** | INF=oem33.inf
+      Parent=USB\VID_0E8D&PID_7902\[REDACTED_SERIAL] | ContainerId={[REDACTED_CONTAINER_ID]} | Location=PCIROOT(0)#PCI(0201)#PCI(0000)#PCI(0C00)#PCI(0000)#USBROOT(0)#USB(15)#USBMI(0); PCIROOT(0)#PCI(0201)#PCI(0000)#PCI(0C00)#PCI(0000)#USBROOT(0)#USB(15)#USB(15); ACPI(_SB_)#ACPI(PCI0)#ACPI(GPP7)#ACPI(UP00)#ACPI(DP60)#ACPI(XH00)#ACPI(RHUB)#ACPI(POTF)#USBMI(0); ACPI(_SB_)#ACPI(PCI0)#ACPI(GPP7)#ACPI(UP00)#ACPI(DP60)#ACPI(XH00)#ACPI(RHUB)#ACPI(POTF)#USB(15)
+      HardwareIds=USB\VID_0E8D&PID_7902&REV_0100&MI_00; USB\VID_0E8D&PID_7902&MI_00
+      CompatibleIds=USB\COMPAT_VID_0e8d&Class_e0&SubClass_01&Prot_01; USB\COMPAT_VID_0e8d&Class_e0&SubClass_01; USB\COMPAT_VID_0e8d&Class_e0; USB\Class_e0&SubClass_01&Prot_01; USB\Class_e0&SubClass_01; USB\Class_e0
+  - [Audio] iKF-V11 Pro(7.1) | 在线 | 状态=OK | ProblemCode=0
+      InstanceId=USB\VID_0E6A&PID_0110&MI_00\A&2618AE87&0&0000 | Class=MEDIA ({4d36e96c-e325-11ce-bfc1-08002be10318}) | Service=usbaudio
+      厂商/驱动=(通用 USB 音频) | Provider=Microsoft | Ver=10.0.26100.9974 | Date=20261108000000.******+*** | INF=wdma_usb.inf
+      Parent=USB\VID_0E6A&PID_0110\[REDACTED_SERIAL] | ContainerId={[REDACTED_CONTAINER_ID]} | Location=PCIROOT(0)#PCI(0201)#PCI(0000)#PCI(0C00)#PCI(0000)#USBROOT(0)#USB(10)#USBMI(0); PCIROOT(0)#PCI(0201)#PCI(0000)#PCI(0C00)#PCI(0000)#USBROOT(0)#USB(10)#USB(10); ACPI(_SB_)#ACPI(PCI0)#ACPI(GPP7)#ACPI(UP00)#ACPI(DP60)#ACPI(XH00)#ACPI(RHUB)#ACPI(POTA)#USBMI(0); ACPI(_SB_)#ACPI(PCI0)#ACPI(GPP7)#ACPI(UP00)#ACPI(DP60)#ACPI(XH00)#ACPI(RHUB)#ACPI(POTA)#USB(10)
+      HardwareIds=USB\VID_0E6A&PID_0110&REV_0100&MI_00; USB\VID_0E6A&PID_0110&MI_00
+      CompatibleIds=USB\COMPAT_VID_0e6a&Class_01&SubClass_02&Prot_00; USB\COMPAT_VID_0e6a&Class_01&SubClass_02; USB\COMPAT_VID_0e6a&Class_01; USB\Class_01&SubClass_02&Prot_00; USB\Class_01&SubClass_02; USB\Class_01
+  - [System] 母板资源 | 在线 | 状态=OK | ProblemCode=0
+      InstanceId=ACPI\PNP0C02\4&16012499&0 | Class=System ({4d36e97d-e325-11ce-bfc1-08002be10318}) | Service=[未获取到]
+      厂商/驱动=(标准系统设备) | Provider=Microsoft | Ver=10.0.26100.9974 | Date=20060621000000.******+*** | INF=machine.inf
+      Parent=PCI\VEN_1022&DEV_14DD&SUBSYS_14DD1022&REV_00\3&11583659&0&41 | ContainerId={00000000-0000-0000-FFFF-FFFFFFFFFFFF} | Location=ACPI(_SB_)#ACPI(PCI0)#ACPI(GP17)#ACPI(APSP)
+      HardwareIds=ACPI\VEN_PNP&DEV_0C02; ACPI\PNP0C02; *PNP0C02
+  - [Network] MediaTek Wi-Fi 6E MT7902 Wireless LAN Card | 在线 | 状态=OK | ProblemCode=0
+      InstanceId=PCI\VEN_14C3&DEV_7902&SUBSYS_790214C3&REV_00\6&2DEE31DF&0&00300011 | Class=Net ({4d36e972-e325-11ce-bfc1-08002be10318}) | Service=mtkwlex
+      厂商/驱动=MediaTek, Inc. | Provider=MediaTek, Inc. | Ver=3.4.0.1159 | Date=20241225000000.******+*** | INF=oem32.inf
+      Parent=PCI\VEN_1022&DEV_43F5&SUBSYS_33281B21&REV_01\5&2B8B9E2F&0&300011 | ContainerId={00000000-0000-0000-FFFF-FFFFFFFFFFFF} | Location=PCIROOT(0)#PCI(0201)#PCI(0000)#PCI(0600)#PCI(0000); ACPI(_SB_)#ACPI(PCI0)#ACPI(GPP7)#ACPI(UP00)#ACPI(DP30)#ACPI(EP00)
+      HardwareIds=PCI\VEN_14C3&DEV_7902&SUBSYS_790214C3&REV_00; PCI\VEN_14C3&DEV_7902&SUBSYS_790214C3; PCI\VEN_14C3&DEV_7902&CC_028000; PCI\VEN_14C3&DEV_7902&CC_0280
+      CompatibleIds=PCI\VEN_14C3&DEV_7902&REV_00; PCI\VEN_14C3&DEV_7902; PCI\VEN_14C3&CC_028000; PCI\VEN_14C3&CC_0280; PCI\VEN_14C3; PCI\CC_028000&DT_0; PCI\CC_028000; PCI\CC_0280&DT_0; PCI\CC_0280
+  - [System] PCI Express 下游交换机端口 | 在线 | 状态=OK | ProblemCode=0
+      InstanceId=PCI\VEN_1022&DEV_43F5&SUBSYS_33281B21&REV_01\5&2B8B9E2F&0&280011 | Class=System ({4d36e97d-e325-11ce-bfc1-08002be10318}) | Service=pci
+      厂商/驱动=(标准系统设备) | Provider=Microsoft | Ver=10.0.26100.9974 | Date=20060621000000.******+*** | INF=pci.inf
+      Parent=PCI\VEN_1022&DEV_43F4&SUBSYS_33281B21&REV_01\4&2C14E217&0&0011 | ContainerId={00000000-0000-0000-FFFF-FFFFFFFFFFFF} | Location=PCIROOT(0)#PCI(0201)#PCI(0000)#PCI(0500); ACPI(_SB_)#ACPI(PCI0)#ACPI(GPP7)#ACPI(UP00)#PCI(0500)
+      HardwareIds=PCI\VEN_1022&DEV_43F5&SUBSYS_33281B21&REV_01; PCI\VEN_1022&DEV_43F5&SUBSYS_33281B21; PCI\VEN_1022&DEV_43F5&CC_060400; PCI\VEN_1022&DEV_43F5&CC_0604
+      CompatibleIds=PCI\VEN_1022&DEV_43F5&REV_01; PCI\VEN_1022&DEV_43F5; PCI\VEN_1022&CC_060400; PCI\VEN_1022&CC_0604; PCI\VEN_1022; PCI\CC_060400&DT_6; PCI\CC_060400; PCI\CC_0604&DT_6; PCI\CC_0604
+  - [System] PCI 标准主机 CPU 桥 | 在线 | 状态=OK | ProblemCode=0
+      InstanceId=PCI\VEN_1022&DEV_14E2&SUBSYS_00000000&REV_00\3&11583659&0&C2 | Class=System ({4d36e97d-e325-11ce-bfc1-08002be10318}) | Service=[未获取到]
+      厂商/驱动=(标准系统设备) | Provider=Microsoft | Ver=10.0.26100.9974 | Date=20060621000000.******+*** | INF=machine.inf
+      Parent=ACPI\PNP0A08\0 | ContainerId={00000000-0000-0000-FFFF-FFFFFFFFFFFF} | Location=PCIROOT(0)#PCI(1802); ACPI(_SB_)#ACPI(PCI0)#PCI(1802)
+      HardwareIds=PCI\VEN_1022&DEV_14E2&SUBSYS_00000000&REV_00; PCI\VEN_1022&DEV_14E2&SUBSYS_00000000; PCI\VEN_1022&DEV_14E2&REV_00; PCI\VEN_1022&DEV_14E2; PCI\VEN_1022&DEV_14E2&CC_060000; PCI\VEN_1022&DEV_14E2&CC_0600
+      CompatibleIds=PCI\VEN_1022&CC_060000; PCI\VEN_1022&CC_0600; PCI\VEN_1022; PCI\CC_060000; PCI\CC_0600
+  - [System] OrayUSBVHCI | 在线 | 状态=OK | ProblemCode=0
+      InstanceId=ROOT\ORAYUSBVHCI\0000 | Class=System ({4d36e97d-e325-11ce-bfc1-08002be10318}) | Service=OrayUSBVHCI
+      厂商/驱动=Shanghai Best Oray Information Technology Co., Ltd. | Provider=Shanghai Best Oray Information Technology Co., Ltd. | Ver=1.0.0.0 | Date=20230308000000.******+*** | INF=oem24.inf
+      Parent=HTREE\ROOT\0 | ContainerId={00000000-0000-0000-FFFF-FFFFFFFFFFFF} | Location=[未获取到]
+      HardwareIds=root\OrayUSBVHCI
+  - [Bluetooth] Microsoft 蓝牙 LE 枚举器 | 在线 | 状态=OK | ProblemCode=0
+      InstanceId=BTH\MS_BTHLE\A&1B851EC9&0&3 | Class=Bluetooth ({e0cbf06c-cd8b-4647-bb8a-263b43f0f974}) | Service=BthLEEnum
+      厂商/驱动=Microsoft | Provider=Microsoft | Ver=10.0.26100.9818 | Date=20060621000000.******+*** | INF=bthleenum.inf
+      Parent=USB\VID_0E8D&PID_7902&MI_00\9&15417CE8&0&0000 | ContainerId={[REDACTED_CONTAINER_ID]} | Location=[未获取到]
+      HardwareIds=BTH\MS_BTHLE
+  - [PCI] AMD PSP 11.0 Device | 在线 | 状态=OK | ProblemCode=0
+      InstanceId=PCI\VEN_1022&DEV_1649&SUBSYS_16491022&REV_00\4&16012499&0&0241 | Class=SecurityDevices ({d94ee5d8-d189-4994-83d2-f68d7d41b0e6}) | Service=amdpsp
+      厂商/驱动=Advanced Micro Devices Inc. | Provider=Advanced Micro Devices Inc. | Ver=5.46.0.0 | Date=20260604000000.******+*** | INF=oem12.inf
+      Parent=PCI\VEN_1022&DEV_14DD&SUBSYS_14DD1022&REV_00\3&11583659&0&41 | ContainerId={00000000-0000-0000-FFFF-FFFFFFFFFFFF} | Location=PCIROOT(0)#PCI(0801)#PCI(0002); ACPI(_SB_)#ACPI(PCI0)#ACPI(GP17)#PCI(0002)
+      HardwareIds=PCI\VEN_1022&DEV_1649&SUBSYS_16491022&REV_00; PCI\VEN_1022&DEV_1649&SUBSYS_16491022; PCI\VEN_1022&DEV_1649&CC_108000; PCI\VEN_1022&DEV_1649&CC_1080
+      CompatibleIds=PCI\VEN_1022&DEV_1649&REV_00; PCI\VEN_1022&DEV_1649; PCI\VEN_1022&CC_108000; PCI\VEN_1022&CC_1080; PCI\VEN_1022; PCI\CC_108000&DT_0; PCI\CC_108000; PCI\CC_1080&DT_0; PCI\CC_1080
+  - [System] AMD Crash Defender | 在线 | 状态=OK | ProblemCode=0
+      InstanceId=ROOT\AMDLOG\0000 | Class=System ({4d36e97d-e325-11ce-bfc1-08002be10318}) | Service=amdfendrmgr
+      厂商/驱动=Advanced Micro Devices, Inc. | Provider=Advanced Micro Devices, Inc. | Ver=25.10.0.7 | Date=20260206000000.******+*** | INF=oem6.inf
+      Parent=HTREE\ROOT\0 | ContainerId={00000000-0000-0000-FFFF-FFFFFFFFFFFF} | Location=[未获取到]
+      HardwareIds=ROOT\AMDLOG
+  - [System] NDIS 虚拟网络适配器枚举器 | 在线 | 状态=OK | ProblemCode=0
+      InstanceId=ROOT\NDISVIRTUALBUS\0000 | Class=System ({4d36e97d-e325-11ce-bfc1-08002be10318}) | Service=NdisVirtualBus
+      厂商/驱动=Microsoft | Provider=Microsoft | Ver=10.0.26100.1 | Date=20060621000000.******+*** | INF=ndisvirtualbus.inf
+      Parent=HTREE\ROOT\0 | ContainerId={00000000-0000-0000-FFFF-FFFFFFFFFFFF} | Location=[未获取到]
+      HardwareIds=ROOT\NdisVirtualBus
+  - [System] PCI Express 下游交换机端口 | 在线 | 状态=OK | ProblemCode=0
+      InstanceId=PCI\VEN_1022&DEV_43F5&SUBSYS_33281B21&REV_01\5&2B8B9E2F&0&400011 | Class=System ({4d36e97d-e325-11ce-bfc1-08002be10318}) | Service=pci
+      厂商/驱动=(标准系统设备) | Provider=Microsoft | Ver=10.0.26100.9974 | Date=20060621000000.******+*** | INF=pci.inf
+      Parent=PCI\VEN_1022&DEV_43F4&SUBSYS_33281B21&REV_01\4&2C14E217&0&0011 | ContainerId={00000000-0000-0000-FFFF-FFFFFFFFFFFF} | Location=PCIROOT(0)#PCI(0201)#PCI(0000)#PCI(0800); ACPI(_SB_)#ACPI(PCI0)#ACPI(GPP7)#ACPI(UP00)#PCI(0800)
+      HardwareIds=PCI\VEN_1022&DEV_43F5&SUBSYS_33281B21&REV_01; PCI\VEN_1022&DEV_43F5&SUBSYS_33281B21; PCI\VEN_1022&DEV_43F5&CC_060400; PCI\VEN_1022&DEV_43F5&CC_0604
+      CompatibleIds=PCI\VEN_1022&DEV_43F5&REV_01; PCI\VEN_1022&DEV_43F5; PCI\VEN_1022&CC_060400; PCI\VEN_1022&CC_0604; PCI\VEN_1022; PCI\CC_060400&DT_6; PCI\CC_060400; PCI\CC_0604&DT_6; PCI\CC_0604
+  - [System] PCI 标准主机 CPU 桥 | 在线 | 状态=OK | ProblemCode=0
+      InstanceId=PCI\VEN_1022&DEV_14DA&SUBSYS_00000000&REV_00\3&11583659&0&08 | Class=System ({4d36e97d-e325-11ce-bfc1-08002be10318}) | Service=[未获取到]
+      厂商/驱动=(标准系统设备) | Provider=Microsoft | Ver=10.0.26100.9974 | Date=20060621000000.******+*** | INF=machine.inf
+      Parent=ACPI\PNP0A08\0 | ContainerId={00000000-0000-0000-FFFF-FFFFFFFFFFFF} | Location=PCIROOT(0)#PCI(0100); ACPI(_SB_)#ACPI(PCI0)#ACPI(D003)
+      HardwareIds=PCI\VEN_1022&DEV_14DA&SUBSYS_00000000&REV_00; PCI\VEN_1022&DEV_14DA&SUBSYS_00000000; PCI\VEN_1022&DEV_14DA&REV_00; PCI\VEN_1022&DEV_14DA; PCI\VEN_1022&DEV_14DA&CC_060000; PCI\VEN_1022&DEV_14DA&CC_0600
+      CompatibleIds=PCI\VEN_1022&CC_060000; PCI\VEN_1022&CC_0600; PCI\VEN_1022; PCI\CC_060000; PCI\CC_0600
+  - [System] PCI 标准主机 CPU 桥 | 在线 | 状态=OK | ProblemCode=0
+      InstanceId=PCI\VEN_1022&DEV_14DA&SUBSYS_00000000&REV_00\3&11583659&0&10 | Class=System ({4d36e97d-e325-11ce-bfc1-08002be10318}) | Service=[未获取到]
+      厂商/驱动=(标准系统设备) | Provider=Microsoft | Ver=10.0.26100.9974 | Date=20060621000000.******+*** | INF=machine.inf
+      Parent=ACPI\PNP0A08\0 | ContainerId={00000000-0000-0000-FFFF-FFFFFFFFFFFF} | Location=PCIROOT(0)#PCI(0200); ACPI(_SB_)#ACPI(PCI0)#ACPI(D00F)
+      HardwareIds=PCI\VEN_1022&DEV_14DA&SUBSYS_00000000&REV_00; PCI\VEN_1022&DEV_14DA&SUBSYS_00000000; PCI\VEN_1022&DEV_14DA&REV_00; PCI\VEN_1022&DEV_14DA; PCI\VEN_1022&DEV_14DA&CC_060000; PCI\VEN_1022&DEV_14DA&CC_0600
+      CompatibleIds=PCI\VEN_1022&CC_060000; PCI\VEN_1022&CC_0600; PCI\VEN_1022; PCI\CC_060000; PCI\CC_0600
+  - [System] PCI 标准主机 CPU 桥 | 在线 | 状态=OK | ProblemCode=0
+      InstanceId=PCI\VEN_1022&DEV_14DA&SUBSYS_00000000&REV_00\3&11583659&0&18 | Class=System ({4d36e97d-e325-11ce-bfc1-08002be10318}) | Service=[未获取到]
+      厂商/驱动=(标准系统设备) | Provider=Microsoft | Ver=10.0.26100.9974 | Date=20060621000000.******+*** | INF=machine.inf
+      Parent=ACPI\PNP0A08\0 | ContainerId={00000000-0000-0000-FFFF-FFFFFFFFFFFF} | Location=PCIROOT(0)#PCI(0300); ACPI(_SB_)#ACPI(PCI0)#ACPI(D012)
+      HardwareIds=PCI\VEN_1022&DEV_14DA&SUBSYS_00000000&REV_00; PCI\VEN_1022&DEV_14DA&SUBSYS_00000000; PCI\VEN_1022&DEV_14DA&REV_00; PCI\VEN_1022&DEV_14DA; PCI\VEN_1022&DEV_14DA&CC_060000; PCI\VEN_1022&DEV_14DA&CC_0600
+      CompatibleIds=PCI\VEN_1022&CC_060000; PCI\VEN_1022&CC_0600; PCI\VEN_1022; PCI\CC_060000; PCI\CC_0600
+  - [System] PCI 标准主机 CPU 桥 | 在线 | 状态=OK | ProblemCode=0
+      InstanceId=PCI\VEN_1022&DEV_14DA&SUBSYS_00000000&REV_00\3&11583659&0&20 | Class=System ({4d36e97d-e325-11ce-bfc1-08002be10318}) | Service=[未获取到]
+      厂商/驱动=(标准系统设备) | Provider=Microsoft | Ver=10.0.26100.9974 | Date=20060621000000.******+*** | INF=machine.inf
+      Parent=ACPI\PNP0A08\0 | ContainerId={00000000-0000-0000-FFFF-FFFFFFFFFFFF} | Location=PCIROOT(0)#PCI(0400); ACPI(_SB_)#ACPI(PCI0)#ACPI(D021)
+      HardwareIds=PCI\VEN_1022&DEV_14DA&SUBSYS_00000000&REV_00; PCI\VEN_1022&DEV_14DA&SUBSYS_00000000; PCI\VEN_1022&DEV_14DA&REV_00; PCI\VEN_1022&DEV_14DA; PCI\VEN_1022&DEV_14DA&CC_060000; PCI\VEN_1022&DEV_14DA&CC_0600
+      CompatibleIds=PCI\VEN_1022&CC_060000; PCI\VEN_1022&CC_0600; PCI\VEN_1022; PCI\CC_060000; PCI\CC_0600
+  - [System] PCI 标准主机 CPU 桥 | 在线 | 状态=OK | ProblemCode=0
+      InstanceId=PCI\VEN_1022&DEV_14DA&SUBSYS_00000000&REV_00\3&11583659&0&40 | Class=System ({4d36e97d-e325-11ce-bfc1-08002be10318}) | Service=[未获取到]
+      厂商/驱动=(标准系统设备) | Provider=Microsoft | Ver=10.0.26100.9974 | Date=20060621000000.******+*** | INF=machine.inf
+      Parent=ACPI\PNP0A08\0 | ContainerId={00000000-0000-0000-FFFF-FFFFFFFFFFFF} | Location=PCIROOT(0)#PCI(0800); ACPI(_SB_)#ACPI(PCI0)#ACPI(D026)
+      HardwareIds=PCI\VEN_1022&DEV_14DA&SUBSYS_00000000&REV_00; PCI\VEN_1022&DEV_14DA&SUBSYS_00000000; PCI\VEN_1022&DEV_14DA&REV_00; PCI\VEN_1022&DEV_14DA; PCI\VEN_1022&DEV_14DA&CC_060000; PCI\VEN_1022&DEV_14DA&CC_0600
+      CompatibleIds=PCI\VEN_1022&CC_060000; PCI\VEN_1022&CC_0600; PCI\VEN_1022; PCI\CC_060000; PCI\CC_0600
+  - [Other] 符合 HID 标准的条形码标记读取器 | 在线 | 状态=OK | ProblemCode=0
+      InstanceId=HID\VID_391D&PID_1A23&MI_02\B&33AFF487&0&0000 | Class=HIDClass ({745a17a0-74d3-11d0-b6fe-00a0c90f57da}) | Service=[未获取到]
+      厂商/驱动=(标准系统设备) | Provider=Microsoft | Ver=10.0.26100.9974 | Date=20060621000000.******+*** | INF=input.inf
+      Parent=USB\VID_391D&PID_1A23&MI_02\A&D7CD0DD&0&0002 | ContainerId={[REDACTED_CONTAINER_ID]} | Location=[未获取到]
+      HardwareIds=HID\VID_391D&PID_1A23&REV_0108&MI_02; HID\VID_391D&PID_1A23&MI_02; HID\VID_391D&UP:008C_U:0001; HID_DEVICE_UP:008C_U:0001; HID_DEVICE
+  - [System] High Definition Audio 控制器 | 在线 | 状态=OK | ProblemCode=0
+      InstanceId=PCI\VEN_1022&DEV_15E3&SUBSYS_000010EC&REV_00\4&16012499&0&0641 | Class=System ({4d36e97d-e325-11ce-bfc1-08002be10318}) | Service=HDAudBus
+      厂商/驱动=Microsoft | Provider=Microsoft | Ver=10.0.26100.9818 | Date=20261025000000.******+*** | INF=hdaudbus.inf
+      Parent=PCI\VEN_1022&DEV_14DD&SUBSYS_14DD1022&REV_00\3&11583659&0&41 | ContainerId={00000000-0000-0000-FFFF-FFFFFFFFFFFF} | Location=PCIROOT(0)#PCI(0801)#PCI(0006); ACPI(_SB_)#ACPI(PCI0)#ACPI(GP17)#ACPI(AZAL)
+      HardwareIds=PCI\VEN_1022&DEV_15E3&SUBSYS_000010EC&REV_00; PCI\VEN_1022&DEV_15E3&SUBSYS_000010EC; PCI\VEN_1022&DEV_15E3&CC_040300; PCI\VEN_1022&DEV_15E3&CC_0403
+      CompatibleIds=PCI\VEN_1022&DEV_15E3&REV_00; PCI\VEN_1022&DEV_15E3; PCI\VEN_1022&CC_040300; PCI\VEN_1022&CC_0403; PCI\VEN_1022; PCI\CC_040300&DT_0; PCI\CC_040300; PCI\CC_0403&DT_0; PCI\CC_0403
+  - [System] PCI Express 下游交换机端口 | 在线 | 状态=OK | ProblemCode=0
+      InstanceId=PCI\VEN_1022&DEV_43F5&SUBSYS_33281B21&REV_01\5&2B8B9E2F&0&380011 | Class=System ({4d36e97d-e325-11ce-bfc1-08002be10318}) | Service=pci
+      厂商/驱动=(标准系统设备) | Provider=Microsoft | Ver=10.0.26100.9974 | Date=20060621000000.******+*** | INF=pci.inf
+      Parent=PCI\VEN_1022&DEV_43F4&SUBSYS_33281B21&REV_01\4&2C14E217&0&0011 | ContainerId={00000000-0000-0000-FFFF-FFFFFFFFFFFF} | Location=PCIROOT(0)#PCI(0201)#PCI(0000)#PCI(0700); ACPI(_SB_)#ACPI(PCI0)#ACPI(GPP7)#ACPI(UP00)#ACPI(DP38)
+      HardwareIds=PCI\VEN_1022&DEV_43F5&SUBSYS_33281B21&REV_01; PCI\VEN_1022&DEV_43F5&SUBSYS_33281B21; PCI\VEN_1022&DEV_43F5&CC_060400; PCI\VEN_1022&DEV_43F5&CC_0604
+      CompatibleIds=PCI\VEN_1022&DEV_43F5&REV_01; PCI\VEN_1022&DEV_43F5; PCI\VEN_1022&CC_060400; PCI\VEN_1022&CC_0604; PCI\VEN_1022; PCI\CC_060400&DT_6; PCI\CC_060400; PCI\CC_0604&DT_6; PCI\CC_0604
+  - [Network] Realtek Gaming 2.5GbE Family Controller | 在线 | 状态=OK | ProblemCode=0
+      InstanceId=PCI\VEN_10EC&DEV_8125&SUBSYS_012310EC&REV_05\01000000684CE00000 | Class=Net ({4d36e972-e325-11ce-bfc1-08002be10318}) | Service=rt640x64
+      厂商/驱动=Realtek | Provider=Realtek | Ver=10.50.511.2021 | Date=20210511000000.******+*** | INF=oem31.inf
+      Parent=PCI\VEN_1022&DEV_43F5&SUBSYS_33281B21&REV_01\5&2B8B9E2F&0&380011 | ContainerId={00000000-0000-0000-FFFF-FFFFFFFFFFFF} | Location=PCIROOT(0)#PCI(0201)#PCI(0000)#PCI(0700)#PCI(0000); ACPI(_SB_)#ACPI(PCI0)#ACPI(GPP7)#ACPI(UP00)#ACPI(DP38)#ACPI(EP00)
+      HardwareIds=PCI\VEN_10EC&DEV_8125&SUBSYS_012310EC&REV_05; PCI\VEN_10EC&DEV_8125&SUBSYS_012310EC; PCI\VEN_10EC&DEV_8125&CC_020000; PCI\VEN_10EC&DEV_8125&CC_0200
+      CompatibleIds=PCI\VEN_10EC&DEV_8125&REV_05; PCI\VEN_10EC&DEV_8125; PCI\VEN_10EC&CC_020000; PCI\VEN_10EC&CC_0200; PCI\VEN_10EC; PCI\CC_020000&DT_0; PCI\CC_020000; PCI\CC_0200&DT_0; PCI\CC_0200
+  - [System] 母板资源 | 在线 | 状态=OK | ProblemCode=0
+      InstanceId=ACPI\PNP0C02\700 | Class=System ({4d36e97d-e325-11ce-bfc1-08002be10318}) | Service=[未获取到]
+      厂商/驱动=(标准系统设备) | Provider=Microsoft | Ver=10.0.26100.9974 | Date=20060621000000.******+*** | INF=machine.inf
+      Parent=ACPI\PNP0A08\0 | ContainerId={00000000-0000-0000-FFFF-FFFFFFFFFFFF} | Location=ACPI(_SB_)#ACPI(PCI0)#ACPI(S900)
+      HardwareIds=ACPI\VEN_PNP&DEV_0C02; ACPI\PNP0C02; *PNP0C02
+  - [System] AMD PCI Express Downstream Switch Port | 在线 | 状态=OK | ProblemCode=0
+      InstanceId=PCI\VEN_1002&DEV_1479&SUBSYS_14791002&REV_00\5&35809E57&7&000009 | Class=System ({4d36e97d-e325-11ce-bfc1-08002be10318}) | Service=pci
+      厂商/驱动=(标准系统设备) | Provider=Microsoft | Ver=10.0.26100.9974 | Date=20060621000000.******+*** | INF=pci.inf
+      Parent=PCI\VEN_1002&DEV_1478&SUBSYS_00000000&REV_C0\4&D0BDF66&0&0009 | ContainerId={00000000-0000-0000-FFFF-FFFFFFFFFFFF} | Location=PCIROOT(0)#PCI(0101)#PCI(0000)#PCI(0000); ACPI(_SB_)#ACPI(PCI0)#ACPI(GPP0)#ACPI(SWUS)#ACPI(SWDS)
+      HardwareIds=PCI\VEN_1002&DEV_1479&SUBSYS_14791002&REV_00; PCI\VEN_1002&DEV_1479&SUBSYS_14791002; PCI\VEN_1002&DEV_1479&CC_060400; PCI\VEN_1002&DEV_1479&CC_0604
+      CompatibleIds=PCI\VEN_1002&DEV_1479&REV_00; PCI\VEN_1002&DEV_1479; PCI\VEN_1002&CC_060400; PCI\VEN_1002&CC_0604; PCI\VEN_1002; PCI\CC_060400&DT_6; PCI\CC_060400; PCI\CC_0604&DT_6; PCI\CC_0604
+  - [Other] AMD-OpenCL User Mode Driver | 在线 | 状态=OK | ProblemCode=0
+      InstanceId=SWD\DRIVERENUM\AMDOCL&7&17618DBC&0 | Class=SoftwareComponent ({5c4c3332-344d-483c-8739-259e934c9cc8}) | Service=[未获取到]
+      厂商/驱动=Advanced Micro Devices, Inc. | Provider=Advanced Micro Devices, Inc. | Ver=32.0.21045.16010 | Date=20261016000000.******+*** | INF=oem16.inf
+      Parent=PCI\VEN_1002&DEV_73DF&SUBSYS_06361ED3&REV_C0\6&1BAAABE7&0&00000009 | ContainerId={00000000-0000-0000-FFFF-FFFFFFFFFFFF} | Location=[未获取到]
+      HardwareIds=SWC\AMDOCL-25.10
+      CompatibleIds=SWC\Generic; SWD\GenericRaw; SWD\Generic
+  - [ACPI] Microsoft Pluton 处理器 | 在线 | 状态=OK | ProblemCode=0
+      InstanceId=ACPI\MSFT0200\1 | Class=SecurityDevices ({d94ee5d8-d189-4994-83d2-f68d7d41b0e6}) | Service=Hsp
+      厂商/驱动=(标准) | Provider=Microsoft | Ver=10.0.26100.9818 | Date=20060621000000.******+*** | INF=hsp.inf
+      Parent=ACPI_HAL\PNP0C08\0 | ContainerId={00000000-0000-0000-FFFF-FFFFFFFFFFFF} | Location=ACPI(_SB_)#ACPI(MHSP)
+      HardwareIds=ACPI\VEN_MSFT&DEV_0200; ACPI\MSFT0200; *MSFT0200
+  - [USB] USB 根集线器(USB 3.0) | 在线 | 状态=OK | ProblemCode=0
+      InstanceId=USB\ROOT_HUB30\5&101BC271&0&0 | Class=USB ({36fc9e60-c465-11cf-8056-444553540000}) | Service=USBHUB3
+      厂商/驱动=(标准 USB 集线器) | Provider=Microsoft | Ver=10.0.26100.9974 | Date=20261108000000.******+*** | INF=usbhub3.inf
+      Parent=PCI\VEN_1022&DEV_15B6&SUBSYS_15B61022&REV_00\4&16012499&0&0341 | ContainerId={00000000-0000-0000-FFFF-FFFFFFFFFFFF} | Location=PCIROOT(0)#PCI(0801)#PCI(0003)#USBROOT(0); ACPI(_SB_)#ACPI(PCI0)#ACPI(GP17)#ACPI(XHC0)#ACPI(RHUB)
+      HardwareIds=USB\ROOT_HUB30&VID1022&PID15B6&REV0000; USB\ROOT_HUB30&VID1022&PID15B6; USB\ROOT_HUB30
+  - [System] 系统扬声器 | 在线 | 状态=OK | ProblemCode=0
+      InstanceId=ACPI\PNP0800\4&34FF65F&0 | Class=System ({4d36e97d-e325-11ce-bfc1-08002be10318}) | Service=[未获取到]
+      厂商/驱动=(标准系统设备) | Provider=Microsoft | Ver=10.0.26100.9974 | Date=20060621000000.******+*** | INF=machine.inf
+      Parent=PCI\VEN_1022&DEV_790E&SUBSYS_790E1022&REV_51\3&11583659&0&A3 | ContainerId={00000000-0000-0000-FFFF-FFFFFFFFFFFF} | Location=ACPI(_SB_)#ACPI(PCI0)#ACPI(SBRG)#ACPI(SPKR)
+      HardwareIds=ACPI\VEN_PNP&DEV_0800; ACPI\PNP0800; *PNP0800
+  - [System] AMD SMBus | 在线 | 状态=OK | ProblemCode=0
+      InstanceId=PCI\VEN_1022&DEV_790B&SUBSYS_790B1022&REV_71\3&11583659&0&A0 | Class=System ({4d36e97d-e325-11ce-bfc1-08002be10318}) | Service=[未获取到]
+      厂商/驱动=Advanced Micro Devices, Inc | Provider=Advanced Micro Devices, Inc | Ver=5.12.0.44 | Date=20250909000000.******+*** | INF=oem11.inf
+      Parent=ACPI\PNP0A08\0 | ContainerId={00000000-0000-0000-FFFF-FFFFFFFFFFFF} | Location=PCIROOT(0)#PCI(1400); ACPI(_SB_)#ACPI(PCI0)#ACPI(D032)
+      HardwareIds=PCI\VEN_1022&DEV_790B&SUBSYS_790B1022&REV_71; PCI\VEN_1022&DEV_790B&SUBSYS_790B1022; PCI\VEN_1022&DEV_790B&CC_0C0500; PCI\VEN_1022&DEV_790B&CC_0C05
+      CompatibleIds=PCI\VEN_1022&DEV_790B&REV_71; PCI\VEN_1022&DEV_790B; PCI\VEN_1022&CC_0C0500; PCI\VEN_1022&CC_0C05; PCI\VEN_1022; PCI\CC_0C0500; PCI\CC_0C05
+  - [System] Microsoft System Management BIOS Driver | 在线 | 状态=OK | ProblemCode=0
+      InstanceId=ROOT\MSSMBIOS\0000 | Class=System ({4d36e97d-e325-11ce-bfc1-08002be10318}) | Service=mssmbios
+      厂商/驱动=(标准系统设备) | Provider=Microsoft | Ver=10.0.26100.1 | Date=20060621000000.******+*** | INF=mssmbios.inf
+      Parent=HTREE\ROOT\0 | ContainerId={00000000-0000-0000-FFFF-FFFFFFFFFFFF} | Location=[未获取到]
+      HardwareIds=ROOT\mssmbios
+  - [Other] 符合 HID 标准的供应商定义设备 | 在线 | 状态=OK | ProblemCode=0
+      InstanceId=HID\VID_258A&PID_00DE&MI_01&COL05\A&1B0C7D82&0&0004 | Class=HIDClass ({745a17a0-74d3-11d0-b6fe-00a0c90f57da}) | Service=[未获取到]
+      厂商/驱动=(标准系统设备) | Provider=Microsoft | Ver=10.0.26100.9974 | Date=20060621000000.******+*** | INF=input.inf
+      Parent=USB\VID_258A&PID_00DE&MI_01\9&20129643&0&0001 | ContainerId={[REDACTED_CONTAINER_ID]} | Location=[未获取到]
+      HardwareIds=HID\VID_258A&PID_00DE&REV_1001&MI_01&Col05; HID\VID_258A&PID_00DE&MI_01&Col05; HID\VID_258A&UP:FF00_U:0001; HID_DEVICE_UP:FF00_U:0001; HID_DEVICE_UPR:FF00-FFFF; HID_DEVICE
+  - [USB] USB 串行设备 (COM3) | 在线 | 状态=OK | ProblemCode=0
+      InstanceId=USB\VID_1A86&PID_E30B&MI_01\7&973D2A&0&0001 | Class=Ports ({4d36e978-e325-11ce-bfc1-08002be10318}) | Service=usbser
+      厂商/驱动=Microsoft | Provider=Microsoft | Ver=10.0.26100.9974 | Date=20060621000000.******+*** | INF=usbser.inf
+      Parent=USB\VID_1A86&PID_E30B\[REDACTED_SERIAL] | ContainerId={[REDACTED_CONTAINER_ID]} | Location=PCIROOT(0)#PCI(0803)#PCI(0000)#USBROOT(0)#USB(1)#USBMI(1); ACPI(_SB_)#ACPI(PCI0)#ACPI(GP19)#ACPI(XHC2)#ACPI(RHUB)#ACPI(PRT1)#USBMI(1)
+      HardwareIds=USB\VID_1A86&PID_E30B&REV_0064&MI_01; USB\VID_1A86&PID_E30B&MI_01
+      CompatibleIds=USB\COMPAT_VID_1a86&Class_02&SubClass_02&Prot_01; USB\COMPAT_VID_1a86&Class_02&SubClass_02; USB\COMPAT_VID_1a86&Class_02; USB\Class_02&SubClass_02&Prot_01; USB\Class_02&SubClass_02; USB\Class_02
+  - [Other] 符合 HID 标准的供应商定义设备 | 在线 | 状态=OK | ProblemCode=0
+      InstanceId=HID\VID_391D&PID_1A23&MI_01\B&207FD849&0&0000 | Class=HIDClass ({745a17a0-74d3-11d0-b6fe-00a0c90f57da}) | Service=[未获取到]
+      厂商/驱动=(标准系统设备) | Provider=Microsoft | Ver=10.0.26100.9974 | Date=20060621000000.******+*** | INF=input.inf
+      Parent=USB\VID_391D&PID_1A23&MI_01\A&D7CD0DD&0&0001 | ContainerId={[REDACTED_CONTAINER_ID]} | Location=[未获取到]
+      HardwareIds=HID\VID_391D&PID_1A23&REV_0108&MI_01; HID\VID_391D&PID_1A23&MI_01; HID\VID_391D&UP:FFC1_U:0001; HID_DEVICE_UP:FFC1_U:0001; HID_DEVICE_UPR:FF00-FFFF; HID_DEVICE
+  - [Other] AMD-Dynamic Audio Noise Supression | 在线 | 状态=OK | ProblemCode=0
+      InstanceId=SWD\DRIVERENUM\AMDFDANS&7&17618DBC&0 | Class=SoftwareComponent ({5c4c3332-344d-483c-8739-259e934c9cc8}) | Service=[未获取到]
+      厂商/驱动=Advanced Micro Devices, Inc. | Provider=Advanced Micro Devices, Inc. | Ver=1.4.41.0 | Date=20260618000000.******+*** | INF=oem5.inf
+      Parent=PCI\VEN_1002&DEV_73DF&SUBSYS_06361ED3&REV_C0\6&1BAAABE7&0&00000009 | ContainerId={00000000-0000-0000-FFFF-FFFFFFFFFFFF} | Location=[未获取到]
+      HardwareIds=SWC\AMDFDANS-1.0.0
+      CompatibleIds=SWC\Generic; SWD\GenericRaw; SWD\Generic
+  - [USB] USB Composite Device | 在线 | 状态=OK | ProblemCode=0
+      InstanceId=USB\VID_258A&PID_00DE\8&F2CB6FA&0&17 | Class=USB ({36fc9e60-c465-11cf-8056-444553540000}) | Service=usbccgp
+      厂商/驱动=(标准 USB 主控制器) | Provider=Microsoft | Ver=10.0.26100.9818 | Date=20060621000000.******+*** | INF=usb.inf
+      Parent=USB\ROOT_HUB30\7&DACBA&0&0 | ContainerId={[REDACTED_CONTAINER_ID]} | Location=PCIROOT(0)#PCI(0201)#PCI(0000)#PCI(0C00)#PCI(0000)#USBROOT(0)#USB(17); ACPI(_SB_)#ACPI(PCI0)#ACPI(GPP7)#ACPI(UP00)#ACPI(DP60)#ACPI(XH00)#ACPI(RHUB)#ACPI(POTH)
+      HardwareIds=USB\VID_258A&PID_00DE&REV_1001; USB\VID_258A&PID_00DE
+      CompatibleIds=USB\COMPAT_VID_258A&DevClass_00&SubClass_00&Prot00; USB\COMPAT_VID_258A&DevClass_00&SubClass_00; USB\COMPAT_VID_258A&DevClass_00; USB\DevClass_00&SubClass_00&Prot_00; USB\DevClass_00&SubClass_00; USB\DevClass_00; USB\COMPOSITE
+  - [System] PCI 标准主机 CPU 桥 | 在线 | 状态=OK | ProblemCode=0
+      InstanceId=PCI\VEN_1022&DEV_14E7&SUBSYS_00000000&REV_00\3&11583659&0&C7 | Class=System ({4d36e97d-e325-11ce-bfc1-08002be10318}) | Service=[未获取到]
+      厂商/驱动=(标准系统设备) | Provider=Microsoft | Ver=10.0.26100.9974 | Date=20060621000000.******+*** | INF=machine.inf
+      Parent=ACPI\PNP0A08\0 | ContainerId={00000000-0000-0000-FFFF-FFFFFFFFFFFF} | Location=PCIROOT(0)#PCI(1807); ACPI(_SB_)#ACPI(PCI0)#PCI(1807)
+      HardwareIds=PCI\VEN_1022&DEV_14E7&SUBSYS_00000000&REV_00; PCI\VEN_1022&DEV_14E7&SUBSYS_00000000; PCI\VEN_1022&DEV_14E7&REV_00; PCI\VEN_1022&DEV_14E7; PCI\VEN_1022&DEV_14E7&CC_060000; PCI\VEN_1022&DEV_14E7&CC_0600
+      CompatibleIds=PCI\VEN_1022&CC_060000; PCI\VEN_1022&CC_0600; PCI\VEN_1022; PCI\CC_060000; PCI\CC_0600
+  - [Audio] Realtek Digital Output (Realtek High Definition Audio) | 在线 | 状态=OK | ProblemCode=0
+      InstanceId=SWD\MMDEVAPI\{0.0.0.00000000}.{3936B0C0-06E6-4873-82BC-EDAF11BEE9CB} | Class=AudioEndpoint ({c166523c-fe0c-4a94-a586-f1a80cfbbf3e}) | Service=[未获取到]
+      厂商/驱动=Microsoft | Provider=Microsoft | Ver=10.0.26100.1 | Date=20240331000000.******+*** | INF=audioendpoint.inf
+      Parent=HDAUDIO\FUNC_01&VEN_10EC&DEV_0897&SUBSYS_10EC0000&REV_1004\5&26575C21&0&0001 | ContainerId={00000000-0000-0000-FFFF-FFFFFFFFFFFF} | Location=[未获取到]
+      HardwareIds=MMDEVAPI\AudioEndpoints
+      CompatibleIds=GenericAudioEndpoint; SWD\GenericRaw; SWD\Generic
+  - [System] 即插即用软件设备枚举器 | 在线 | 状态=OK | ProblemCode=0
+      InstanceId=ROOT\SYSTEM\0000 | Class=System ({4d36e97d-e325-11ce-bfc1-08002be10318}) | Service=swenum
+      厂商/驱动=(标准系统设备) | Provider=Microsoft | Ver=10.0.26100.4202 | Date=20250523000000.******+*** | INF=swenum.inf
+      Parent=HTREE\ROOT\0 | ContainerId={00000000-0000-0000-FFFF-FFFFFFFFFFFF} | Location=[未获取到]
+      HardwareIds=ROOT\SWENUM
+  - [System] Nefarius Virtual Gamepad Emulation Bus | 在线 | 状态=OK | ProblemCode=0
+      InstanceId=ROOT\SYSTEM\0001 | Class=System ({4d36e97d-e325-11ce-bfc1-08002be10318}) | Service=ViGEmBus
+      厂商/驱动=Nefarius Software Solutions e.U. | Provider=Nefarius Software Solutions e.U. | Ver=1.21.442.0 | Date=20220830000000.******+*** | INF=oem26.inf
+      Parent=HTREE\ROOT\0 | ContainerId={00000000-0000-0000-FFFF-FFFFFFFFFFFF} | Location=[未获取到]
+      HardwareIds=Nefarius\ViGEmBus\Gen1
+  - [System] UUYCInput HID | 在线 | 状态=OK | ProblemCode=0
+      InstanceId=ROOT\SYSTEM\0002 | Class=System ({4d36e97d-e325-11ce-bfc1-08002be10318}) | Service=uuycinput
+      厂商/驱动=Netease | Provider=Netease | Ver=11.16.10.973 | Date=20260909000000.******+*** | INF=oem29.inf
+      Parent=HTREE\ROOT\0 | ContainerId={00000000-0000-0000-FFFF-FFFFFFFFFFFF} | Location=[未获取到]
+      HardwareIds=netease\uuycinput
+  - [System] Oray Virtual Game Controller | 在线 | 状态=OK | ProblemCode=0
+      InstanceId=ROOT\SYSTEM\0003 | Class=System ({4d36e97d-e325-11ce-bfc1-08002be10318}) | Service=OrayVGC
+      厂商/驱动=Oray Technologies, Inc. | Provider=Oray Technologies, Inc. | Ver=1.0.0.0 | Date=20221229000000.******+*** | INF=oem44.inf
+      Parent=HTREE\ROOT\0 | ContainerId={00000000-0000-0000-FFFF-FFFFFFFFFFFF} | Location=[未获取到]
+      HardwareIds=oray\orayvgc
+  - [USB] AMD USB 3.10 可扩展主机控制器 - 1.20 (Microsoft) | 在线 | 状态=OK | ProblemCode=0
+      InstanceId=PCI\VEN_1022&DEV_15B7&SUBSYS_15B61022&REV_00\4&16012499&0&0441 | Class=USB ({36fc9e60-c465-11cf-8056-444553540000}) | Service=USBXHCI
+      厂商/驱动=通用 USB xHCI 主机控制器 | Provider=Microsoft | Ver=10.0.26100.9974 | Date=20261108000000.******+*** | INF=usbxhci.inf
+      Parent=PCI\VEN_1022&DEV_14DD&SUBSYS_14DD1022&REV_00\3&11583659&0&41 | ContainerId={00000000-0000-0000-FFFF-FFFFFFFFFFFF} | Location=PCIROOT(0)#PCI(0801)#PCI(0004); ACPI(_SB_)#ACPI(PCI0)#ACPI(GP17)#ACPI(XHC1)
+      HardwareIds=PCI\VEN_1022&DEV_15B7&SUBSYS_15B61022&REV_00; PCI\VEN_1022&DEV_15B7&SUBSYS_15B61022; PCI\VEN_1022&DEV_15B7&CC_0C0330; PCI\VEN_1022&DEV_15B7&CC_0C03
+      CompatibleIds=PCI\VEN_1022&DEV_15B7&REV_00; PCI\VEN_1022&DEV_15B7; PCI\VEN_1022&CC_0C0330; PCI\VEN_1022&CC_0C03; PCI\VEN_1022; PCI\CC_0C0330&DT_0; PCI\CC_0C0330; PCI\CC_0C03&DT_0; PCI\CC_0C03
+  - [Audio] Realtek High Definition Audio | 在线 | 状态=OK | ProblemCode=0
+      InstanceId=HDAUDIO\FUNC_01&VEN_10EC&DEV_0897&SUBSYS_10EC0000&REV_1004\5&26575C21&0&0001 | Class=MEDIA ({4d36e96c-e325-11ce-bfc1-08002be10318}) | Service=IntcAzAudAddService
+      厂商/驱动=Realtek | Provider=Realtek Semiconductor Corp. | Ver=6.0.9000.1 | Date=20200804000000.******+*** | INF=oem30.inf
+      Parent=PCI\VEN_1022&DEV_15E3&SUBSYS_000010EC&REV_00\4&16012499&0&0641 | ContainerId={00000000-0000-0000-FFFF-FFFFFFFFFFFF} | Location=[未获取到]
+      HardwareIds=HDAUDIO\FUNC_01&VEN_10EC&DEV_0897&SUBSYS_10EC0000&REV_1004; HDAUDIO\FUNC_01&VEN_10EC&DEV_0897&SUBSYS_10EC0000
+      CompatibleIds=HDAUDIO\FUNC_01&CTLR_VEN_1022&CTLR_DEV_15E3&VEN_10EC&DEV_0897&REV_1004; HDAUDIO\FUNC_01&CTLR_VEN_1022&VEN_10EC&DEV_0897&REV_1004; HDAUDIO\FUNC_01&VEN_10EC&DEV_0897&REV_1004; HDAUDIO\FUNC_01&CTLR_VEN_1022&CTLR_DEV_15E3&VEN_10EC&DEV_0897; HDAUDIO\FUNC_01&CTLR_VEN_1022&VEN_10EC&DEV_0897; HDAUDIO\FUNC_01&VEN_10EC&DEV_0897; HDAUDIO\FUNC_01&CTLR_VEN_1022&CTLR_DEV_15E3&VEN_10EC; HDAUDIO\FUNC_01&CTLR_VEN_1022&VEN_10EC; HDAUDIO\FUNC_01&VEN_10EC; HDAUDIO\FUNC_01&CTLR_VEN_1022&CTLR_DEV_15E3; HDAUDIO\FUNC_01&CTLR_VEN_1022; HDAUDIO\FUNC_01&GF&VEN_10EC&DEV_0897&SUBSYS_10EC0000&REV_1004; HDAUDIO\FUNC_01
+  - [System] 远程桌面设备重定向程序总线 | 在线 | 状态=OK | ProblemCode=0
+      InstanceId=ROOT\RDPBUS\0000 | Class=System ({4d36e97d-e325-11ce-bfc1-08002be10318}) | Service=rdpbus
+      厂商/驱动=Microsoft | Provider=Microsoft | Ver=10.0.26100.9818 | Date=20060621000000.******+*** | INF=rdpbus.inf
+      Parent=HTREE\ROOT\0 | ContainerId={00000000-0000-0000-FFFF-FFFFFFFFFFFF} | Location=[未获取到]
+      HardwareIds=ROOT\RDPBUS
+  - [USB] AMD USB 3.10 可扩展主机控制器 - 1.10 (Microsoft) | 在线 | 状态=OK | ProblemCode=0
+      InstanceId=PCI\VEN_1022&DEV_43F7&SUBSYS_11421B21&REV_01\6&2766D23F&0&00600011 | Class=USB ({36fc9e60-c465-11cf-8056-444553540000}) | Service=USBXHCI
+      厂商/驱动=通用 USB xHCI 主机控制器 | Provider=Microsoft | Ver=10.0.26100.9974 | Date=20261108000000.******+*** | INF=usbxhci.inf
+      Parent=PCI\VEN_1022&DEV_43F5&SUBSYS_33281B21&REV_01\5&2B8B9E2F&0&600011 | ContainerId={00000000-0000-0000-FFFF-FFFFFFFFFFFF} | Location=PCIROOT(0)#PCI(0201)#PCI(0000)#PCI(0C00)#PCI(0000); ACPI(_SB_)#ACPI(PCI0)#ACPI(GPP7)#ACPI(UP00)#ACPI(DP60)#ACPI(XH00)
+      HardwareIds=PCI\VEN_1022&DEV_43F7&SUBSYS_11421B21&REV_01; PCI\VEN_1022&DEV_43F7&SUBSYS_11421B21; PCI\VEN_1022&DEV_43F7&CC_0C0330; PCI\VEN_1022&DEV_43F7&CC_0C03
+      CompatibleIds=PCI\VEN_1022&DEV_43F7&REV_01; PCI\VEN_1022&DEV_43F7; PCI\VEN_1022&CC_0C0330; PCI\VEN_1022&CC_0C03; PCI\VEN_1022; PCI\CC_0C0330&DT_1; PCI\CC_0C0330; PCI\CC_0C03&DT_1; PCI\CC_0C03
+  - [Network] WAN Miniport (IPv6) | 在线 | 状态=OK | ProblemCode=0
+      InstanceId=SWD\MSRRAS\MS_NDISWANIPV6 | Class=Net ({4d36e972-e325-11ce-bfc1-08002be10318}) | Service=NdisWan
+      厂商/驱动=Microsoft | Provider=Microsoft | Ver=10.0.26100.1 | Date=20060621000000.******+*** | INF=netrasa.inf
+      Parent=SWD\MSRRAS\{5E259276-BC7E-40E3-B93B-8F89B5F3ABC0} | ContainerId={00000000-0000-0000-FFFF-FFFFFFFFFFFF} | Location=[未获取到]
+      HardwareIds=ms_ndiswanipv6
+      CompatibleIds=SWD\Generic
+  - [USB] USB 根集线器(USB 3.0) | 在线 | 状态=OK | ProblemCode=0
+      InstanceId=USB\ROOT_HUB30\5&12BCC287&0&0 | Class=USB ({36fc9e60-c465-11cf-8056-444553540000}) | Service=USBHUB3
+      厂商/驱动=(标准 USB 集线器) | Provider=Microsoft | Ver=10.0.26100.9974 | Date=20261108000000.******+*** | INF=usbhub3.inf
+      Parent=PCI\VEN_1022&DEV_15B8&SUBSYS_15B61022&REV_00\4&2C288D56&0&0043 | ContainerId={00000000-0000-0000-FFFF-FFFFFFFFFFFF} | Location=PCIROOT(0)#PCI(0803)#PCI(0000)#USBROOT(0); ACPI(_SB_)#ACPI(PCI0)#ACPI(GP19)#ACPI(XHC2)#ACPI(RHUB)
+      HardwareIds=USB\ROOT_HUB30&VID1022&PID15B8&REV0000; USB\ROOT_HUB30&VID1022&PID15B8; USB\ROOT_HUB30
+  - [Other] 符合 HID 标准的供应商定义设备 | 在线 | 状态=OK | ProblemCode=0
+      InstanceId=HID\VID_1A86&PID_E30B&MI_00\8&27CF0B9A&0&0000 | Class=HIDClass ({745a17a0-74d3-11d0-b6fe-00a0c90f57da}) | Service=[未获取到]
+      厂商/驱动=(标准系统设备) | Provider=Microsoft | Ver=10.0.26100.9974 | Date=20060621000000.******+*** | INF=input.inf
+      Parent=USB\VID_1A86&PID_E30B&MI_00\7&973D2A&0&0000 | ContainerId={[REDACTED_CONTAINER_ID]} | Location=[未获取到]
+      HardwareIds=HID\VID_1A86&PID_E30B&REV_0064&MI_00; HID\VID_1A86&PID_E30B&MI_00; HID\VID_1A86&UP:FF00_U:0001; HID_DEVICE_UP:FF00_U:0001; HID_DEVICE_UPR:FF00-FFFF; HID_DEVICE
+  - [System] AMD Application Compatibility Database | 在线 | 状态=OK | ProblemCode=0
+      InstanceId=ACPI\AMDI0204\2&DABA3FF&0 | Class=System ({4d36e97d-e325-11ce-bfc1-08002be10318}) | Service=AmdAppCompat
+      厂商/驱动=Advanced Micro Devices, Inc. | Provider=Advanced Micro Devices, Inc. | Ver=1.0.0.3 | Date=20250909000000.******+*** | INF=oem15.inf
+      Parent=ACPI_HAL\PNP0C08\0 | ContainerId={00000000-0000-0000-FFFF-FFFFFFFFFFFF} | Location=ACPI(_SB_)#ACPI(APPD)
+      HardwareIds=ACPI\VEN_AMDI&DEV_0204; ACPI\AMDI0204; *AMDI0204
+  - [USB] USB 根集线器(USB 3.0) | 在线 | 状态=OK | ProblemCode=0
+      InstanceId=USB\ROOT_HUB30\7&DACBA&0&0 | Class=USB ({36fc9e60-c465-11cf-8056-444553540000}) | Service=USBHUB3
+      厂商/驱动=(标准 USB 集线器) | Provider=Microsoft | Ver=10.0.26100.9974 | Date=20261108000000.******+*** | INF=usbhub3.inf
+      Parent=PCI\VEN_1022&DEV_43F7&SUBSYS_11421B21&REV_01\6&2766D23F&0&00600011 | ContainerId={00000000-0000-0000-FFFF-FFFFFFFFFFFF} | Location=PCIROOT(0)#PCI(0201)#PCI(0000)#PCI(0C00)#PCI(0000)#USBROOT(0); ACPI(_SB_)#ACPI(PCI0)#ACPI(GPP7)#ACPI(UP00)#ACPI(DP60)#ACPI(XH00)#ACPI(RHUB)
+      HardwareIds=USB\ROOT_HUB30&VID1022&PID43F7&REV0001; USB\ROOT_HUB30&VID1022&PID43F7; USB\ROOT_HUB30
+  - [System] AMD Provisioning Packages | 在线 | 状态=OK | ProblemCode=0
+      InstanceId=ACPI\AMDI0052\2&DABA3FF&0 | Class=System ({4d36e97d-e325-11ce-bfc1-08002be10318}) | Service=AmdPpkg
+      厂商/驱动=Advanced Micro Devices, Inc. | Provider=Advanced Micro Devices, Inc. | Ver=8.0.0.65 | Date=20260723000000.******+*** | INF=oem14.inf
+      Parent=ACPI_HAL\PNP0C08\0 | ContainerId={00000000-0000-0000-FFFF-FFFFFFFFFFFF} | Location=ACPI(_SB_)#ACPI(PPKG)
+      HardwareIds=ACPI\VEN_AMDI&DEV_0052; ACPI\AMDI0052; *AMDI0052
+  - [System] PCI Express 下游交换机端口 | 在线 | 状态=OK | ProblemCode=0
+      InstanceId=PCI\VEN_1022&DEV_43F5&SUBSYS_33281B21&REV_01\5&2B8B9E2F&0&600011 | Class=System ({4d36e97d-e325-11ce-bfc1-08002be10318}) | Service=pci
+      厂商/驱动=(标准系统设备) | Provider=Microsoft | Ver=10.0.26100.9974 | Date=20060621000000.******+*** | INF=pci.inf
+      Parent=PCI\VEN_1022&DEV_43F4&SUBSYS_33281B21&REV_01\4&2C14E217&0&0011 | ContainerId={00000000-0000-0000-FFFF-FFFFFFFFFFFF} | Location=PCIROOT(0)#PCI(0201)#PCI(0000)#PCI(0C00); ACPI(_SB_)#ACPI(PCI0)#ACPI(GPP7)#ACPI(UP00)#ACPI(DP60)
+      HardwareIds=PCI\VEN_1022&DEV_43F5&SUBSYS_33281B21&REV_01; PCI\VEN_1022&DEV_43F5&SUBSYS_33281B21; PCI\VEN_1022&DEV_43F5&CC_060400; PCI\VEN_1022&DEV_43F5&CC_0604
+      CompatibleIds=PCI\VEN_1022&DEV_43F5&REV_01; PCI\VEN_1022&DEV_43F5; PCI\VEN_1022&CC_060400; PCI\VEN_1022&CC_0604; PCI\VEN_1022; PCI\CC_060400&DT_6; PCI\CC_060400; PCI\CC_0604&DT_6; PCI\CC_0604
+  - [Network] WAN Miniport (L2TP) | 在线 | 状态=OK | ProblemCode=0
+      InstanceId=SWD\MSRRAS\MS_L2TPMINIPORT | Class=Net ({4d36e972-e325-11ce-bfc1-08002be10318}) | Service=Rasl2tp
+      厂商/驱动=Microsoft | Provider=Microsoft | Ver=10.0.26100.1 | Date=20060621000000.******+*** | INF=netrasa.inf
+      Parent=SWD\MSRRAS\{5E259276-BC7E-40E3-B93B-8F89B5F3ABC0} | ContainerId={00000000-0000-0000-FFFF-FFFFFFFFFFFF} | Location=[未获取到]
+      HardwareIds=ms_l2tpminiport
+      CompatibleIds=SWD\Generic
+  - [System] 直接内存访问控制器 | 在线 | 状态=OK | ProblemCode=0
+      InstanceId=ACPI\PNP0200\4&34FF65F&0 | Class=System ({4d36e97d-e325-11ce-bfc1-08002be10318}) | Service=[未获取到]
+      厂商/驱动=(标准系统设备) | Provider=Microsoft | Ver=10.0.26100.9974 | Date=20060621000000.******+*** | INF=machine.inf
+      Parent=PCI\VEN_1022&DEV_790E&SUBSYS_790E1022&REV_51\3&11583659&0&A3 | ContainerId={00000000-0000-0000-FFFF-FFFFFFFFFFFF} | Location=ACPI(_SB_)#ACPI(PCI0)#ACPI(SBRG)#ACPI(DMAD)
+      HardwareIds=ACPI\VEN_PNP&DEV_0200; ACPI\PNP0200; *PNP0200
+
+--- [06.2] USB 控制器与设备连接拓扑 ---
+采集状态                : 成功
+数据来源                : CIMv2 (Win32_USBController, Win32_USBHub, Win32_PnPEntity) + CfgMgr32
+采集耗时                : 205 ms
+执行状态                : 已完成
+拓扑统计                : 主控制器=4, 集线器/RootHub=14, USB 设备=13, 已知父节点=31, 未知父节点=0
+  [USB 主控制器] (4)
+    - [HostController] AMD USB 2.0 可扩展主机控制器 - 1.20 (Microsoft) | 连接状态=Connected | 状态=OK | ProblemCode=0
+        InstanceId=PCI\VEN_1022&DEV_15B8&SUBSYS_15B61022&REV_00\4&2C288D56&0&0043 | VID=[未获取到] PID=[未获取到] Serial=[未获取到]
+        Manufacturer=通用 USB xHCI 主机控制器 | Parent=PCI\VEN_1022&DEV_14DD&SUBSYS_14DD1022&REV_00\3&11583659&0&43 | 协议/速度=EHCI / USB 2.0 Controller (from controller descriptor)
+        Location=PCIROOT(0)#PCI(0803)#PCI(0000); ACPI(_SB_)#ACPI(PCI0)#ACPI(GP19)#ACPI(XHC2) | 拓扑关系=Parent=PCI\VEN_1022&DEV_14DD&SUBSYS_14DD1022&REV_00\3&11583659&0&43
+    - [HostController] AMD USB 3.10 可扩展主机控制器 - 1.20 (Microsoft) | 连接状态=Connected | 状态=OK | ProblemCode=0
+        InstanceId=PCI\VEN_1022&DEV_15B6&SUBSYS_15B61022&REV_00\4&16012499&0&0341 | VID=[未获取到] PID=[未获取到] Serial=[未获取到]
+        Manufacturer=通用 USB xHCI 主机控制器 | Parent=PCI\VEN_1022&DEV_14DD&SUBSYS_14DD1022&REV_00\3&11583659&0&41 | 协议/速度=xHCI / USB 3.x Controller (from controller descriptor)
+        Location=PCIROOT(0)#PCI(0801)#PCI(0003); ACPI(_SB_)#ACPI(PCI0)#ACPI(GP17)#ACPI(XHC0) | 拓扑关系=Parent=PCI\VEN_1022&DEV_14DD&SUBSYS_14DD1022&REV_00\3&11583659&0&41
+    - [HostController] AMD USB 3.10 可扩展主机控制器 - 1.20 (Microsoft) | 连接状态=Connected | 状态=OK | ProblemCode=0
+        InstanceId=PCI\VEN_1022&DEV_15B7&SUBSYS_15B61022&REV_00\4&16012499&0&0441 | VID=[未获取到] PID=[未获取到] Serial=[未获取到]
+        Manufacturer=通用 USB xHCI 主机控制器 | Parent=PCI\VEN_1022&DEV_14DD&SUBSYS_14DD1022&REV_00\3&11583659&0&41 | 协议/速度=xHCI / USB 3.x Controller (from controller descriptor)
+        Location=PCIROOT(0)#PCI(0801)#PCI(0004); ACPI(_SB_)#ACPI(PCI0)#ACPI(GP17)#ACPI(XHC1) | 拓扑关系=Parent=PCI\VEN_1022&DEV_14DD&SUBSYS_14DD1022&REV_00\3&11583659&0&41
+    - [HostController] AMD USB 3.10 可扩展主机控制器 - 1.10 (Microsoft) | 连接状态=Connected | 状态=OK | ProblemCode=0
+        InstanceId=PCI\VEN_1022&DEV_43F7&SUBSYS_11421B21&REV_01\6&2766D23F&0&00600011 | VID=[未获取到] PID=[未获取到] Serial=[未获取到]
+        Manufacturer=通用 USB xHCI 主机控制器 | Parent=PCI\VEN_1022&DEV_43F5&SUBSYS_33281B21&REV_01\5&2B8B9E2F&0&600011 | 协议/速度=xHCI / USB 3.x Controller (from controller descriptor)
+        Location=PCIROOT(0)#PCI(0201)#PCI(0000)#PCI(0C00)#PCI(0000); ACPI(_SB_)#ACPI(PCI0)#ACPI(GPP7)#ACPI(UP00)#ACPI(DP60)#ACPI(XH00) | 拓扑关系=Parent=PCI\VEN_1022&DEV_43F5&SUBSYS_33281B21&REV_01\5&2B8B9E2F&0&600011
+  [USB 根集线器与集线器] (14)
+    - [Hub] USB 根集线器(USB 3.0) | 连接状态=Connected | 状态=OK | ProblemCode=0
+        InstanceId=USB\ROOT_HUB30\5&132641F2&0&0 | VID=[未获取到] PID=[未获取到] Serial=[未获取到]
+        Manufacturer=[未获取到] | Parent=PCI\VEN_1022&DEV_15B7&SUBSYS_15B61022&REV_00\4&16012499&0&0441 | 协议/速度=xHCI / USB 3.x Controller (from controller descriptor)
+        Location=PCIROOT(0)#PCI(0801)#PCI(0004)#USBROOT(0); ACPI(_SB_)#ACPI(PCI0)#ACPI(GP17)#ACPI(XHC1)#ACPI(RHUB) | 拓扑关系=Parent=PCI\VEN_1022&DEV_15B7&SUBSYS_15B61022&REV_00\4&16012499&0&0441
+    - [Hub] 通用 USB 集线器 | 连接状态=Connected | 状态=OK | ProblemCode=0
+        InstanceId=USB\VID_05E3&PID_0610\8&F2CB6FA&0&8 | VID=05E3 PID=0610 Serial=[未获取到]
+        Manufacturer=[未获取到] | Parent=USB\ROOT_HUB30\7&DACBA&0&0 | 协议/速度=[未获取到]
+        Location=PCIROOT(0)#PCI(0201)#PCI(0000)#PCI(0C00)#PCI(0000)#USBROOT(0)#USB(8); ACPI(_SB_)#ACPI(PCI0)#ACPI(GPP7)#ACPI(UP00)#ACPI(DP60)#ACPI(XH00)#ACPI(RHUB)#ACPI(POT8) | 拓扑关系=Parent=USB\ROOT_HUB30\7&DACBA&0&0
+    - [Hub] USB Composite Device | 连接状态=Connected | 状态=OK | ProblemCode=0
+        InstanceId=USB\VID_1A86&PID_E30B\[REDACTED_SERIAL] | VID=1A86 PID=E30B Serial=[REDACTED_SERIAL]
+        Manufacturer=[未获取到] | Parent=USB\ROOT_HUB30\5&12BCC287&0&0 | 协议/速度=[未获取到]
+        Location=PCIROOT(0)#PCI(0803)#PCI(0000)#USBROOT(0)#USB(1); ACPI(_SB_)#ACPI(PCI0)#ACPI(GP19)#ACPI(XHC2)#ACPI(RHUB)#ACPI(PRT1) | 拓扑关系=Parent=USB\ROOT_HUB30\5&12BCC287&0&0
+    - [Hub] 通用 USB 集线器 | 连接状态=Connected | 状态=OK | ProblemCode=0
+        InstanceId=USB\VID_05E3&PID_0608\8&F2CB6FA&0&16 | VID=05E3 PID=0608 Serial=[未获取到]
+        Manufacturer=[未获取到] | Parent=USB\ROOT_HUB30\7&DACBA&0&0 | 协议/速度=[未获取到]
+        Location=PCIROOT(0)#PCI(0201)#PCI(0000)#PCI(0C00)#PCI(0000)#USBROOT(0)#USB(16); ACPI(_SB_)#ACPI(PCI0)#ACPI(GPP7)#ACPI(UP00)#ACPI(DP60)#ACPI(XH00)#ACPI(RHUB)#ACPI(POTG) | 拓扑关系=Parent=USB\ROOT_HUB30\7&DACBA&0&0
+    - [Hub] USB Composite Device | 连接状态=Connected | 状态=OK | ProblemCode=0
+        InstanceId=USB\VID_0E8D&PID_7902\[REDACTED_SERIAL] | VID=0E8D PID=7902 Serial=[REDACTED_SERIAL]
+        Manufacturer=[未获取到] | Parent=USB\ROOT_HUB30\7&DACBA&0&0 | 协议/速度=[未获取到]
+        Location=PCIROOT(0)#PCI(0201)#PCI(0000)#PCI(0C00)#PCI(0000)#USBROOT(0)#USB(15); ACPI(_SB_)#ACPI(PCI0)#ACPI(GPP7)#ACPI(UP00)#ACPI(DP60)#ACPI(XH00)#ACPI(RHUB)#ACPI(POTF) | 拓扑关系=Parent=USB\ROOT_HUB30\7&DACBA&0&0
+    - [Hub] USB Composite Device | 连接状态=Connected | 状态=OK | ProblemCode=0
+        InstanceId=USB\VID_0E6A&PID_0110\[REDACTED_SERIAL] | VID=0E6A PID=0110 Serial=[REDACTED_SERIAL]
+        Manufacturer=[未获取到] | Parent=USB\ROOT_HUB30\7&DACBA&0&0 | 协议/速度=[未获取到]
+        Location=PCIROOT(0)#PCI(0201)#PCI(0000)#PCI(0C00)#PCI(0000)#USBROOT(0)#USB(10); ACPI(_SB_)#ACPI(PCI0)#ACPI(GPP7)#ACPI(UP00)#ACPI(DP60)#ACPI(XH00)#ACPI(RHUB)#ACPI(POTA) | 拓扑关系=Parent=USB\ROOT_HUB30\7&DACBA&0&0
+    - [Hub] USB Composite Device | 连接状态=Connected | 状态=OK | ProblemCode=0
+        InstanceId=USB\VID_35BB&PID_B001\[REDACTED_SERIAL] | VID=35BB PID=B001 Serial=[REDACTED_SERIAL]
+        Manufacturer=[未获取到] | Parent=USB\VID_05E3&PID_0608\8&F2CB6FA&0&16 | 协议/速度=[未获取到]
+        Location=PCIROOT(0)#PCI(0201)#PCI(0000)#PCI(0C00)#PCI(0000)#USBROOT(0)#USB(16)#USB(2); ACPI(_SB_)#ACPI(PCI0)#ACPI(GPP7)#ACPI(UP00)#ACPI(DP60)#ACPI(XH00)#ACPI(RHUB)#ACPI(POTG)#USB(2) | 拓扑关系=Parent=USB\VID_05E3&PID_0608\8&F2CB6FA&0&16
+    - [Hub] 通用 SuperSpeed USB 集线器 | 连接状态=Connected | 状态=OK | ProblemCode=0
+        InstanceId=USB\VID_05E3&PID_0626\8&F2CB6FA&0&1 | VID=05E3 PID=0626 Serial=[未获取到]
+        Manufacturer=[未获取到] | Parent=USB\ROOT_HUB30\7&DACBA&0&0 | 协议/速度=[未获取到]
+        Location=PCIROOT(0)#PCI(0201)#PCI(0000)#PCI(0C00)#PCI(0000)#USBROOT(0)#USB(6); ACPI(_SB_)#ACPI(PCI0)#ACPI(GPP7)#ACPI(UP00)#ACPI(DP60)#ACPI(XH00)#ACPI(RHUB)#ACPI(POT6) | 拓扑关系=Parent=USB\ROOT_HUB30\7&DACBA&0&0
+    - [Hub] USB Composite Device | 连接状态=Connected | 状态=OK | ProblemCode=0
+        InstanceId=USB\VID_391D&PID_1A23\[REDACTED_SERIAL] | VID=391D PID=1A23 Serial=[REDACTED_SERIAL]
+        Manufacturer=[未获取到] | Parent=USB\ROOT_HUB30\7&DACBA&0&0 | 协议/速度=[未获取到]
+        Location=PCIROOT(0)#PCI(0201)#PCI(0000)#PCI(0C00)#PCI(0000)#USBROOT(0)#USB(11); ACPI(_SB_)#ACPI(PCI0)#ACPI(GPP7)#ACPI(UP00)#ACPI(DP60)#ACPI(XH00)#ACPI(RHUB)#ACPI(POTB) | 拓扑关系=Parent=USB\ROOT_HUB30\7&DACBA&0&0
+    - [Hub] USB 根集线器(USB 3.0) | 连接状态=Connected | 状态=OK | ProblemCode=0
+        InstanceId=USB\ROOT_HUB30\5&101BC271&0&0 | VID=[未获取到] PID=[未获取到] Serial=[未获取到]
+        Manufacturer=[未获取到] | Parent=PCI\VEN_1022&DEV_15B6&SUBSYS_15B61022&REV_00\4&16012499&0&0341 | 协议/速度=xHCI / USB 3.x Controller (from controller descriptor)
+        Location=PCIROOT(0)#PCI(0801)#PCI(0003)#USBROOT(0); ACPI(_SB_)#ACPI(PCI0)#ACPI(GP17)#ACPI(XHC0)#ACPI(RHUB) | 拓扑关系=Parent=PCI\VEN_1022&DEV_15B6&SUBSYS_15B61022&REV_00\4&16012499&0&0341
+    - [Hub] USB Composite Device | 连接状态=Connected | 状态=OK | ProblemCode=0
+        InstanceId=USB\VID_258A&PID_00DE\8&F2CB6FA&0&17 | VID=258A PID=00DE Serial=[未获取到]
+        Manufacturer=[未获取到] | Parent=USB\ROOT_HUB30\7&DACBA&0&0 | 协议/速度=[未获取到]
+        Location=PCIROOT(0)#PCI(0201)#PCI(0000)#PCI(0C00)#PCI(0000)#USBROOT(0)#USB(17); ACPI(_SB_)#ACPI(PCI0)#ACPI(GPP7)#ACPI(UP00)#ACPI(DP60)#ACPI(XH00)#ACPI(RHUB)#ACPI(POTH) | 拓扑关系=Parent=USB\ROOT_HUB30\7&DACBA&0&0
+    - [Hub] USB 根集线器(USB 3.0) | 连接状态=Connected | 状态=OK | ProblemCode=0
+        InstanceId=USB\ROOT_HUB30\5&12BCC287&0&0 | VID=[未获取到] PID=[未获取到] Serial=[未获取到]
+        Manufacturer=[未获取到] | Parent=PCI\VEN_1022&DEV_15B8&SUBSYS_15B61022&REV_00\4&2C288D56&0&0043 | 协议/速度=xHCI / USB 3.x Controller (from controller descriptor)
+        Location=PCIROOT(0)#PCI(0803)#PCI(0000)#USBROOT(0); ACPI(_SB_)#ACPI(PCI0)#ACPI(GP19)#ACPI(XHC2)#ACPI(RHUB) | 拓扑关系=Parent=PCI\VEN_1022&DEV_15B8&SUBSYS_15B61022&REV_00\4&2C288D56&0&0043
+    - [Hub] USB 根集线器(USB 3.0) | 连接状态=Connected | 状态=OK | ProblemCode=0
+        InstanceId=USB\ROOT_HUB30\7&DACBA&0&0 | VID=[未获取到] PID=[未获取到] Serial=[未获取到]
+        Manufacturer=[未获取到] | Parent=PCI\VEN_1022&DEV_43F7&SUBSYS_11421B21&REV_01\6&2766D23F&0&00600011 | 协议/速度=xHCI / USB 3.x Controller (from controller descriptor)
+        Location=PCIROOT(0)#PCI(0201)#PCI(0000)#PCI(0C00)#PCI(0000)#USBROOT(0); ACPI(_SB_)#ACPI(PCI0)#ACPI(GPP7)#ACPI(UP00)#ACPI(DP60)#ACPI(XH00)#ACPI(RHUB) | 拓扑关系=Parent=PCI\VEN_1022&DEV_43F7&SUBSYS_11421B21&REV_01\6&2766D23F&0&00600011
+    - [Hub] USB 大容量存储设备 | 连接状态=Connected | 状态=OK | ProblemCode=0
+        InstanceId=USB\VID_24A9&PID_205A\[REDACTED_SERIAL] | VID=24A9 PID=205A Serial=[REDACTED_SERIAL]
+        Manufacturer=[未获取到] | Parent=USB\VID_05E3&PID_0626\8&F2CB6FA&0&1 | 协议/速度=[未获取到]
+        Location=PCIROOT(0)#PCI(0201)#PCI(0000)#PCI(0C00)#PCI(0000)#USBROOT(0)#USB(6)#USB(1); ACPI(_SB_)#ACPI(PCI0)#ACPI(GPP7)#ACPI(UP00)#ACPI(DP60)#ACPI(XH00)#ACPI(RHUB)#ACPI(POT6)#USB(1) | 拓扑关系=Parent=USB\VID_05E3&PID_0626\8&F2CB6FA&0&1
+  [USB 设备] (13)
+    - [UsbDevice] USB 输入设备 | 连接状态=Connected | 状态=OK | ProblemCode=0
+        InstanceId=USB\VID_258A&PID_00DE&MI_00\9&20129643&0&0000 | VID=258A PID=00DE Serial=[未获取到]
+        Manufacturer=(标准系统设备) | Parent=USB\VID_258A&PID_00DE\8&F2CB6FA&0&17 | 协议/速度=[未获取到]
+        Location=PCIROOT(0)#PCI(0201)#PCI(0000)#PCI(0C00)#PCI(0000)#USBROOT(0)#USB(17)#USBMI(0); PCIROOT(0)#PCI(0201)#PCI(0000)#PCI(0C00)#PCI(0000)#USBROOT(0)#USB(17)#USB(17); ACPI(_SB_)#ACPI(PCI0)#ACPI(GPP7)#ACPI(UP00)#ACPI(DP60)#ACPI(XH00)#ACPI(RHUB)#ACPI(POTH)#USBMI(0); ACPI(_SB_)#ACPI(PCI0)#ACPI(GPP7)#ACPI(UP00)#ACPI(DP60)#ACPI(XH00)#ACPI(RHUB)#ACPI(POTH)#USB(17) | 拓扑关系=Parent=USB\VID_258A&PID_00DE\8&F2CB6FA&0&17
+    - [UsbDevice] USB 输入设备 | 连接状态=Connected | 状态=OK | ProblemCode=0
+        InstanceId=USB\VID_391D&PID_1A23&MI_02\A&D7CD0DD&0&0002 | VID=391D PID=1A23 Serial=[未获取到]
+        Manufacturer=(标准系统设备) | Parent=USB\VID_391D&PID_1A23\[REDACTED_SERIAL] | 协议/速度=[未获取到]
+        Location=PCIROOT(0)#PCI(0201)#PCI(0000)#PCI(0C00)#PCI(0000)#USBROOT(0)#USB(11)#USBMI(2); ACPI(_SB_)#ACPI(PCI0)#ACPI(GPP7)#ACPI(UP00)#ACPI(DP60)#ACPI(XH00)#ACPI(RHUB)#ACPI(POTB)#USBMI(2) | 拓扑关系=Parent=USB\VID_391D&PID_1A23\[REDACTED_SERIAL]
+    - [UsbDevice] USB 输入设备 | 连接状态=Connected | 状态=OK | ProblemCode=0
+        InstanceId=USB\VID_391D&PID_1A23&MI_01\A&D7CD0DD&0&0001 | VID=391D PID=1A23 Serial=[未获取到]
+        Manufacturer=(标准系统设备) | Parent=USB\VID_391D&PID_1A23\[REDACTED_SERIAL] | 协议/速度=[未获取到]
+        Location=PCIROOT(0)#PCI(0201)#PCI(0000)#PCI(0C00)#PCI(0000)#USBROOT(0)#USB(11)#USBMI(1); ACPI(_SB_)#ACPI(PCI0)#ACPI(GPP7)#ACPI(UP00)#ACPI(DP60)#ACPI(XH00)#ACPI(RHUB)#ACPI(POTB)#USBMI(1) | 拓扑关系=Parent=USB\VID_391D&PID_1A23\[REDACTED_SERIAL]
+    - [UsbDevice] USB 输入设备 | 连接状态=Connected | 状态=OK | ProblemCode=0
+        InstanceId=USB\VID_391D&PID_1A23&MI_00\A&D7CD0DD&0&0000 | VID=391D PID=1A23 Serial=[未获取到]
+        Manufacturer=(标准系统设备) | Parent=USB\VID_391D&PID_1A23\[REDACTED_SERIAL] | 协议/速度=[未获取到]
+        Location=PCIROOT(0)#PCI(0201)#PCI(0000)#PCI(0C00)#PCI(0000)#USBROOT(0)#USB(11)#USBMI(0); PCIROOT(0)#PCI(0201)#PCI(0000)#PCI(0C00)#PCI(0000)#USBROOT(0)#USB(11)#USB(11); ACPI(_SB_)#ACPI(PCI0)#ACPI(GPP7)#ACPI(UP00)#ACPI(DP60)#ACPI(XH00)#ACPI(RHUB)#ACPI(POTB)#USBMI(0); ACPI(_SB_)#ACPI(PCI0)#ACPI(GPP7)#ACPI(UP00)#ACPI(DP60)#ACPI(XH00)#ACPI(RHUB)#ACPI(POTB)#USB(11) | 拓扑关系=Parent=USB\VID_391D&PID_1A23\[REDACTED_SERIAL]
+    - [UsbDevice] USB Attached SCSI (UAS) 大容量存储设备 | 连接状态=Connected | 状态=OK | ProblemCode=0
+        InstanceId=USB\VID_1000&PID_6711\[REDACTED_SERIAL] | VID=1000 PID=6711 Serial=[REDACTED_SERIAL]
+        Manufacturer=USB Attached SCSI (UAS) 兼容设备 | Parent=USB\ROOT_HUB30\7&DACBA&0&0 | 协议/速度=[未获取到]
+        Location=PCIROOT(0)#PCI(0201)#PCI(0000)#PCI(0C00)#PCI(0000)#USBROOT(0)#USB(5); ACPI(_SB_)#ACPI(PCI0)#ACPI(GPP7)#ACPI(UP00)#ACPI(DP60)#ACPI(XH00)#ACPI(RHUB)#ACPI(POT5) | 拓扑关系=Parent=USB\ROOT_HUB30\7&DACBA&0&0
+    - [UsbDevice] USB 输入设备 | 连接状态=Connected | 状态=OK | ProblemCode=0
+        InstanceId=USB\VID_258A&PID_00DE&MI_01\9&20129643&0&0001 | VID=258A PID=00DE Serial=[未获取到]
+        Manufacturer=(标准系统设备) | Parent=USB\VID_258A&PID_00DE\8&F2CB6FA&0&17 | 协议/速度=[未获取到]
+        Location=PCIROOT(0)#PCI(0201)#PCI(0000)#PCI(0C00)#PCI(0000)#USBROOT(0)#USB(17)#USBMI(1); ACPI(_SB_)#ACPI(PCI0)#ACPI(GPP7)#ACPI(UP00)#ACPI(DP60)#ACPI(XH00)#ACPI(RHUB)#ACPI(POTH)#USBMI(1) | 拓扑关系=Parent=USB\VID_258A&PID_00DE\8&F2CB6FA&0&17
+    - [UsbDevice] USB 输入设备 | 连接状态=Connected | 状态=OK | ProblemCode=0
+        InstanceId=USB\VID_0E6A&PID_0110&MI_03\A&2618AE87&0&0003 | VID=0E6A PID=0110 Serial=[未获取到]
+        Manufacturer=(标准系统设备) | Parent=USB\VID_0E6A&PID_0110\[REDACTED_SERIAL] | 协议/速度=[未获取到]
+        Location=PCIROOT(0)#PCI(0201)#PCI(0000)#PCI(0C00)#PCI(0000)#USBROOT(0)#USB(10)#USBMI(3); ACPI(_SB_)#ACPI(PCI0)#ACPI(GPP7)#ACPI(UP00)#ACPI(DP60)#ACPI(XH00)#ACPI(RHUB)#ACPI(POTA)#USBMI(3) | 拓扑关系=Parent=USB\VID_0E6A&PID_0110\[REDACTED_SERIAL]
+    - [UsbDevice] HECATE Co-Installer Audio | 连接状态=Connected | 状态=OK | ProblemCode=0
+        InstanceId=USB\VID_35BB&PID_B001&MI_03\A&8537B4C&0&0003 | VID=35BB PID=B001 Serial=[未获取到]
+        Manufacturer=HECATE | Parent=USB\VID_35BB&PID_B001\[REDACTED_SERIAL] | 协议/速度=[未获取到]
+        Location=PCIROOT(0)#PCI(0201)#PCI(0000)#PCI(0C00)#PCI(0000)#USBROOT(0)#USB(16)#USB(2)#USBMI(3); ACPI(_SB_)#ACPI(PCI0)#ACPI(GPP7)#ACPI(UP00)#ACPI(DP60)#ACPI(XH00)#ACPI(RHUB)#ACPI(POTG)#USB(2)#USBMI(3) | 拓扑关系=Parent=USB\VID_35BB&PID_B001\[REDACTED_SERIAL]
+    - [UsbDevice] HECATE G1500 BAR | 连接状态=Connected | 状态=OK | ProblemCode=0
+        InstanceId=USB\VID_35BB&PID_B001&MI_00\A&8537B4C&0&0000 | VID=35BB PID=B001 Serial=[未获取到]
+        Manufacturer=(通用 USB 音频) | Parent=USB\VID_35BB&PID_B001\[REDACTED_SERIAL] | 协议/速度=[未获取到]
+        Location=PCIROOT(0)#PCI(0201)#PCI(0000)#PCI(0C00)#PCI(0000)#USBROOT(0)#USB(16)#USB(2)#USBMI(0); PCIROOT(0)#PCI(0201)#PCI(0000)#PCI(0C00)#PCI(0000)#USBROOT(0)#USB(16)#USB(2)#USB(2); ACPI(_SB_)#ACPI(PCI0)#ACPI(GPP7)#ACPI(UP00)#ACPI(DP60)#ACPI(XH00)#ACPI(RHUB)#ACPI(POTG)#USB(2)#USBMI(0); ACPI(_SB_)#ACPI(PCI0)#ACPI(GPP7)#ACPI(UP00)#ACPI(DP60)#ACPI(XH00)#ACPI(RHUB)#ACPI(POTG)#USB(2)#USB(2) | 拓扑关系=Parent=USB\VID_35BB&PID_B001\[REDACTED_SERIAL]
+    - [UsbDevice] USB 输入设备 | 连接状态=Connected | 状态=OK | ProblemCode=0
+        InstanceId=USB\VID_1A86&PID_E30B&MI_00\7&973D2A&0&0000 | VID=1A86 PID=E30B Serial=[未获取到]
+        Manufacturer=(标准系统设备) | Parent=USB\VID_1A86&PID_E30B\[REDACTED_SERIAL] | 协议/速度=[未获取到]
+        Location=PCIROOT(0)#PCI(0803)#PCI(0000)#USBROOT(0)#USB(1)#USBMI(0); PCIROOT(0)#PCI(0803)#PCI(0000)#USBROOT(0)#USB(1)#USB(1); ACPI(_SB_)#ACPI(PCI0)#ACPI(GP19)#ACPI(XHC2)#ACPI(RHUB)#ACPI(PRT1)#USBMI(0); ACPI(_SB_)#ACPI(PCI0)#ACPI(GP19)#ACPI(XHC2)#ACPI(RHUB)#ACPI(PRT1)#USB(1) | 拓扑关系=Parent=USB\VID_1A86&PID_E30B\[REDACTED_SERIAL]
+    - [UsbDevice] MediaTek Bluetooth Adapter | 连接状态=Connected | 状态=OK | ProblemCode=0
+        InstanceId=USB\VID_0E8D&PID_7902&MI_00\9&15417CE8&0&0000 | VID=0E8D PID=7902 Serial=[未获取到]
+        Manufacturer=Mediatek Inc. | Parent=USB\VID_0E8D&PID_7902\[REDACTED_SERIAL] | 协议/速度=[未获取到]
+        Location=PCIROOT(0)#PCI(0201)#PCI(0000)#PCI(0C00)#PCI(0000)#USBROOT(0)#USB(15)#USBMI(0); PCIROOT(0)#PCI(0201)#PCI(0000)#PCI(0C00)#PCI(0000)#USBROOT(0)#USB(15)#USB(15); ACPI(_SB_)#ACPI(PCI0)#ACPI(GPP7)#ACPI(UP00)#ACPI(DP60)#ACPI(XH00)#ACPI(RHUB)#ACPI(POTF)#USBMI(0); ACPI(_SB_)#ACPI(PCI0)#ACPI(GPP7)#ACPI(UP00)#ACPI(DP60)#ACPI(XH00)#ACPI(RHUB)#ACPI(POTF)#USB(15) | 拓扑关系=Parent=USB\VID_0E8D&PID_7902\[REDACTED_SERIAL]
+    - [UsbDevice] iKF-V11 Pro(7.1) | 连接状态=Connected | 状态=OK | ProblemCode=0
+        InstanceId=USB\VID_0E6A&PID_0110&MI_00\A&2618AE87&0&0000 | VID=0E6A PID=0110 Serial=[未获取到]
+        Manufacturer=(通用 USB 音频) | Parent=USB\VID_0E6A&PID_0110\[REDACTED_SERIAL] | 协议/速度=[未获取到]
+        Location=PCIROOT(0)#PCI(0201)#PCI(0000)#PCI(0C00)#PCI(0000)#USBROOT(0)#USB(10)#USBMI(0); PCIROOT(0)#PCI(0201)#PCI(0000)#PCI(0C00)#PCI(0000)#USBROOT(0)#USB(10)#USB(10); ACPI(_SB_)#ACPI(PCI0)#ACPI(GPP7)#ACPI(UP00)#ACPI(DP60)#ACPI(XH00)#ACPI(RHUB)#ACPI(POTA)#USBMI(0); ACPI(_SB_)#ACPI(PCI0)#ACPI(GPP7)#ACPI(UP00)#ACPI(DP60)#ACPI(XH00)#ACPI(RHUB)#ACPI(POTA)#USB(10) | 拓扑关系=Parent=USB\VID_0E6A&PID_0110\[REDACTED_SERIAL]
+    - [UsbDevice] USB 串行设备 (COM3) | 连接状态=Connected | 状态=OK | ProblemCode=0
+        InstanceId=USB\VID_1A86&PID_E30B&MI_01\7&973D2A&0&0001 | VID=1A86 PID=E30B Serial=[未获取到]
+        Manufacturer=Microsoft | Parent=USB\VID_1A86&PID_E30B\[REDACTED_SERIAL] | 协议/速度=[未获取到]
+        Location=PCIROOT(0)#PCI(0803)#PCI(0000)#USBROOT(0)#USB(1)#USBMI(1); ACPI(_SB_)#ACPI(PCI0)#ACPI(GP19)#ACPI(XHC2)#ACPI(RHUB)#ACPI(PRT1)#USBMI(1) | 拓扑关系=Parent=USB\VID_1A86&PID_E30B\[REDACTED_SERIAL]
+说明                  : 说明：USB 拓扑仅按系统返回的父子设备关系呈现；无法确认父节点时标记未知，不依据名称或外部接口推断内部 SATA/NVMe 协议。
+
+================================================================================
+[07] 存储与磁盘管理
+================================================================================
+采集状态                : 未执行
+数据来源                : 当前阶段未实现
+采集耗时                : 0 ms
+执行状态                : 当前阶段未实现（未执行）
+说明                  : 当前 Stage E 范围未包含此模块，明确标记为未执行（不伪装为正常）。
+
+================================================================================
+[08] 显示器与音频设备
+================================================================================
+--- [08.1] 显示器与显示连接信息 ---
+采集状态                : 成功
+数据来源                : User32 (EnumDisplayDevicesW, EnumDisplaySettingsExW) + root\wmi (WmiMonitorID, WmiMonitorConnectionParams)
+采集耗时                : 22 ms
+执行状态                : 已完成
+显示器数量               : 2 (已连接=2, 虚拟显示器=0)
+  [显示器 #1] Generic PnP Monitor (\\.\DISPLAY1)
+    类型/主显示器           : 物理显示器 | 主显示器=是 | 连接状态=是
+    当前显示模式            : 3840x2160 @ 144 Hz | 桌面有效分辨率=?x? | 方向=Landscape (0°) | 缩放=[未获取到]
+    接口/色彩/HDR         : [未获取到] | 色深=32 bit | HDR=NotAvailable
+    PnP 实例 ID         : MONITOR\JZD2700
+    EDID 信息           : 可用性=NotAvailable | MfrID=[未获取到] | ProdID=[未获取到] | Serial=[未获取到] | 制造日期=[未获取到]
+  [显示器 #2] Generic PnP Monitor (\\.\DISPLAY2)
+    类型/主显示器           : 物理显示器 | 主显示器=否 | 连接状态=是
+    当前显示模式            : 1080x1920 @ 240 Hz | 桌面有效分辨率=?x? | 方向=Portrait (90°) | 缩放=[未获取到]
+    接口/色彩/HDR         : [未获取到] | 色深=32 bit | HDR=NotAvailable
+    PnP 实例 ID         : MONITOR\VSCBC3B
+    EDID 信息           : 可用性=NotAvailable | MfrID=[未获取到] | ProdID=[未获取到] | Serial=[未获取到] | 制造日期=[未获取到]
+说明                  : 说明：部分显示器或虚拟显示链路未提供 EDID 数据，此情况不自动视为显示器故障。
+
+--- [08.2] 音频设备与音频端点 ---
+采集状态                : 成功
+数据来源                : CIMv2 (Win32_SoundDevice, Win32_PnPSignedDriver) + CoreAudio (IMMDeviceEnumerator)
+采集耗时                : 934 ms
+执行状态                : 已完成
+默认播放端点              : 扬声器 (HECATE G1500 BAR)
+默认录音端点              : 麦克风 (HECATE G1500 BAR)
+  [音频控制器与物理设备] (5)
+    - AMD Streaming Audio Device | 厂商=AMD | 状态=OK | ProblemCode=0
+        InstanceId=ROOT\AMDSAFD&FUN_01&REV_01\0000 | Driver=AMD 1.0.0.14 (20240605000000.******+***) INF=oem20.inf
+    - USB Audio Device | 厂商=(通用 USB 音频) | 状态=OK | ProblemCode=0
+        InstanceId=USB\VID_35BB&PID_B001&MI_00\A&8537B4C&0&0000 | Driver=Microsoft 10.0.26100.9974 (20261108000000.******+***) INF=wdma_usb.inf
+    - AMD High Definition Audio Device | 厂商=Advanced Micro Devices | 状态=OK | ProblemCode=0
+        InstanceId=HDAUDIO\FUNC_01&VEN_1002&DEV_AA01&SUBSYS_00AA0100&REV_1008\7&1AA9EC&0&0001 | Driver=Advanced Micro Devices 10.0.1.42 (20251104000000.******+***) INF=oem19.inf
+    - USB Audio Device | 厂商=(通用 USB 音频) | 状态=OK | ProblemCode=0
+        InstanceId=USB\VID_0E6A&PID_0110&MI_00\A&2618AE87&0&0000 | Driver=Microsoft 10.0.26100.9974 (20261108000000.******+***) INF=wdma_usb.inf
+    - Realtek High Definition Audio | 厂商=Realtek | 状态=OK | ProblemCode=0
+        InstanceId=HDAUDIO\FUNC_01&VEN_10EC&DEV_0897&SUBSYS_10EC0000&REV_1004\5&26575C21&0&0001 | Driver=Realtek Semiconductor Corp. 6.0.9000.1 (20200804000000.******+***) INF=oem30.inf
+  [逻辑音频端点] (37)
+    - [播放(Render)] 数字音频(HDMI) (High Definition Audio Device) | 端点状态=NotPresent | 格式=44100 Hz / 16 bit / 2 ch
+    - [播放(Render)] 1 - VX2578-HD-PRO (AMD High Definition Audio Device) | 端点状态=Active | 格式=48000 Hz / 16 bit / 2 ch
+    - [播放(Render)] 数字输出 (High Definition Audio Device) | 端点状态=NotPresent | 格式=NotAvailable
+    - [播放(Render)] 5 - UP27RA (AMD High Definition Audio Device) | 端点状态=Active | 格式=48000 Hz / 16 bit / 2 ch
+    - [播放(Render)] 数字输出 (AMD High Definition Audio Device) | 端点状态=NotPresent | 格式=NotAvailable
+    - [播放(Render)] [未获取到] | 端点状态=NotPresent | 格式=48000 Hz / 16 bit / 2 ch
+    - [播放(Render)] Realtek Digital Output (Realtek High Definition Audio) | 端点状态=Active | 格式=48000 Hz / 16 bit / 2 ch
+    - [播放(Render)] 数字输出 (High Definition Audio Device) | 端点状态=NotPresent | 格式=NotAvailable
+    - [播放(Render)] 耳机 (iKF-V11 Pro(7.1)) | 端点状态=Active | 格式=48000 Hz / 16 bit / 2 ch
+    - [播放(Render)] [未获取到] | 端点状态=NotPresent | 格式=NotAvailable
+    - [播放(Render)] 数字输出 (AMD High Definition Audio Device) | 端点状态=NotPresent | 格式=NotAvailable
+    - [播放(Render)] [未获取到] | 端点状态=NotPresent | 格式=48000 Hz / 16 bit / 2 ch
+    - [播放(Render)] 数字输出 (High Definition Audio Device) | 端点状态=NotPresent | 格式=NotAvailable
+    - [播放(Render)] 耳机 (High Definition Audio Device) | 端点状态=NotPresent | 格式=NotAvailable
+    - [播放(Render)] [未获取到] | 端点状态=NotPresent | 格式=44100 Hz / 16 bit / 2 ch
+    - [播放(Render)] 数字输出 (AMD High Definition Audio Device) | 端点状态=NotPresent | 格式=NotAvailable
+    - [播放(Render)] 数字输出 (AMD High Definition Audio Device) | 端点状态=NotPresent | 格式=NotAvailable
+    - [播放(Render)] 数字输出 (High Definition Audio Device) | 端点状态=NotPresent | 格式=NotAvailable
+    - [播放(Render)] 扬声器 (High Definition Audio Device) | 端点状态=NotPresent | 格式=NotAvailable
+    - [播放(Render)] 数字输出 (High Definition Audio Device) | 端点状态=NotPresent | 格式=NotAvailable
+    - [播放(Render)] 数字输出 (High Definition Audio Device) | 端点状态=NotPresent | 格式=48000 Hz / 16 bit / 2 ch
+    - [播放(Render)] 数字音频(HDMI) (High Definition Audio Device) | 端点状态=NotPresent | 格式=44100 Hz / 16 bit / 2 ch
+    - [播放(Render)] 扬声器 (Realtek High Definition Audio) | 端点状态=Unplugged | 格式=48000 Hz / 32 bit / 2 ch
+    - [播放(Render)] 扬声器 (HECATE G1500 BAR) [默认播放] | 端点状态=Active | 格式=48000 Hz / 16 bit / 2 ch
+    - [播放(Render)] 数字输出 (AMD High Definition Audio Device) | 端点状态=NotPresent | 格式=NotAvailable
+    - [录音(Capture)] 立体声混音 (Realtek High Definition Audio) | 端点状态=Disabled | 格式=48000 Hz / 16 bit / 2 ch
+    - [录音(Capture)] Rear Green In (Realtek High Definition Audio) | 端点状态=NotPresent | 格式=NotAvailable
+    - [录音(Capture)] 麦克风 (High Definition Audio Device) | 端点状态=NotPresent | 格式=NotAvailable
+    - [录音(Capture)] Front (Realtek High Definition Audio) | 端点状态=NotPresent | 格式=NotAvailable
+    - [录音(Capture)] 麦克风 (Realtek High Definition Audio) | 端点状态=Unplugged | 格式=48000 Hz / 16 bit / 2 ch
+    - [录音(Capture)] 麦克风 (HECATE G1500 BAR) [默认录音] | 端点状态=Active | 格式=48000 Hz / 16 bit / 1 ch
+    - [录音(Capture)] FrontMic (Realtek High Definition Audio) | 端点状态=NotPresent | 格式=NotAvailable
+    - [录音(Capture)] 麦克风 (iKF-V11 Pro(7.1)) | 端点状态=Active | 格式=48000 Hz / 16 bit / 1 ch
+    - [录音(Capture)] 麦克风 (High Definition Audio Device) | 端点状态=NotPresent | 格式=NotAvailable
+    - [录音(Capture)] 麦克风 (Realtek High Definition Audio) | 端点状态=NotPresent | 格式=NotAvailable
+    - [录音(Capture)] FrontMic (Realtek High Definition Audio) | 端点状态=Unplugged | 格式=48000 Hz / 16 bit / 2 ch
+    - [录音(Capture)] Side (Realtek High Definition Audio) | 端点状态=NotPresent | 格式=NotAvailable
+说明                  : 说明：本模块全程只读枚举音频设备与端点，未播放测试音、未录制麦克风、未采集用户音频流。
+
+================================================================================
+[09] 网络配置
+================================================================================
+采集状态                : 未执行
+数据来源                : 当前阶段未实现
+采集耗时                : 0 ms
+执行状态                : 当前阶段未实现（未执行）
+说明                  : 当前 Stage E 范围未包含此模块，明确标记为未执行（不伪装为正常）。
+
+================================================================================
+[10] Windows 系统设置
+================================================================================
+采集状态                : 未执行
+数据来源                : 当前阶段未实现
+采集耗时                : 0 ms
+执行状态                : 当前阶段未实现（未执行）
+说明                  : 当前 Stage E 范围未包含此模块，明确标记为未执行（不伪装为正常）。
+
+================================================================================
+[11] 电源管理与电池状态
+================================================================================
+采集状态                : 成功
+数据来源                : PowerManagement API (powrprof.dll, GetSystemPowerStatus) + CIMv2 (Win32_Battery) + root\wmi (BatteryCycleCount)
+采集耗时                : 11 ms
+执行状态                : 已完成
+当前电源计划              : 高性能
+电源计划 GUID           : 8C5E7FDA-E8BF-4A96-9A85-A6E23A8C635C
+电源计划状态              : Active
+AC/DC 供电状态          : 交流电源已接通 (ACOnline)
+电池存在状态              : 无电池（不存在）
+电源设置项               : SystemStatusFlag_BatterySaver = Off
+说明                  : 当前系统未检测到电池（台式机或无电池设备属于正常情况，不视为采集失败）。
+说明                  : 说明：Windows 原生接口无法可靠读取台式机电源(PSU)品牌、额定功率或供电质量，因此不作推断。
+
+================================================================================
+[12] Windows 安全
+================================================================================
+采集状态                : 未执行
+数据来源                : 当前阶段未实现
+采集耗时                : 0 ms
+执行状态                : 当前阶段未实现（未执行）
+说明                  : 当前 Stage E 范围未包含此模块，明确标记为未执行（不伪装为正常）。
+
+================================================================================
+[13] 系统错误与事件记录
+================================================================================
+采集状态                : 未执行
+数据来源                : 当前阶段未实现
+采集耗时                : 0 ms
+执行状态                : 当前阶段未实现（未执行）
+说明                  : 当前 Stage E 范围未包含此模块，明确标记为未执行（不伪装为正常）。
+
+================================================================================
+[14] 采集完整性与数据来源
+================================================================================
+模块采集汇总:
+  - [Ch01] basic_system_hardware    (基础系统与核心硬件（OS/CPU/主板/BIOS/内存）) : 成功 | 102 ms | Environment + CIMv2 (Win32_OperatingSystem, Win32_ComputerSystem, Win32_Processor, Win32_BaseBoard, Win32_BIOS) | 执行状态=已完成
+  - [Ch03] gpu_info                 (E01 显卡信息与驱动) : 成功 | 1168 ms | CIMv2 (Win32_VideoController, Win32_PnPSignedDriver) + CfgMgr32 | 执行状态=已完成
+  - [Ch06] pnp_devices_drivers      (E02 PnP 设备与驱动清单) : 成功 | 1085 ms | CIMv2 (Win32_PnPEntity, Win32_PnPSignedDriver) + CfgMgr32 | 执行状态=已完成
+  - [Ch06] usb_topology             (E05 USB 控制器与设备连接拓扑) : 成功 | 205 ms | CIMv2 (Win32_USBController, Win32_USBHub, Win32_PnPEntity) + CfgMgr32 | 执行状态=已完成
+  - [Ch07] storage_disks            (存储与磁盘管理（Stage F 计划实现）) : 未执行 | 0 ms | 当前阶段未实现 | 执行状态=当前阶段未实现（未执行）
+  - [Ch08] audio_info               (E04 音频设备与音频端点) : 成功 | 934 ms | CIMv2 (Win32_SoundDevice, Win32_PnPSignedDriver) + CoreAudio (IMMDeviceEnumerator) | 执行状态=已完成
+  - [Ch08] display_info             (E03 显示器与显示连接) : 成功 | 22 ms | User32 (EnumDisplayDevicesW, EnumDisplaySettingsExW) + root\wmi (WmiMonitorID, WmiMonitorConnectionParams) | 执行状态=已完成
+  - [Ch09] network_diag             (网络配置（Stage F P0 计划实现）) : 未执行 | 0 ms | 当前阶段未实现 | 执行状态=当前阶段未实现（未执行）
+  - [Ch10] windows_settings         (Windows 系统设置（Stage G 计划实现）) : 未执行 | 0 ms | 当前阶段未实现 | 执行状态=当前阶段未实现（未执行）
+  - [Ch11] power_battery            (E06 Windows 电源配置与电池状态) : 成功 | 11 ms | PowerManagement API (powrprof.dll, GetSystemPowerStatus) + CIMv2 (Win32_Battery) + root\wmi (BatteryCycleCount) | 执行状态=已完成
+  - [Ch12] windows_security         (Windows 安全（Stage G 计划实现）) : 未执行 | 0 ms | 当前阶段未实现 | 执行状态=当前阶段未实现（未执行）
+  - [Ch13] system_events            (系统错误与事件记录（Stage G 计划实现）) : 未执行 | 0 ms | 当前阶段未实现 | 执行状态=当前阶段未实现（未执行）
+
+================================================================================
+报告结束
+================================================================================

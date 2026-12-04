@@ -91,7 +91,9 @@ public sealed partial class GpuInfoCollector : IDiagnosticCollectorModule
             errors.Add(new CollectionErrorDetail
             {
                 DataSource = "CIM:Win32_PnPSignedDriver",
-                ErrorCode = driverOutcome.TimedOut ? "CIM_DRIVER_TIMEOUT" : "CIM_DRIVER_FAILED",
+                ErrorCode = driverOutcome.TimedOut
+                    ? (driverOutcome.BackgroundWorkerStillRunning ? "CIM_DRIVER_TIMEOUT_DETACHED" : "CIM_DRIVER_TIMEOUT")
+                    : "CIM_DRIVER_FAILED",
                 RawErrorMessage = driverOutcome.Error.Message,
                 ExceptionType = driverOutcome.Error.GetType().FullName,
                 HResult = driverOutcome.Error.HResult
@@ -164,7 +166,11 @@ public sealed partial class GpuInfoCollector : IDiagnosticCollectorModule
             StartedAtUtc = startedUtc,
             EndedAtUtc = DateTimeOffset.UtcNow,
             Privilege = privilege,
-            ExecutionState = "Completed",
+            ExecutionState = driverOutcome.BackgroundWorkerStillRunning
+                ? "CompletedWithDetachedCimWorker"
+                : driverOutcome.TimedOut
+                    ? "CompletedWithTimeout"
+                    : "Completed",
             ParsedData = new GpuSnapshotDto
             {
                 Adapters = adapters.ToImmutable(),
