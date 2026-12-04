@@ -16,3 +16,5 @@
 | `tests/WinDeviceInspector.Collectors.Tests/ScanEngineTimeoutAndCancellationTests.cs` | 11487 | `cfa644fa49e2f8bafddbb5018e0bcc2d72dead82804431a2e7f23a8649b0cb54` |
 | `tests/WinDeviceInspector.Collectors.Tests/WinDeviceInspector.Collectors.Tests.csproj` | 961 | `91c5679dd32383ce81c01abe83d12bc61c8ae28e7a2ec91541cc78711a1d99be` |
 | `tests/WinDeviceInspector.ReportingAndPersistence.Tests/TxtAndPortableStoreTests.cs` | 11665 | `4ef72aa317fe0fe887e6d48285f9f9b4a8446536eb00c46cc31d52574851170f` |
+| `stageD_delivery_docs/TASK-0002_StageD_R1_进度与实机验收回执.md` | 5371 | `9aca51bec26255d1a67b12c6d8f4219dae047babfa82d9e28ab4555ade569140` |
+| `stageD_delivery_docs/usb_acceptance_evidence/WDI_全面扫描_DESKTOP-H8FIMHM_20261204_213359_077_65a9056e.txt` | 8987 | `877147c2e729f2c0a88fe1d409f1d858a1cfeed11b6636c15be66454ad4b2195` |

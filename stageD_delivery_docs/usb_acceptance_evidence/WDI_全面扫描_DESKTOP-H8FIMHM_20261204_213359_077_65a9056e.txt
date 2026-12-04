@@ -1,0 +1,159 @@
+﻿================================================================================
+WinDevice-Inspector 诊断证据报告
+================================================================================
+[报告元数据]
+计算机名称               : DESKTOP-H8FIMHM
+扫描模式                : 全面扫描
+报告语言                : 简体中文 (zh-CN)
+扫描标识                : 65a9056e-bbb4-4417-9f24-86821ea0ca7c
+开始时间(本地)            : 2026-12-04 21:33:59 +08:00
+结束时间(本地)            : 2026-12-04 21:33:59 +08:00
+总耗时                 : 101 ms
+目标时区                : China Standard Time (UTC+08:00)
+开始时间(UTC)           : 2026-12-04T13:33:59Z
+结束时间(UTC)           : 2026-12-04T13:33:59Z
+执行权限                : Administrator
+软件版本                : 0.1.1-stageD-r1
+便携根目录               : F:\win-x64-portable
+
+================================================================================
+[目录索引]
+================================================================================
+[01] 计算机基本信息与当前硬件环境
+[02] 处理器信息
+[03] 显卡信息
+[04] 主板与 BIOS
+[05] 内存信息
+[06] 设备与驱动
+[07] 存储与磁盘管理
+[08] 显示器与音频
+[09] 网络配置
+[10] Windows 系统设置
+[11] 电源管理
+[12] Windows 安全
+[13] 系统错误与事件记录
+[14] 采集完整性与数据来源
+
+================================================================================
+[01] 计算机基本信息与当前硬件环境
+================================================================================
+采集状态                : Success
+数据来源                : Environment + CIMv2 (Win32_OperatingSystem, Win32_ComputerSystem, Win32_Processor, Win32_BaseBoard, Win32_BIOS)
+计算机名称               : DESKTOP-H8FIMHM
+操作系统                : Microsoft Windows 11 专业版
+系统版本/Build          : 10.0.26300 / 26300
+系统架构                : 64 位
+当前权限                : Administrator
+
+================================================================================
+[02] 处理器信息
+================================================================================
+采集状态                : Success
+处理器名称               : AMD Ryzen 5 7500F 6-Core Processor             
+核心/逻辑处理器            : 6 / 12
+基准频率 (MHz)          : 5201
+
+================================================================================
+[03] 显卡信息
+================================================================================
+采集状态                : NotExecuted
+数据来源                : NotImplementedInStageD
+执行状态                : NotImplementedInStageD
+说明                  : Stage D MVP scope: collector not implemented yet; explicitly marked NotExecuted.
+
+================================================================================
+[04] 主板与 BIOS
+================================================================================
+采集状态                : Success
+主板厂商/产品             : JGINYUE / B650M Snow Dream WIFI
+BIOS 厂商/版本          : American Megatrends International, LLC. / AM5MH007
+BIOS 日期原文           : 20251016000000.000000+000
+
+================================================================================
+[05] 内存信息
+================================================================================
+采集状态                : Success
+物理内存总容量             : 16767688704 Bytes (15991 MiB)
+
+================================================================================
+[06] 设备与驱动
+================================================================================
+采集状态                : NotExecuted
+数据来源                : NotImplementedInStageD
+执行状态                : NotImplementedInStageD
+说明                  : Stage D MVP scope: collector not implemented yet; explicitly marked NotExecuted.
+
+================================================================================
+[07] 存储与磁盘管理
+================================================================================
+采集状态                : NotExecuted
+数据来源                : NotImplementedInStageD
+执行状态                : NotImplementedInStageD
+说明                  : Stage D MVP scope: collector not implemented yet; explicitly marked NotExecuted.
+
+================================================================================
+[08] 显示器与音频
+================================================================================
+采集状态                : NotExecuted
+数据来源                : NotImplementedInStageD
+执行状态                : NotImplementedInStageD
+说明                  : Stage D MVP scope: collector not implemented yet; explicitly marked NotExecuted.
+
+================================================================================
+[09] 网络配置
+================================================================================
+采集状态                : NotExecuted
+数据来源                : NotImplementedInStageD
+执行状态                : NotImplementedInStageD
+说明                  : Stage D MVP scope: collector not implemented yet; explicitly marked NotExecuted.
+
+================================================================================
+[10] Windows 系统设置
+================================================================================
+采集状态                : NotExecuted
+数据来源                : NotImplementedInStageD
+执行状态                : NotImplementedInStageD
+说明                  : Stage D MVP scope: collector not implemented yet; explicitly marked NotExecuted.
+
+================================================================================
+[11] 电源管理
+================================================================================
+采集状态                : NotExecuted
+数据来源                : NotImplementedInStageD
+执行状态                : NotImplementedInStageD
+说明                  : Stage D MVP scope: collector not implemented yet; explicitly marked NotExecuted.
+
+================================================================================
+[12] Windows 安全
+================================================================================
+采集状态                : NotExecuted
+数据来源                : NotImplementedInStageD
+执行状态                : NotImplementedInStageD
+说明                  : Stage D MVP scope: collector not implemented yet; explicitly marked NotExecuted.
+
+================================================================================
+[13] 系统错误与事件记录
+================================================================================
+采集状态                : NotExecuted
+数据来源                : NotImplementedInStageD
+执行状态                : NotImplementedInStageD
+说明                  : Stage D MVP scope: collector not implemented yet; explicitly marked NotExecuted.
+
+================================================================================
+[14] 采集完整性与数据来源
+================================================================================
+模块采集汇总:
+  - [Ch01] basic_system_hardware    : Success        | 91 ms | Environment + CIMv2 (Win32_OperatingSystem, Win32_ComputerSystem, Win32_Processor, Win32_BaseBoard, Win32_BIOS) | ExecutionState=Completed
+  - [Ch03] gpu_info                 : NotExecuted    | 0 ms | NotImplementedInStageD | ExecutionState=NotImplementedInStageD
+  - [Ch06] pnp_devices_drivers      : NotExecuted    | 0 ms | NotImplementedInStageD | ExecutionState=NotImplementedInStageD
+  - [Ch07] storage_disks            : NotExecuted    | 0 ms | NotImplementedInStageD | ExecutionState=NotImplementedInStageD
+  - [Ch08] display_audio            : NotExecuted    | 0 ms | NotImplementedInStageD | ExecutionState=NotImplementedInStageD
+  - [Ch09] network_diag             : NotExecuted    | 0 ms | NotImplementedInStageD | ExecutionState=NotImplementedInStageD
+  - [Ch10] windows_settings         : NotExecuted    | 0 ms | NotImplementedInStageD | ExecutionState=NotImplementedInStageD
+  - [Ch11] power_management         : NotExecuted    | 0 ms | NotImplementedInStageD | ExecutionState=NotImplementedInStageD
+  - [Ch12] windows_security         : NotExecuted    | 0 ms | NotImplementedInStageD | ExecutionState=NotImplementedInStageD
+  - [Ch13] system_events            : NotExecuted    | 0 ms | NotImplementedInStageD | ExecutionState=NotImplementedInStageD
+
+================================================================================
+报告结束
+================================================================================
