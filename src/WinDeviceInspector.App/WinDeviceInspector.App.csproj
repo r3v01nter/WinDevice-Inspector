@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <RootNamespace>WinDeviceInspector.App</RootNamespace>
+    <AssemblyName>WinDeviceInspector</AssemblyName>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <Version>0.1.0-staged</Version>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\WinDeviceInspector.Core\WinDeviceInspector.Core.csproj" />
+    <ProjectReference Include="..\WinDeviceInspector.Engine\WinDeviceInspector.Engine.csproj" />
+    <ProjectReference Include="..\WinDeviceInspector.Collectors\WinDeviceInspector.Collectors.csproj" />
+    <ProjectReference Include="..\WinDeviceInspector.Reporting.Txt\WinDeviceInspector.Reporting.Txt.csproj" />
+    <ProjectReference Include="..\WinDeviceInspector.Persistence\WinDeviceInspector.Persistence.csproj" />
+  </ItemGroup>
+</Project>

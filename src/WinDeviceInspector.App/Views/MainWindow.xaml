@@ -1,0 +1,41 @@
+<Window x:Class="WinDeviceInspector.App.Views.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="WinDevice-Inspector (Stage D Portable MVP)" Height="600" Width="960">
+    <Grid Margin="16">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+            <RowDefinition Height="Auto"/>
+        </Grid.RowDefinitions>
+
+        <Border Background="#F1F5F9" Padding="10" Margin="0,0,0,10" CornerRadius="4">
+            <DockPanel>
+                <ComboBox DockPanel.Dock="Right" Width="130" SelectionChanged="OnLanguageChanged" x:Name="LangCombo">
+                    <ComboBoxItem Content="简体中文" Tag="ZhCn"/>
+                    <ComboBoxItem Content="English" Tag="EnUs"/>
+                </ComboBox>
+                <TextBlock Text="{Binding ElevationBanner}" VerticalAlignment="Center" FontWeight="SemiBold"/>
+            </DockPanel>
+        </Border>
+
+        <StackPanel Grid.Row="1" Orientation="Horizontal" Margin="0,0,0,10">
+            <Button Content="{Binding FullScanButtonText}" Padding="14,6" Margin="0,0,8,0" Click="OnFullScanClick"/>
+            <Button Content="{Binding TargetedScanButtonText}" Padding="14,6" Margin="0,0,8,0" Click="OnTargetedScanClick"/>
+            <Button Content="{Binding CancelButtonText}" Padding="12,6" Click="OnCancelClick"/>
+        </StackPanel>
+
+        <DataGrid Grid.Row="2" ItemsSource="{Binding ModuleResults}" AutoGenerateColumns="False" IsReadOnly="True">
+            <DataGrid.Columns>
+                <DataGridTextColumn Header="Ch" Binding="{Binding ChapterNumber}" Width="45"/>
+                <DataGridTextColumn Header="Module / 模块" Binding="{Binding DisplayNameZh}" Width="280"/>
+                <DataGridTextColumn Header="Status / 状态" Binding="{Binding Status}" Width="130"/>
+                <DataGridTextColumn Header="Duration(ms)" Binding="{Binding DurationMs}" Width="95"/>
+                <DataGridTextColumn Header="Data Source / 来源" Binding="{Binding DataSource}" Width="*"/>
+            </DataGrid.Columns>
+        </DataGrid>
+
+        <TextBlock Grid.Row="3" Text="{Binding StatusText}" Margin="0,10,0,0" TextWrapping="Wrap"/>
+    </Grid>
+</Window>

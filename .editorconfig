@@ -2,22 +2,10 @@ root = true
 
 [*]
 charset = utf-8
-end_of_line = crlf
+end_of_line = lf
 insert_final_newline = true
 trim_trailing_whitespace = true
 
-[*.md]
-trim_trailing_whitespace = false
-
-[*.{cs,csx}]
-indent_style = space
-indent_size = 4
-insert_final_newline = true
-
-[*.{xaml,xml,json,yml,yaml}]
-indent_style = space
-indent_size = 2
-
-[*.ps1]
+[*.{cs,csproj,props,xaml,manifest,pubxml}]
 indent_style = space
 indent_size = 4
