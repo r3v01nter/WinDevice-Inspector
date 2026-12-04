@@ -12,13 +12,9 @@ public sealed class ScanEngine : IScanEngine
 
     private static readonly (string ModuleId, int Chapter, string Zh, string En)[] PlannedFutureModules =
     [
-        ("gpu_info", 3, "显卡信息（Stage E 计划实现）", "GPU Information (Planned Stage E)"),
-        ("pnp_devices_drivers", 6, "设备与驱动（Stage E 计划实现）", "Devices & Drivers (Planned Stage E)"),
         ("storage_disks", 7, "存储与磁盘管理（Stage F 计划实现）", "Storage & Disk Management (Planned Stage F)"),
-        ("display_audio", 8, "显示器与音频（Stage E 计划实现）", "Display & Audio (Planned Stage E)"),
         ("network_diag", 9, "网络配置（Stage F P0 计划实现）", "Network Configuration (Planned Stage F P0)"),
         ("windows_settings", 10, "Windows 系统设置（Stage G 计划实现）", "Windows Configuration (Planned Stage G)"),
-        ("power_management", 11, "电源管理（Stage G 计划实现）", "Power Management (Planned Stage G)"),
         ("windows_security", 12, "Windows 安全（Stage G 计划实现）", "Windows Security (Planned Stage G)"),
         ("system_events", 13, "系统错误与事件记录（Stage G 计划实现）", "System Errors & Event Records (Planned Stage G)")
     ];
@@ -51,7 +47,9 @@ public sealed class ScanEngine : IScanEngine
         var startedUtc = startedLocal.ToUniversalTime();
         var results = new List<ModuleExecutionResult>();
         int completed = 0;
-        int total = _collectors.Count;
+        int total = mode == ScanMode.Targeted && selectedModuleIds is not null
+            ? _collectors.Count(c => selectedModuleIds.Contains(c.ModuleId))
+            : _collectors.Count;
 
         foreach (var collector in _collectors)
         {
@@ -70,7 +68,7 @@ public sealed class ScanEngine : IScanEngine
                     EndedAtUtc = nowUtc,
                     Privilege = privilege,
                     ExecutionState = "SkippedByTargetedFilter",
-                    Notes = ImmutableArray.Create("Targeted scan: module not selected.")
+                    Notes = ImmutableArray.Create("NOTE:TARGETED_NOT_SELECTED")
                 });
                 continue;
             }
@@ -167,7 +165,7 @@ public sealed class ScanEngine : IScanEngine
                         RawErrorMessage = rawTimeoutMessage,
                         ExceptionType = nameof(TimeoutException)
                     }),
-                    Notes = ImmutableArray.Create($"ExecutionState={actualState}; ElapsedMs={sw.ElapsedMilliseconds}")
+                    Notes = ImmutableArray.Create($"NOTE:TIMEOUT_EXECUTION_STATE|{actualState}|{sw.ElapsedMilliseconds}")
                 });
             }
             catch (Exception ex)
@@ -202,7 +200,7 @@ public sealed class ScanEngine : IScanEngine
             progress?.Report(new ScanProgressUpdate(collector.ModuleId, collector.DisplayNameZh, completed, total, "Done"));
         }
 
-        // Unimplemented Stage E-G chapters MUST explicitly be marked NotExecuted (never Success!)
+        // Unimplemented Stage F-G chapters MUST explicitly be marked NotExecuted (never Success!)
         var executedChapters = results.Select(r => r.ChapterNumber).ToHashSet();
         var stamp = DateTimeOffset.UtcNow;
         foreach (var (mid, ch, zh, en) in PlannedFutureModules)
@@ -215,12 +213,12 @@ public sealed class ScanEngine : IScanEngine
                 DisplayNameZh = zh,
                 DisplayNameEn = en,
                 Status = CollectionItemStatus.NotExecuted,
-                DataSource = "NotImplementedInStageD",
+                DataSource = "NotImplementedInStageE",
                 StartedAtUtc = stamp,
                 EndedAtUtc = stamp,
                 Privilege = privilege,
-                ExecutionState = "NotImplementedInStageD",
-                Notes = ImmutableArray.Create("Stage D MVP scope: collector not implemented yet; explicitly marked NotExecuted.")
+                ExecutionState = "NotImplementedInStageE",
+                Notes = ImmutableArray.Create("NOTE:NOT_IMPLEMENTED_STAGE_E")
             });
         }
 
@@ -255,9 +253,6 @@ public sealed class ScanEngine : IScanEngine
         if (caughtEx.InnerException is ScanOperationCanceledException nested && nested.UnderlyingWorkerStillRunning)
             return nested;
 
-        // In .NET TPL, an async method throwing any OperationCanceledException subclass transitions
-        // the Task to TaskStatus.Canceled (IsCanceled=true, IsFaulted=false, Exception=null).
-        // Awaiting the already-completed task is required to unwrap the stored ScanOperationCanceledException.
         if (moduleTask.IsCompleted)
         {
             try

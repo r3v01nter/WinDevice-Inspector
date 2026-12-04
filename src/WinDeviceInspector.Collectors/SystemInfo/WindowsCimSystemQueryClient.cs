@@ -20,7 +20,9 @@ public sealed class WindowsCimSystemQueryClient : INativeSystemQueryClient
 
     public CimQueryOutcome QuerySingleClass(string wmiClassName, string[] propertyNames)
     {
-        return ExecuteSync(wmiClassName, propertyNames, TimeSpan.FromSeconds(8));
+        var multi = ExecuteSyncMultiRow(@"\\.\root\cimv2", wmiClassName, propertyNames, TimeSpan.FromSeconds(8), maxRows: 1);
+        var first = multi.Rows.Count > 0 ? multi.Rows[0] : new Dictionary<string, object?>();
+        return new CimQueryOutcome(multi.Succeeded, first, multi.Error, multi.TimedOut, multi.BackgroundWorkerStillRunning, multi.ElapsedMs);
     }
 
     public async Task<CimQueryOutcome> QuerySingleClassAsync(
@@ -29,12 +31,35 @@ public sealed class WindowsCimSystemQueryClient : INativeSystemQueryClient
         TimeSpan timeout,
         CancellationToken cancellationToken)
     {
+        var multi = await QueryClassRowsAsync(@"\\.\root\cimv2", wmiClassName, propertyNames, timeout, cancellationToken, maxRows: 1).ConfigureAwait(false);
+        var first = multi.Rows.Count > 0 ? multi.Rows[0] : new Dictionary<string, object?>();
+        return new CimQueryOutcome(multi.Succeeded, first, multi.Error, multi.TimedOut, multi.BackgroundWorkerStillRunning, multi.ElapsedMs);
+    }
+
+    public Task<CimMultiRowQueryOutcome> QueryClassRowsAsync(
+        string wmiNamespace,
+        string wmiClassName,
+        string[] propertyNames,
+        TimeSpan timeout,
+        CancellationToken cancellationToken)
+    {
+        return QueryClassRowsAsync(wmiNamespace, wmiClassName, propertyNames, timeout, cancellationToken, maxRows: int.MaxValue);
+    }
+
+    private async Task<CimMultiRowQueryOutcome> QueryClassRowsAsync(
+        string wmiNamespace,
+        string wmiClassName,
+        string[] propertyNames,
+        TimeSpan timeout,
+        CancellationToken cancellationToken,
+        int maxRows)
+    {
         cancellationToken.ThrowIfCancellationRequested();
         var effectiveTimeout = timeout > TimeSpan.Zero ? timeout : TimeSpan.FromSeconds(8);
         var sw = Stopwatch.StartNew();
 
         var workerTask = Task.Factory.StartNew(
-            () => ExecuteSync(wmiClassName, propertyNames, effectiveTimeout),
+            () => ExecuteSyncMultiRow(wmiNamespace, wmiClassName, propertyNames, effectiveTimeout, maxRows),
             CancellationToken.None,
             TaskCreationOptions.LongRunning,
             TaskScheduler.Default);
@@ -89,9 +114,9 @@ public sealed class WindowsCimSystemQueryClient : INativeSystemQueryClient
             var ex = new TimeoutException(
                 $"CIM query '{wmiClassName}' exceeded timeout of {effectiveTimeout.TotalSeconds:F1}s (elapsed {sw.ElapsedMilliseconds} ms). {stateText}");
 
-            return new CimQueryOutcome(
+            return new CimMultiRowQueryOutcome(
                 Succeeded: false,
-                Values: new Dictionary<string, object?>(),
+                Rows: Array.Empty<IReadOnlyDictionary<string, object?>>(),
                 Error: ex,
                 TimedOut: true,
                 BackgroundWorkerStillRunning: stillRunning,
@@ -99,14 +124,19 @@ public sealed class WindowsCimSystemQueryClient : INativeSystemQueryClient
         }
     }
 
-    private static CimQueryOutcome ExecuteSync(string wmiClassName, string[] propertyNames, TimeSpan timeout)
+    private static CimMultiRowQueryOutcome ExecuteSyncMultiRow(
+        string wmiNamespace,
+        string wmiClassName,
+        string[] propertyNames,
+        TimeSpan timeout,
+        int maxRows)
     {
         var sw = Stopwatch.StartNew();
         try
         {
-            var props = string.Join(", ", propertyNames);
+            var props = propertyNames.Length > 0 ? string.Join(", ", propertyNames) : "*";
             var scopeOptions = new ConnectionOptions { Timeout = timeout };
-            var scope = new ManagementScope(@"\\.\root\cimv2", scopeOptions);
+            var scope = new ManagementScope(wmiNamespace, scopeOptions);
             var query = new ObjectQuery($"SELECT {props} FROM {wmiClassName}");
             var enumOptions = new System.Management.EnumerationOptions
             {
@@ -115,6 +145,7 @@ public sealed class WindowsCimSystemQueryClient : INativeSystemQueryClient
                 Rewindable = false
             };
 
+            var rows = new List<IReadOnlyDictionary<string, object?>>();
             using var searcher = new ManagementObjectSearcher(scope, query, enumOptions);
             using var collection = searcher.Get();
             foreach (ManagementBaseObject obj in collection)
@@ -124,19 +155,27 @@ public sealed class WindowsCimSystemQueryClient : INativeSystemQueryClient
                     var dict = new Dictionary<string, object?>(StringComparer.OrdinalIgnoreCase);
                     foreach (var name in propertyNames)
                     {
-                        dict[name] = obj[name];
+                        try
+                        {
+                            dict[name] = obj[name];
+                        }
+                        catch
+                        {
+                            dict[name] = null;
+                        }
                     }
-                    sw.Stop();
-                    return new CimQueryOutcome(true, dict, ElapsedMs: sw.ElapsedMilliseconds);
+                    rows.Add(dict);
+                    if (rows.Count >= maxRows)
+                        break;
                 }
             }
             sw.Stop();
-            return new CimQueryOutcome(true, new Dictionary<string, object?>(), ElapsedMs: sw.ElapsedMilliseconds);
+            return new CimMultiRowQueryOutcome(true, rows, ElapsedMs: sw.ElapsedMilliseconds);
         }
         catch (Exception ex)
         {
             sw.Stop();
-            return new CimQueryOutcome(false, new Dictionary<string, object?>(), ex, ElapsedMs: sw.ElapsedMilliseconds);
+            return new CimMultiRowQueryOutcome(false, Array.Empty<IReadOnlyDictionary<string, object?>>(), ex, ElapsedMs: sw.ElapsedMilliseconds);
         }
     }
 

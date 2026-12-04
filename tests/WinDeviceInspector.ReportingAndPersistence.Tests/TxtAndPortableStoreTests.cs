@@ -409,4 +409,130 @@ public sealed class TxtAndPortableStoreTests
         Assert.Contains(@"E:\WinDeviceInspector", enText);
         Assert.Contains("EventLog:System", enText);
     }
+
+    [Fact]
+    public void StageE_Full_Report_ZhCn_And_EnUs_Localize_All_Program_Labels_And_Preserve_Raw_Evidence()
+    {
+        var ts = new DateTimeOffset(2026, 12, 4, 18, 0, 0, 321, TimeSpan.FromHours(8));
+        var snap = new DiagnosticScanSnapshot
+        {
+            ScanId = Guid.NewGuid(),
+            ScanMode = ScanMode.Full,
+            ComputerName = "STAGEE-PC",
+            SoftwareVersion = "0.2.0-stageE-expanded",
+            StartedAtLocal = ts,
+            EndedAtLocal = ts.AddSeconds(1),
+            TimeZoneId = "China Standard Time",
+            UtcOffset = TimeSpan.FromHours(8),
+            StartedAtUtc = ts.ToUniversalTime(),
+            EndedAtUtc = ts.AddSeconds(1).ToUniversalTime(),
+            Privilege = ExecutionPrivilegeLevel.Administrator,
+            PortableRoot = @"F:\WDI",
+            ModuleResults = ImmutableArray.Create(
+                new ModuleExecutionResult
+                {
+                    ModuleId = "gpu_info",
+                    ChapterNumber = 3,
+                    DisplayNameZh = "E01 显卡信息与驱动",
+                    DisplayNameEn = "E01 GPU Information & Drivers",
+                    Status = CollectionItemStatus.Success,
+                    DataSource = "CIMv2",
+                    StartedAtUtc = ts.ToUniversalTime(),
+                    EndedAtUtc = ts.ToUniversalTime().AddMilliseconds(25),
+                    Privilege = ExecutionPrivilegeLevel.Administrator,
+                    ExecutionState = "Completed",
+                    ParsedData = new GpuSnapshotDto
+                    {
+                        PhysicalAdapterCount = 1,
+                        VirtualAdapterCount = 0,
+                        Adapters = ImmutableArray.Create(new GpuAdapterInfo
+                        {
+                            Name = "NVIDIA GeForce RTX 4070",
+                            Manufacturer = "NVIDIA",
+                            PnpDeviceId = @"PCI\VEN_10DE&DEV_2786",
+                            PciVendorId = "10DE",
+                            PciDeviceId = "2786",
+                            DriverVersion = "32.0.15.6636",
+                            IsVirtualAdapter = false,
+                            AdapterTypeClassification = "PciHardwareAdapter"
+                        })
+                    }
+                },
+                new ModuleExecutionResult
+                {
+                    ModuleId = "power_battery",
+                    ChapterNumber = 11,
+                    DisplayNameZh = "E06 Windows 电源配置与电池状态",
+                    DisplayNameEn = "E06 Windows Power & Battery Status",
+                    Status = CollectionItemStatus.Success,
+                    DataSource = "powrprof.dll",
+                    StartedAtUtc = ts.ToUniversalTime(),
+                    EndedAtUtc = ts.ToUniversalTime().AddMilliseconds(10),
+                    Privilege = ExecutionPrivilegeLevel.Administrator,
+                    ExecutionState = "Completed",
+                    ParsedData = new PowerAndBatterySnapshotDto
+                    {
+                        ActivePowerPlanName = "Balanced",
+                        ActivePowerPlanGuid = "381B4222-F694-41F0-9685-FF5BB260DF2E",
+                        PowerPlanStatus = "Active",
+                        AcDcLineStatus = "ACOnline",
+                        BatteryPresence = "NotPresent"
+                    },
+                    Notes = ImmutableArray.Create("NOTE:DESKTOP_NO_BATTERY", "NOTE:DESKTOP_PSU_UNREADABLE")
+                },
+                new ModuleExecutionResult
+                {
+                    ModuleId = "storage_disks",
+                    ChapterNumber = 7,
+                    DisplayNameZh = "存储与磁盘管理（Stage F 计划实现）",
+                    DisplayNameEn = "Storage & Disk Management (Planned Stage F)",
+                    Status = CollectionItemStatus.NotExecuted,
+                    DataSource = "NotImplementedInStageE",
+                    StartedAtUtc = ts.ToUniversalTime(),
+                    EndedAtUtc = ts.ToUniversalTime(),
+                    Privilege = ExecutionPrivilegeLevel.Administrator,
+                    ExecutionState = "NotImplementedInStageE",
+                    Notes = ImmutableArray.Create("NOTE:NOT_IMPLEMENTED_STAGE_E"),
+                    Errors = ImmutableArray.Create(new CollectionErrorDetail
+                    {
+                        DataSource = "TestErrSource",
+                        ErrorCode = "RAW_ERR_CODE",
+                        ExceptionType = "System.IO.IOException",
+                        RawErrorMessage = "Exact raw error message must remain untranslated"
+                    })
+                })
+        };
+
+        var gen = new BilingualTxtReportGenerator();
+
+        // ZhCn check: localized status/labels/notes/error labels, raw values untouched
+        var zhBytes = gen.GenerateUtf8BomCrlfBytes(snap, ReportLanguage.ZhCn);
+        Assert.True(zhBytes.Length > 3 && zhBytes[0] == 0xEF && zhBytes[1] == 0xBB && zhBytes[2] == 0xBF);
+        var zhText = Encoding.UTF8.GetString(zhBytes, 3, zhBytes.Length - 3);
+        Assert.Contains("[03] 显卡信息与驱动", zhText);
+        Assert.Contains("[11] 电源管理与电池状态", zhText);
+        Assert.Contains("未执行", zhText);
+        Assert.Contains("无电池（不存在）", zhText);
+        Assert.Contains("错误 [RAW_ERR_CODE]", zhText);
+        Assert.Contains("原始错误消息: Exact raw error message must remain untranslated", zhText);
+        Assert.DoesNotContain("ERROR [RAW_ERR_CODE]", zhText);
+        Assert.DoesNotContain("RawMessage:", zhText);
+        Assert.DoesNotContain("NOTE:DESKTOP_NO_BATTERY", zhText);
+        Assert.Contains("NVIDIA GeForce RTX 4070", zhText);
+
+        // EnUs check: pure English labels, zero Chinese label leakage, raw values untouched
+        var enBytes = gen.GenerateUtf8BomCrlfBytes(snap, ReportLanguage.EnUs);
+        Assert.True(enBytes.Length > 3 && enBytes[0] == 0xEF && enBytes[1] == 0xBB && enBytes[2] == 0xBF);
+        var enText = Encoding.UTF8.GetString(enBytes, 3, enBytes.Length - 3);
+        Assert.Contains("[03] GPU Information & Drivers", enText);
+        Assert.Contains("[11] Power Management & Battery Status", enText);
+        Assert.Contains("NotExecuted", enText);
+        Assert.Contains("NotPresent", enText);
+        Assert.Contains("ERROR [RAW_ERR_CODE]", enText);
+        Assert.Contains("RawMessage: Exact raw error message must remain untranslated", enText);
+        Assert.DoesNotContain("原始错误消息", enText);
+        Assert.DoesNotContain("无电池", enText);
+        Assert.DoesNotContain("未执行", enText);
+        Assert.Contains("NVIDIA GeForce RTX 4070", enText);
+    }
 }
