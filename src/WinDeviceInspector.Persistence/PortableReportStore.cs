@@ -116,11 +116,22 @@ public sealed class PortableReportStore : IPortableReportStore
             {
                 cancellationToken.ThrowIfCancellationRequested();
 
-                string candidateName = attempt == 0
-                    ? fileName
-                    : attempt <= 16
-                        ? $"{baseName}_{attempt:D2}{ext}"
-                        : $"{baseName}_{Guid.NewGuid():N}"[..Math.Min(baseName.Length + 7, 120)] + ext;
+                string candidateName;
+                if (attempt == 0)
+                {
+                    candidateName = fileName;
+                }
+                else if (attempt <= 16)
+                {
+                    candidateName = $"{baseName}_{attempt:D2}{ext}";
+                }
+                else
+                {
+                    var shortGuid = Guid.NewGuid().ToString("N")[..8];
+                    var maxBaseLen = Math.Max(1, 120 - shortGuid.Length - 1 - ext.Length);
+                    var trimmedBase = baseName.Length > maxBaseLen ? baseName[..maxBaseLen] : baseName;
+                    candidateName = $"{trimmedBase}_{shortGuid}{ext}";
+                }
 
                 var candidatePath = Path.Combine(directory, candidateName);
                 if (File.Exists(candidatePath))

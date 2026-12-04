@@ -255,4 +255,158 @@ public sealed class TxtAndPortableStoreTests
         Assert.Equal(@"E:\测试 U盘\WDI", info.PortableRoot);
         Assert.Equal(Path.Combine(@"E:\测试 U盘\WDI", "Reports"), info.ReportsDirectory);
     }
+
+    [Fact]
+    public async Task Five_Consecutive_Saves_With_Identical_Name_Preserve_All_Files_Without_Overwrite()
+    {
+        var tempRoot = Path.Combine(Path.GetTempPath(), $"wdi_consec5_{Guid.NewGuid():N}");
+        var reportsDir = Path.Combine(tempRoot, "Reports");
+        try
+        {
+            var store = new PortableReportStore();
+            var paths = new PortablePathInfo
+            {
+                PortableRoot = tempRoot,
+                ReportsDirectory = reportsDir,
+                SourceDescription = "UnitTest"
+            };
+            const string sharedName = "WDI_FullScan_HOST_20261204_120000_000_11223344.txt";
+            var savedPaths = new List<string>();
+            var expectedPayloads = new List<byte[]>();
+
+            for (int i = 0; i < 5; i++)
+            {
+                var payload = Encoding.UTF8.GetBytes($"REPORT_PAYLOAD_INDEX_{i}");
+                expectedPayloads.Add(payload);
+                var res = await store.SaveReportAsync(paths, sharedName, payload, (_, _) => Task.FromResult<string?>(null), CancellationToken.None);
+                Assert.True(res.Succeeded);
+                Assert.Equal(i > 0, res.RenamedDueToCollision);
+                savedPaths.Add(res.SavedFilePath!);
+            }
+
+            Assert.Equal(5, savedPaths.Distinct(StringComparer.OrdinalIgnoreCase).Count());
+            for (int i = 0; i < 5; i++)
+            {
+                Assert.Equal(expectedPayloads[i], await File.ReadAllBytesAsync(savedPaths[i]));
+            }
+        }
+        finally
+        {
+            if (Directory.Exists(tempRoot))
+                Directory.Delete(tempRoot, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void Different_ScanModes_At_Same_Timestamp_And_Same_ScanId_Produce_Distinct_Filenames()
+    {
+        var ts = new DateTimeOffset(2026, 12, 4, 15, 0, 0, 250, TimeSpan.Zero);
+        var sharedScanId = Guid.NewGuid();
+        var fullSnap = CreateSnapshot(ts, sharedScanId, ScanMode.Full);
+        var targetedSnap = CreateSnapshot(ts, sharedScanId, ScanMode.Targeted);
+        var gen = new BilingualTxtReportGenerator();
+
+        var zhFull = gen.BuildFileName(fullSnap, ReportLanguage.ZhCn);
+        var zhTargeted = gen.BuildFileName(targetedSnap, ReportLanguage.ZhCn);
+        Assert.NotEqual(zhFull, zhTargeted);
+        Assert.StartsWith("WDI_全面扫描_", zhFull);
+        Assert.StartsWith("WDI_专项扫描_", zhTargeted);
+
+        var enFull = gen.BuildFileName(fullSnap, ReportLanguage.EnUs);
+        var enTargeted = gen.BuildFileName(targetedSnap, ReportLanguage.EnUs);
+        Assert.NotEqual(enFull, enTargeted);
+        Assert.StartsWith("WDI_FullScan_", enFull);
+        Assert.StartsWith("WDI_TargetedScan_", enTargeted);
+    }
+
+    [Fact]
+    public async Task Primary_Write_IOException_Preserves_FailureReason_Triggers_Fallback_And_Cleans_Temp_Files()
+    {
+        var tempRoot = Path.Combine(Path.GetTempPath(), $"wdi_fallback_{Guid.NewGuid():N}");
+        var blockedReportsFile = Path.Combine(tempRoot, "Reports"); // Regular file occupying Reports dir path -> triggers IOException
+        var fallbackDir = Path.Combine(tempRoot, "FallbackSave");
+        try
+        {
+            Directory.CreateDirectory(tempRoot);
+            await File.WriteAllTextAsync(blockedReportsFile, "blocking_file");
+            Directory.CreateDirectory(fallbackDir);
+
+            var store = new PortableReportStore();
+            var paths = new PortablePathInfo
+            {
+                PortableRoot = tempRoot,
+                ReportsDirectory = blockedReportsFile,
+                SourceDescription = "UnitTest"
+            };
+
+            var payload = Encoding.UTF8.GetBytes("CRITICAL_SCAN_DATA_MUST_NOT_BE_DISCARDED");
+            string? observedPrimaryReason = null;
+            var fallbackTarget = Path.Combine(fallbackDir, "WDI_FullScan_Fallback.txt");
+
+            var res = await store.SaveReportAsync(
+                paths,
+                "WDI_FullScan_Primary.txt",
+                payload,
+                (reason, _) =>
+                {
+                    observedPrimaryReason = reason;
+                    return Task.FromResult<string?>(fallbackTarget);
+                },
+                CancellationToken.None);
+
+            Assert.False(string.IsNullOrWhiteSpace(observedPrimaryReason));
+            Assert.True(res.Succeeded);
+            Assert.True(res.UsedFallbackLocation);
+            Assert.Equal(fallbackTarget, res.SavedFilePath);
+            Assert.Equal(payload, await File.ReadAllBytesAsync(fallbackTarget));
+            Assert.Empty(Directory.GetFiles(fallbackDir, "*.tmp"));
+        }
+        finally
+        {
+            if (Directory.Exists(tempRoot))
+                Directory.Delete(tempRoot, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void TargetedScan_ZhCn_And_EnUs_Preserve_Raw_Evidence_And_Consistent_Labels_Including_MatchedCountZero()
+    {
+        var ts = new DateTimeOffset(2026, 12, 4, 16, 0, 0, 100, TimeSpan.Zero);
+        var snap = CreateSnapshot(ts, Guid.NewGuid(), ScanMode.Targeted);
+        snap = snap with
+        {
+            ModuleResults = snap.ModuleResults.Add(new ModuleExecutionResult
+            {
+                ModuleId = "system_events",
+                ChapterNumber = 13,
+                DisplayNameZh = "系统错误与事件记录",
+                DisplayNameEn = "System Errors & Event Records",
+                Status = CollectionItemStatus.Success,
+                DataSource = "EventLog:System",
+                StartedAtUtc = ts.ToUniversalTime(),
+                EndedAtUtc = ts.ToUniversalTime().AddMilliseconds(15),
+                Privilege = ExecutionPrivilegeLevel.StandardUser,
+                ExecutionState = "Completed",
+                MatchedCount = 0
+            })
+        };
+
+        var gen = new BilingualTxtReportGenerator();
+
+        var zhBytes = gen.GenerateUtf8BomCrlfBytes(snap, ReportLanguage.ZhCn);
+        var zhText = Encoding.UTF8.GetString(zhBytes, 3, zhBytes.Length - 3);
+        Assert.Contains("专项扫描", zhText);
+        Assert.Contains("MatchedCount=0（查询成功，未检索到匹配事件，不代表事件未发生）", zhText);
+        Assert.Contains(@"E:\WinDeviceInspector", zhText);
+        Assert.Contains("EventLog:System", zhText);
+
+        var enBytes = gen.GenerateUtf8BomCrlfBytes(snap, ReportLanguage.EnUs);
+        var enText = Encoding.UTF8.GetString(enBytes, 3, enBytes.Length - 3);
+        Assert.Contains("Targeted Scan", enText);
+        Assert.Contains("MatchedCount=0 (Query succeeded with 0 matching events; does not imply no event occurred)", enText);
+        Assert.DoesNotContain("专项扫描", enText);
+        Assert.DoesNotContain("事件匹配", enText);
+        Assert.Contains(@"E:\WinDeviceInspector", enText);
+        Assert.Contains("EventLog:System", enText);
+    }
 }

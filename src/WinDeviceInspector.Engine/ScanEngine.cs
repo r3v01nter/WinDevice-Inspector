@@ -102,12 +102,13 @@ public sealed class ScanEngine : IScanEngine
             {
                 throw;
             }
-            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            catch (OperationCanceledException ex) when (cancellationToken.IsCancellationRequested)
             {
                 await Task.WhenAny(moduleTask, Task.Delay(CancellationGraceWindow)).ConfigureAwait(false);
                 sw.Stop();
-                var stillRunning = !moduleTask.IsCompleted;
-                if (stillRunning)
+                var innerDetached = await FindInnerDetachedExceptionAsync(ex, moduleTask).ConfigureAwait(false);
+                var stillRunning = innerDetached is not null || !moduleTask.IsCompleted;
+                if (!moduleTask.IsCompleted)
                 {
                     ObserveDetachedFaults(moduleTask);
                 }
@@ -115,8 +116,9 @@ public sealed class ScanEngine : IScanEngine
                 var actualState = stillRunning
                     ? "DetachedBackgroundWorkerStillRunning"
                     : "CooperativelyCancelled";
+                var innerDetail = innerDetached is not null ? $" Inner: {innerDetached.Message}" : string.Empty;
                 var cancelMsg = stillRunning
-                    ? $"User cancelled scan while module '{collector.ModuleId}' was running ({sw.ElapsedMilliseconds} ms elapsed), but the isolated background worker did not respond to cancellation and remains detached/running (not falsely marked as stopped)."
+                    ? $"User cancelled scan while module '{collector.ModuleId}' was running ({sw.ElapsedMilliseconds} ms elapsed), but the isolated background worker did not respond to cancellation and remains detached/running (not falsely marked as stopped).{innerDetail}"
                     : $"User cancelled scan during module '{collector.ModuleId}' after {sw.ElapsedMilliseconds} ms; worker stopped cooperatively.";
 
                 throw new ScanOperationCanceledException(
@@ -127,12 +129,13 @@ public sealed class ScanEngine : IScanEngine
                     sw.ElapsedMilliseconds,
                     cancellationToken);
             }
-            catch (OperationCanceledException)
+            catch (OperationCanceledException ex)
             {
                 await Task.WhenAny(moduleTask, Task.Delay(CancellationGraceWindow)).ConfigureAwait(false);
                 sw.Stop();
-                var stillRunning = !moduleTask.IsCompleted;
-                if (stillRunning)
+                var innerDetached = await FindInnerDetachedExceptionAsync(ex, moduleTask).ConfigureAwait(false);
+                var stillRunning = innerDetached is not null || !moduleTask.IsCompleted;
+                if (!moduleTask.IsCompleted)
                 {
                     ObserveDetachedFaults(moduleTask);
                 }
@@ -140,9 +143,10 @@ public sealed class ScanEngine : IScanEngine
                 var actualState = stillRunning
                     ? "DetachedBackgroundWorkerStillRunning"
                     : "CooperativelyStoppedAfterTimeout";
+                var innerDetail = innerDetached is not null ? $" Inner: {innerDetached.Message}" : string.Empty;
                 var rawTimeoutMessage = stillRunning
-                    ? $"Module '{collector.ModuleId}' exceeded timeout of {collector.DefaultTimeout.TotalSeconds:F2}s (elapsed {sw.ElapsedMilliseconds} ms). Isolated background worker did not respond to cancellation and remains detached/running in background; not falsely marked as cancelled."
-                    : $"Module '{collector.ModuleId}' exceeded timeout of {collector.DefaultTimeout.TotalSeconds:F2}s (elapsed {sw.ElapsedMilliseconds} ms) and stopped cooperatively.";
+                    ? $"Module '{collector.ModuleId}' exceeded timeout of {collector.DefaultTimeout.TotalSeconds:F2}s (elapsed {sw.ElapsedMilliseconds} ms). Isolated background worker did not respond to cancellation and remains detached/running in background; not falsely marked as cancelled.{innerDetail}"
+                    : $"Module '{collector.ModuleId}' exceeded timeout of {collector.DefaultTimeout.TotalSeconds:F2}s (elapsed {sw.ElapsedMilliseconds} ms) and stopped cooperatively.{innerDetail}";
 
                 results.Add(new ModuleExecutionResult
                 {
@@ -242,6 +246,35 @@ public sealed class ScanEngine : IScanEngine
         };
 
         return new ScanRunOutcome(CancelledByUser: false, Snapshot: snapshot);
+    }
+
+    private static async Task<ScanOperationCanceledException?> FindInnerDetachedExceptionAsync(Exception caughtEx, Task moduleTask)
+    {
+        if (caughtEx is ScanOperationCanceledException direct && direct.UnderlyingWorkerStillRunning)
+            return direct;
+        if (caughtEx.InnerException is ScanOperationCanceledException nested && nested.UnderlyingWorkerStillRunning)
+            return nested;
+
+        // In .NET TPL, an async method throwing any OperationCanceledException subclass transitions
+        // the Task to TaskStatus.Canceled (IsCanceled=true, IsFaulted=false, Exception=null).
+        // Awaiting the already-completed task is required to unwrap the stored ScanOperationCanceledException.
+        if (moduleTask.IsCompleted)
+        {
+            try
+            {
+                await moduleTask.ConfigureAwait(false);
+            }
+            catch (ScanOperationCanceledException soc) when (soc.UnderlyingWorkerStillRunning)
+            {
+                return soc;
+            }
+            catch
+            {
+                // Observed cooperative cancellation or non-detached exception.
+            }
+        }
+
+        return null;
     }
 
     private static void ObserveDetachedFaults(Task task)
