@@ -1,0 +1,165 @@
+﻿================================================================================
+【重要示例声明 | SAMPLE TEMPLATE DISCLAIMER】
+本模板包含的全部硬件、系统、网络、磁盘和事件数据均为虚构示例，仅用于展示报告排版，不代表真实采集结果。
+ALL hardware, system, network, disk, and event data in this template are FICTITIOUS EXAMPLES
+for layout demonstration ONLY and do NOT represent real collection results.
+================================================================================
+
+================================================================================
+WinDevice-Inspector 诊断证据报告 | Diagnostic Evidence Report
+================================================================================
+[报告元数据 | Report Metadata]
+计算机名称 | Computer Name        : SYNTH-EXAMPLE-HOST (虚构示例)
+扫描模式 | Scan Mode              : 全面扫描 | Full Scan
+开始时间(本地) | Start (Local)    : 2026-12-04 10:00:00 +08:00
+结束时间(本地) | End (Local)      : 2026-12-04 10:00:18 +08:00
+总耗时 | Elapsed Duration         : 18.42 s (18420 ms)
+目标时区 | Target Time Zone       : China Standard Time (UTC+08:00)
+开始时间(UTC) | Start (UTC)       : 2026-12-04T02:00:00Z
+结束时间(UTC) | End (UTC)         : 2026-12-04T02:00:18Z
+执行权限 | Execution Privilege    : StandardUser (非管理员降级运行 | Non-Admin Downgraded)
+软件版本 | Software Version       : 1.0.0-draft (Template Only)
+保存位置 | Output Location        : <USB_DRIVE>\Reports\WDI_Full_SYNTH-EXAMPLE-HOST_20261204_100000.txt
+
+[采集原则声明 | Collection Notice]
+1. 本报告仅如实呈现目标 Windows 系统真实返回的只读采集数据，不自动推断故障原因，不修改任何系统设置。
+2. 原始设备名、Hardware ID、Provider、错误代码及原始错误消息均保持系统原文，不做翻译覆盖。
+3. 未检出错误事件不代表故障未发生；无法读取/权限不足不代表硬件健康。
+
+================================================================================
+[目录索引 | Table of Contents] (支持 Ctrl+F 搜索章节号，如 "[09]")
+================================================================================
+[01] 01 计算机基本信息与当前硬件环境 | Computer Overview & Hardware Environment
+[02] 02 处理器信息 | CPU Information
+[03] 03 显卡信息 | GPU Information
+[04] 04 主板与 BIOS | Motherboard & BIOS
+[05] 05 内存信息 | Memory Information
+[06] 06 设备与驱动 | Devices & Drivers
+[07] 07 存储与磁盘管理 | Storage & Disk Management
+[08] 08 显示器与音频 | Display & Audio
+[09] 09 网络配置 | Network Configuration
+[10] 10 Windows 系统设置 | Windows Configuration
+[11] 11 电源管理 | Power Management
+[12] 12 Windows 安全 | Windows Security
+[13] 13 系统错误与事件记录 | System Errors & Event Records
+[14] 14 采集完整性与数据来源 | Collection Status & Data Sources
+
+================================================================================
+[01] 01 计算机基本信息与当前硬件环境 | Computer Overview & Hardware Environment
+================================================================================
+采集状态 | Status                 : Success (示例)
+数据来源 | Data Source            : CIM:Win32_OperatingSystem, Win32_ComputerSystem
+操作系统 | Operating System       : Microsoft Windows 11 Pro (Build 26100, x64) [示例]
+整机制造商/型号 | Manufacturer    : Example Corp / Workstation X1 [示例]
+处理器摘要 | CPU Summary          : Synthetic Core Processor (16 Cores / 24 Threads) [示例]
+显卡摘要 | GPU Summary            : Synthetic Discrete GPU (16384 MB Dedicated) [示例]
+内存摘要 | Memory Summary         : 32768 MB (2 x 16384 MB DDR5) [示例]
+存储摘要 | Storage Summary        : 2 Physical Disks (1 NVMe, 1 USB External) [示例]
+网络摘要 | Network Summary        : 1 Ethernet Up, VPN: NotFound [示例]
+
+================================================================================
+[02] 02 处理器信息 | CPU Information
+================================================================================
+采集状态 | Status                 : Success (示例)
+数据来源 | Data Source            : CIM:Win32_Processor
+处理器名称 | Processor Name       : Synthetic Core Processor (Raw Unmodified Name)
+核心数/线程数 | Cores / Logical   : 16 / 24
+基准频率 | Max Clock Speed        : 3400 MHz
+
+================================================================================
+[03] 03 显卡信息 | GPU Information
+================================================================================
+采集状态 | Status                 : Success (示例)
+数据来源 | Data Source            : DXGI + CIM:Win32_VideoController
+[GPU #1] Synthetic Discrete GPU | Dedicated VRAM(DXGI): 16384 MB | Driver: 32.0.15.6000 (2026-10-15)
+
+================================================================================
+[04] 04 主板与 BIOS | Motherboard & BIOS
+================================================================================
+采集状态 | Status                 : Success (示例)
+数据来源 | Data Source            : CIM:Win32_BaseBoard, Win32_BIOS, SMBIOS
+主板厂商/型号 | Baseboard         : Synthetic Board Inc. / Z790-SYNTH
+BIOS 厂商/版本 | BIOS             : American Megatrends / F12 (2026-08-01) | UEFI
+
+================================================================================
+[05] 05 内存信息 | Memory Information
+================================================================================
+采集状态 | Status                 : PartialSuccess (示例)
+数据来源 | Data Source            : CIM:Win32_PhysicalMemory + SMBIOS Type 17
+总物理内存 | Total Memory         : 32768 MB
+实时 SPD 时序 | Live SPD Timings  : Unsupported (平台未通过用户态只读接口暴露)
+
+================================================================================
+[06] 06 设备与驱动 | Devices & Drivers
+================================================================================
+采集状态 | Status                 : Success (示例)
+数据来源 | Data Source            : CfgMgr32 + SetupAPI
+当前在位设备 | Present Devices    : 120 | 历史/非在位设备 | Non-Present: 14
+[USB 逻辑拓扑 | USB Logical Topology] (严禁据逻辑路径臆测机箱前/后置物理接口)
+  PCI\VEN_8086&DEV_0000 -> USB\ROOT_HUB30\4&123456&0&0 -> Port 3: USB\VID_0000&PID_0002\5&ABCDEF&0&3
+
+================================================================================
+[07] 07 存储与磁盘管理 | Storage & Disk Management
+================================================================================
+采集状态 | Status                 : PartialSuccess (示例)
+数据来源 | Data Source            : MSFT_PhysicalDisk + DeviceIoControl (SMART/NVMe)
+[Disk #1] Synthetic NVMe SSD 1TB | Host: NVMe(PCIe) | Internal: NVMe | SMART: AccessDenied (HRESULT=0x80070005, NativeErrorCode=5)
+[Disk #2] Synthetic External USB | Host: USB | Internal: Unknown (USB Bridge未暴露底层协议，不臆测)
+
+================================================================================
+[08] 08 显示器与音频 | Display & Audio
+================================================================================
+采集状态 | Status                 : Success (示例)
+[Monitor #1] SYN2701 | 2560x1440 @ 144Hz | Scale: 125%
+[Audio #1]   Realtek(R) Audio | Driver: 6.0.9600.1
+
+================================================================================
+[09] 09 网络配置 | Network Configuration
+================================================================================
+采集状态 | Status                 : PartialSuccess (示例)
+声明 | Routing Disclaimer         : 以下代理/VPN/路由信息仅反映当前系统配置，不断言实际流量路径。
+[适配器] Ethernet0 | Up | 1000 Mbps | IPv4: 192.0.2.10/24 | DNS: 192.0.2.1
+[代理] WinINET=False | WinHTTP=DirectAccess
+[VPN 当前状态] NotFound (当前未检测到系统活动 VPN 连接)
+[监听端口] TCP 0.0.0.0:445 | PID: 4 | System | Path: AccessDenied (NativeErrorCode=5)
+[防火墙] Domain=Enabled, Private=Enabled, Public=Enabled | [地区/时区] zh-CN / UTC+08:00
+
+================================================================================
+[10] 10 Windows 系统设置 | Windows Configuration
+================================================================================
+采集状态 | Status                 : PartialSuccess (示例)
+版本/补丁: Windows 11 24H2 (26100.xxxx) | 启动配置(BCD): AccessDenied | 服务停止不自动代表异常
+
+================================================================================
+[11] 11 电源管理 | Power Management
+================================================================================
+采集状态 | Status                 : Success (示例)
+电源计划: Balanced | CPU: 5%-100% | USB选择性暂停: Enabled | PCIe LSPM: Moderate | 快速启动: Enabled | 电池: Unsupported
+
+================================================================================
+[12] 12 Windows 安全 | Windows Security
+================================================================================
+采集状态 | Status                 : PartialSuccess (示例)
+声明: 仅呈现实际读取状态，不自动给出未经证实的安全结论。
+Defender: RealTime=True, Cloud=True | UAC: Enabled | HVCI: Enabled | TPM/BitLocker/SecureBoot: AccessDenied
+
+================================================================================
+[13] 13 系统错误与事件记录 | System Errors & Event Records
+================================================================================
+采集状态 | Status                 : Success (示例)
+查询策略 | Query Policy           :
+  - 通用事件查询窗口 | General Lookback Window : 7 Days | 上限 MaxEvents: 30
+  - 网络与 VPN 失败查询窗口 | VPN Lookback     : 7 Days | 上限 MaxEvents: 5 (可配置，不采集完整切换历史)
+重要声明 | Historical Notice      : 当前状态与历史事件分离；未检出事件不代表事件未发生。
+[网络与 VPN 失败事件 | Network & VPN Failures]
+  状态 | Result                   : NotFound (最近 7 天内未检索到匹配事件，条数上限 5 条)
+
+================================================================================
+[14] 14 采集完整性与数据来源 | Collection Status & Data Sources
+================================================================================
+模块采集汇总 | Module Execution Summary (虚构示例):
+  - Hardware / PnPAndUsb / DisplayAudio / Power / Events : Success
+  - Memory / Storage / Network / Settings / Security     : PartialSuccess (部分项 AccessDenied 或 Unsupported)
+================================================================================
+报告结束 | End of Report (TEMPLATE SAMPLE ONLY)
+================================================================================
