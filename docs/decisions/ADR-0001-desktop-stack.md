@@ -1,3 +1,5 @@
+> **2026-12-04 产品范围说明**：本 ADR 记录的是桌面技术栈与采集后端的起始决策，不代表其内含的旧报告/数据流程已适配最新产品需求。首版报告现确认为中英文并列 TXT；报告生成、数据契约和采集模块须在技术影响评估中核对。C# / .NET / WPF 的技术栈决策仍作为既有起点，未经新的架构评估不应擅自改变。
+
 # ADR-0001 — Initial Windows Desktop Technology
 
 - Status: Accepted as the starting implementation baseline
