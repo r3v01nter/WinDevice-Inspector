@@ -25,3 +25,8 @@ This directory preserves original delivery batches by task and round, including 
 
 
 - [TASK-0001 Stage B Plan R4](TASK-0001/StageB-Plan/R4/)：R4 规划基线独立静态审查通过；六份原始文件及审查回执成套保留。编码、编译测试与 Windows 真机验证尚未授权或执行。
+
+
+## 当前产品基线说明（2026-12-04）
+
+Stage B-Plan R4 的历史规划审查结论保持不变。由于产品范围和首版报告格式已更新，R4 归档只作为原始历史规划与审查证据；在完成技术影响评估和负责人重新授权前，不应直接将其视为当前可执行的实施规格。
