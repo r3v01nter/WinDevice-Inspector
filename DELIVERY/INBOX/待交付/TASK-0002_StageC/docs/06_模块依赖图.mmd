@@ -1,0 +1,60 @@
+flowchart TD
+    %% WinDevice-Inspector - TASK-0002 Stage C 新版软件架构依赖图（严格 DAG）
+    %% 保留负责人已批准决策：根目录 WinDeviceInspector.sln + 独立 WinDeviceInspector.Persistence
+
+    SLN["WinDeviceInspector.sln<br/>(仓库根目录，已批准)"]
+
+    subgraph Src["正式源码项目（Stage D–H 分阶段实施）"]
+        APP["WinDeviceInspector.App<br/>(net10.0-windows / WPF / U盘便携单文件)<br/>权限检测与显式提权重启、扫描前确认、<br/>全面/专项扫描入口、单模块进度与报告打开"]
+        ENG["WinDeviceInspector.Engine<br/>(net10.0)<br/>扫描调度编排、模块隔离、超时取消、<br/>全面/专项扫描策略、完整度汇总"]
+        COLL["WinDeviceInspector.Collectors<br/>(net10.0-windows / 只读采集模块集)<br/>Hardware / PnPAndUsb / Storage / Network(P0) /<br/>WindowsSettings / Power / Security / Events<br/>(Win32/CIM/IOCTL/EventLog 原生为主 + 受控兜底)"]
+        RPT["WinDeviceInspector.Reporting.Txt<br/>(net10.0)<br/>双语 TXT 正式报告生成器（UTF-8 BOM + CRLF）<br/>目录索引 + 固定 14 章 + 原始字段零翻译 + 独立脱敏副本"]
+        PERS["WinDeviceInspector.Persistence<br/>(net10.0 / 独立持久化项目，已批准)<br/>便携优先 Reports/ 原子写出、只读介质回退、<br/>无损内部快照留存、脱敏副本与原件物理隔离"]
+        CORE["WinDeviceInspector.Core<br/>(net10.0 / 零 WPF 与磁盘 I/O 依赖)<br/>统一 7 态与错误元数据模型、CollectionEnvelope、<br/>14 章领域数据模型、核心接口与脱敏契约"]
+    end
+
+    subgraph Tests["测试项目（离线单测 + 真机兼容测试）"]
+        T_CORE["WinDeviceInspector.Core.Tests<br/>(net10.0 / xUnit)<br/>状态/错误模型、拓扑防臆测、TXT 14章与BOM/CRLF、脱敏隔离"]
+        T_COLL["WinDeviceInspector.Collectors.Tests<br/>(net10.0-windows / xUnit)<br/>API 离线桩（权限拒绝/USB桥接/RAID/VPN/事件XML）+ 真机兼容测试"]
+    end
+
+    SLN -.-> APP
+    SLN -.-> ENG
+    SLN -.-> COLL
+    SLN -.-> RPT
+    SLN -.-> PERS
+    SLN -.-> CORE
+    SLN -.-> T_CORE
+    SLN -.-> T_COLL
+
+    APP --> CORE
+    APP --> ENG
+    APP --> COLL
+    APP --> RPT
+    APP --> PERS
+
+    ENG --> CORE
+    COLL --> CORE
+    RPT --> CORE
+    PERS --> CORE
+
+    T_CORE --> CORE
+    T_CORE --> ENG
+    T_CORE --> RPT
+    T_CORE --> PERS
+    T_COLL --> CORE
+    T_COLL --> COLL
+
+    RULE["架构硬红线：<br/>1. 严格无环 DAG；Core 零外部 UI/IO 依赖<br/>2. Persistence 与 Reporting.Txt 严禁依赖 Collectors 或 Engine（读/导报告绝不触发扫描）<br/>3. 模块间零直接耦合，全部经由 Engine 隔离调度<br/>4. 绝不引入 Ring 0 内核驱动；绝不主动扫描外网或抓包；绝不修改注册表/驱动"]
+
+    classDef sln fill:#f1f5f9,stroke:#334155,stroke-width:2px,color:#0f172a
+    classDef app fill:#eef6ff,stroke:#1d4ed8,stroke-width:2px,color:#0f172a
+    classDef approved fill:#dbeafe,stroke:#1e40af,stroke-width:2.5px,color:#0f172a
+    classDef test fill:#ecfdf5,stroke:#047857,stroke-width:2px,color:#0f172a
+    classDef rule fill:#fef2f2,stroke:#b91c1c,stroke-width:1.5px,color:#7f1d1d
+
+    class SLN sln
+    class APP,ENG,COLL,RPT,CORE app
+    class PERS approved
+    class T_CORE,T_COLL test
+    class RULE rule

@@ -1,0 +1,234 @@
+﻿================================================================================
+WinDevice-Inspector 诊断证据报告 | Diagnostic Evidence Report
+================================================================================
+[报告元数据 | Report Metadata]
+计算机名称 | Computer Name        : SYNTH-DESKTOP-01
+扫描模式 | Scan Mode              : 全面扫描 | Full Scan
+开始时间(本地) | Start (Local)    : 2026-12-04 10:00:00 +08:00
+结束时间(本地) | End (Local)      : 2026-12-04 10:00:18 +08:00
+总耗时 | Elapsed Duration         : 18.42 s (18420 ms)
+目标时区 | Target Time Zone       : China Standard Time (UTC+08:00)
+开始时间(UTC) | Start (UTC)       : 2026-12-04T02:00:00Z
+结束时间(UTC) | End (UTC)         : 2026-12-04T02:00:18Z
+执行权限 | Execution Privilege    : StandardUser (非管理员降级运行 | Non-Admin Downgraded)
+软件版本 | Software Version       : 1.0.0-draft (Template Only)
+保存位置 | Output Location        : <USB_DRIVE>\Reports\WDI_Full_SYNTH-DESKTOP-01_20261204_100000.txt
+
+[重要声明 | Important Notice]
+1. 本报告仅如实呈现目标 Windows 系统真实返回的只读采集数据，不自动推断故障原因，不修改任何系统设置。
+2. 原始设备名、Hardware ID、Provider、错误代码及原始错误消息均保持系统原文，不做翻译覆盖。
+3. 未检出错误事件不代表故障未发生；无法读取/权限不足不代表硬件健康。
+
+================================================================================
+[目录索引 | Table of Contents] (支持 Ctrl+F 搜索章节号，如 "[09]")
+================================================================================
+[01] 01 计算机基本信息与当前硬件环境 | Computer Overview & Hardware Environment
+[02] 02 处理器信息 | CPU Information
+[03] 03 显卡信息 | GPU Information
+[04] 04 主板与 BIOS | Motherboard & BIOS
+[05] 05 内存信息 | Memory Information
+[06] 06 设备与驱动 | Devices & Drivers
+[07] 07 存储与磁盘管理 | Storage & Disk Management
+[08] 08 显示器与音频 | Display & Audio
+[09] 09 网络配置 | Network Configuration
+[10] 10 Windows 系统设置 | Windows Configuration
+[11] 11 电源管理 | Power Management
+[12] 12 Windows 安全 | Windows Security
+[13] 13 系统错误与事件记录 | System Errors & Event Records
+[14] 14 采集完整性与数据来源 | Collection Status & Data Sources
+
+================================================================================
+[01] 01 计算机基本信息与当前硬件环境 | Computer Overview & Hardware Environment
+================================================================================
+采集状态 | Status                 : Success
+数据来源 | Data Source            : CIM:Win32_OperatingSystem, Win32_ComputerSystem
+操作系统 | Operating System       : Microsoft Windows 11 Pro (Build 26100, x64)
+整机制造商/型号 | Manufacturer    : Example Corp / Workstation X1
+处理器摘要 | CPU Summary          : Synthetic Core Processor (16 Cores / 24 Threads)
+显卡摘要 | GPU Summary            : Synthetic Discrete GPU (16384 MB Dedicated)
+内存摘要 | Memory Summary         : 32768 MB (2 x 16384 MB DDR5)
+存储摘要 | Storage Summary        : 2 Physical Disks (1 NVMe, 1 USB External)
+网络摘要 | Network Summary        : 1 Ethernet Up, 1 Wi-Fi Disconnected, VPN: NotFound
+
+================================================================================
+[02] 02 处理器信息 | CPU Information
+================================================================================
+采集状态 | Status                 : Success
+数据来源 | Data Source            : CIM:Win32_Processor
+处理器名称 | Processor Name       : Synthetic Core Processor (Raw Unmodified Name)
+核心数/线程数 | Cores / Logical   : 16 / 24
+基准频率 | Max Clock Speed        : 3400 MHz
+虚拟化固件支持 | VM Firmware      : True
+
+================================================================================
+[03] 03 显卡信息 | GPU Information
+================================================================================
+采集状态 | Status                 : Success
+数据来源 | Data Source            : DXGI + CIM:Win32_VideoController
+[GPU #1]
+  原始名称 | Raw Name             : Synthetic Discrete GPU
+  显存(DXGI) | Dedicated VRAM     : 16384 MB
+  驱动版本 | Driver Version       : 32.0.15.6000
+  驱动日期 | Driver Date (UTC)    : 2026-10-15
+  PnP 实例 ID | Instance ID       : PCI\VEN_10DE&DEV_0000&SUBSYS_00000000&REV_A1\4&123456&0&0008
+
+================================================================================
+[04] 04 主板与 BIOS | Motherboard & BIOS
+================================================================================
+采集状态 | Status                 : Success
+数据来源 | Data Source            : CIM:Win32_BaseBoard, Win32_BIOS, SMBIOS
+主板厂商/型号 | Baseboard         : Synthetic Board Inc. / Z790-SYNTH
+BIOS 厂商/版本 | BIOS             : American Megatrends / F12 (2026-08-01)
+启动模式 | Firmware Type          : UEFI
+
+================================================================================
+[05] 05 内存信息 | Memory Information
+================================================================================
+采集状态 | Status                 : PartialSuccess
+数据来源 | Data Source            : CIM:Win32_PhysicalMemory + SMBIOS Type 17
+总物理内存 | Total Memory         : 32768 MB
+实时 SPD 时序 | Live SPD Timings  : Unsupported (平台未通过用户态只读接口暴露，严禁内核驱动读取)
+[DIMM #1]
+  插槽 | DeviceLocator            : DIMM_A2
+  类型/容量/速率 | Type/Cap/Speed : DDR5 / 16384 MB / 5600 MT/s
+  厂商/料号 | Manufacturer/Part   : SyntheticMem / SM-16G-5600
+
+================================================================================
+[06] 06 设备与驱动 | Devices & Drivers
+================================================================================
+采集状态 | Status                 : Success
+数据来源 | Data Source            : CfgMgr32 + SetupAPI
+当前在位设备 | Present Devices    : 120 (Physical: 12, BusReportedHardware: 48, Virtual/Logical: 58, Unclassified: 2)
+历史/非在位设备 | Non-Present     : 14 (HistoricalDisconnected: 9, HiddenOrNonPresent: 4, UnclassifiedNonPresent: 1)
+[异常/带 ProblemCode 设备示例 | Sample Device With ProblemCode]
+  原始名称 | Raw Name             : Unknown USB Device (Device Descriptor Request Failed)
+  状态 | Presence / ProblemCode   : Present / Code 43
+  Instance ID                     : USB\VID_0000&PID_0002\5&ABCDEF&0&3
+  Hardware IDs                    : USB\DEVICE_DESCRIPTOR_FAILURE
+  Parent Instance ID              : USB\ROOT_HUB30\4&123456&0&0
+  Location Paths                  : PCIROOT(0)#PCI(1400)#USBROOT(0)#USB(3)
+  驱动/服务 | Driver / Service    : N/A / N/A
+[USB 逻辑拓扑 | USB Logical Topology] (注意：严禁据逻辑路径臆测机箱前/后置物理接口)
+  PCI\VEN_8086&DEV_0000 (USB xHCI Host Controller)
+    -> USB\ROOT_HUB30\4&123456&0&0 (USB Root Hub)
+      -> Port 3: USB\VID_0000&PID_0002\5&ABCDEF&0&3 (Unknown USB Device)
+
+================================================================================
+[07] 07 存储与磁盘管理 | Storage & Disk Management
+================================================================================
+采集状态 | Status                 : PartialSuccess
+数据来源 | Data Source            : MSFT_PhysicalDisk + DeviceIoControl (SMART/NVMe)
+[Disk #1]
+  型号 | Model                    : Synthetic NVMe SSD 1TB
+  主机接口 | Host Bus Interface   : NVMe (PCIe)
+  内部协议 | Internal Protocol    : NVMe
+  RAID/桥接层 | Bridge / RAID     : None
+  SMART/健康 | SMART Health       : AccessDenied (HRESULT=0x80070005, NativeErrorCode=5, Raw="Access is denied.")
+[Disk #2]
+  型号 | Model                    : Synthetic External USB Drive
+  主机接口 | Host Bus Interface   : USB
+  内部协议 | Internal Protocol    : Unknown (USB Bridge未暴露底层协议，不臆测为SATA或NVMe)
+  USB 桥接信息 | USB Bridge       : VID_174C&PID_55AA (SAT Pass-Through: AccessDenied)
+[逻辑卷 | Logical Volumes]
+  C:\ | NTFS | Total: 930.5 GB | Free: 412.8 GB
+
+================================================================================
+[08] 08 显示器与音频 | Display & Audio
+================================================================================
+采集状态 | Status                 : Success
+数据来源 | Data Source            : QueryDisplayConfig + WmiMonitorID + CfgMgr32(MEDIA/AudioEndpoint)
+[Monitor #1] SYN2701 | 2560x1440 @ 144Hz | Scale: 125% | Active: True
+[Audio #1]   Realtek(R) Audio | Driver: 6.0.9600.1 | Status: Present
+
+================================================================================
+[09] 09 网络配置 | Network Configuration
+================================================================================
+采集状态 | Status                 : PartialSuccess
+数据来源 | Data Source            : IPHelper + WinHTTP + RAS/MSFT_VpnConnection + MSFT_NetFirewallProfile
+声明 | Routing Disclaimer         : 以下代理/VPN/路由信息仅反映当前系统配置，不断言实际流量路径。
+[适配器 | Adapters]
+  Ethernet0 | Up | 1000 Mbps | DHCP: True | IPv4: 192.0.2.10/24 | DNS: 192.0.2.1
+[系统代理 | System Proxy]
+  WinINET Proxy Enabled           : False
+  WinHTTP Default Proxy           : DirectAccess (No Proxy)
+[VPN 当前状态 | Current VPN State]
+  状态 | State                    : NotFound (当前未检测到系统活动 VPN 连接)
+[活动连接与监听端口 | Active Connections & Listening Ports]
+  TCP 0.0.0.0:445  | LISTENING | PID: 4    | Process: System | Path: AccessDenied (StandardUser)
+  TCP 127.0.0.1:8080 | LISTENING | PID: 9120 | Process: sample.exe | Path: C:\Tools\sample.exe
+[地区/语言/时区 | Locale]         : zh-CN / China Standard Time (UTC+08:00)
+[防火墙 | Firewall Profiles]      : Domain=Enabled, Private=Enabled, Public=Enabled
+
+================================================================================
+[10] 10 Windows 系统设置 | Windows Configuration
+================================================================================
+采集状态 | Status                 : PartialSuccess
+数据来源 | Data Source            : CIMv2 + 定向只读注册表白名单
+版本/补丁 | OS / HotFixes         : Windows 11 24H2 (26100.xxxx) | KB5000001
+虚拟化/Hyper-V | Virtualization   : HypervisorPresent=True
+远程桌面 | RDP Enabled            : False
+启动配置 | BCD Configuration      : AccessDenied (需管理员权限读取 bcdedit)
+关键服务状态 | Key Services       : (注：服务停止不自动代表异常)
+  wuauserv (Windows Update)       : Manual / Stopped
+  Dnscache (DNS Client)           : Automatic / Running
+
+================================================================================
+[11] 11 电源管理 | Power Management
+================================================================================
+采集状态 | Status                 : Success
+数据来源 | Data Source            : powrprof.dll + Win32_Battery + Registry(HiberbootEnabled)
+当前电源计划 | Active Power Plan  : Balanced (381b4222-f694-41f0-9685-ff5bb260df2e)
+CPU 最小/最大状态 | Min/Max CPU   : AC 5% / 100%
+USB 选择性暂停 | USB Sel Suspend  : AC Enabled
+PCIe LSPM | PCIe Link Power Mgmt  : Moderate Power Savings
+快速启动 | Fast Startup           : Enabled
+电池状态 | Battery Status         : Unsupported (台式机未检测到电池设备)
+
+================================================================================
+[12] 12 Windows 安全 | Windows Security
+================================================================================
+采集状态 | Status                 : PartialSuccess
+数据来源 | Data Source            : MSFT_MpComputerStatus + Win32_Tpm + Win32_EncryptableVolume + Registry
+声明 | Security Disclaimer        : 仅呈现实际读取状态，不自动给出未经证实的安全结论。
+Defender 实时/云保护              : RealTime=True | Cloud=True | SigVersion=1.421.0.0
+TPM 状态 | TPM                    : AccessDenied (需要管理员权限读取完整 TPM 详情)
+Secure Boot                       : AccessDenied (需要管理员权限读取固件变量)
+BitLocker 状态 | BitLocker        : AccessDenied (Win32_EncryptableVolume 需管理员权限)
+UAC 级别 | UAC (EnableLUA)        : Enabled (1)
+内存完整性 | HVCI                 : Enabled
+
+================================================================================
+[13] 13 系统错误与事件记录 | System Errors & Event Records
+================================================================================
+采集状态 | Status                 : Success
+查询策略 | Query Policy           : Lookback=7 Days | MaxPerCategory=30 | VpnFailureMax=20
+重要声明 | Historical Notice      : 本章仅呈现历史事件，与当前状态严格分离；未检出事件不代表事件未发生。
+[事件 #1 - 存储错误 | Storage Error]
+  LogName                         : System
+  Provider                        : stornvme
+  Event ID / Level                : 129 / Warning
+  TimeCreated (Local / UTC)       : 2026-12-03 21:14:02 +08:00 / 2026-12-03T13:14:02Z
+  Raw Message                     :
+    Reset to device, \Device\RaidPort0, was issued.
+  Raw XML (Excerpt)               :
+    <Event><System><Provider Name="stornvme"/><EventID>129</EventID></System></Event>
+[网络与 VPN 失败事件 | Network & VPN Failures]
+  状态 | Result                   : NotFound (最近 7 天内未检索到匹配事件，上限 20 条)
+
+================================================================================
+[14] 14 采集完整性与数据来源 | Collection Status & Data Sources
+================================================================================
+模块采集汇总 | Module Execution Summary:
+  - [01-04] HardwareCore          : Success        | 310 ms | CIMv2 + DXGI + SMBIOS
+  - [05]    MemoryDetail          : PartialSuccess | 140 ms | CIMv2 + SMBIOS (SPD Timings: Unsupported)
+  - [06]    PnPAndUsbTopology     : Success        | 620 ms | CfgMgr32 + SetupAPI
+  - [07]    StorageAndSmart       : PartialSuccess | 480 ms | MSFT_Storage (SMART IOCTL: AccessDenied)
+  - [08]    DisplayAndAudio       : Success        | 190 ms | QueryDisplayConfig + CfgMgr32
+  - [09]    NetworkDiagnostics    : PartialSuccess | 540 ms | IPHelper + WinHTTP + RAS (Sys PID Path: AccessDenied)
+  - [10]    WindowsSettings       : PartialSuccess | 280 ms | CIMv2 + Registry (BCD: AccessDenied)
+  - [11]    PowerManagement       : Success        | 160 ms | powrprof.dll + Registry
+  - [12]    WindowsSecurity       : PartialSuccess | 210 ms | Defender + Registry (TPM/BitLocker: AccessDenied)
+  - [13]    TargetedEvents        : Success        | 890 ms | EventLogReader (XPath, 7d window)
+================================================================================
+报告结束 | End of Report
+================================================================================
