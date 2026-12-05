@@ -1,4 +1,5 @@
 {
+  "ipv6_detector_version": "R5-ipaddress-v1",
   "overall_verdict": "PASS",
   "raw_reference_provided": true,
   "raw_bytes": 192390,
@@ -7,7 +8,27 @@
   "sanitized_bytes": 188457,
   "sanitized_sha256": "2b2ba11318a427dc7ea6e2af01466d0d98c8ed176566514c2e7af95bff436616",
   "sanitized_line_count": 1639,
-  "chapter_order_equal": true,
+  "raw_reference_comparison": {
+    "verdict": "PASS",
+    "chapter_order_equal": true,
+    "bom_equal": true
+  },
+  "ipv4_detection": {
+    "verdict": "PASS",
+    "raw_found_count": 0,
+    "redacted_count": 0,
+    "residual_count": 0,
+    "manual_review_count": 0
+  },
+  "ipv6_detection": {
+    "verdict": "PASS",
+    "raw_found_count": 0,
+    "redacted_count": 0,
+    "residual_count": 0,
+    "manual_review_count": 0,
+    "note": "Real report contained 0 IPv6 addresses (0 found, 0 redacted, 0 residual; IPv6 redaction capability verified separately via unit test suite)."
+  },
+  "manual_review_total_count": 0,
   "checks": {
     "utf8_bom": {
       "classification": "Format",
@@ -93,12 +114,19 @@
       "sample_hits": [],
       "note": ""
     },
-    "residual_ip_addresses": {
+    "residual_ipv4_addresses": {
       "classification": "NetworkPII",
       "verdict": "PASS",
       "hit_count": 0,
       "sample_hits": [],
-      "note": "Token-level check: only skips 4-part numbers directly attached to version/driver labels; ambiguous matches marked MANUAL_REVIEW."
+      "note": "Token-level IPv4 check distinguishing version/driver numbers."
+    },
+    "residual_ipv6_addresses": {
+      "classification": "NetworkPII",
+      "verdict": "PASS",
+      "hit_count": 0,
+      "sample_hits": [],
+      "note": "Real report contained 0 IPv6 addresses (0 found, 0 redacted, 0 residual; IPv6 redaction capability verified separately via unit test suite)."
     },
     "residual_personal_filenames": {
       "classification": "PotentialPII",
