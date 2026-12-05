@@ -1,13 +1,9 @@
 #!/usr/bin/env python3
 """
-Rule-based WinDevice-Inspector TXT report sanitizer & comprehensive independent verifier (TASK-0003-AUDIT-R3).
-- Never modifies raw input files (writes sanitized copy to --output).
-- Independent verification checks EVERY privacy category directly against the output file:
-  BOM, CRLF, line/chapter integrity, hardware preservation, serial numbers, MAC addresses,
-  IP addresses (distinguishing OS/driver version numbers), PnP unique instance tails,
-  Wi-Fi SSIDs, user/AI tool directory variants, local absolute paths, non-public GUIDs,
-  and personal filename/directory patterns.
-- Ambiguous findings are explicitly flagged as MANUAL_REVIEW (never silently marked PASS).
+Rule-based WinDevice-Inspector TXT report sanitizer & independent verifier (TASK-0003-AUDIT-R4).
+- Supports --verify-only with optional --raw-reference <local_raw_report> (read-only, never written to repo).
+- If --raw-reference is NOT supplied in --verify-only mode, line_and_chapter_integrity is strictly marked NOT VERIFIED (never PASS).
+- Token-level IPv4/IPv6 check: never skips an entire line merely because a driver/OS version appears elsewhere on that line.
 """
 
 import argparse
@@ -61,9 +57,13 @@ USER_AI_DIR_TOKENS = [
 
 SAFE_PLACEHOLDERS = {"[未获取到]", "[NotAvailable]", "N/A", "无", "", "<REDACTED_SERIAL>", "<REDACTED_SSID>"}
 
-# Line prefixes/tokens that legitimately carry 4-part dotted version numbers (NOT IPv4 addresses)
-VERSION_CONTEXT_RE = re.compile(
-    r"(?:Driver|驱动|Ver=|Version|版本|Build|BIOS|Firmware|固件|10\.0\.\d+\.\d+|\b\d+\.\d+\.\d+\.\d+\s*\()",
+# Immediate preceding token context (within ~28 chars directly before the 4-part number) that proves it is a version number
+LOCAL_VERSION_PREFIX_RE = re.compile(
+    r"(?:Ver|Version|DriverVersion|Driver\s*Ver(?:\s*/\s*Date)?|驱动版本(?:/日期)?|系统版本/Build|Firmware|BIOS|Driver\s*=\s*[^|=]{1,40})\s*[:=]?\s*$",
+    re.IGNORECASE,
+)
+LOCAL_IP_PREFIX_RE = re.compile(
+    r"(?:IPv4|IP\s*Address|IP地址|Gateway|网关|DNS|HostIP)\s*[:=]\s*$",
     re.IGNORECASE,
 )
 
@@ -114,7 +114,7 @@ def sanitize_text(text: str, extra_hostnames: list[str], extra_usernames: list[s
 def make_check(classification: str, verdict: str, hits: list[dict], note: str = "") -> dict:
     return {
         "classification": classification,
-        "verdict": verdict,  # PASS | FAIL | MANUAL_REVIEW
+        "verdict": verdict,  # PASS | FAIL | MANUAL_REVIEW | NOT VERIFIED
         "hit_count": len(hits),
         "sample_hits": hits[:10],
         "note": note,
@@ -126,19 +126,23 @@ def verify_independently(raw_bytes: bytes | None, san_bytes: bytes, extra_hostna
     san_text = san_bytes[3:].decode("utf-8") if has_bom else san_bytes.decode("utf-8")
     pure_crlf = ("\r\n" in san_text) and ("\n" not in san_text.replace("\r\n", ""))
     lines = san_text.split("\r\n")
+    san_chapters = re.findall(r"^\[(\d{2})\] ", san_text, re.MULTILINE)
+    san_has_boundaries = ("WinDevice-Inspector" in san_text) and ("报告结束" in san_text or "End of Report" in san_text)
 
+    raw_sha = None
     raw_line_count = None
     raw_chapters = None
-    raw_sha = None
+    raw_has_bom = None
+    chapter_order_equal = None
+
     if raw_bytes is not None:
         raw_sha = hashlib.sha256(raw_bytes).hexdigest()
-        raw_text = raw_bytes[3:].decode("utf-8") if raw_bytes.startswith(b"\xef\xbb\xbf") else raw_bytes.decode("utf-8")
+        raw_has_bom = len(raw_bytes) >= 3 and raw_bytes[:3] == b"\xef\xbb\xbf"
+        raw_text = raw_bytes[3:].decode("utf-8") if raw_has_bom else raw_bytes.decode("utf-8")
         raw_line_count = len(raw_text.split("\r\n"))
         raw_chapters = re.findall(r"^\[(\d{2})\] ", raw_text, re.MULTILINE)
+        chapter_order_equal = (raw_chapters == san_chapters)
 
-    san_chapters = re.findall(r"^\[(\d{2})\] ", san_text, re.MULTILINE)
-
-    # Category-by-category independent line scans
     serial_hits = []
     mac_hits = []
     ip_fail_hits = []
@@ -155,58 +159,51 @@ def verify_independently(raw_bytes: bytes | None, san_bytes: bytes, extra_hostna
     sensitive_names = [x for x in (extra_hostnames + extra_usernames) if x]
 
     for idx, line in enumerate(lines, start=1):
-        # 1. Hostnames / Usernames
         for s in sensitive_names:
             if s.lower() in line.lower():
                 host_user_hits.append({"line": idx, "token": s})
 
-        # 2. Local absolute paths / UNC
         for m in WIN_ABS_PATH_RE.finditer(line):
             abs_path_hits.append({"line": idx, "value": m.group(0)[:80]})
         for m in UNC_PATH_RE.finditer(line):
             abs_path_hits.append({"line": idx, "value": m.group(0)[:80]})
 
-        # 3. User/AI directory variants
         for tok in USER_AI_DIR_TOKENS:
             if tok.lower() in line.lower():
                 user_ai_hits.append({"line": idx, "token": tok})
 
-        # 4. Serial numbers
         for m in SERIAL_KV_RE.finditer(line):
             val = m.group(2).strip()
             if val not in SAFE_PLACEHOLDERS:
                 serial_hits.append({"line": idx, "value": val[:40]})
 
-        # 5. MAC addresses
         for m in MAC_RE.finditer(line):
             mac_hits.append({"line": idx, "value": m.group(0)})
 
-        # 6. IPv4 / IPv6 (distinguish driver/OS version numbers vs potential IPs)
+        # Token-level IPv4 check (ONLY inspect immediate preceding context of each match, never skip whole line!)
         for m in IPV4_RE.finditer(line):
-            if VERSION_CONTEXT_RE.search(line):
-                continue
-            if re.search(r"\b(?:IPv4|IP Address|IP地址|Gateway|DNS)\b", line, re.IGNORECASE):
+            prefix = line[max(0, m.start() - 48):m.start()]
+            if LOCAL_IP_PREFIX_RE.search(prefix):
                 ip_fail_hits.append({"line": idx, "value": m.group(0)})
+            elif LOCAL_VERSION_PREFIX_RE.search(prefix):
+                continue  # Confirmed version/driver number directly attached to version label
             else:
-                ip_manual_hits.append({"line": idx, "value": m.group(0)})
+                # Could be an unlabeled IP or an unlabeled version token -> flag MANUAL_REVIEW!
+                ip_manual_hits.append({"line": idx, "value": m.group(0), "context": prefix[-24:].strip()})
+
         for m in IPV6_RE.finditer(line):
-            # Ignore timestamps like 13:33:59
             if not re.fullmatch(r"\d{2}:\d{2}:\d{2}", m.group(0)):
                 ip_manual_hits.append({"line": idx, "value": m.group(0)})
 
-        # 7. PnP unique instance tails
         for m in PNP_INSTANCE_RE.finditer(line):
-            tail = m.group(2)
-            if tail != "<REDACTED_INSTANCE>":
+            if m.group(2) != "<REDACTED_INSTANCE>":
                 pnp_hits.append({"line": idx, "value": m.group(0)[:80]})
 
-        # 8. Wi-Fi SSIDs
         for m in SSID_KV_RE.finditer(line):
             val = m.group(2).strip()
             if val not in SAFE_PLACEHOLDERS:
                 ssid_hits.append({"line": idx, "value": val[:40]})
 
-        # 9. GUIDs (distinguish standard public GUIDs vs non-public GUIDs)
         for m in GUID_RE.finditer(line):
             bare = m.group(0).strip("{}").upper()
             if bare in KNOWN_PUBLIC_GUIDS or STD_CLASS_GUID_RE.fullmatch("{" + bare + "}"):
@@ -214,28 +211,30 @@ def verify_independently(raw_bytes: bytes | None, san_bytes: bytes, extra_hostna
             else:
                 nonpublic_guid_hits.append({"line": idx, "value": m.group(0)})
 
-        # 10. Personal filenames/directories outside normal Windows .inf/.sys/.dll/.exe
         for m in re.finditer(r"\b[\w\-]+\.(?:docx|xlsx|pdf|pptx|jpg|png|zip|rar|7z|py|ps1)\b", line, re.IGNORECASE):
             personal_file_hits.append({"line": idx, "value": m.group(0)})
 
-    # Hardware/diagnostic preservation check
     has_diag_fields = any(k in san_text for k in ("Win32_VideoController", "CIMv2", "Success", "成功"))
+
+    if raw_bytes is None:
+        integrity_verdict = "NOT VERIFIED"
+        integrity_note = f"No local --raw-reference provided in verify-only mode; cannot prove parity with raw source (sanitized lines={len(lines)}, chapters={len(san_chapters)})."
+    else:
+        ok_integrity = (
+            len(san_bytes) > 0
+            and raw_line_count == len(lines)
+            and chapter_order_equal is True
+            and raw_has_bom == has_bom
+            and san_has_boundaries
+        )
+        integrity_verdict = "PASS" if ok_integrity else "FAIL"
+        integrity_note = f"raw_lines={raw_line_count}, sanitized_lines={len(lines)}, chapters={len(san_chapters)}, chapter_order_equal={chapter_order_equal}, bom_equal={raw_has_bom == has_bom}, boundaries_ok={san_has_boundaries}"
 
     checks = {
         "utf8_bom": make_check("Format", "PASS" if has_bom else "FAIL", [] if has_bom else [{"line": 1, "issue": "Missing UTF-8 BOM"}]),
         "pure_crlf": make_check("Format", "PASS" if pure_crlf else "FAIL", [] if pure_crlf else [{"line": 0, "issue": "Non-CRLF line endings detected"}]),
-        "line_and_chapter_integrity": make_check(
-            "Integrity",
-            "PASS" if (len(san_bytes) > 0 and (raw_line_count is None or (raw_line_count == len(lines) and raw_chapters == san_chapters))) else "FAIL",
-            [],
-            note=f"lines={len(lines)}, chapters={len(san_chapters)}"
-        ),
-        "hardware_and_diagnostic_preservation": make_check(
-            "DiagnosticValue",
-            "PASS" if has_diag_fields else "FAIL",
-            [],
-            note=f"public_standard_guids_preserved={public_guid_preserved}"
-        ),
+        "line_and_chapter_integrity": make_check("Integrity", integrity_verdict, [], note=integrity_note),
+        "hardware_and_diagnostic_preservation": make_check("DiagnosticValue", "PASS" if has_diag_fields else "FAIL", [], note=f"public_standard_guids_preserved={public_guid_preserved}"),
         "residual_hostnames_and_usernames": make_check("ConfirmedPII", "PASS" if not host_user_hits else "FAIL", host_user_hits),
         "residual_local_absolute_paths": make_check("ConfirmedPII", "PASS" if not abs_path_hits else "FAIL", abs_path_hits),
         "residual_user_and_ai_dirs": make_check("ConfirmedPII", "PASS" if not user_ai_hits else "FAIL", user_ai_hits),
@@ -248,7 +247,7 @@ def verify_independently(raw_bytes: bytes | None, san_bytes: bytes, extra_hostna
             "NetworkPII",
             "FAIL" if ip_fail_hits else ("MANUAL_REVIEW" if ip_manual_hits else "PASS"),
             ip_fail_hits if ip_fail_hits else ip_manual_hits,
-            note="Distinguishes driver/OS version numbers; ambiguous matches marked MANUAL_REVIEW."
+            note="Token-level check: only skips 4-part numbers directly attached to version/driver labels; ambiguous matches marked MANUAL_REVIEW."
         ),
         "residual_personal_filenames": make_check(
             "PotentialPII",
@@ -259,21 +258,33 @@ def verify_independently(raw_bytes: bytes | None, san_bytes: bytes, extra_hostna
     }
 
     verdicts = [c["verdict"] for c in checks.values()]
-    overall = "FAIL" if "FAIL" in verdicts else ("MANUAL_REVIEW" if "MANUAL_REVIEW" in verdicts else "PASS")
+    if "FAIL" in verdicts:
+        overall = "FAIL"
+    elif "MANUAL_REVIEW" in verdicts:
+        overall = "MANUAL_REVIEW"
+    elif "NOT VERIFIED" in verdicts:
+        overall = "NOT VERIFIED"
+    else:
+        overall = "PASS"
 
     return {
         "overall_verdict": overall,
+        "raw_reference_provided": raw_bytes is not None,
         "raw_bytes": len(raw_bytes) if raw_bytes is not None else None,
         "raw_sha256": raw_sha,
+        "raw_line_count": raw_line_count,
         "sanitized_bytes": len(san_bytes),
         "sanitized_sha256": hashlib.sha256(san_bytes).hexdigest(),
+        "sanitized_line_count": len(lines),
+        "chapter_order_equal": chapter_order_equal,
         "checks": checks,
     }
 
 
 def main() -> int:
     ap = argparse.ArgumentParser()
-    ap.add_argument("--input", help="Path to untouched local raw report (omit with --verify-only)")
+    ap.add_argument("--input", help="Path to untouched local raw report (for sanitize+verify)")
+    ap.add_argument("--raw-reference", help="Read-only local raw report path for --verify-only structural comparison")
     ap.add_argument("--output", required=True, help="Path to sanitized report")
     ap.add_argument("--verify-only", action="store_true", help="Skip sanitization and independently verify --output")
     ap.add_argument("--json-out", help="Optional path to save full JSON verification report")
@@ -285,6 +296,8 @@ def main() -> int:
     raw_bytes = None
     if args.verify_only:
         san_bytes = out_path.read_bytes()
+        if args.raw_reference:
+            raw_bytes = Path(args.raw_reference).read_bytes()
     else:
         if not args.input:
             raise SystemExit("--input is required unless --verify-only is set")

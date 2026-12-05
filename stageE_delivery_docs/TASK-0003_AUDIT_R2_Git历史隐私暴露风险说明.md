@@ -1,21 +1,18 @@
-# TASK-0003-AUDIT-R2｜Git 历史隐私暴露风险说明与可选处理方案
+# TASK-0003-AUDIT-R4｜Git 历史隐私暴露风险说明与分支树清理状态
 
-- **仓库**：`https://github.com/r3v01nter/WinDevice-Inspector`（当前为 Public）
-- **分支**：`delivery/TASK-0003-StageE-Expanded`（及历史 `delivery/TASK-0002-StageD-R1`）
+- **仓库**：`https://github.com/r3v01nter/WinDevice-Inspector`（当前仍为 Public）
+- **涉及分支**：`delivery/TASK-0002-StageD-R1` 与 `delivery/TASK-0003-StageE-Expanded`
 
-## 一、历史暴露事实（如实披露）
-在执行本轮 `TASK-0003-AUDIT-R2` 清理前，未经脱敏的真实机报告曾进入以下公开 Git 提交历史：
-1. `delivery/TASK-0003-StageE-Expanded`：
-   - `5c4b3e15a6be8b8c2671ac83c479e0e347a89f29`（首次入库 `stageE_delivery_docs/live_evidence/WDI_全面扫描_DESKTOP-H8FIMHM_20261204_232215_606_57dfe1de.txt` 与 `WDI_FullScan_...txt`）
-   - `27bc873f1902956f20731c9672d591636860c3a2`（继承上述两份文件，并新增初版脱敏副本）
-2. `delivery/TASK-0002-StageD-R1`：
-   - `a045d02b7b070f6d7e3e80ac65eb34bc48c3f528` 及 `4e341f92cd37e97eb36aa794ce8618da38187434`（含 `stageD_delivery_docs/usb_acceptance_evidence/WDI_全面扫描_DESKTOP-H8FIMHM_20261204_213359_077_65a9056e.txt`）
+## 一、当前分支树状态 vs 旧提交历史（严格区分）
+1. **当前分支树已清理**：
+   - `delivery/TASK-0003-StageE-Expanded` 当前树已通过正常 `git rm` 移除 `stageE_delivery_docs/live_evidence/` 及 `stageD_delivery_docs/usb_acceptance_evidence/WDI_全面扫描_DESKTOP-H8FIMHM_20261204_213359_077_65a9056e.txt`。
+   - `delivery/TASK-0002-StageD-R1` 当前树已通过正常 `git rm` 移除 `stageD_delivery_docs/usb_acceptance_evidence/WDI_全面扫描_DESKTOP-H8FIMHM_20261204_213359_077_65a9056e.txt`。
+   - 上述原始报告均仅保留在用户本地，未修改任何原始字节；Stage D 原始报告本地 SHA-256 为 `877147c2e729f2c0a88fe1d409f1d858a1cfeed11b6636c15be66454ad4b2195`。
+2. **旧提交历史仍可访问（Git 历史未被清除）**：
+   - 原始报告曾进入以下历史提交：`a045d02b7b070f6d7e3e80ac65eb34bc48c3f528`、`4e341f92cd37e97eb36aa794ce8618da38187434`（Stage D-R1）、`5c4b3e15a6be8b8c2671ac83c479e0e347a89f29`、`27bc873f1902956f20731c9672d591636860c3a2`（Stage E）。
+   - **重要声明**：正常提交 `git rm` 仅清除当前最新树中的文件，**不等于清除 Git 历史对象**。本轮严格遵守要求，未执行 `force push`、`rebase`、`filter-repo`，未修改 `main`，未更改仓库 Public/Private 状态。
 
-**重要声明**：本轮通过常规新提交（`git rm`）将未脱敏报告从当前分支工作树中移除，**仅保证当前及后续最新树不再包含原始隐私信息，绝不等于已清除 Git 历史对象中的旧版本数据**。严格遵守任务书第 2.4 条，本轮未执行任何 `force push`、`rebase`、`filter-repo` 或仓库可见性修改。
-
-## 二、后续可选处理方案（待项目负责人明确批准后再执行）
-| 方案 | 操作方式 | 优点 | 影响与风险 |
-| :--- | :--- | :--- | :--- |
-| **方案 A（最推荐、零历史破坏）** | 在 GitHub 仓库 Settings 中将仓库临时或长期设为 **Private** | 立即阻断外部公开访问所有历史提交，无需改写任何 SHA，不破坏审计基线 | 外部公开链接需授权查看 |
-| **方案 B（彻底清除公开历史）** | 本地使用 `git filter-repo --invert-paths` 删除历史敏感文件并 `git push --force` 全部受影响分支，同时联系 GitHub 清理缓存 | 公开历史中不再保留原始文件 blob | **会改写所有历史 Commit SHA**，使 Stage D-R1 / Stage E 审计回执中的旧 SHA 失效；协作环境需重新 clone |
-| **方案 C（接受现状仅保新树洁净）** | 保持仓库 Public 与历史不变，后续所有提交严格使用脱敏副本 | 不影响任何历史引用 | 旧 Commit 仍可通过历史 SHA 访问原始硬件与主机名信息 |
+## 二、后续彻底清除历史或更改可见性方案（由项目负责人另行决定）
+- **方案 A（推荐、零破坏）**：在 GitHub Settings 将仓库设为 Private。
+- **方案 B（改写历史）**：经负责人明确批准后使用 `git filter-repo` 删除历史敏感 blob 并协调全分支 force-push（会改变历史 SHA）。
+- **方案 C（保持现状）**：接受旧提交历史已存在事实，保持当前及后续分支树零原始隐私报告。

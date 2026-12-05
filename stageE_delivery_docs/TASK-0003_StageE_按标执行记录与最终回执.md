@@ -1,20 +1,20 @@
-# TASK-0003-AUDIT-R3｜Stage E 按标执行记录、14 类脱敏校验与最终收尾回执
+# TASK-0003-AUDIT-R4｜Stage E 按标执行记录、逐词/逐条独立交叉核对与最终收尾回执
 
 - **标准依据**：[StageE-Test-and-Acceptance-Standard.md](../docs/testing/StageE-Test-and-Acceptance-Standard.md)（AUDIT-R1 修订版）
-- **历史风险说明**：[TASK-0003_AUDIT_R2_Git历史隐私暴露风险说明.md](TASK-0003_AUDIT_R2_Git历史隐私暴露风险说明.md)（保持原样未改；已清理当前公开树中的 `stageE_delivery_docs/live_evidence/`，未改写 Git 历史）
-- **分支与父提交**：`delivery/TASK-0003-StageE-Expanded`（本轮父提交：`c0ece264e1641ec20ca0e6eb0d2983edea504b5b`）
+- **历史风险说明**：[TASK-0003_AUDIT_R2_Git历史隐私暴露风险说明.md](TASK-0003_AUDIT_R2_Git历史隐私暴露风险说明.md)（R4 同步更新；已通过正常 `git rm` 从 `delivery/TASK-0002-StageD-R1` @ `60ac720e4bb5625240097b3c100633bb5edbba55` 及当前 `delivery/TASK-0003-StageE-Expanded` 当前树移除所有未脱敏原始报告，未改写 Git 历史）
+- **分支与父提交**：`delivery/TASK-0003-StageE-Expanded`（本轮父提交：`22ebb51954c226cc96473a44c4d701d7fab301a8`）
 - **执行环境**：Windows 11 专业版 `10.0.26300`（`win-x64`），`.NET SDK 10.0.404`（Commit `2ab2854867`），Host `.NET 10.0.15`（全部验证与独立探针均为本机真实执行，非 GitHub CI）。
 
 ---
 
-## 一、P0/P1 规则化脱敏副本与 14 类独立自动校验记录
+## 一、P0/P1 规则化脱敏副本与 14 类独立自动校验记录（含 `--raw-reference` 严格对照）
 
-使用新版 [sanitize_and_verify_stagee_report.py](scripts/sanitize_and_verify_stagee_report.py)（`--verify-only --hostname DESKTOP-H8FIMHM --username <USER>`）对仓库内两份公开脱敏报告执行 14 类独立反向检漏校验（不改动本地未修改原始报告，完整 JSON 证据已入库）：
+使用 R4 版 [sanitize_and_verify_stagee_report.py](scripts/sanitize_and_verify_stagee_report.py)（逐词 IPv4 上下文检查 + `--raw-reference` 真实原始对照）执行 `--verify-only --raw-reference <本地原始报告> --hostname DESKTOP-H8FIMHM --username <USER>`；同时验证未提供 `--raw-reference` 时严格返回 `overall_verdict=NOT VERIFIED`（Exit Code `2`），Stage D 原始报告仅于本地保留（`8,987` B，SHA-256 `877147c2e729f2c0a88fe1d409f1d858a1cfeed11b6636c15be66454ad4b2195`）：
 
-| 报告类型 | 本地原始副本 SHA-256（仅本地留存） | 公开脱敏副本路径与 JSON 证据 | 脱敏字节数 / SHA-256 | 14 类独立校验结果 (`overall_verdict=PASS`) |
+| 报告类型 | 本地原始副本 SHA-256（仅本地留存） | 公开脱敏副本路径与 JSON 证据 | 脱敏字节数 / SHA-256 | R4 14 类独立校验结果 (`--raw-reference`) |
 | :--- | :--- | :--- | :--- | :--- |
-| **中文全面报告 (`zh-CN`)** | `194,850` B<br>`fdf68f11b0f2005e394a3a2e4dd9de304e7df4b489e421d51d2a50f09cfad059` | [WDI_全面扫描_REDACTED-HOST_20261205_000624_768_b300d980.txt](live_evidence_sanitized/WDI_全面扫描_REDACTED-HOST_20261205_000624_768_b300d980.txt)<br>JSON: [verify_zhcn_report.json](audit_r3_evidence/verify_zhcn_report.json) (`6bab0414...`) | `190,917` B<br>`13ca38067a6bf9054da12d80abc3b047a967e1fc6c18384a606600b2a3b42541` | Exit `0` \| **14/14 `PASS`** (`0 FAIL`, `0 MANUAL_REVIEW`) \| `lines=1639`, `chapters=28`, `public_standard_guids_preserved=202`, 10 类隐私 `hit_count=0` |
-| **英文全面报告 (`en-US`)** | `192,390` B<br>`cfff582651826c9583418b1bc75af07f82de3db1268236adc8fe4fee7e617663` | [WDI_FullScan_REDACTED-HOST_20261205_000624_768_b300d980.txt](live_evidence_sanitized/WDI_FullScan_REDACTED-HOST_20261205_000624_768_b300d980.txt)<br>JSON: [verify_enus_report.json](audit_r3_evidence/verify_enus_report.json) (`36ea7ed0...`) | `188,457` B<br>`2b2ba11318a427dc7ea6e2af01466d0d98c8ed176566514c2e7af95bff436616` | Exit `0` \| **14/14 `PASS`** (`0 FAIL`, `0 MANUAL_REVIEW`) \| `lines=1639`, `chapters=28`, `public_standard_guids_preserved=202`, 10 类隐私 `hit_count=0` |
+| **中文全面报告 (`zh-CN`)** | `194,850` B<br>`fdf68f11b0f2005e394a3a2e4dd9de304e7df4b489e421d51d2a50f09cfad059` | [WDI_全面扫描_REDACTED-HOST_20261205_000624_768_b300d980.txt](live_evidence_sanitized/WDI_全面扫描_REDACTED-HOST_20261205_000624_768_b300d980.txt)<br>JSON: [verify_zhcn_report.json](audit_r3_evidence/verify_zhcn_report.json) (`7610d44b...`) | `190,917` B<br>`13ca38067a6bf9054da12d80abc3b047a967e1fc6c18384a606600b2a3b42541` | Exit `0` \| **14/14 `PASS`** (`0 FAIL`, `0 MANUAL_REVIEW`, `raw_reference_provided=true`, `bom_equal=true`, `chapter_order_equal=true`, `lines=1639/1639`, `chapters=28`, `public_standard_guids_preserved=202`, 10 类隐私 `hit_count=0`)；无 `--raw-reference` 对照严格返回 `NOT VERIFIED` (Exit `2`) |
+| **英文全面报告 (`en-US`)** | `192,390` B<br>`cfff582651826c9583418b1bc75af07f82de3db1268236adc8fe4fee7e617663` | [WDI_FullScan_REDACTED-HOST_20261205_000624_768_b300d980.txt](live_evidence_sanitized/WDI_FullScan_REDACTED-HOST_20261205_000624_768_b300d980.txt)<br>JSON: [verify_enus_report.json](audit_r3_evidence/verify_enus_report.json) (`0c9e6462...`) | `188,457` B<br>`2b2ba11318a427dc7ea6e2af01466d0d98c8ed176566514c2e7af95bff436616` | Exit `0` \| **14/14 `PASS`** (`0 FAIL`, `0 MANUAL_REVIEW`, `raw_reference_provided=true`, `bom_equal=true`, `chapter_order_equal=true`, `lines=1639/1639`, `chapters=28`, `public_standard_guids_preserved=202`, 10 类隐私 `hit_count=0`)；无 `--raw-reference` 对照严格返回 `NOT VERIFIED` (Exit `2`) |
 
 ---
 
@@ -31,11 +31,11 @@
 | **E03 `WmiMonitorID` EDID** | `Get-CimInstance -Namespace root\wmi WmiMonitorID` | 检出 2 条 EDID：`JZD 2700 UP27RA (2026 W8)` 与 `VSC BC3B VX2578-HD-PRO (2022 W17)` | Ch08.1 `EDID 信息 : 可用性=NotAvailable`（未匹配并保守置空，未伪造） | **`NOT VERIFIED`**（存在可改进实例匹配差异） |
 | **E04 物理声卡控制器** | `Get-CimInstance Win32_SoundDevice` | 共 5 台 `OK`：`AMD Streaming Audio Device`、`USB Audio Device` x2、`AMD High Definition Audio Device`、`Realtek High Definition Audio` | Ch08.2 `[音频控制器与物理设备] (5)` 逐一吻合 | **`PASS`** |
 | **E04 CoreAudio 全部逻辑端点与默认端点** | `independent_e04_coreaudio_probe.ps1` (`IMMDeviceEnumerator` 全状态掩码 `0x0F` + `Get-PnpDevice -Class AudioEndpoint`) | [e04_coreaudio_independent_sanitized.json](audit_r3_evidence/e04_coreaudio_independent_sanitized.json) (`17,424` B, SHA-256 `5d9fbdd6...`)：`total=37`, `Render=25 (Active=5, Disabled=0, NotPresent=19, Unplugged=1)`, `Capture=12 (Active=2, Disabled=1, NotPresent=7, Unplugged=2)`, `DefaultPlayback=扬声器 (HECATE G1500 BAR)`, `DefaultRecording=麦克风 (HECATE G1500 BAR)`；`pnp_audioendpoint_count=9` (`OK=7, Unknown=2`)。范围差异原因：`Get-PnpDevice -Class AudioEndpoint` 仅枚举当前存在 PnP 端点 devnodes（9 台），而 Core Audio `DEVICE_STATEMASK_ALL (0x0F)` 额外枚举 Windows Audio Endpoint Builder 中记录的历史 `NotPresent` 与 `Disabled` 逻辑端点（37 个） | Ch08.2 `默认播放端点=扬声器 (HECATE G1500 BAR)`、`默认录音端点=麦克风 (HECATE G1500 BAR)`、`[逻辑音频端点] (37)`（Render 25 / Capture 12 各状态计数 100% 一致） | **`PASS`** |
-| **E05 (a) USB 主控制器数量核对** | `independent_e05_usb_topology_probe.ps1` (`Win32_USBController`) | [e05_usb_topology_independent_sanitized.json](audit_r3_evidence/e05_usb_topology_independent_sanitized.json) (`5,417` B, SHA-256 `45502395...`)：`usb_controllers_count=4` | Ch06.2 `主控制器=4` | **`PASS`** |
-| **E05 (b) USB 设备数量核对（不含 Hub）** | `independent_e05_usb_topology_probe.ps1` (`USB\*` 排除 Ctrl/Hub) | `usb_devices_excl_hubs_count=13` | Ch06.2 `USB 设备=13` | **`PASS`** |
-| **E05 (c) USB Hub/RootHub 数量核对** | `independent_e05_usb_topology_probe.ps1` (`Win32_USBHub`) | `usb_hubs_count=13`（Ch06.2 Hub 段为 `14`，多出 `- [Hub] USB 大容量存储设备 \| VID_24A9&PID_205A`；无独立一致来源证实 Hub 计数为 14） | Ch06.2 `集线器/RootHub=14` | **`NOT VERIFIED`** |
+| **E05 (a) USB 主控制器数量核对** | `independent_e05_usb_topology_probe.ps1` (`Win32_USBController`) | [e05_usb_topology_independent_sanitized.json](audit_r3_evidence/e05_usb_topology_independent_sanitized.json) (`6,951` B, SHA-256 `d181a482...`)：`self_tests.all_self_tests_passed=true`（3 类正反自测全过）；`usb_controllers_count=4` | Ch06.2 `主控制器=4` | **`PASS`** |
+| **E05 (b) USB 设备数量核对（不含 Hub）** | `independent_e05_usb_topology_probe.ps1` (`USB\*` 排除 Ctrl/Hub) | `usb_devices_excl_hubs_count=13`，Ch06.2 解析记录数 `parsed_report_usb_records_count=13` | Ch06.2 `USB 设备=13` | **`PASS`** |
+| **E05 (c) USB Hub/RootHub 数量核对** | `independent_e05_usb_topology_probe.ps1` (`Win32_USBHub`) | `usb_hubs_count=13`（Ch06.2 Hub 段为 `14`，多出 `- [Hub] USB 大容量存储设备 \| VID_24A9&PID_205A`；无独立一致来源证实 14） | Ch06.2 `集线器/RootHub=14` | **`NOT VERIFIED`** |
 | **E05 (d) 抽样父节点存在性** | `DEVPKEY_Device_Parent` 前 8 台设备 | `sampled_devices_count=8`, `sampled_parent_present_count=8`（7 台 `UsbHubOrComposite` + 1 台 `RootHub` `USB Attached SCSI (UAS) 大容量存储设备`） | Ch06.2 对应 8 条均含非空 `Parent=` | **`PASS`** |
-| **E05 (e) 抽样父子关系 1-to-1 对应性** | `independent_e05_usb_topology_probe.ps1` (`ReportPairMatched`) | `sampled_report_pair_matched_count=8/8`（8 条 `ReportPairMatched=true`，且已按 Ch06.2 L1423-1454 核对 `InstanceId` 与紧随 `Parent=` 逐条 1-to-1 对应） | Ch06.2 `[USB 设备]` 前 8 条 `InstanceId` 与 `Parent=` 逐条吻合 | **`PASS`** |
+| **E05 (e) 抽样父子关系逐条记录 1-to-1 配对** | `independent_e05_usb_topology_probe.ps1` (`Parse-ReportUsbRecords` + `Match-SingleUsbRecord`) | `sampled_record_pair_matched_count=8/8`（逐条解析 `[USB 设备]` 记录并在同条目匹配 `DeviceName`+`InstanceId`+`Parent=`，8/8 `PairMatchResult=MATCH`） | Ch06.2 `[USB 设备]` 对应 8 条记录 `Parent=` 与独立查询 100% 一致 | **`PASS`** |
 | **E05 (f) 非抽样节点覆盖情况** | `independent_e05_usb_topology_probe.ps1` (`unsampled_devices_count`) | `unsampled_devices_count=5`（13 台 USB 设备中未抽样 5 台；全部 31 节点中未逐一独立核对部分） | Ch06.2 `已知父节点=31, 未知父节点=0`（未全量独立核对） | **`NOT VERIFIED`** |
 | **E06 电源方案与台式机无电池** | `powercfg /getactivescheme` + `Win32_Battery` + `SystemInformation.PowerStatus` | `8c5e7fda-e8bf-4a96-9a85-a6e23a8c635c (高性能)`；`Win32_Battery=0`；`PowerLineStatus=Online`、`NoSystemBattery` | Ch11 `高性能`、`8C5E7FDA-E8BF-4A96-9A85-A6E23A8C635C`、`ACOnline`、`无电池（不存在）`、`Success` | **`PASS`** |
 
@@ -120,7 +120,7 @@
 
 | 测试编号 | 等级 | 测试对象 | 测试环境 | 执行命令 / 步骤 | 预期结果 | 实际结果 | 判定 | 失败日志 | 证据路径 | 证据 SHA-256 | 执行时间 |
 | :--- | :---: | :--- | :--- | :--- | :--- | :--- | :---: | :--- | :--- | :--- | :--- |
-| `E05-01` | A/C | 控制器/设备/Hub 与父子拓扑独立核对（实机+Stub） | Win11 26300 | `independent_e05_usb_topology_probe.ps1` + `E05_UsbTopologyCollector_Builds_Roles...` | 6 项子检查全量独立对齐 | 6 项子检查明细：(a)主控 `4/4` PASS；(b)设备 `13/13` PASS；(c)Hub `13` vs 报告 `14` **`NOT VERIFIED`**；(d)抽样父存在 `8/8` PASS；(e)抽样 1-to-1 配对 `8/8` PASS；(f)非抽样 `5` 设备及全量未核对节点 **`NOT VERIFIED`** | **`NOT VERIFIED`** | 无 | `e05_usb_topology_independent_sanitized.json` & `StageECollectorsTests.cs` | `45502395...` | 2026-12-05 19:29 |
+| `E05-01` | A/C | 控制器/设备/Hub 与父子拓扑独立核对（实机+Stub） | Win11 26300 | R4 `independent_e05_usb_topology_probe.ps1` + `E05_UsbTopologyCollector_Builds_Roles...` | 6 项子检查全量独立对齐 | 3 类正反自测全过 (`all_self_tests_passed=true`)；6 项子检查：(a)主控 `4/4` PASS；(b)设备 `13/13` PASS；(c)Hub `13` vs `14` **`NOT VERIFIED`**；(d)抽样父存在 `8/8` PASS；(e)逐条记录 1-to-1 配对 `8/8` `MATCH` PASS；(f)非抽样 `5` 设备及未核对节点 **`NOT VERIFIED`** | **`NOT VERIFIED`** | 无 | `e05_usb_topology_independent_sanitized.json` & `StageECollectorsTests.cs` | `d181a482...` | 2026-12-05 20:04 |
 | `E05-02` | A/D | 父节点缺失记 `ParentUnknown` (`Mock/Stub`) | Win11 / .NET 10 | `E05_UsbTopologyCollector_Builds_Roles_And_Records_Unknown_Parent_Honestly` | `NodesWithUnknownParent >= 1` | Passed | **`PASS`** | 无 | `StageECollectorsTests.cs` | `019e2a83...` | 2026-12-05 18:45 |
 | `E05-03` | A/D | 任一查询超时记 Detached 并保留节点 (`Mock/Stub`) | Win11 / .NET 10 | `E05_Usb_Single_Query_Timeout...` | `PartialSuccess` + `CompletedWithDetachedCimWorker` | Passed | **`PASS`** | 无 | `StageEAuditRegressionTests.cs` | 见清单 | 2026-12-05 18:45 |
 | `E05-04` | D | 禁用/异常/断开 USB 状态保留 | — | 缺独立 E05 `Code=22/43` 用例 | 原样记录状态 | 未设独立测试用例 | **`NOT RUN`** | 无 | — | — | — |
@@ -151,8 +151,8 @@
    - **校验总和**：`32 + 2 + 0 + 0 + 11 + 4 = 49` 项。
 2. **便携 6 项独立拆分**：`PASS = 2`（`E-01`, `E-02`），`NOT RUN = 4`（`E-03`, `E-04`, `E-05`, `E-06`）。
 3. **本机全量构建、自动化回归与发布终验状态**：
-   - **本轮 (`TASK-0003-AUDIT-R3`) 未修改任何 C# 源码或 `.csproj`，故未重跑 `dotnet build` / `dotnet test` / `dotnet publish`，沿用父提交 `c0ece264e1641ec20ca0e6eb0d2983edea504b5b`（完全相同的 C# 代码树）经本机验证的最终基线结果**：
+   - **本轮 (`TASK-0003-AUDIT-R4`) 未修改任何 `src/` 或 `tests/` 代码与配置，故未重跑 `dotnet build` / `dotnet test` / `dotnet publish`，继续沿用 `c0ece264e1641ec20ca0e6eb0d2983edea504b5b`（完全相同的 C# 代码树）经本机实测确认的最终基线结果**：
      - `dotnet build .\WinDeviceInspector.sln -c Release`：Exit `0`（`0` Warnings / `0` Errors）
      - `dotnet test .\WinDeviceInspector.sln -c Release --logger "console;verbosity=normal"`：Exit `0`（**`39/39` Passed**：`Core.Tests 3/3`、`ReportingAndPersistence.Tests 11/11`、`Collectors.Tests 25/25`）
      - `dotnet publish src\WinDeviceInspector.App\WinDeviceInspector.App.csproj -p:PublishProfile=PortableWinX64`：Exit `0`（`WinDeviceInspector.exe` = `65,099,727` Bytes / SHA-256 `d7b22c229a712fc716f811422c5104211b2bf8f8a63ba0459f788306dadf020a`，未入库）
-4. **Git 历史隐私处置说明**：如 [TASK-0003_AUDIT_R2_Git历史隐私暴露风险说明.md](TASK-0003_AUDIT_R2_Git历史隐私暴露风险说明.md) 所述（本轮保持原样未改），已清理当前分支树内 `stageE_delivery_docs/live_evidence/` 且未改写历史，**待项目负责人明确批准方案 A（改 Private）、方案 B（`filter-repo` 重写历史）或方案 C（接受现状仅保新树洁净）**。
+4. **Git 历史隐私处置说明**：如 R4 更新后的 [TASK-0003_AUDIT_R2_Git历史隐私暴露风险说明.md](TASK-0003_AUDIT_R2_Git历史隐私暴露风险说明.md) 所述，当前公开分支 `delivery/TASK-0002-StageD-R1` 与 `delivery/TASK-0003-StageE-Expanded` 当前树均已清理全部未脱敏原始报告（均未改写历史），**旧提交历史对象仍待项目负责人明确批准方案 A（改 Private）、方案 B（`filter-repo` 重写历史）或方案 C（接受现状仅保新树洁净）**。

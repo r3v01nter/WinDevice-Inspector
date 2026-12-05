@@ -1,78 +1,94 @@
 {
+    "self_tests":  {
+                       "case1_correct_pair_matches":  true,
+                       "case2_cross_record_parent_is_mismatch":  true,
+                       "case3_missing_parent_is_unknown_mismatch":  true,
+                       "all_self_tests_passed":  true
+                   },
     "summary":  {
                     "usb_controllers_count":  4,
                     "usb_hubs_count":  13,
                     "usb_devices_excl_hubs_count":  13,
+                    "parsed_report_usb_records_count":  13,
                     "sampled_devices_count":  8,
                     "sampled_parent_present_count":  8,
-                    "sampled_report_pair_matched_count":  8,
+                    "sampled_record_pair_matched_count":  8,
                     "unsampled_devices_count":  5,
+                    "hub_count_verdict":  "NOT VERIFIED (independent 13 vs report 14)",
                     "unsampled_verdict":  "NOT VERIFIED (unsampled nodes not independently checked)"
                 },
     "sampled_topology":  [
                              {
                                  "DeviceName":  "USB 输入设备",
                                  "SanitizedDeviceId":  "USB\\VID_258A\u0026PID_00DE\u0026MI_00\\\u003cREDACTED_INSTANCE\u003e",
-                                 "SanitizedParentId":  "USB\\VID_258A\u0026PID_00DE\\\u003cREDACTED_INSTANCE\u003e",
+                                 "IndependentSanitizedParentId":  "USB\\VID_258A\u0026PID_00DE\\\u003cREDACTED_INSTANCE\u003e",
+                                 "ReportSanitizedParentId":  "USB\\VID_258A\u0026PID_00DE\\\u003cREDACTED_INSTANCE\u003e",
                                  "ParentRole":  "UsbHubOrComposite",
                                  "Source":  "Get-PnpDeviceProperty(DEVPKEY_Device_Parent)",
-                                 "ReportPairMatched":  true
+                                 "PairMatchResult":  "MATCH"
                              },
                              {
                                  "DeviceName":  "USB 输入设备",
                                  "SanitizedDeviceId":  "USB\\VID_391D\u0026PID_1A23\u0026MI_02\\\u003cREDACTED_INSTANCE\u003e",
-                                 "SanitizedParentId":  "USB\\VID_391D\u0026PID_1A23\\\u003cREDACTED_INSTANCE\u003e",
+                                 "IndependentSanitizedParentId":  "USB\\VID_391D\u0026PID_1A23\\\u003cREDACTED_INSTANCE\u003e",
+                                 "ReportSanitizedParentId":  "USB\\VID_391D\u0026PID_1A23\\\u003cREDACTED_INSTANCE\u003e",
                                  "ParentRole":  "UsbHubOrComposite",
                                  "Source":  "Get-PnpDeviceProperty(DEVPKEY_Device_Parent)",
-                                 "ReportPairMatched":  true
+                                 "PairMatchResult":  "MATCH"
                              },
                              {
                                  "DeviceName":  "USB 输入设备",
                                  "SanitizedDeviceId":  "USB\\VID_391D\u0026PID_1A23\u0026MI_01\\\u003cREDACTED_INSTANCE\u003e",
-                                 "SanitizedParentId":  "USB\\VID_391D\u0026PID_1A23\\\u003cREDACTED_INSTANCE\u003e",
+                                 "IndependentSanitizedParentId":  "USB\\VID_391D\u0026PID_1A23\\\u003cREDACTED_INSTANCE\u003e",
+                                 "ReportSanitizedParentId":  "USB\\VID_391D\u0026PID_1A23\\\u003cREDACTED_INSTANCE\u003e",
                                  "ParentRole":  "UsbHubOrComposite",
                                  "Source":  "Get-PnpDeviceProperty(DEVPKEY_Device_Parent)",
-                                 "ReportPairMatched":  true
+                                 "PairMatchResult":  "MATCH"
                              },
                              {
                                  "DeviceName":  "USB 输入设备",
                                  "SanitizedDeviceId":  "USB\\VID_391D\u0026PID_1A23\u0026MI_00\\\u003cREDACTED_INSTANCE\u003e",
-                                 "SanitizedParentId":  "USB\\VID_391D\u0026PID_1A23\\\u003cREDACTED_INSTANCE\u003e",
+                                 "IndependentSanitizedParentId":  "USB\\VID_391D\u0026PID_1A23\\\u003cREDACTED_INSTANCE\u003e",
+                                 "ReportSanitizedParentId":  "USB\\VID_391D\u0026PID_1A23\\\u003cREDACTED_INSTANCE\u003e",
                                  "ParentRole":  "UsbHubOrComposite",
                                  "Source":  "Get-PnpDeviceProperty(DEVPKEY_Device_Parent)",
-                                 "ReportPairMatched":  true
+                                 "PairMatchResult":  "MATCH"
                              },
                              {
                                  "DeviceName":  "USB Attached SCSI (UAS) 大容量存储设备",
                                  "SanitizedDeviceId":  "USB\\VID_1000\u0026PID_6711\\\u003cREDACTED_INSTANCE\u003e",
-                                 "SanitizedParentId":  "USB\\ROOT_HUB30\\\u003cREDACTED_INSTANCE\u003e",
+                                 "IndependentSanitizedParentId":  "USB\\ROOT_HUB30\\\u003cREDACTED_INSTANCE\u003e",
+                                 "ReportSanitizedParentId":  "USB\\ROOT_HUB30\\\u003cREDACTED_INSTANCE\u003e",
                                  "ParentRole":  "RootHub",
                                  "Source":  "Get-PnpDeviceProperty(DEVPKEY_Device_Parent)",
-                                 "ReportPairMatched":  true
+                                 "PairMatchResult":  "MATCH"
                              },
                              {
                                  "DeviceName":  "USB 输入设备",
                                  "SanitizedDeviceId":  "USB\\VID_258A\u0026PID_00DE\u0026MI_01\\\u003cREDACTED_INSTANCE\u003e",
-                                 "SanitizedParentId":  "USB\\VID_258A\u0026PID_00DE\\\u003cREDACTED_INSTANCE\u003e",
+                                 "IndependentSanitizedParentId":  "USB\\VID_258A\u0026PID_00DE\\\u003cREDACTED_INSTANCE\u003e",
+                                 "ReportSanitizedParentId":  "USB\\VID_258A\u0026PID_00DE\\\u003cREDACTED_INSTANCE\u003e",
                                  "ParentRole":  "UsbHubOrComposite",
                                  "Source":  "Get-PnpDeviceProperty(DEVPKEY_Device_Parent)",
-                                 "ReportPairMatched":  true
+                                 "PairMatchResult":  "MATCH"
                              },
                              {
                                  "DeviceName":  "USB 输入设备",
                                  "SanitizedDeviceId":  "USB\\VID_0E6A\u0026PID_0110\u0026MI_03\\\u003cREDACTED_INSTANCE\u003e",
-                                 "SanitizedParentId":  "USB\\VID_0E6A\u0026PID_0110\\\u003cREDACTED_INSTANCE\u003e",
+                                 "IndependentSanitizedParentId":  "USB\\VID_0E6A\u0026PID_0110\\\u003cREDACTED_INSTANCE\u003e",
+                                 "ReportSanitizedParentId":  "USB\\VID_0E6A\u0026PID_0110\\\u003cREDACTED_INSTANCE\u003e",
                                  "ParentRole":  "UsbHubOrComposite",
                                  "Source":  "Get-PnpDeviceProperty(DEVPKEY_Device_Parent)",
-                                 "ReportPairMatched":  true
+                                 "PairMatchResult":  "MATCH"
                              },
                              {
                                  "DeviceName":  "HECATE Co-Installer Audio",
                                  "SanitizedDeviceId":  "USB\\VID_35BB\u0026PID_B001\u0026MI_03\\\u003cREDACTED_INSTANCE\u003e",
-                                 "SanitizedParentId":  "USB\\VID_35BB\u0026PID_B001\\\u003cREDACTED_INSTANCE\u003e",
+                                 "IndependentSanitizedParentId":  "USB\\VID_35BB\u0026PID_B001\\\u003cREDACTED_INSTANCE\u003e",
+                                 "ReportSanitizedParentId":  "USB\\VID_35BB\u0026PID_B001\\\u003cREDACTED_INSTANCE\u003e",
                                  "ParentRole":  "UsbHubOrComposite",
                                  "Source":  "Get-PnpDeviceProperty(DEVPKEY_Device_Parent)",
-                                 "ReportPairMatched":  true
+                                 "PairMatchResult":  "MATCH"
                              }
                          ]
 }

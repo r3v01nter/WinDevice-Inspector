@@ -1,9 +1,13 @@
 {
   "overall_verdict": "PASS",
-  "raw_bytes": null,
-  "raw_sha256": null,
+  "raw_reference_provided": true,
+  "raw_bytes": 194850,
+  "raw_sha256": "fdf68f11b0f2005e394a3a2e4dd9de304e7df4b489e421d51d2a50f09cfad059",
+  "raw_line_count": 1639,
   "sanitized_bytes": 190917,
   "sanitized_sha256": "13ca38067a6bf9054da12d80abc3b047a967e1fc6c18384a606600b2a3b42541",
+  "sanitized_line_count": 1639,
+  "chapter_order_equal": true,
   "checks": {
     "utf8_bom": {
       "classification": "Format",
@@ -24,7 +28,7 @@
       "verdict": "PASS",
       "hit_count": 0,
       "sample_hits": [],
-      "note": "lines=1639, chapters=28"
+      "note": "raw_lines=1639, sanitized_lines=1639, chapters=28, chapter_order_equal=True, bom_equal=True, boundaries_ok=True"
     },
     "hardware_and_diagnostic_preservation": {
       "classification": "DiagnosticValue",
@@ -94,7 +98,7 @@
       "verdict": "PASS",
       "hit_count": 0,
       "sample_hits": [],
-      "note": "Distinguishes driver/OS version numbers; ambiguous matches marked MANUAL_REVIEW."
+      "note": "Token-level check: only skips 4-part numbers directly attached to version/driver labels; ambiguous matches marked MANUAL_REVIEW."
     },
     "residual_personal_filenames": {
       "classification": "PotentialPII",
