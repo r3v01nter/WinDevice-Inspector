@@ -17,5 +17,6 @@
 | `tests/WinDeviceInspector.Collectors.Tests/WinDeviceInspector.Collectors.Tests.csproj` | 961 | `91c5679dd32383ce81c01abe83d12bc61c8ae28e7a2ec91541cc78711a1d99be` |
 | `tests/WinDeviceInspector.ReportingAndPersistence.Tests/TxtAndPortableStoreTests.cs` | 18526 | `7f7cb640f3c138b91665211e5fa068605d44be18d6ce7481969207c708a75449` |
 | `stageD_delivery_docs/TASK-0002_StageD_R1_进度与实机验收回执.md` | 5371 | `9aca51bec26255d1a67b12c6d8f4219dae047babfa82d9e28ab4555ade569140` |
-| `stageD_delivery_docs/usb_acceptance_evidence/WDI_全面扫描_DESKTOP-H8FIMHM_20261204_213359_077_65a9056e.txt` | 8987 | `877147c2e729f2c0a88fe1d409f1d858a1cfeed11b6636c15be66454ad4b2195` |
 | `stageD_delivery_docs/TASK-0002_StageD_R1_最终技术复核与收尾回执.md` | 7632 | `c88c9c0cdd292dfafd61c0b5cbd66fa099091f3a4c33e10743da23d7d08f616e` |
+
+> **隐私清理说明（TASK-0003-AUDIT-R4）**：原公开树条目 `stageD_delivery_docs/usb_acceptance_evidence/WDI_全面扫描_DESKTOP-H8FIMHM_20261204_213359_077_65a9056e.txt` 已通过常规 `git rm` 从当前公开分支树移除；该原始 U 盘实机扫描报告仅于本地仓库外原字节留存（`8,987` Bytes，SHA-256 `877147c2e729f2c0a88fe1d409f1d858a1cfeed11b6636c15be66454ad4b2195`），未改写 Git 历史。
