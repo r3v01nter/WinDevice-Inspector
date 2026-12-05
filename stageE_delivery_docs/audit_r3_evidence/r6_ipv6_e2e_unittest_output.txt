@@ -1,0 +1,18 @@
+test_e2e_01_single_ipv6_passes (__main__.TestIpv6AndIpv4AuditR6.test_e2e_01_single_ipv6_passes) ... ok
+test_e2e_02_multiple_distinct_ipv6_all_redacted (__main__.TestIpv6AndIpv4AuditR6.test_e2e_02_multiple_distinct_ipv6_all_redacted) ... ok
+test_e2e_03_duplicate_ipv6_occurrences_all_tracked_and_redacted (__main__.TestIpv6AndIpv4AuditR6.test_e2e_03_duplicate_ipv6_occurrences_all_tracked_and_redacted) ... ok
+test_e2e_04_deliberate_missed_redaction_blocks_pass_with_fail (__main__.TestIpv6AndIpv4AuditR6.test_e2e_04_deliberate_missed_redaction_blocks_pass_with_fail) ... ok
+test_e2e_05_residual_ipv6_blocks_pass_with_fail (__main__.TestIpv6AndIpv4AuditR6.test_e2e_05_residual_ipv6_blocks_pass_with_fail) ... ok
+test_e2e_06_malformed_ipv6_candidate_triggers_manual_review (__main__.TestIpv6AndIpv4AuditR6.test_e2e_06_malformed_ipv6_candidate_triggers_manual_review) ... ok
+test_e2e_09_mixed_datetime_version_and_ipv6_preserves_non_pii (__main__.TestIpv6AndIpv4AuditR6.test_e2e_09_mixed_datetime_version_and_ipv6_preserves_non_pii) ... ok
+test_e2e_10_negative_non_ipv6_forms_no_false_positive (__main__.TestIpv6AndIpv4AuditR6.test_e2e_10_negative_non_ipv6_forms_no_false_positive) ... ok
+test_e2e_11_verify_only_without_raw_ref_returns_exit_2_not_verified (__main__.TestIpv6AndIpv4AuditR6.test_e2e_11_verify_only_without_raw_ref_returns_exit_2_not_verified) ... ok
+test_e2e_12_zero_ipv6_in_raw_records_zero_honestly (__main__.TestIpv6AndIpv4AuditR6.test_e2e_12_zero_ipv6_in_raw_records_zero_honestly) ... ok
+test_ipv4_regression_version_vs_stray_ip_on_same_line (__main__.TestIpv6AndIpv4AuditR6.test_ipv4_regression_version_vs_stray_ip_on_same_line) ... ok
+test_r5_positive_all_8_ipv6_forms (__main__.TestIpv6AndIpv4AuditR6.test_r5_positive_all_8_ipv6_forms) ... ok
+test_r6_punctuation_boundaries (__main__.TestIpv6AndIpv4AuditR6.test_r6_punctuation_boundaries) ... ok
+
+----------------------------------------------------------------------
+Ran 13 tests in 0.136s
+
+OK

@@ -1,11 +1,13 @@
 #!/usr/bin/env python3
 """
-Rule-based WinDevice-Inspector TXT report sanitizer & independent verifier (TASK-0003-AUDIT-R5).
-- IPv6 detection uses Python stdlib `ipaddress.IPv6Address` paired with boundary-aware candidate extraction
-  (detector version: R5-ipaddress-v1), covering full, compressed, loopback (::1), unspecified (::),
-  link-local (fe80::1), global unicast, zone-ID (fe80::1%12 / fe80::1%Ethernet), and IPv4-mapped (::ffff:192.0.2.1).
-- Preserves timestamps, datetimes, driver/OS version numbers, MAC rules, and standard public GUIDs.
-- Supports --verify-only with --raw-reference (read-only) and returns NOT VERIFIED (exit 2) if --raw-reference is omitted.
+Rule-based WinDevice-Inspector TXT report sanitizer & independent verifier (TASK-0003-AUDIT-R6).
+Detector version: R6-ipaddress-v2
+- R5-01 fix: Mandatory line-level occurrence-by-occurrence IPv6 completeness closure comparing raw vs sanitized
+  (raw_found_count, raw_unique_count, redacted_count, residual_count, unprocessed_count, manual_review_count,
+  line_trace). Any missed redaction (unprocessed_count > 0) or residual IPv6 blocks PASS with FAIL.
+- R5-02 fix: Punctuation boundary trimming on IPv6 candidates (strips trailing . , ; : ) ] } while preserving
+  internal dots in IPv4-mapped IPv6 such as ::ffff:192.0.2.1.).
+- Without --raw-reference in --verify-only mode, both line_and_chapter_integrity and ipv6 completeness return NOT VERIFIED (exit 2).
 """
 
 import argparse
@@ -15,7 +17,7 @@ import json
 import re
 from pathlib import Path
 
-IPV6_DETECTOR_VERSION = "R5-ipaddress-v1"
+IPV6_DETECTOR_VERSION = "R6-ipaddress-v2"
 
 KNOWN_PUBLIC_GUIDS = {
     "381B4222-F694-41F0-9685-FF5BB260DF2E",  # Balanced
@@ -50,14 +52,14 @@ IPV4_RE = re.compile(r"\b(?:(?:25[0-5]|2[0-4]\d|1?\d?\d)\.){3}(?:25[0-5]|2[0-4]\
 TIME_ONLY_RE = re.compile(r"^\d{1,2}:\d{2}:\d{2}(?:\.\d+)?$")
 ZONE_ID_RE = re.compile(r"^[A-Za-z0-9._-]+$")
 
-# Candidate extractor for IPv6 (supports ::, ::1, fe80::1, fe80::1%12, fe80::1%Ethernet, ::ffff:192.0.2.1, [::1])
+# Candidate extractor for IPv6 (optionally wrapped in [...] or followed by sentence punctuation trimmed later)
 IPV6_CANDIDATE_RE = re.compile(
     r"(?<![A-Za-z0-9_:/\\])"
     r"(\[)?([0-9A-Fa-f:.]{2,}(?:%[A-Za-z0-9._-]+)?)(\])?"
     r"(?![A-Za-z0-9_:%/\\])"
 )
 
-# Suspicious multi-colon token that fails IPv6Address parsing (for MANUAL_REVIEW, excludes timestamps/MAC/GUID/C++)
+# Suspicious multi-colon token that fails IPv6Address parsing (for MANUAL_REVIEW)
 SUSPICIOUS_IPV6_LIKE_RE = re.compile(
     r"(?<![A-Za-z0-9_:/\\])([0-9A-Za-z:.]{3,}(?:%[A-Za-z0-9._-]+)?)(?![A-Za-z0-9_:%/\\])"
 )
@@ -84,6 +86,20 @@ LOCAL_IP_PREFIX_RE = re.compile(
     r"(?:IPv4|IP\s*Address|IP地址|Gateway|网关|DNS|HostIP)\s*[:=]\s*$",
     re.IGNORECASE,
 )
+
+
+def strip_trailing_sentence_punct(token: str) -> tuple[str, int]:
+    """
+    Strip ONLY trailing sentence punctuation (e.g. '.' ',' ';') from the end of a candidate token
+    while preserving internal IPv4 dots (e.g. '::ffff:192.0.2.1.' -> '::ffff:192.0.2.1', trimmed=1).
+    Does NOT strip trailing '::' (valid unspecified/compressed IPv6 ending).
+    """
+    trimmed = 0
+    out = token
+    while out and out[-1] in ".,;":
+        out = out[:-1]
+        trimmed += 1
+    return out, trimmed
 
 
 def classify_ipv6(token: str) -> tuple[bool, str | None]:
@@ -125,15 +141,19 @@ def classify_ipv6(token: str) -> tuple[bool, str | None]:
 
 
 def find_ipv6_matches_in_line(line: str) -> list[dict]:
-    """Return all valid IPv6 spans in a single line using ipaddress.IPv6Address."""
+    """Return all valid IPv6 spans in a single line using ipaddress.IPv6Address with punctuation boundary handling."""
     matches = []
     for m in IPV6_CANDIDATE_RE.finditer(line):
-        open_b, core, close_b = m.group(1), m.group(2), m.group(3)
-        # Reject mismatched brackets
-        if bool(open_b) != bool(close_b):
-            start, end = m.start(2), m.end(2)
-        else:
+        open_b, raw_core, close_b = m.group(1), m.group(2), m.group(3)
+        core, trimmed = strip_trailing_sentence_punct(raw_core)
+        if not core:
+            continue
+        has_balanced_brackets = bool(open_b) and bool(close_b) and trimmed == 0
+        if has_balanced_brackets:
             start, end = m.start(0), m.end(0)
+        else:
+            start = m.start(2)
+            end = m.end(2) - trimmed
         ok, subtype = classify_ipv6(core)
         if ok:
             matches.append({
@@ -150,15 +170,15 @@ def find_ambiguous_ipv6_candidates(line: str, valid_spans: list[tuple[int, int]]
     """Flag malformed/ambiguous IPv6-like tokens (e.g. fe80::zzzz or 2001:db8:::1) for MANUAL_REVIEW."""
     ambiguous = []
     for m in SUSPICIOUS_IPV6_LIKE_RE.finditer(line):
-        tok = m.group(1)
+        raw_tok = m.group(1)
+        tok, trimmed = strip_trailing_sentence_punct(raw_tok)
         if "::" not in tok:
             continue
-        # Skip if overlapping a valid IPv6 span or known safe tokens
-        if any(not (m.end() <= s or m.start() >= e) for s, e in valid_spans):
+        tok_start, tok_end = m.start(1), m.end(1) - trimmed
+        if any(not (tok_end <= s or tok_start >= e) for s, e in valid_spans):
             continue
         if tok in ("<REDACTED_IPV6>",):
             continue
-        # Must look like a malformed IPv6 attempt (hex/digits + ::) rather than normal prose
         if re.search(r"[0-9A-Fa-f]", tok):
             ambiguous.append({"value": tok})
     return ambiguous
@@ -214,7 +234,7 @@ def sanitize_text(text: str, extra_hostnames: list[str], extra_usernames: list[s
     out = MAC_RE.sub("<REDACTED_MAC>", out)
 
     # Redact IPv6 BEFORE IPv4 so IPv4-mapped IPv6 (::ffff:192.0.2.1) and zone IDs (fe80::1%Ethernet)
-    # are removed atomically without leaving embedded IPv4 or zone fragments!
+    # are removed atomically without leaving embedded IPv4 or zone fragments.
     sep = "\r\n" if "\r\n" in out else "\n"
     redacted_lines = []
     for line in out.split(sep):
@@ -248,11 +268,11 @@ def verify_independently(raw_bytes: bytes | None, san_bytes: bytes, extra_hostna
     san_has_boundaries = ("WinDevice-Inspector" in san_text) and ("报告结束" in san_text or "End of Report" in san_text)
 
     raw_sha = None
+    raw_lines = None
     raw_line_count = None
     raw_chapters = None
     raw_has_bom = None
     chapter_order_equal = None
-    raw_ipv6_found = 0
     raw_ipv4_found = 0
 
     if raw_bytes is not None:
@@ -264,7 +284,6 @@ def verify_independently(raw_bytes: bytes | None, san_bytes: bytes, extra_hostna
         raw_chapters = re.findall(r"^\[(\d{2})\] ", raw_text, re.MULTILINE)
         chapter_order_equal = (raw_chapters == san_chapters)
         for rl in raw_lines:
-            raw_ipv6_found += len(find_ipv6_matches_in_line(rl))
             for m in IPV4_RE.finditer(rl):
                 prefix = rl[max(0, m.start() - 48):m.start()]
                 if LOCAL_IP_PREFIX_RE.search(prefix):
@@ -276,6 +295,13 @@ def verify_independently(raw_bytes: bytes | None, san_bytes: bytes, extra_hostna
     ipv4_manual_hits = []
     ipv6_fail_hits = []
     ipv6_manual_hits = []
+    ipv6_unprocessed_hits = []
+    ipv6_line_trace = []
+    raw_ipv6_found = 0
+    raw_ipv6_unique: set[str] = set()
+    ipv6_redacted_count = 0
+    ipv6_unprocessed_count = 0
+
     pnp_hits = []
     ssid_hits = []
     user_ai_hits = []
@@ -286,6 +312,7 @@ def verify_independently(raw_bytes: bytes | None, san_bytes: bytes, extra_hostna
     host_user_hits = []
 
     sensitive_names = [x for x in (extra_hostnames + extra_usernames) if x]
+    line_aligned = raw_lines is not None and len(raw_lines) == len(lines)
 
     for idx, line in enumerate(lines, start=1):
         for s in sensitive_names:
@@ -309,17 +336,56 @@ def verify_independently(raw_bytes: bytes | None, san_bytes: bytes, extra_hostna
         for m in MAC_RE.finditer(line):
             mac_hits.append({"line": idx, "value": m.group(0)})
 
-        # Independent IPv6 detection via stdlib ipaddress.IPv6Address
-        v6_found = find_ipv6_matches_in_line(line)
-        v6_spans = [(x["start"], x["end"]) for x in v6_found]
-        for x in v6_found:
+        # Independent IPv6 detection & line-level completeness closure (R5-01)
+        v6_san = find_ipv6_matches_in_line(line)
+        v6_san_spans = [(x["start"], x["end"]) for x in v6_san]
+        for x in v6_san:
             ipv6_fail_hits.append({"line": idx, "value": x["value"], "subtype": x["subtype"]})
-        for amb in find_ambiguous_ipv6_candidates(line, v6_spans):
-            ipv6_manual_hits.append({"line": idx, "value": amb["value"]})
+        amb_san = find_ambiguous_ipv6_candidates(line, v6_san_spans)
+        for amb in amb_san:
+            ipv6_manual_hits.append({"line": idx, "value": amb["value"], "source": "sanitized"})
 
-        # Token-level IPv4 check (skipping spans already counted inside IPv4-mapped IPv6)
+        if line_aligned:
+            rl = raw_lines[idx - 1]
+            v6_raw = find_ipv6_matches_in_line(rl)
+            v6_raw_spans = [(x["start"], x["end"]) for x in v6_raw]
+            amb_raw = find_ambiguous_ipv6_candidates(rl, v6_raw_spans)
+            for amb in amb_raw:
+                if not any(h["line"] == idx and h["value"] == amb["value"] for h in ipv6_manual_hits):
+                    ipv6_manual_hits.append({"line": idx, "value": amb["value"], "source": "raw"})
+
+            k_raw = len(v6_raw)
+            if k_raw > 0:
+                raw_ipv6_found += k_raw
+                for item in v6_raw:
+                    raw_ipv6_unique.add(item["value"].lower())
+
+                net_redacted = max(0, line.count("<REDACTED_IPV6>") - rl.count("<REDACTED_IPV6>"))
+                credited_redacted = min(k_raw, net_redacted)
+                ipv6_redacted_count += credited_redacted
+                line_unprocessed = max(0, k_raw - net_redacted)
+                ipv6_unprocessed_count += line_unprocessed
+
+                status_tag = "COMPLETE" if (line_unprocessed == 0 and len(v6_san) == 0) else "INCOMPLETE_OR_RESIDUAL"
+                ipv6_line_trace.append({
+                    "line": idx,
+                    "raw_occurrences": k_raw,
+                    "redacted_occurrences": credited_redacted,
+                    "residual_occurrences": len(v6_san),
+                    "unprocessed_occurrences": line_unprocessed,
+                    "status": status_tag,
+                })
+                if line_unprocessed > 0:
+                    ipv6_unprocessed_hits.append({
+                        "line": idx,
+                        "raw_occurrences": k_raw,
+                        "redacted_occurrences": net_redacted,
+                        "unprocessed_occurrences": line_unprocessed,
+                    })
+
+        # Token-level IPv4 check (skipping spans already inside IPv4-mapped IPv6)
         for m in IPV4_RE.finditer(line):
-            if any(not (m.end() <= s or m.start() >= e) for s, e in v6_spans):
+            if any(not (m.end() <= s or m.start() >= e) for s, e in v6_san_spans):
                 continue
             prefix = line[max(0, m.start() - 48):m.start()]
             if LOCAL_IP_PREFIX_RE.search(prefix):
@@ -348,6 +414,16 @@ def verify_independently(raw_bytes: bytes | None, san_bytes: bytes, extra_hostna
         for m in re.finditer(r"\b[\w\-]+\.(?:docx|xlsx|pdf|pptx|jpg|png|zip|rar|7z|py|ps1)\b", line, re.IGNORECASE):
             personal_file_hits.append({"line": idx, "value": m.group(0)})
 
+    # If raw_lines exists but line count mismatched, still count raw_ipv6_found honestly
+    if raw_lines is not None and not line_aligned:
+        for rl in raw_lines:
+            v6_raw = find_ipv6_matches_in_line(rl)
+            raw_ipv6_found += len(v6_raw)
+            for item in v6_raw:
+                raw_ipv6_unique.add(item["value"].lower())
+        ipv6_redacted_count = san_text.count("<REDACTED_IPV6>")
+        ipv6_unprocessed_count = max(0, raw_ipv6_found - ipv6_redacted_count)
+
     has_diag_fields = any(k in san_text for k in ("Win32_VideoController", "CIMv2", "Success", "成功"))
 
     if raw_bytes is None:
@@ -364,15 +440,32 @@ def verify_independently(raw_bytes: bytes | None, san_bytes: bytes, extra_hostna
         integrity_verdict = "PASS" if ok_integrity else "FAIL"
         integrity_note = f"raw_lines={raw_line_count}, sanitized_lines={len(lines)}, chapters={len(san_chapters)}, chapter_order_equal={chapter_order_equal}, bom_equal={raw_has_bom == has_bom}, boundaries_ok={san_has_boundaries}"
 
-    ipv6_redacted_count = san_text.count("<REDACTED_IPV6>")
-    ipv4_verdict = "FAIL" if ipv4_fail_hits else ("MANUAL_REVIEW" if ipv4_manual_hits else "PASS")
-    ipv6_verdict = "FAIL" if ipv6_fail_hits else ("MANUAL_REVIEW" if ipv6_manual_hits else "PASS")
+    # Strict IPv6 verdict rules (R5-01)
+    if ipv6_fail_hits:
+        ipv6_verdict = "FAIL"
+    elif raw_bytes is None:
+        ipv6_verdict = "NOT VERIFIED"
+    elif not line_aligned or ipv6_unprocessed_count > 0:
+        ipv6_verdict = "FAIL"
+    elif ipv6_manual_hits:
+        ipv6_verdict = "MANUAL_REVIEW"
+    else:
+        ipv6_verdict = "PASS"
 
-    ipv6_note = (
-        "Real report contained 0 IPv6 addresses (0 found, 0 redacted, 0 residual; IPv6 redaction capability verified separately via unit test suite)."
-        if raw_bytes is not None and raw_ipv6_found == 0 and ipv6_redacted_count == 0 and not ipv6_fail_hits
-        else f"detector={IPV6_DETECTOR_VERSION}, raw_found={raw_ipv6_found if raw_bytes is not None else 'N/A'}, redacted_tokens={ipv6_redacted_count}, residual={len(ipv6_fail_hits)}, manual_review={len(ipv6_manual_hits)}"
-    )
+    ipv4_verdict = "FAIL" if ipv4_fail_hits else ("MANUAL_REVIEW" if ipv4_manual_hits else "PASS")
+
+    if raw_bytes is None:
+        ipv6_note = "No --raw-reference provided; residual IPv6 scan ran on sanitized file only, raw-to-sanitized completeness is NOT VERIFIED."
+    elif raw_ipv6_found == 0 and ipv6_redacted_count == 0 and not ipv6_fail_hits and not ipv6_manual_hits:
+        ipv6_note = "Real report contained 0 IPv6 addresses (raw_found=0, redacted=0, residual=0, unprocessed=0; IPv6 redaction capability verified separately via end-to-end unit test suite)."
+    else:
+        ipv6_note = (
+            f"detector={IPV6_DETECTOR_VERSION}, raw_found={raw_ipv6_found} (unique={len(raw_ipv6_unique)}), "
+            f"redacted={ipv6_redacted_count}, residual={len(ipv6_fail_hits)}, "
+            f"unprocessed={ipv6_unprocessed_count}, manual_review={len(ipv6_manual_hits)}"
+        )
+
+    ipv6_combined_hits = ipv6_fail_hits + ipv6_unprocessed_hits + ipv6_manual_hits
 
     checks = {
         "utf8_bom": make_check("Format", "PASS" if has_bom else "FAIL", [] if has_bom else [{"line": 1, "issue": "Missing UTF-8 BOM"}]),
@@ -396,7 +489,7 @@ def verify_independently(raw_bytes: bytes | None, san_bytes: bytes, extra_hostna
         "residual_ipv6_addresses": make_check(
             "NetworkPII",
             ipv6_verdict,
-            ipv6_fail_hits if ipv6_fail_hits else ipv6_manual_hits,
+            ipv6_combined_hits,
             note=ipv6_note
         ),
         "residual_personal_filenames": make_check(
@@ -430,6 +523,7 @@ def verify_independently(raw_bytes: bytes | None, san_bytes: bytes, extra_hostna
         "sanitized_line_count": len(lines),
         "raw_reference_comparison": {
             "verdict": integrity_verdict,
+            "line_aligned": line_aligned,
             "chapter_order_equal": chapter_order_equal,
             "bom_equal": (raw_has_bom == has_bom) if raw_bytes is not None else None,
         },
@@ -443,9 +537,12 @@ def verify_independently(raw_bytes: bytes | None, san_bytes: bytes, extra_hostna
         "ipv6_detection": {
             "verdict": ipv6_verdict,
             "raw_found_count": raw_ipv6_found if raw_bytes is not None else None,
-            "redacted_count": ipv6_redacted_count,
+            "raw_unique_count": len(raw_ipv6_unique) if raw_bytes is not None else None,
+            "redacted_count": ipv6_redacted_count if raw_bytes is not None else san_text.count("<REDACTED_IPV6>"),
             "residual_count": len(ipv6_fail_hits),
+            "unprocessed_count": ipv6_unprocessed_count if raw_bytes is not None else None,
             "manual_review_count": len(ipv6_manual_hits),
+            "line_trace": ipv6_line_trace[:25],
             "note": ipv6_note,
         },
         "manual_review_total_count": manual_review_total,
@@ -456,7 +553,7 @@ def verify_independently(raw_bytes: bytes | None, san_bytes: bytes, extra_hostna
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--input", help="Path to untouched local raw report (for sanitize+verify)")
-    ap.add_argument("--raw-reference", help="Read-only local raw report path for --verify-only structural comparison")
+    ap.add_argument("--raw-reference", help="Read-only local raw report path for --verify-only structural & IPv6 closure comparison")
     ap.add_argument("--output", required=True, help="Path to sanitized report")
     ap.add_argument("--verify-only", action="store_true", help="Skip sanitization and independently verify --output")
     ap.add_argument("--json-out", help="Optional path to save full JSON verification report")

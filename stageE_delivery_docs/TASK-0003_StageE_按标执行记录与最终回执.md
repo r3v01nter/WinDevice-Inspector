@@ -1,21 +1,21 @@
-# TASK-0003-AUDIT-R5｜Stage E 按标执行记录、IPv6 隐私校验修复与最终收尾回执
+# TASK-0003-AUDIT-R6｜Stage E 按标执行记录、IPv6 脱敏闭环与最终收尾回执
 
 - **标准依据**：[StageE-Test-and-Acceptance-Standard.md](../docs/testing/StageE-Test-and-Acceptance-Standard.md)（AUDIT-R1 修订版）
 - **历史风险说明**：[TASK-0003_AUDIT_R2_Git历史隐私暴露风险说明.md](TASK-0003_AUDIT_R2_Git历史隐私暴露风险说明.md)（保持 R4 状态未改；已通过正常 `git rm` 从 `delivery/TASK-0002-StageD-R1` @ `60ac720e4bb5625240097b3c100633bb5edbba55` 及当前 `delivery/TASK-0003-StageE-Expanded` 当前树移除所有未脱敏原始报告，未改写 Git 历史）
-- **R5 IPv6 修复说明**：[TASK-0003_AUDIT_R5_IPv6隐私验证修复说明.md](TASK-0003_AUDIT_R5_IPv6隐私验证修复说明.md)（检测器 `R5-ipaddress-v1`，配套单元测试 [test_ipv6_and_ipv4_sanitizer.py](scripts/test_ipv6_and_ipv4_sanitizer.py) 及输出留档 [r5_ipv6_unittest_output.txt](audit_r3_evidence/r5_ipv6_unittest_output.txt)）
-- **分支与父提交**：`delivery/TASK-0003-StageE-Expanded`（本轮父提交：`6c61099e7f4a4c693bb76bfce868b0ddb4e99e2d`）
+- **R5/R6 IPv6 闭环说明**：[TASK-0003_AUDIT_R5_IPv6隐私验证修复说明.md](TASK-0003_AUDIT_R5_IPv6隐私验证修复说明.md) 与 [TASK-0003_AUDIT_R6_IPv6脱敏闭环与边界修复说明.md](TASK-0003_AUDIT_R6_IPv6脱敏闭环与边界修复说明.md)（检测器 `R6-ipaddress-v2`，13 组单元/边界/端到端测试 [test_ipv6_and_ipv4_sanitizer.py](scripts/test_ipv6_and_ipv4_sanitizer.py) 及输出留档 [r6_ipv6_e2e_unittest_output.txt](audit_r3_evidence/r6_ipv6_e2e_unittest_output.txt)）
+- **分支与父提交**：`delivery/TASK-0003-StageE-Expanded`（本轮父提交：`153c2aa7104aa480f0ae09bd14f9cecd7e71db0a`）
 - **执行环境**：Windows 11 专业版 `10.0.26300`（`win-x64`），`.NET SDK 10.0.404`（Commit `2ab2854867`），Host `.NET 10.0.15`（仓库无 `.github/workflows/`，全部构建、单元测试与独立探针均在本机真实执行，非 GitHub Actions CI）。
 
 ---
 
-## 一、P0/P1 规则化脱敏副本与 R5 (`R5-ipaddress-v1`) 独立校验记录
+## 一、P0/P1 规则化脱敏副本与 R6 (`R6-ipaddress-v2`) 闭环独立校验记录
 
-使用 R5 版 [sanitize_and_verify_stagee_report.py](scripts/sanitize_and_verify_stagee_report.py)（基于 `ipaddress.IPv6Address` + 边界识别、区分 IPv4/IPv6 与版本/时间戳）执行 `--verify-only --raw-reference <本地原始报告> --hostname DESKTOP-H8FIMHM --username <USER>`；`test_ipv6_and_ipv4_sanitizer.py` 7/7 组单元测试全通（Exit Code `0`，覆盖全部 8 类 IPv6 正向、5 类反向、混合行、IPv4 回归与无对照 Exit `2`）。未提供 `--raw-reference` 时继续返回 `overall_verdict=NOT VERIFIED`（Exit Code `2`）；Stage D 原始报告仅于本地保留（`8,987` B，SHA-256 `877147c2e729f2c0a88fe1d409f1d858a1cfeed11b6636c15be66454ad4b2195`）：
+使用 R6 版 [sanitize_and_verify_stagee_report.py](scripts/sanitize_and_verify_stagee_report.py)（`R6-ipaddress-v2`：逐行发生次数对齐 + `unprocessed_count` 漏替换必拦 `FAIL` + 句末标点边界保留）执行 `--verify-only --raw-reference <本地原始报告> --hostname DESKTOP-H8FIMHM --username <USER>`；`test_ipv6_and_ipv4_sanitizer.py` **13/13** 组单元/边界/端到端测试全通（Exit Code `0`，含 `test_e2e_04_deliberate_missed_redaction_blocks_pass_with_fail` 人为漏替换阻断测试及 6 组标点边界测试）。未提供 `--raw-reference` 时严格返回 Exit Code `2` / `overall_verdict="NOT VERIFIED"`（且 `ipv6_detection.verdict` 与 `checks.line_and_chapter_integrity.verdict` 均为 `NOT VERIFIED`）；Stage D 原始报告仅于本地保留（`8,987` B，SHA-256 `877147c2e729f2c0a88fe1d409f1d858a1cfeed11b6636c15be66454ad4b2195`）：
 
-| 报告类型 | 本地原始副本 SHA-256（仅本地留存） | 公开脱敏副本路径与 R5 JSON 证据 | 脱敏字节数 / SHA-256 | R5 独立校验结果 (`--raw-reference`, `R5-ipaddress-v1`) |
+| 报告类型 | 本地原始副本 SHA-256（仅本地留存） | 公开脱敏副本路径与 R6 JSON 证据 | 脱敏字节数 / SHA-256 | R6 闭环校验结果 (`--raw-reference`, `R6-ipaddress-v2`) |
 | :--- | :--- | :--- | :--- | :--- |
-| **中文全面报告 (`zh-CN`)** | `194,850` B<br>`fdf68f11b0f2005e394a3a2e4dd9de304e7df4b489e421d51d2a50f09cfad059` | [WDI_全面扫描_REDACTED-HOST_20261205_000624_768_b300d980.txt](live_evidence_sanitized/WDI_全面扫描_REDACTED-HOST_20261205_000624_768_b300d980.txt)<br>JSON: [verify_zhcn_report.json](audit_r3_evidence/verify_zhcn_report.json) (`bab97272...`) | `190,917` B<br>`13ca38067a6bf9054da12d80abc3b047a967e1fc6c18384a606600b2a3b42541` | Exit `0` \| **15/15 项 `PASS`** (`0 FAIL`, `0 MANUAL_REVIEW`, `ipv4_detection=0/0/0/0`, `ipv6_detection=raw_found:0 / redacted:0 / residual:0 / manual_review:0` — 实机报告未出现 IPv6，IPv6 能力由单测验证；无 `--raw-reference` 返回 `NOT VERIFIED` Exit `2`) |
-| **英文全面报告 (`en-US`)** | `192,390` B<br>`cfff582651826c9583418b1bc75af07f82de3db1268236adc8fe4fee7e617663` | [WDI_FullScan_REDACTED-HOST_20261205_000624_768_b300d980.txt](live_evidence_sanitized/WDI_FullScan_REDACTED-HOST_20261205_000624_768_b300d980.txt)<br>JSON: [verify_enus_report.json](audit_r3_evidence/verify_enus_report.json) (`450affa9...`) | `188,457` B<br>`2b2ba11318a427dc7ea6e2af01466d0d98c8ed176566514c2e7af95bff436616` | Exit `0` \| **15/15 项 `PASS`** (`0 FAIL`, `0 MANUAL_REVIEW`, `ipv4_detection=0/0/0/0`, `ipv6_detection=raw_found:0 / redacted:0 / residual:0 / manual_review:0` — 实机报告未出现 IPv6，IPv6 能力由单测验证；无 `--raw-reference` 返回 `NOT VERIFIED` Exit `2`) |
+| **中文全面报告 (`zh-CN`)** | `194,850` B<br>`fdf68f11b0f2005e394a3a2e4dd9de304e7df4b489e421d51d2a50f09cfad059` | [WDI_全面扫描_REDACTED-HOST_20261205_000624_768_b300d980.txt](live_evidence_sanitized/WDI_全面扫描_REDACTED-HOST_20261205_000624_768_b300d980.txt)<br>JSON: [verify_zhcn_report.json](audit_r3_evidence/verify_zhcn_report.json) (`0e38d49f...`) | `190,917` B<br>`13ca38067a6bf9054da12d80abc3b047a967e1fc6c18384a606600b2a3b42541` | Exit `0` \| **15/15 项 `PASS`** (`0 FAIL`, `0 MANUAL_REVIEW`, `raw_reference_comparison.line_aligned=true`, `ipv4_detection=0/0/0/0`, `ipv6_detection=raw_found:0 / raw_unique:0 / redacted:0 / residual:0 / unprocessed:0 / manual_review:0` — 真实报告未出现 IPv6，IPv6 闭环能力由 13 组单测/E2E 验证；无 `--raw-reference` 返回 `NOT VERIFIED` Exit `2`) |
+| **英文全面报告 (`en-US`)** | `192,390` B<br>`cfff582651826c9583418b1bc75af07f82de3db1268236adc8fe4fee7e617663` | [WDI_FullScan_REDACTED-HOST_20261205_000624_768_b300d980.txt](live_evidence_sanitized/WDI_FullScan_REDACTED-HOST_20261205_000624_768_b300d980.txt)<br>JSON: [verify_enus_report.json](audit_r3_evidence/verify_enus_report.json) (`92e4a375...`) | `188,457` B<br>`2b2ba11318a427dc7ea6e2af01466d0d98c8ed176566514c2e7af95bff436616` | Exit `0` \| **15/15 项 `PASS`** (`0 FAIL`, `0 MANUAL_REVIEW`, `raw_reference_comparison.line_aligned=true`, `ipv4_detection=0/0/0/0`, `ipv6_detection=raw_found:0 / raw_unique:0 / redacted:0 / residual:0 / unprocessed:0 / manual_review:0` — 真实报告未出现 IPv6，IPv6 闭环能力由 13 组单测/E2E 验证；无 `--raw-reference` 返回 `NOT VERIFIED` Exit `2`) |
 
 ---
 
@@ -152,9 +152,9 @@
    - **校验总和**：`32 + 2 + 0 + 0 + 11 + 4 = 49` 项。
 2. **便携 6 项独立拆分**：`PASS = 2`（`E-01`, `E-02`），`NOT RUN = 4`（`E-03`, `E-04`, `E-05`, `E-06`）。
 3. **本机全量构建、自动化回归、发布终验与 CI 状态说明**：
-   - **本轮 (`TASK-0003-AUDIT-R5`) 未修改任何 `src/` 或 `tests/` 代码与配置，故未重跑 `dotnet build` / `dotnet test` / `dotnet publish`，继续沿用 `c0ece264e1641ec20ca0e6eb0d2983edea504b5b`（完全相同的 C# 代码树）经本机实测确认的最终基线结果**：
+   - **本轮 (`TASK-0003-AUDIT-R6`) 未修改任何 `src/` 或 `tests/` 代码与配置，故未重跑 `dotnet build` / `dotnet test` / `dotnet publish`，继续沿用 `c0ece264e1641ec20ca0e6eb0d2983edea504b5b`（完全相同的 C# 代码树）经本机实测确认的最终基线结果**：
      - `dotnet build .\WinDeviceInspector.sln -c Release`：Exit `0`（`0` Warnings / `0` Errors）
      - `dotnet test .\WinDeviceInspector.sln -c Release --logger "console;verbosity=normal"`：Exit `0`（**`39/39` Passed**：`Core.Tests 3/3`、`ReportingAndPersistence.Tests 11/11`、`Collectors.Tests 25/25`）
      - `dotnet publish src\WinDeviceInspector.App\WinDeviceInspector.App.csproj -p:PublishProfile=PortableWinX64`：Exit `0`（`WinDeviceInspector.exe` = `65,099,727` Bytes / SHA-256 `d7b22c229a712fc716f811422c5104211b2bf8f8a63ba0459f788306dadf020a`，未入库）
-   - **GitHub Actions CI 状态**：本仓库未配置 `.github/workflows/`（无 GitHub Actions CI 与 Commit Status），所有构建、自动化单元测试、Python R5 校验与实机探针均在本机执行。
+   - **GitHub Actions CI 状态**：本仓库未配置 `.github/workflows/`（无 GitHub Actions CI 与 Commit Status），所有构建、`.NET` 单测、Python R6 闭环验证与实机探针均在本机执行。
 4. **Git 历史隐私处置说明**：[TASK-0003_AUDIT_R2_Git历史隐私暴露风险说明.md](TASK-0003_AUDIT_R2_Git历史隐私暴露风险说明.md) 保持 R4 状态未改，当前公开分支 `delivery/TASK-0002-StageD-R1` 与 `delivery/TASK-0003-StageE-Expanded` 当前树均已清理全部未脱敏原始报告（均未改写历史），**旧提交历史对象仍待项目负责人明确批准方案 A（改 Private）、方案 B（`filter-repo` 重写历史）或方案 C（接受现状仅保新树洁净）**。

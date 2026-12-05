@@ -1,5 +1,5 @@
 {
-  "ipv6_detector_version": "R5-ipaddress-v1",
+  "ipv6_detector_version": "R6-ipaddress-v2",
   "overall_verdict": "PASS",
   "raw_reference_provided": true,
   "raw_bytes": 194850,
@@ -10,6 +10,7 @@
   "sanitized_line_count": 1639,
   "raw_reference_comparison": {
     "verdict": "PASS",
+    "line_aligned": true,
     "chapter_order_equal": true,
     "bom_equal": true
   },
@@ -23,10 +24,13 @@
   "ipv6_detection": {
     "verdict": "PASS",
     "raw_found_count": 0,
+    "raw_unique_count": 0,
     "redacted_count": 0,
     "residual_count": 0,
+    "unprocessed_count": 0,
     "manual_review_count": 0,
-    "note": "Real report contained 0 IPv6 addresses (0 found, 0 redacted, 0 residual; IPv6 redaction capability verified separately via unit test suite)."
+    "line_trace": [],
+    "note": "Real report contained 0 IPv6 addresses (raw_found=0, redacted=0, residual=0, unprocessed=0; IPv6 redaction capability verified separately via end-to-end unit test suite)."
   },
   "manual_review_total_count": 0,
   "checks": {
@@ -126,7 +130,7 @@
       "verdict": "PASS",
       "hit_count": 0,
       "sample_hits": [],
-      "note": "Real report contained 0 IPv6 addresses (0 found, 0 redacted, 0 residual; IPv6 redaction capability verified separately via unit test suite)."
+      "note": "Real report contained 0 IPv6 addresses (raw_found=0, redacted=0, residual=0, unprocessed=0; IPv6 redaction capability verified separately via end-to-end unit test suite)."
     },
     "residual_personal_filenames": {
       "classification": "PotentialPII",
