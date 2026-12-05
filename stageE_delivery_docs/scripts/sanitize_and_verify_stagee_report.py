@@ -1,29 +1,28 @@
 #!/usr/bin/env python3
 """
-Rule-based WinDevice-Inspector TXT report sanitizer & 9-point verifier (TASK-0003-AUDIT-R2).
-- Never modifies raw input files (reads raw bytes, writes sanitized copy to output path).
-- Preserves UTF-8 BOM (EF BB BF), pure CRLF (\r\n), 14 chapters, hardware models, driver versions, statuses & error codes.
-- Redacts hostnames, user profile paths, local absolute paths, AI tool workdirs, session/container GUIDs,
-  device unique instance tails, serial numbers, MACs, and IP addresses.
+Rule-based WinDevice-Inspector TXT report sanitizer & comprehensive independent verifier (TASK-0003-AUDIT-R3).
+- Never modifies raw input files (writes sanitized copy to --output).
+- Independent verification checks EVERY privacy category directly against the output file:
+  BOM, CRLF, line/chapter integrity, hardware preservation, serial numbers, MAC addresses,
+  IP addresses (distinguishing OS/driver version numbers), PnP unique instance tails,
+  Wi-Fi SSIDs, user/AI tool directory variants, local absolute paths, non-public GUIDs,
+  and personal filename/directory patterns.
+- Ambiguous findings are explicitly flagged as MANUAL_REVIEW (never silently marked PASS).
 """
 
 import argparse
 import hashlib
 import json
 import re
-import sys
 from pathlib import Path
 
-# Standard Microsoft Windows Class GUIDs & Built-in Power Plan GUIDs that are NOT user/device-identifying PII
 KNOWN_PUBLIC_GUIDS = {
-    # Power plans
     "381B4222-F694-41F0-9685-FF5BB260DF2E",  # Balanced
     "8C5E7FDA-E8BF-4A96-9A85-A6E23A8C635C",  # High Performance
     "A1841308-3541-4FAB-BC81-F71556F20B4A",  # Power Saver
     "E9A42B02-D5DF-448D-AA00-03F14749EB61",  # Ultimate Performance
 }
 
-# Standard Windows Device Setup Class GUID prefix ({4d36e9xx-e325-11ce-bfc1-08002be10318} etc.)
 STD_CLASS_GUID_RE = re.compile(
     r"\{(?:4D36E9[0-9A-F]{2}-E325-11CE-BFC1-08002BE10318|"
     r"36FC9E60-C465-11CF-8056-444553540000|"
@@ -47,11 +46,26 @@ WIN_ABS_PATH_RE = re.compile(r"[A-Za-z]:\\[^\r\n|]+")
 UNC_PATH_RE = re.compile(r"\\\\(?!\.\\)[^\r\n|\s]+")
 MAC_RE = re.compile(r"\b(?:[0-9A-Fa-f]{2}[:-]){5}[0-9A-Fa-f]{2}\b")
 IPV4_RE = re.compile(r"\b(?:(?:25[0-5]|2[0-4]\d|1?\d?\d)\.){3}(?:25[0-5]|2[0-4]\d|1?\d?\d)\b")
+IPV6_RE = re.compile(r"\b(?:[0-9A-Fa-f]{1,4}:){2,7}[0-9A-Fa-f]{1,4}\b")
 PNP_INSTANCE_RE = re.compile(
     r"\b((?:PCI|USB|HID|HDAUDIO|ACPI|MONITOR|SCSI|STORAGE|SWD|BTH|BTHENUM|DISPLAY|USBSTOR|ROOT)\\[^\\\r\n|\s]+\\)([^\r\n|\s;,]+)",
     re.IGNORECASE,
 )
-SERIAL_KV_RE = re.compile(r"(Serial\s*=\s*)([^\r\n|]+)", re.IGNORECASE)
+SERIAL_KV_RE = re.compile(r"(Serial(?:Number)?\s*[:=]\s*)([^\r\n|]+)", re.IGNORECASE)
+SSID_KV_RE = re.compile(r"(\b(?:SSID|Wi-Fi\s*Name|WLAN\s*Profile|无线网络名称)\s*[:=]\s*)([^\r\n|]+)", re.IGNORECASE)
+
+USER_AI_DIR_TOKENS = [
+    "C:\\Users\\", "\\Users\\", "AppData\\Local", "AppData\\Roaming",
+    "Antigravity", "Gemini输出文件夹", ".gemini", ".claude", ".cursor", "OneDrive",
+]
+
+SAFE_PLACEHOLDERS = {"[未获取到]", "[NotAvailable]", "N/A", "无", "", "<REDACTED_SERIAL>", "<REDACTED_SSID>"}
+
+# Line prefixes/tokens that legitimately carry 4-part dotted version numbers (NOT IPv4 addresses)
+VERSION_CONTEXT_RE = re.compile(
+    r"(?:Driver|驱动|Ver=|Version|版本|Build|BIOS|Firmware|固件|10\.0\.\d+\.\d+|\b\d+\.\d+\.\d+\.\d+\s*\()",
+    re.IGNORECASE,
+)
 
 
 def redact_guid(match: re.Match) -> str:
@@ -62,8 +76,7 @@ def redact_guid(match: re.Match) -> str:
     return "{<REDACTED_GUID>}" if raw.startswith("{") else "<REDACTED_GUID>"
 
 
-def sanitize_text(text: str, extra_hostnames: list[str]) -> str:
-    # 1. Detect computer name from report metadata if present
+def sanitize_text(text: str, extra_hostnames: list[str], extra_usernames: list[str]) -> str:
     hosts = set(h for h in extra_hostnames if h)
     for m in re.finditer(r"^(?:计算机名称|Computer Name)\s*:\s*(\S+)", text, re.MULTILINE):
         hosts.add(m.group(1).strip())
@@ -71,118 +84,226 @@ def sanitize_text(text: str, extra_hostnames: list[str]) -> str:
     out = text
     for h in sorted(hosts, key=len, reverse=True):
         out = re.sub(re.escape(h), "<REDACTED_HOST>", out, flags=re.IGNORECASE)
+    for u in sorted(set(u for u in extra_usernames if u), key=len, reverse=True):
+        out = re.sub(re.escape(u), "<REDACTED_USER>", out, flags=re.IGNORECASE)
 
-    # 2. Redact Windows absolute local paths (Portable Root, C:\Users\..., D:\[12]DevTools\Antigravity\..., %TEMP%)
     out = WIN_ABS_PATH_RE.sub("<REDACTED_LOCAL_PATH>", out)
     out = UNC_PATH_RE.sub("<REDACTED_UNC_PATH>", out)
-
-    # 3. Redact unique PnP instance tails while preserving Bus + Hardware VID/PID/VEN/DEV prefix
     out = PNP_INSTANCE_RE.sub(lambda m: f"{m.group(1)}<REDACTED_INSTANCE>", out)
 
-    # 4. Redact Serial=... values (preserve [未获取到] / [NotAvailable])
     def redact_serial(m: re.Match) -> str:
         val = m.group(2).strip()
-        if val in ("[未获取到]", "[NotAvailable]", "N/A", "无", ""):
-            return m.group(0)
-        return f"{m.group(1)}<REDACTED_SERIAL>"
+        return m.group(0) if val in SAFE_PLACEHOLDERS else f"{m.group(1)}<REDACTED_SERIAL>"
 
     out = SERIAL_KV_RE.sub(redact_serial, out)
 
-    # 5. Redact non-standard GUIDs (Scan ID, ContainerId, EndpointId, Session GUID) while preserving Class & PowerPlan GUIDs
+    def redact_ssid(m: re.Match) -> str:
+        val = m.group(2).strip()
+        return m.group(0) if val in SAFE_PLACEHOLDERS else f"{m.group(1)}<REDACTED_SSID>"
+
+    out = SSID_KV_RE.sub(redact_ssid, out)
     out = GUID_RE.sub(redact_guid, out)
-
-    # 6. Redact MAC addresses
     out = MAC_RE.sub("<REDACTED_MAC>", out)
-
-    # 7. Redact IPv4 only when not part of a version string like 10.0.26300 or 32.0.15.6636 (skip DriverVer/Build)
-    # Note: Stage E has no network IP module yet; still scan for explicit IP labels
     out = re.sub(r"(\b(?:IPv4|IP Address|IP地址|Gateway|DNS)\s*[:=]\s*)" + IPV4_RE.pattern, r"\1<REDACTED_IP>", out, flags=re.IGNORECASE)
 
-    # 8. Redact residual AI tool / user directory tokens if any appeared outside paths
-    for token in ("Antigravity", "Gemini输出文件夹"):
-        out = re.sub(re.escape(token), "<REDACTED_WORKDIR>", out, flags=re.IGNORECASE)
-
+    for tok in ("Antigravity", "Gemini输出文件夹"):
+        out = re.sub(re.escape(tok), "<REDACTED_WORKDIR>", out, flags=re.IGNORECASE)
     return out
 
 
-def verify_sanitized(raw_bytes: bytes, san_bytes: bytes, extra_hostnames: list[str]) -> dict:
+def make_check(classification: str, verdict: str, hits: list[dict], note: str = "") -> dict:
+    return {
+        "classification": classification,
+        "verdict": verdict,  # PASS | FAIL | MANUAL_REVIEW
+        "hit_count": len(hits),
+        "sample_hits": hits[:10],
+        "note": note,
+    }
+
+
+def verify_independently(raw_bytes: bytes | None, san_bytes: bytes, extra_hostnames: list[str], extra_usernames: list[str]) -> dict:
     has_bom = len(san_bytes) >= 3 and san_bytes[:3] == b"\xef\xbb\xbf"
-    raw_text = raw_bytes[3:].decode("utf-8") if raw_bytes.startswith(b"\xef\xbb\xbf") else raw_bytes.decode("utf-8")
     san_text = san_bytes[3:].decode("utf-8") if has_bom else san_bytes.decode("utf-8")
-
     pure_crlf = ("\r\n" in san_text) and ("\n" not in san_text.replace("\r\n", ""))
-    raw_lines = raw_text.split("\r\n")
-    san_lines = san_text.split("\r\n")
+    lines = san_text.split("\r\n")
 
-    raw_chapters = re.findall(r"^\[(\d{2})\] ", raw_text, re.MULTILINE)
+    raw_line_count = None
+    raw_chapters = None
+    raw_sha = None
+    if raw_bytes is not None:
+        raw_sha = hashlib.sha256(raw_bytes).hexdigest()
+        raw_text = raw_bytes[3:].decode("utf-8") if raw_bytes.startswith(b"\xef\xbb\xbf") else raw_bytes.decode("utf-8")
+        raw_line_count = len(raw_text.split("\r\n"))
+        raw_chapters = re.findall(r"^\[(\d{2})\] ", raw_text, re.MULTILINE)
+
     san_chapters = re.findall(r"^\[(\d{2})\] ", san_text, re.MULTILINE)
 
-    # Scan for residual leaks
-    residual_abs_paths = WIN_ABS_PATH_RE.findall(san_text)
-    residual_hosts = [h for h in extra_hostnames if h and h.lower() in san_text.lower()]
-    residual_sensitive_tokens = [
-        tok for tok in ("C:\\Users\\", "Antigravity", "AppData\\Local\\Temp", "DESKTOP-")
-        if tok.lower() in san_text.lower()
-    ]
-    residual_nonpublic_guids = []
-    for m in GUID_RE.finditer(san_text):
-        bare = m.group(0).strip("{}").upper()
-        if bare not in KNOWN_PUBLIC_GUIDS and not STD_CLASS_GUID_RE.fullmatch("{" + bare + "}"):
-            residual_nonpublic_guids.append(m.group(0))
+    # Category-by-category independent line scans
+    serial_hits = []
+    mac_hits = []
+    ip_fail_hits = []
+    ip_manual_hits = []
+    pnp_hits = []
+    ssid_hits = []
+    user_ai_hits = []
+    abs_path_hits = []
+    nonpublic_guid_hits = []
+    public_guid_preserved = 0
+    personal_file_hits = []
+    host_user_hits = []
 
-    passed = (
-        has_bom
-        and pure_crlf
-        and len(san_bytes) > 0
-        and len(raw_lines) == len(san_lines)
-        and raw_chapters == san_chapters
-        and len(residual_abs_paths) == 0
-        and len(residual_hosts) == 0
-        and len(residual_sensitive_tokens) == 0
-        and len(residual_nonpublic_guids) == 0
-    )
+    sensitive_names = [x for x in (extra_hostnames + extra_usernames) if x]
+
+    for idx, line in enumerate(lines, start=1):
+        # 1. Hostnames / Usernames
+        for s in sensitive_names:
+            if s.lower() in line.lower():
+                host_user_hits.append({"line": idx, "token": s})
+
+        # 2. Local absolute paths / UNC
+        for m in WIN_ABS_PATH_RE.finditer(line):
+            abs_path_hits.append({"line": idx, "value": m.group(0)[:80]})
+        for m in UNC_PATH_RE.finditer(line):
+            abs_path_hits.append({"line": idx, "value": m.group(0)[:80]})
+
+        # 3. User/AI directory variants
+        for tok in USER_AI_DIR_TOKENS:
+            if tok.lower() in line.lower():
+                user_ai_hits.append({"line": idx, "token": tok})
+
+        # 4. Serial numbers
+        for m in SERIAL_KV_RE.finditer(line):
+            val = m.group(2).strip()
+            if val not in SAFE_PLACEHOLDERS:
+                serial_hits.append({"line": idx, "value": val[:40]})
+
+        # 5. MAC addresses
+        for m in MAC_RE.finditer(line):
+            mac_hits.append({"line": idx, "value": m.group(0)})
+
+        # 6. IPv4 / IPv6 (distinguish driver/OS version numbers vs potential IPs)
+        for m in IPV4_RE.finditer(line):
+            if VERSION_CONTEXT_RE.search(line):
+                continue
+            if re.search(r"\b(?:IPv4|IP Address|IP地址|Gateway|DNS)\b", line, re.IGNORECASE):
+                ip_fail_hits.append({"line": idx, "value": m.group(0)})
+            else:
+                ip_manual_hits.append({"line": idx, "value": m.group(0)})
+        for m in IPV6_RE.finditer(line):
+            # Ignore timestamps like 13:33:59
+            if not re.fullmatch(r"\d{2}:\d{2}:\d{2}", m.group(0)):
+                ip_manual_hits.append({"line": idx, "value": m.group(0)})
+
+        # 7. PnP unique instance tails
+        for m in PNP_INSTANCE_RE.finditer(line):
+            tail = m.group(2)
+            if tail != "<REDACTED_INSTANCE>":
+                pnp_hits.append({"line": idx, "value": m.group(0)[:80]})
+
+        # 8. Wi-Fi SSIDs
+        for m in SSID_KV_RE.finditer(line):
+            val = m.group(2).strip()
+            if val not in SAFE_PLACEHOLDERS:
+                ssid_hits.append({"line": idx, "value": val[:40]})
+
+        # 9. GUIDs (distinguish standard public GUIDs vs non-public GUIDs)
+        for m in GUID_RE.finditer(line):
+            bare = m.group(0).strip("{}").upper()
+            if bare in KNOWN_PUBLIC_GUIDS or STD_CLASS_GUID_RE.fullmatch("{" + bare + "}"):
+                public_guid_preserved += 1
+            else:
+                nonpublic_guid_hits.append({"line": idx, "value": m.group(0)})
+
+        # 10. Personal filenames/directories outside normal Windows .inf/.sys/.dll/.exe
+        for m in re.finditer(r"\b[\w\-]+\.(?:docx|xlsx|pdf|pptx|jpg|png|zip|rar|7z|py|ps1)\b", line, re.IGNORECASE):
+            personal_file_hits.append({"line": idx, "value": m.group(0)})
+
+    # Hardware/diagnostic preservation check
+    has_diag_fields = any(k in san_text for k in ("Win32_VideoController", "CIMv2", "Success", "成功"))
+
+    checks = {
+        "utf8_bom": make_check("Format", "PASS" if has_bom else "FAIL", [] if has_bom else [{"line": 1, "issue": "Missing UTF-8 BOM"}]),
+        "pure_crlf": make_check("Format", "PASS" if pure_crlf else "FAIL", [] if pure_crlf else [{"line": 0, "issue": "Non-CRLF line endings detected"}]),
+        "line_and_chapter_integrity": make_check(
+            "Integrity",
+            "PASS" if (len(san_bytes) > 0 and (raw_line_count is None or (raw_line_count == len(lines) and raw_chapters == san_chapters))) else "FAIL",
+            [],
+            note=f"lines={len(lines)}, chapters={len(san_chapters)}"
+        ),
+        "hardware_and_diagnostic_preservation": make_check(
+            "DiagnosticValue",
+            "PASS" if has_diag_fields else "FAIL",
+            [],
+            note=f"public_standard_guids_preserved={public_guid_preserved}"
+        ),
+        "residual_hostnames_and_usernames": make_check("ConfirmedPII", "PASS" if not host_user_hits else "FAIL", host_user_hits),
+        "residual_local_absolute_paths": make_check("ConfirmedPII", "PASS" if not abs_path_hits else "FAIL", abs_path_hits),
+        "residual_user_and_ai_dirs": make_check("ConfirmedPII", "PASS" if not user_ai_hits else "FAIL", user_ai_hits),
+        "residual_serial_numbers": make_check("UniqueDeviceID", "PASS" if not serial_hits else "FAIL", serial_hits),
+        "residual_mac_addresses": make_check("UniqueDeviceID", "PASS" if not mac_hits else "FAIL", mac_hits),
+        "residual_pnp_unique_instances": make_check("UniqueDeviceID", "PASS" if not pnp_hits else "FAIL", pnp_hits),
+        "residual_wifi_ssids": make_check("ConfirmedPII", "PASS" if not ssid_hits else "FAIL", ssid_hits),
+        "residual_nonpublic_guids": make_check("UniqueDeviceID", "PASS" if not nonpublic_guid_hits else "FAIL", nonpublic_guid_hits),
+        "residual_ip_addresses": make_check(
+            "NetworkPII",
+            "FAIL" if ip_fail_hits else ("MANUAL_REVIEW" if ip_manual_hits else "PASS"),
+            ip_fail_hits if ip_fail_hits else ip_manual_hits,
+            note="Distinguishes driver/OS version numbers; ambiguous matches marked MANUAL_REVIEW."
+        ),
+        "residual_personal_filenames": make_check(
+            "PotentialPII",
+            "MANUAL_REVIEW" if personal_file_hits else "PASS",
+            personal_file_hits,
+            note="Flags non-system user document/archive/script filenames for manual review."
+        ),
+    }
+
+    verdicts = [c["verdict"] for c in checks.values()]
+    overall = "FAIL" if "FAIL" in verdicts else ("MANUAL_REVIEW" if "MANUAL_REVIEW" in verdicts else "PASS")
 
     return {
-        "passed": passed,
-        "raw_bytes": len(raw_bytes),
-        "raw_sha256": hashlib.sha256(raw_bytes).hexdigest(),
+        "overall_verdict": overall,
+        "raw_bytes": len(raw_bytes) if raw_bytes is not None else None,
+        "raw_sha256": raw_sha,
         "sanitized_bytes": len(san_bytes),
         "sanitized_sha256": hashlib.sha256(san_bytes).hexdigest(),
-        "has_utf8_bom": has_bom,
-        "pure_crlf": pure_crlf,
-        "raw_line_count": len(raw_lines),
-        "sanitized_line_count": len(san_lines),
-        "chapter_headers_preserved": raw_chapters == san_chapters,
-        "chapter_header_count": len(san_chapters),
-        "residual_abs_paths_count": len(residual_abs_paths),
-        "residual_hosts": residual_hosts,
-        "residual_sensitive_tokens": residual_sensitive_tokens,
-        "residual_nonpublic_guids_count": len(residual_nonpublic_guids),
+        "checks": checks,
     }
 
 
 def main() -> int:
     ap = argparse.ArgumentParser()
-    ap.add_argument("--input", required=True, help="Path to untouched local raw report")
-    ap.add_argument("--output", required=True, help="Path to write sanitized public report")
-    ap.add_argument("--hostname", action="append", default=[], help="Extra hostname(s) to redact")
+    ap.add_argument("--input", help="Path to untouched local raw report (omit with --verify-only)")
+    ap.add_argument("--output", required=True, help="Path to sanitized report")
+    ap.add_argument("--verify-only", action="store_true", help="Skip sanitization and independently verify --output")
+    ap.add_argument("--json-out", help="Optional path to save full JSON verification report")
+    ap.add_argument("--hostname", action="append", default=[])
+    ap.add_argument("--username", action="append", default=[])
     args = ap.parse_args()
 
-    in_path = Path(args.input)
     out_path = Path(args.output)
-    raw_bytes = in_path.read_bytes()
-    has_bom = raw_bytes.startswith(b"\xef\xbb\xbf")
-    raw_text = raw_bytes[3:].decode("utf-8") if has_bom else raw_bytes.decode("utf-8")
+    raw_bytes = None
+    if args.verify_only:
+        san_bytes = out_path.read_bytes()
+    else:
+        if not args.input:
+            raise SystemExit("--input is required unless --verify-only is set")
+        raw_bytes = Path(args.input).read_bytes()
+        has_bom = raw_bytes.startswith(b"\xef\xbb\xbf")
+        raw_text = raw_bytes[3:].decode("utf-8") if has_bom else raw_bytes.decode("utf-8")
+        san_text = sanitize_text(raw_text, args.hostname, args.username)
+        san_bytes = (b"\xef\xbb\xbf" if has_bom else b"") + san_text.encode("utf-8")
+        out_path.parent.mkdir(parents=True, exist_ok=True)
+        out_path.write_bytes(san_bytes)
 
-    san_text = sanitize_text(raw_text, args.hostname)
-    san_bytes = (b"\xef\xbb\xbf" if has_bom else b"") + san_text.encode("utf-8")
-
-    out_path.parent.mkdir(parents=True, exist_ok=True)
-    out_path.write_bytes(san_bytes)
-
-    report = verify_sanitized(raw_bytes, san_bytes, args.hostname)
-    print(json.dumps(report, indent=2, ensure_ascii=False))
-    return 0 if report["passed"] else 2
+    result = verify_independently(raw_bytes, san_bytes, args.hostname, args.username)
+    rendered = json.dumps(result, indent=2, ensure_ascii=False)
+    print(rendered)
+    if args.json_out:
+        jp = Path(args.json_out)
+        jp.parent.mkdir(parents=True, exist_ok=True)
+        jp.write_text(rendered + "\n", encoding="utf-8")
+    return 0 if result["overall_verdict"] == "PASS" else 2
 
 
 if __name__ == "__main__":

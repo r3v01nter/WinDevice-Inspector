@@ -1,0 +1,322 @@
+{
+    "summary":  {
+                    "probe_source":  "Independent COM IMMDeviceEnumerator (DEVICE_STATEMASK_ALL=0x0F, zero WinDeviceInspector DLL)",
+                    "total_endpoints":  37,
+                    "render_total":  25,
+                    "render_by_state":  {
+                                            "Active":  5,
+                                            "Disabled":  0,
+                                            "NotPresent":  19,
+                                            "Unplugged":  1
+                                        },
+                    "capture_total":  12,
+                    "capture_by_state":  {
+                                             "Active":  2,
+                                             "Disabled":  1,
+                                             "NotPresent":  7,
+                                             "Unplugged":  2
+                                         },
+                    "default_playback":  "扬声器 (HECATE G1500 BAR)",
+                    "default_recording":  "麦克风 (HECATE G1500 BAR)",
+                    "pnp_audioendpoint_count":  9,
+                    "scope_difference_note":  "Get-PnpDevice -Class AudioEndpoint lists currently present PnP endpoint devnodes (typically active/unplugged present endpoints), whereas Core Audio IMMDeviceEnumerator with DEVICE_STATEMASK_ALL (0x0F) additionally enumerates historical NotPresent and Disabled logical MMDevice endpoints stored in Windows Audio Endpoint Builder."
+                },
+    "endpoints":  [
+                      {
+                          "Direction":  "Render",
+                          "State":  "NotPresent",
+                          "FriendlyName":  "数字音频(HDMI) (High Definition Audio Device)",
+                          "EndpointId":  "\u003cREDACTED_ENDPOINT_ID\u003e",
+                          "IsDefaultPlayback":  false,
+                          "IsDefaultRecording":  false
+                      },
+                      {
+                          "Direction":  "Render",
+                          "State":  "Active",
+                          "FriendlyName":  "1 - VX2578-HD-PRO (AMD High Definition Audio Device)",
+                          "EndpointId":  "\u003cREDACTED_ENDPOINT_ID\u003e",
+                          "IsDefaultPlayback":  false,
+                          "IsDefaultRecording":  false
+                      },
+                      {
+                          "Direction":  "Render",
+                          "State":  "NotPresent",
+                          "FriendlyName":  "数字输出 (High Definition Audio Device)",
+                          "EndpointId":  "\u003cREDACTED_ENDPOINT_ID\u003e",
+                          "IsDefaultPlayback":  false,
+                          "IsDefaultRecording":  false
+                      },
+                      {
+                          "Direction":  "Render",
+                          "State":  "Active",
+                          "FriendlyName":  "5 - UP27RA (AMD High Definition Audio Device)",
+                          "EndpointId":  "\u003cREDACTED_ENDPOINT_ID\u003e",
+                          "IsDefaultPlayback":  false,
+                          "IsDefaultRecording":  false
+                      },
+                      {
+                          "Direction":  "Render",
+                          "State":  "NotPresent",
+                          "FriendlyName":  "数字输出 (AMD High Definition Audio Device)",
+                          "EndpointId":  "\u003cREDACTED_ENDPOINT_ID\u003e",
+                          "IsDefaultPlayback":  false,
+                          "IsDefaultRecording":  false
+                      },
+                      {
+                          "Direction":  "Render",
+                          "State":  "NotPresent",
+                          "FriendlyName":  null,
+                          "EndpointId":  "\u003cREDACTED_ENDPOINT_ID\u003e",
+                          "IsDefaultPlayback":  false,
+                          "IsDefaultRecording":  false
+                      },
+                      {
+                          "Direction":  "Render",
+                          "State":  "Active",
+                          "FriendlyName":  "Realtek Digital Output (Realtek High Definition Audio)",
+                          "EndpointId":  "\u003cREDACTED_ENDPOINT_ID\u003e",
+                          "IsDefaultPlayback":  false,
+                          "IsDefaultRecording":  false
+                      },
+                      {
+                          "Direction":  "Render",
+                          "State":  "NotPresent",
+                          "FriendlyName":  "数字输出 (High Definition Audio Device)",
+                          "EndpointId":  "\u003cREDACTED_ENDPOINT_ID\u003e",
+                          "IsDefaultPlayback":  false,
+                          "IsDefaultRecording":  false
+                      },
+                      {
+                          "Direction":  "Render",
+                          "State":  "Active",
+                          "FriendlyName":  "耳机 (iKF-V11 Pro(7.1))",
+                          "EndpointId":  "\u003cREDACTED_ENDPOINT_ID\u003e",
+                          "IsDefaultPlayback":  false,
+                          "IsDefaultRecording":  false
+                      },
+                      {
+                          "Direction":  "Render",
+                          "State":  "NotPresent",
+                          "FriendlyName":  null,
+                          "EndpointId":  "\u003cREDACTED_ENDPOINT_ID\u003e",
+                          "IsDefaultPlayback":  false,
+                          "IsDefaultRecording":  false
+                      },
+                      {
+                          "Direction":  "Render",
+                          "State":  "NotPresent",
+                          "FriendlyName":  "数字输出 (AMD High Definition Audio Device)",
+                          "EndpointId":  "\u003cREDACTED_ENDPOINT_ID\u003e",
+                          "IsDefaultPlayback":  false,
+                          "IsDefaultRecording":  false
+                      },
+                      {
+                          "Direction":  "Render",
+                          "State":  "NotPresent",
+                          "FriendlyName":  null,
+                          "EndpointId":  "\u003cREDACTED_ENDPOINT_ID\u003e",
+                          "IsDefaultPlayback":  false,
+                          "IsDefaultRecording":  false
+                      },
+                      {
+                          "Direction":  "Render",
+                          "State":  "NotPresent",
+                          "FriendlyName":  "数字输出 (High Definition Audio Device)",
+                          "EndpointId":  "\u003cREDACTED_ENDPOINT_ID\u003e",
+                          "IsDefaultPlayback":  false,
+                          "IsDefaultRecording":  false
+                      },
+                      {
+                          "Direction":  "Render",
+                          "State":  "NotPresent",
+                          "FriendlyName":  "耳机 (High Definition Audio Device)",
+                          "EndpointId":  "\u003cREDACTED_ENDPOINT_ID\u003e",
+                          "IsDefaultPlayback":  false,
+                          "IsDefaultRecording":  false
+                      },
+                      {
+                          "Direction":  "Render",
+                          "State":  "NotPresent",
+                          "FriendlyName":  null,
+                          "EndpointId":  "\u003cREDACTED_ENDPOINT_ID\u003e",
+                          "IsDefaultPlayback":  false,
+                          "IsDefaultRecording":  false
+                      },
+                      {
+                          "Direction":  "Render",
+                          "State":  "NotPresent",
+                          "FriendlyName":  "数字输出 (AMD High Definition Audio Device)",
+                          "EndpointId":  "\u003cREDACTED_ENDPOINT_ID\u003e",
+                          "IsDefaultPlayback":  false,
+                          "IsDefaultRecording":  false
+                      },
+                      {
+                          "Direction":  "Render",
+                          "State":  "NotPresent",
+                          "FriendlyName":  "数字输出 (AMD High Definition Audio Device)",
+                          "EndpointId":  "\u003cREDACTED_ENDPOINT_ID\u003e",
+                          "IsDefaultPlayback":  false,
+                          "IsDefaultRecording":  false
+                      },
+                      {
+                          "Direction":  "Render",
+                          "State":  "NotPresent",
+                          "FriendlyName":  "数字输出 (High Definition Audio Device)",
+                          "EndpointId":  "\u003cREDACTED_ENDPOINT_ID\u003e",
+                          "IsDefaultPlayback":  false,
+                          "IsDefaultRecording":  false
+                      },
+                      {
+                          "Direction":  "Render",
+                          "State":  "NotPresent",
+                          "FriendlyName":  "扬声器 (High Definition Audio Device)",
+                          "EndpointId":  "\u003cREDACTED_ENDPOINT_ID\u003e",
+                          "IsDefaultPlayback":  false,
+                          "IsDefaultRecording":  false
+                      },
+                      {
+                          "Direction":  "Render",
+                          "State":  "NotPresent",
+                          "FriendlyName":  "数字输出 (High Definition Audio Device)",
+                          "EndpointId":  "\u003cREDACTED_ENDPOINT_ID\u003e",
+                          "IsDefaultPlayback":  false,
+                          "IsDefaultRecording":  false
+                      },
+                      {
+                          "Direction":  "Render",
+                          "State":  "NotPresent",
+                          "FriendlyName":  "数字输出 (High Definition Audio Device)",
+                          "EndpointId":  "\u003cREDACTED_ENDPOINT_ID\u003e",
+                          "IsDefaultPlayback":  false,
+                          "IsDefaultRecording":  false
+                      },
+                      {
+                          "Direction":  "Render",
+                          "State":  "NotPresent",
+                          "FriendlyName":  "数字音频(HDMI) (High Definition Audio Device)",
+                          "EndpointId":  "\u003cREDACTED_ENDPOINT_ID\u003e",
+                          "IsDefaultPlayback":  false,
+                          "IsDefaultRecording":  false
+                      },
+                      {
+                          "Direction":  "Render",
+                          "State":  "Unplugged",
+                          "FriendlyName":  "扬声器 (Realtek High Definition Audio)",
+                          "EndpointId":  "\u003cREDACTED_ENDPOINT_ID\u003e",
+                          "IsDefaultPlayback":  false,
+                          "IsDefaultRecording":  false
+                      },
+                      {
+                          "Direction":  "Render",
+                          "State":  "Active",
+                          "FriendlyName":  "扬声器 (HECATE G1500 BAR)",
+                          "EndpointId":  "\u003cREDACTED_ENDPOINT_ID\u003e",
+                          "IsDefaultPlayback":  true,
+                          "IsDefaultRecording":  false
+                      },
+                      {
+                          "Direction":  "Render",
+                          "State":  "NotPresent",
+                          "FriendlyName":  "数字输出 (AMD High Definition Audio Device)",
+                          "EndpointId":  "\u003cREDACTED_ENDPOINT_ID\u003e",
+                          "IsDefaultPlayback":  false,
+                          "IsDefaultRecording":  false
+                      },
+                      {
+                          "Direction":  "Capture",
+                          "State":  "Disabled",
+                          "FriendlyName":  "立体声混音 (Realtek High Definition Audio)",
+                          "EndpointId":  "\u003cREDACTED_ENDPOINT_ID\u003e",
+                          "IsDefaultPlayback":  false,
+                          "IsDefaultRecording":  false
+                      },
+                      {
+                          "Direction":  "Capture",
+                          "State":  "NotPresent",
+                          "FriendlyName":  "Rear Green In (Realtek High Definition Audio)",
+                          "EndpointId":  "\u003cREDACTED_ENDPOINT_ID\u003e",
+                          "IsDefaultPlayback":  false,
+                          "IsDefaultRecording":  false
+                      },
+                      {
+                          "Direction":  "Capture",
+                          "State":  "NotPresent",
+                          "FriendlyName":  "麦克风 (High Definition Audio Device)",
+                          "EndpointId":  "\u003cREDACTED_ENDPOINT_ID\u003e",
+                          "IsDefaultPlayback":  false,
+                          "IsDefaultRecording":  false
+                      },
+                      {
+                          "Direction":  "Capture",
+                          "State":  "NotPresent",
+                          "FriendlyName":  "Front (Realtek High Definition Audio)",
+                          "EndpointId":  "\u003cREDACTED_ENDPOINT_ID\u003e",
+                          "IsDefaultPlayback":  false,
+                          "IsDefaultRecording":  false
+                      },
+                      {
+                          "Direction":  "Capture",
+                          "State":  "Unplugged",
+                          "FriendlyName":  "麦克风 (Realtek High Definition Audio)",
+                          "EndpointId":  "\u003cREDACTED_ENDPOINT_ID\u003e",
+                          "IsDefaultPlayback":  false,
+                          "IsDefaultRecording":  false
+                      },
+                      {
+                          "Direction":  "Capture",
+                          "State":  "Active",
+                          "FriendlyName":  "麦克风 (HECATE G1500 BAR)",
+                          "EndpointId":  "\u003cREDACTED_ENDPOINT_ID\u003e",
+                          "IsDefaultPlayback":  false,
+                          "IsDefaultRecording":  true
+                      },
+                      {
+                          "Direction":  "Capture",
+                          "State":  "NotPresent",
+                          "FriendlyName":  "FrontMic (Realtek High Definition Audio)",
+                          "EndpointId":  "\u003cREDACTED_ENDPOINT_ID\u003e",
+                          "IsDefaultPlayback":  false,
+                          "IsDefaultRecording":  false
+                      },
+                      {
+                          "Direction":  "Capture",
+                          "State":  "Active",
+                          "FriendlyName":  "麦克风 (iKF-V11 Pro(7.1))",
+                          "EndpointId":  "\u003cREDACTED_ENDPOINT_ID\u003e",
+                          "IsDefaultPlayback":  false,
+                          "IsDefaultRecording":  false
+                      },
+                      {
+                          "Direction":  "Capture",
+                          "State":  "NotPresent",
+                          "FriendlyName":  "麦克风 (High Definition Audio Device)",
+                          "EndpointId":  "\u003cREDACTED_ENDPOINT_ID\u003e",
+                          "IsDefaultPlayback":  false,
+                          "IsDefaultRecording":  false
+                      },
+                      {
+                          "Direction":  "Capture",
+                          "State":  "NotPresent",
+                          "FriendlyName":  "麦克风 (Realtek High Definition Audio)",
+                          "EndpointId":  "\u003cREDACTED_ENDPOINT_ID\u003e",
+                          "IsDefaultPlayback":  false,
+                          "IsDefaultRecording":  false
+                      },
+                      {
+                          "Direction":  "Capture",
+                          "State":  "Unplugged",
+                          "FriendlyName":  "FrontMic (Realtek High Definition Audio)",
+                          "EndpointId":  "\u003cREDACTED_ENDPOINT_ID\u003e",
+                          "IsDefaultPlayback":  false,
+                          "IsDefaultRecording":  false
+                      },
+                      {
+                          "Direction":  "Capture",
+                          "State":  "NotPresent",
+                          "FriendlyName":  "Side (Realtek High Definition Audio)",
+                          "EndpointId":  "\u003cREDACTED_ENDPOINT_ID\u003e",
+                          "IsDefaultPlayback":  false,
+                          "IsDefaultRecording":  false
+                      }
+                  ]
+}

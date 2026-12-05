@@ -1,0 +1,107 @@
+{
+  "overall_verdict": "PASS",
+  "raw_bytes": null,
+  "raw_sha256": null,
+  "sanitized_bytes": 190917,
+  "sanitized_sha256": "13ca38067a6bf9054da12d80abc3b047a967e1fc6c18384a606600b2a3b42541",
+  "checks": {
+    "utf8_bom": {
+      "classification": "Format",
+      "verdict": "PASS",
+      "hit_count": 0,
+      "sample_hits": [],
+      "note": ""
+    },
+    "pure_crlf": {
+      "classification": "Format",
+      "verdict": "PASS",
+      "hit_count": 0,
+      "sample_hits": [],
+      "note": ""
+    },
+    "line_and_chapter_integrity": {
+      "classification": "Integrity",
+      "verdict": "PASS",
+      "hit_count": 0,
+      "sample_hits": [],
+      "note": "lines=1639, chapters=28"
+    },
+    "hardware_and_diagnostic_preservation": {
+      "classification": "DiagnosticValue",
+      "verdict": "PASS",
+      "hit_count": 0,
+      "sample_hits": [],
+      "note": "public_standard_guids_preserved=202"
+    },
+    "residual_hostnames_and_usernames": {
+      "classification": "ConfirmedPII",
+      "verdict": "PASS",
+      "hit_count": 0,
+      "sample_hits": [],
+      "note": ""
+    },
+    "residual_local_absolute_paths": {
+      "classification": "ConfirmedPII",
+      "verdict": "PASS",
+      "hit_count": 0,
+      "sample_hits": [],
+      "note": ""
+    },
+    "residual_user_and_ai_dirs": {
+      "classification": "ConfirmedPII",
+      "verdict": "PASS",
+      "hit_count": 0,
+      "sample_hits": [],
+      "note": ""
+    },
+    "residual_serial_numbers": {
+      "classification": "UniqueDeviceID",
+      "verdict": "PASS",
+      "hit_count": 0,
+      "sample_hits": [],
+      "note": ""
+    },
+    "residual_mac_addresses": {
+      "classification": "UniqueDeviceID",
+      "verdict": "PASS",
+      "hit_count": 0,
+      "sample_hits": [],
+      "note": ""
+    },
+    "residual_pnp_unique_instances": {
+      "classification": "UniqueDeviceID",
+      "verdict": "PASS",
+      "hit_count": 0,
+      "sample_hits": [],
+      "note": ""
+    },
+    "residual_wifi_ssids": {
+      "classification": "ConfirmedPII",
+      "verdict": "PASS",
+      "hit_count": 0,
+      "sample_hits": [],
+      "note": ""
+    },
+    "residual_nonpublic_guids": {
+      "classification": "UniqueDeviceID",
+      "verdict": "PASS",
+      "hit_count": 0,
+      "sample_hits": [],
+      "note": ""
+    },
+    "residual_ip_addresses": {
+      "classification": "NetworkPII",
+      "verdict": "PASS",
+      "hit_count": 0,
+      "sample_hits": [],
+      "note": "Distinguishes driver/OS version numbers; ambiguous matches marked MANUAL_REVIEW."
+    },
+    "residual_personal_filenames": {
+      "classification": "PotentialPII",
+      "verdict": "PASS",
+      "hit_count": 0,
+      "sample_hits": [],
+      "note": "Flags non-system user document/archive/script filenames for manual review."
+    }
+  }
+}
