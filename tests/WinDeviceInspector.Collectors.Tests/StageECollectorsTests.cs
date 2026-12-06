@@ -143,7 +143,7 @@ public sealed class StageECollectorsTests
         var collector = new GpuInfoCollector(cim, new StubCfgMgrClient());
         var res = await collector.CollectAsync(ExecutionPrivilegeLevel.StandardUser, CancellationToken.None);
 
-        Assert.Equal(CollectionItemStatus.AccessDenied, res.Status);
+        Assert.Equal(CollectionItemStatus.PermissionDenied, res.Status);
         var err = Assert.Single(res.Errors);
         Assert.Contains("WMI access denied on Win32_VideoController", err.RawErrorMessage);
     }
@@ -229,7 +229,7 @@ public sealed class StageECollectorsTests
         var collector = new AudioDevicesAndEndpointsCollector(cim, new StubCoreAudioClient(coreAudioErr));
         var res = await collector.CollectAsync(ExecutionPrivilegeLevel.StandardUser, CancellationToken.None);
 
-        Assert.Equal(CollectionItemStatus.PartialSuccess, res.Status);
+        Assert.Equal(CollectionItemStatus.Partial, res.Status);
         var dto = Assert.IsType<AudioSnapshotDto>(res.ParsedData);
         Assert.Single(dto.ControllersAndDevices);
         Assert.Empty(dto.Endpoints);

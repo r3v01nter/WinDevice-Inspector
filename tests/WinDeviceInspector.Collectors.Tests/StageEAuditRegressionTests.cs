@@ -92,7 +92,7 @@ public sealed class StageEAuditRegressionTests
         var collector = new PowerAndBatteryCollector(client);
         var res = await collector.CollectAsync(ExecutionPrivilegeLevel.StandardUser, CancellationToken.None);
 
-        Assert.Equal(CollectionItemStatus.PartialSuccess, res.Status);
+        Assert.Equal(CollectionItemStatus.Partial, res.Status);
         Assert.Contains(res.Errors, e => e.ErrorCode == "WMI_BATTERY_CYCLECOUNT_UNAVAILABLE");
         var dto = Assert.IsType<PowerAndBatterySnapshotDto>(res.ParsedData);
         Assert.Equal("Present", dto.BatteryPresence);
@@ -138,7 +138,7 @@ public sealed class StageEAuditRegressionTests
         var collector = new AudioDevicesAndEndpointsCollector(cim, new StubCoreAudio(audioOutcome));
         var res = await collector.CollectAsync(ExecutionPrivilegeLevel.StandardUser, CancellationToken.None);
 
-        Assert.Equal(CollectionItemStatus.PartialSuccess, res.Status);
+        Assert.Equal(CollectionItemStatus.Partial, res.Status);
         var dto = Assert.IsType<AudioSnapshotDto>(res.ParsedData);
         Assert.Single(dto.Endpoints);
         Assert.Contains(res.Errors, e => e.ErrorCode == "COREAUDIO_ITEM_FAILED");
@@ -186,7 +186,7 @@ public sealed class StageEAuditRegressionTests
         var collector = new GpuInfoCollector(cim, new EmptyCfgMgr());
         var res = await collector.CollectAsync(ExecutionPrivilegeLevel.StandardUser, CancellationToken.None);
 
-        Assert.Equal(CollectionItemStatus.PartialSuccess, res.Status);
+        Assert.Equal(CollectionItemStatus.Partial, res.Status);
         Assert.Equal("CompletedWithDetachedCimWorker", res.ExecutionState);
         Assert.Contains(res.Errors, e => e.ErrorCode == "CIM_DRIVER_TIMEOUT_DETACHED");
     }
@@ -204,7 +204,7 @@ public sealed class StageEAuditRegressionTests
         var collector = new PnpDevicesAndDriversCollector(cim, new EmptyCfgMgr());
         var res = await collector.CollectAsync(ExecutionPrivilegeLevel.StandardUser, CancellationToken.None);
 
-        Assert.Equal(CollectionItemStatus.PartialSuccess, res.Status);
+        Assert.Equal(CollectionItemStatus.Partial, res.Status);
         Assert.Equal("CompletedWithDetachedCimWorker", res.ExecutionState);
         Assert.Contains(res.Errors, e => e.ErrorCode == "CIM_PNPDRIVER_TIMEOUT_DETACHED");
     }
@@ -223,7 +223,7 @@ public sealed class StageEAuditRegressionTests
         var collector = new UsbTopologyCollector(cim, new EmptyCfgMgr());
         var res = await collector.CollectAsync(ExecutionPrivilegeLevel.StandardUser, CancellationToken.None);
 
-        Assert.Equal(CollectionItemStatus.PartialSuccess, res.Status);
+        Assert.Equal(CollectionItemStatus.Partial, res.Status);
         Assert.Equal("CompletedWithDetachedCimWorker", res.ExecutionState);
         Assert.Contains(res.Errors, e => e.ErrorCode == "CIM_USB_TIMEOUT_DETACHED");
         var dto = Assert.IsType<UsbTopologySnapshotDto>(res.ParsedData);

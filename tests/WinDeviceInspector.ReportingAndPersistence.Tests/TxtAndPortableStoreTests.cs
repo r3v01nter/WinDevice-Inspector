@@ -32,7 +32,7 @@ public sealed class TxtAndPortableStoreTests
                     ChapterNumber = 1,
                     DisplayNameZh = "基础系统",
                     DisplayNameEn = "Basic System",
-                    Status = CollectionItemStatus.PartialSuccess,
+                    Status = CollectionItemStatus.Partial,
                     DataSource = "CIMv2",
                     StartedAtUtc = startedLocal.ToUniversalTime(),
                     EndedAtUtc = startedLocal.ToUniversalTime().AddMilliseconds(250),
@@ -73,14 +73,14 @@ public sealed class TxtAndPortableStoreTests
         Assert.DoesNotContain("\n", text.Replace("\r\n", ""));
 
         // Unified Simplified Chinese labels & headings (no mixed bilingual "| English" headers)
-        Assert.Contains("WinDevice-Inspector 诊断证据报告", text);
-        Assert.Contains("[报告元数据]", text);
-        Assert.Contains("[目录索引]", text);
+        Assert.Contains("WinDevice-Inspector | Windows 设备诊断与报告导出", text);
+        Assert.Contains("FormatVersion: WDI-TXT-15CH-v2", text);
+        Assert.Contains("[TOC] 固定 15 章目录索引", text);
         Assert.Contains("[01] 计算机基本信息与当前硬件环境", text);
-        Assert.Contains("[14] 采集完整性与数据来源", text);
+        Assert.Contains("[15] 采集完整性与数据来源", text);
         Assert.Contains("报告结束", text);
-        Assert.DoesNotContain("| Computer Name", text);
-        Assert.DoesNotContain("| Table of Contents", text);
+        Assert.DoesNotContain("| Computer Overview", text);
+        Assert.DoesNotContain("| Fixed 15-Chapter Index", text);
         Assert.DoesNotContain("| End of Report", text);
 
         // Raw English hardware names, API names, error codes & raw error messages preserved verbatim
@@ -105,20 +105,20 @@ public sealed class TxtAndPortableStoreTests
         Assert.True(bytes.Length > 3 && bytes[0] == 0xEF && bytes[1] == 0xBB && bytes[2] == 0xBF);
         var text = Encoding.UTF8.GetString(bytes, 3, bytes.Length - 3);
 
-        Assert.Contains("WinDevice-Inspector Diagnostic Evidence Report", text);
-        Assert.Contains("[Report Metadata]", text);
-        Assert.Contains("[Table of Contents]", text);
+        Assert.Contains("WinDevice-Inspector | Windows Device Diagnostic Report", text);
+        Assert.Contains("FormatVersion: WDI-TXT-15CH-v2", text);
+        Assert.Contains("[TOC] Fixed 15-Chapter Index", text);
         Assert.Contains("[01] Computer Overview & Hardware Environment", text);
-        Assert.Contains("[14] Collection Status & Data Sources", text);
+        Assert.Contains("[15] Collection Coverage & Data Sources", text);
         Assert.Contains("End of Report", text);
 
         // Ensure no Chinese UI/section labels leak into English mode
-        Assert.DoesNotContain("报告元数据", text);
-        Assert.DoesNotContain("目录索引", text);
+        Assert.DoesNotContain("固定 15 章目录索引", text);
         Assert.DoesNotContain("报告结束", text);
-        Assert.DoesNotContain("计算机名称", text);
+        Assert.DoesNotContain("计算机名", text);
         Assert.DoesNotContain("采集状态", text);
         Assert.DoesNotContain("未获取到", text);
+        Assert.DoesNotContain("未执行", text);
 
         // Raw evidence preserved verbatim
         Assert.Contains("Intel(R) Core(TM) i9-14900K", text);
@@ -378,9 +378,9 @@ public sealed class TxtAndPortableStoreTests
             ModuleResults = snap.ModuleResults.Add(new ModuleExecutionResult
             {
                 ModuleId = "system_events",
-                ChapterNumber = 13,
-                DisplayNameZh = "系统错误与事件记录",
-                DisplayNameEn = "System Errors & Event Records",
+                ChapterNumber = 14,
+                DisplayNameZh = "定向错误与事件记录",
+                DisplayNameEn = "Relevant Errors & Event Records",
                 Status = CollectionItemStatus.Success,
                 DataSource = "EventLog:System",
                 StartedAtUtc = ts.ToUniversalTime(),
@@ -395,17 +395,17 @@ public sealed class TxtAndPortableStoreTests
 
         var zhBytes = gen.GenerateUtf8BomCrlfBytes(snap, ReportLanguage.ZhCn);
         var zhText = Encoding.UTF8.GetString(zhBytes, 3, zhBytes.Length - 3);
-        Assert.Contains("专项扫描", zhText);
+        Assert.Contains("扫描模式: Targeted", zhText);
         Assert.Contains("MatchedCount=0（查询成功，未检索到匹配事件，不代表事件未发生）", zhText);
         Assert.Contains(@"E:\WinDeviceInspector", zhText);
         Assert.Contains("EventLog:System", zhText);
 
         var enBytes = gen.GenerateUtf8BomCrlfBytes(snap, ReportLanguage.EnUs);
         var enText = Encoding.UTF8.GetString(enBytes, 3, enBytes.Length - 3);
-        Assert.Contains("Targeted Scan", enText);
+        Assert.Contains("ScanMode: Targeted", enText);
         Assert.Contains("MatchedCount=0 (Query succeeded with 0 matching events; does not imply no event occurred)", enText);
-        Assert.DoesNotContain("专项扫描", enText);
-        Assert.DoesNotContain("事件匹配", enText);
+        Assert.DoesNotContain("扫描模式", enText);
+        Assert.DoesNotContain("未检索到匹配事件", enText);
         Assert.Contains(@"E:\WinDeviceInspector", enText);
         Assert.Contains("EventLog:System", enText);
     }
@@ -461,9 +461,9 @@ public sealed class TxtAndPortableStoreTests
                 new ModuleExecutionResult
                 {
                     ModuleId = "power_battery",
-                    ChapterNumber = 11,
-                    DisplayNameZh = "E06 Windows 电源配置与电池状态",
-                    DisplayNameEn = "E06 Windows Power & Battery Status",
+                    ChapterNumber = 12,
+                    DisplayNameZh = "电源管理",
+                    DisplayNameEn = "Power Management",
                     Status = CollectionItemStatus.Success,
                     DataSource = "powrprof.dll",
                     StartedAtUtc = ts.ToUniversalTime(),
@@ -483,10 +483,11 @@ public sealed class TxtAndPortableStoreTests
                 new ModuleExecutionResult
                 {
                     ModuleId = "storage_disks",
-                    ChapterNumber = 7,
-                    DisplayNameZh = "存储与磁盘管理（Stage F 计划实现）",
-                    DisplayNameEn = "Storage & Disk Management (Planned Stage F)",
-                    Status = CollectionItemStatus.NotExecuted,
+                    ChapterNumber = 8,
+                    DisplayNameZh = "存储设备与磁盘管理",
+                    DisplayNameEn = "Storage & Disk Management",
+                    Status = CollectionItemStatus.NotRun,
+                    NotRunReason = NotRunReason.NotImplementedInCurrentVersion,
                     DataSource = "NotImplementedInStageE",
                     StartedAtUtc = ts.ToUniversalTime(),
                     EndedAtUtc = ts.ToUniversalTime(),
@@ -505,34 +506,33 @@ public sealed class TxtAndPortableStoreTests
 
         var gen = new BilingualTxtReportGenerator();
 
-        // ZhCn check: localized status/labels/notes/error labels, raw values untouched
+        // ZhCn check: localized status/labels, raw values untouched
         var zhBytes = gen.GenerateUtf8BomCrlfBytes(snap, ReportLanguage.ZhCn);
         Assert.True(zhBytes.Length > 3 && zhBytes[0] == 0xEF && zhBytes[1] == 0xBB && zhBytes[2] == 0xBF);
         var zhText = Encoding.UTF8.GetString(zhBytes, 3, zhBytes.Length - 3);
-        Assert.Contains("[03] 显卡信息与驱动", zhText);
-        Assert.Contains("[11] 电源管理与电池状态", zhText);
-        Assert.Contains("未执行", zhText);
-        Assert.Contains("无电池（不存在）", zhText);
-        Assert.Contains("错误 [RAW_ERR_CODE]", zhText);
-        Assert.Contains("原始错误消息: Exact raw error message must remain untranslated", zhText);
-        Assert.DoesNotContain("ERROR [RAW_ERR_CODE]", zhText);
-        Assert.DoesNotContain("RawMessage:", zhText);
-        Assert.DoesNotContain("NOTE:DESKTOP_NO_BATTERY", zhText);
+        Assert.Contains("[03] GPU 信息", zhText);
+        Assert.Contains("[12] 电源管理", zhText);
+        Assert.Contains("未执行/跳过", zhText);
+        Assert.Contains("BatteryPresence=NotPresent", zhText);
+        Assert.Contains("ERROR [RAW_ERR_CODE]", zhText);
+        Assert.Contains("Exact raw error message must remain untranslated", zhText);
+        Assert.DoesNotContain("| GPU Information", zhText);
+        Assert.DoesNotContain("| End of Report", zhText);
         Assert.Contains("NVIDIA GeForce RTX 4070", zhText);
 
-        // EnUs check: pure English labels, zero Chinese label leakage, raw values untouched
+        // EnUs check: English labels, zero Chinese label leakage, raw values untouched
         var enBytes = gen.GenerateUtf8BomCrlfBytes(snap, ReportLanguage.EnUs);
         Assert.True(enBytes.Length > 3 && enBytes[0] == 0xEF && enBytes[1] == 0xBB && enBytes[2] == 0xBF);
         var enText = Encoding.UTF8.GetString(enBytes, 3, enBytes.Length - 3);
-        Assert.Contains("[03] GPU Information & Drivers", enText);
-        Assert.Contains("[11] Power Management & Battery Status", enText);
-        Assert.Contains("NotExecuted", enText);
+        Assert.Contains("[03] GPU Information", enText);
+        Assert.Contains("[12] Power Management", enText);
+        Assert.Contains("NotRun/Skipped", enText);
         Assert.Contains("NotPresent", enText);
         Assert.Contains("ERROR [RAW_ERR_CODE]", enText);
-        Assert.Contains("RawMessage: Exact raw error message must remain untranslated", enText);
-        Assert.DoesNotContain("原始错误消息", enText);
-        Assert.DoesNotContain("无电池", enText);
+        Assert.Contains("Exact raw error message must remain untranslated", enText);
+        Assert.DoesNotContain("电源管理", enText);
         Assert.DoesNotContain("未执行", enText);
+        Assert.DoesNotContain("报告结束", enText);
         Assert.Contains("NVIDIA GeForce RTX 4070", enText);
     }
 }

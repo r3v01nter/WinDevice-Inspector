@@ -17,9 +17,13 @@ public sealed class ErrorAndRawEvidenceTests
     public void Tbs_ErrorCodes_Map_Strictly_Per_Microsoft_Learn()
     {
         Assert.Equal(CollectionItemStatus.Failed, NativeErrorClassifier.ClassifyHResult(NativeApiNamespace.TbsTpm, NativeErrorClassifier.TbsInternalError));
-        Assert.Equal(CollectionItemStatus.AccessDenied, NativeErrorClassifier.ClassifyHResult(NativeApiNamespace.TbsTpm, NativeErrorClassifier.TbsAccessDenied));
-        Assert.Equal(CollectionItemStatus.PartialSuccess, NativeErrorClassifier.ClassifyWin32Code(NativeErrorClassifier.Win32ErrorNotAllAssigned, downstreamTargetFailed: false));
-        Assert.Equal(CollectionItemStatus.AccessDenied, NativeErrorClassifier.ClassifyWin32Code(NativeErrorClassifier.Win32ErrorNotAllAssigned, downstreamTargetFailed: true));
+        Assert.Equal(CollectionItemStatus.PermissionDenied, NativeErrorClassifier.ClassifyHResult(NativeApiNamespace.TbsTpm, NativeErrorClassifier.TbsAccessDenied));
+        Assert.Equal(CollectionItemStatus.Partial, NativeErrorClassifier.ClassifyWin32Code(NativeErrorClassifier.Win32ErrorNotAllAssigned, downstreamTargetFailed: false));
+        Assert.Equal(CollectionItemStatus.PermissionDenied, NativeErrorClassifier.ClassifyWin32Code(NativeErrorClassifier.Win32ErrorNotAllAssigned, downstreamTargetFailed: true));
+        Assert.Equal(CollectionItemStatus.PermissionDenied, NativeErrorClassifier.ClassifyWmiStatusName("AccessDenied"));
+        Assert.Equal(CollectionItemStatus.Unsupported, NativeErrorClassifier.ClassifyWmiStatusName("NotSupported"));
+        Assert.Equal(CollectionItemStatus.NotFound, NativeErrorClassifier.ClassifyWmiStatusName("NotFound"));
+        Assert.Equal(CollectionItemStatus.Failed, NativeErrorClassifier.ClassifyWmiStatusName("Failed"));
     }
 
     [Fact]
@@ -51,6 +55,6 @@ public sealed class ErrorAndRawEvidenceTests
         var ran = await engRun.ExecuteAsync(ScanMode.Full, null, ExecutionPrivilegeLevel.StandardUser, @"E:\", "0.1.0", null, CancellationToken.None);
         Assert.False(ran.CancelledByUser);
         Assert.NotNull(ran.Snapshot);
-        Assert.All(ran.Snapshot!.ModuleResults, m => Assert.Equal(CollectionItemStatus.NotExecuted, m.Status));
+        Assert.All(ran.Snapshot!.ModuleResults, m => Assert.Equal(CollectionItemStatus.NotRun, m.Status));
     }
 }

@@ -23,7 +23,7 @@ public sealed class AudioDevicesAndEndpointsCollector : IDiagnosticCollectorModu
     }
 
     public string ModuleId => "audio_info";
-    public int ChapterNumber => 8;
+    public int ChapterNumber => 9;
     public string DisplayNameZh => "E04 音频设备与音频端点";
     public string DisplayNameEn => "E04 Audio Devices & Endpoints";
     public TimeSpan DefaultTimeout => TimeSpan.FromSeconds(15);
@@ -146,7 +146,7 @@ public sealed class AudioDevicesAndEndpointsCollector : IDiagnosticCollectorModu
             : !anyData && errors.Count == 0
                 ? CollectionItemStatus.NotFound
                 : errors.Count > 0 || epOutcome.PartialData
-                    ? CollectionItemStatus.PartialSuccess
+                    ? CollectionItemStatus.Partial
                     : CollectionItemStatus.Success;
 
         var execState = anyDetached

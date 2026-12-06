@@ -19,7 +19,7 @@ public sealed class DisplayInfoCollector : IDiagnosticCollectorModule
     }
 
     public string ModuleId => "display_info";
-    public int ChapterNumber => 8;
+    public int ChapterNumber => 9;
     public string DisplayNameZh => "E03 显示器与显示连接";
     public string DisplayNameEn => "E03 Displays & Display Connections";
     public TimeSpan DefaultTimeout => TimeSpan.FromSeconds(15);
@@ -42,7 +42,7 @@ public sealed class DisplayInfoCollector : IDiagnosticCollectorModule
             : outcome.Displays.Length == 0
                 ? CollectionItemStatus.NotFound
                 : outcome.PartialData
-                    ? CollectionItemStatus.PartialSuccess
+                    ? CollectionItemStatus.Partial
                     : CollectionItemStatus.Success;
 
         var execState = outcome.BackgroundWorkerStillRunning

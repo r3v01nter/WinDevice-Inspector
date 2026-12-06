@@ -164,7 +164,7 @@ public sealed partial class UsbTopologyCollector : IDiagnosticCollectorModule
             : totalNodes == 0 && errors.Count == 0
                 ? CollectionItemStatus.NotFound
                 : errors.Count > 0
-                    ? CollectionItemStatus.PartialSuccess
+                    ? CollectionItemStatus.Partial
                     : CollectionItemStatus.Success;
 
         return new ModuleExecutionResult

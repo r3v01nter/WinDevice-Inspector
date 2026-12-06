@@ -24,7 +24,7 @@ public sealed class BasicCollectorStubTests
         var collector = new BasicSystemAndHardwareCollector(new StubSystemClient(denyBios: true));
         var res = await collector.CollectAsync(ExecutionPrivilegeLevel.StandardUser, CancellationToken.None);
 
-        Assert.Equal(CollectionItemStatus.PartialSuccess, res.Status);
+        Assert.Equal(CollectionItemStatus.Partial, res.Status);
         Assert.Single(res.Errors);
         Assert.Contains(res.RawPayload.Fields, f =>
             f.FieldName == "Win32_BIOS.Manufacturer" &&

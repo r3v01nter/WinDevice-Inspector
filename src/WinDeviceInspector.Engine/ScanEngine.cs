@@ -10,24 +10,47 @@ public sealed class ScanEngine : IScanEngine
 {
     private static readonly TimeSpan CancellationGraceWindow = TimeSpan.FromMilliseconds(50);
 
-    private static readonly (string ModuleId, int Chapter, string Zh, string En)[] PlannedFutureModules =
+    /// <summary>
+    /// 若某次定制构造未注册全部 15 章采集器，用于按官方 15 章编号诚实标记 NotRun (NotImplementedInCurrentVersion)。
+    /// 严禁再使用旧 Stage E 的 14 章编号（已统一修复：存储=8、网络=10、系统=11、安全=13、事件=14）。
+    /// </summary>
+    private static readonly (string ModuleId, int Chapter, string Zh, string En)[] ExpectedChapterRegistry =
     [
-        ("storage_disks", 7, "存储与磁盘管理（Stage F 计划实现）", "Storage & Disk Management (Planned Stage F)"),
-        ("network_diag", 9, "网络配置（Stage F P0 计划实现）", "Network Configuration (Planned Stage F P0)"),
-        ("windows_settings", 10, "Windows 系统设置（Stage G 计划实现）", "Windows Configuration (Planned Stage G)"),
-        ("windows_security", 12, "Windows 安全（Stage G 计划实现）", "Windows Security (Planned Stage G)"),
-        ("system_events", 13, "系统错误与事件记录（Stage G 计划实现）", "System Errors & Event Records (Planned Stage G)")
+        ("drivers_inventory", 7, "驱动信息", "Drivers"),
+        ("storage_disks", 8, "存储设备与磁盘管理", "Storage & Disk Management"),
+        ("network_diag", 10, "网络与当前连接", "Network & Current Connections"),
+        ("windows_settings", 11, "Windows 系统设置", "Windows System Configuration"),
+        ("windows_security", 13, "Windows 安全状态", "Windows Security"),
+        ("system_events", 14, "定向错误与事件记录", "Relevant Errors & Event Records")
     ];
 
     private readonly IScanConfirmationGate _confirmationGate;
     private readonly IReadOnlyList<IDiagnosticCollectorModule> _collectors;
+    private readonly int _maxConcurrency;
+    private readonly ISafeLogger? _logger;
 
     public ScanEngine(
         IScanConfirmationGate confirmationGate,
-        IEnumerable<IDiagnosticCollectorModule> collectors)
+        IEnumerable<IDiagnosticCollectorModule> collectors,
+        int maxConcurrency = 1,
+        ISafeLogger? logger = null)
     {
         _confirmationGate = confirmationGate;
-        _collectors = collectors.ToArray();
+        _collectors = DeduplicateCollectors(collectors);
+        _maxConcurrency = Math.Clamp(maxConcurrency, 1, 4);
+        _logger = logger;
+    }
+
+    private static IReadOnlyList<IDiagnosticCollectorModule> DeduplicateCollectors(IEnumerable<IDiagnosticCollectorModule> collectors)
+    {
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var list = new List<IDiagnosticCollectorModule>();
+        foreach (var c in collectors)
+        {
+            if (seen.Add(c.ModuleId))
+                list.Add(c);
+        }
+        return list;
     }
 
     public async Task<ScanRunOutcome> ExecuteAsync(
@@ -37,173 +60,68 @@ public sealed class ScanEngine : IScanEngine
         string portableRoot,
         string softwareVersion,
         IProgress<ScanProgressUpdate>? progress,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        ElevationAttemptSummary? elevationSummary = null)
     {
+        if (mode == ScanMode.Targeted && (selectedModuleIds is null || selectedModuleIds.Count == 0))
+            return new ScanRunOutcome(CancelledByUser: true, Snapshot: null);
+
         var confirmed = await _confirmationGate.ConfirmScanAsync(mode, privilege, cancellationToken).ConfigureAwait(false);
         if (!confirmed)
             return new ScanRunOutcome(CancelledByUser: true, Snapshot: null);
 
+        var effElevation = elevationSummary ?? ElevationAttemptSummary.Unknown(privilege);
+        _logger?.Log("INFO", "ScanEngine", $"Starting {mode} scan with privilege={privilege}, elevation={effElevation.StatusName}, concurrency={_maxConcurrency}.");
+
         var startedLocal = DateTimeOffset.Now;
         var startedUtc = startedLocal.ToUniversalTime();
-        var results = new List<ModuleExecutionResult>();
+        var orderedResults = new ModuleExecutionResult[_collectors.Count];
         int completed = 0;
         int total = mode == ScanMode.Targeted && selectedModuleIds is not null
             ? _collectors.Count(c => selectedModuleIds.Contains(c.ModuleId))
             : _collectors.Count;
 
-        foreach (var collector in _collectors)
+        if (_maxConcurrency <= 1)
         {
-            if (mode == ScanMode.Targeted && selectedModuleIds is not null && !selectedModuleIds.Contains(collector.ModuleId))
+            for (int idx = 0; idx < _collectors.Count; idx++)
             {
-                var nowUtc = DateTimeOffset.UtcNow;
-                results.Add(new ModuleExecutionResult
-                {
-                    ModuleId = collector.ModuleId,
-                    ChapterNumber = collector.ChapterNumber,
-                    DisplayNameZh = collector.DisplayNameZh,
-                    DisplayNameEn = collector.DisplayNameEn,
-                    Status = CollectionItemStatus.NotExecuted,
-                    DataSource = "ScanEngine",
-                    StartedAtUtc = nowUtc,
-                    EndedAtUtc = nowUtc,
-                    Privilege = privilege,
-                    ExecutionState = "SkippedByTargetedFilter",
-                    Notes = ImmutableArray.Create("NOTE:TARGETED_NOT_SELECTED")
-                });
-                continue;
+                orderedResults[idx] = await RunSingleCollectorAsync(
+                    _collectors[idx], mode, selectedModuleIds, privilege, effElevation,
+                    () => Interlocked.Increment(ref completed), total, progress, cancellationToken).ConfigureAwait(false);
             }
-
-            cancellationToken.ThrowIfCancellationRequested();
-            progress?.Report(new ScanProgressUpdate(collector.ModuleId, collector.DisplayNameZh, completed, total, "Collecting"));
-
-            var modStart = DateTimeOffset.UtcNow;
-            var sw = Stopwatch.StartNew();
-            using var timeoutCts = new CancellationTokenSource(collector.DefaultTimeout);
-            using var linkedCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, timeoutCts.Token);
-
-            // Isolate each collector execution on a dedicated LongRunning background task so
-            // synchronous/blocking native or WMI calls NEVER occupy the WPF UI thread and
-            // NEVER defeat ScanEngine timeout/cancellation semantics.
-            var moduleTask = Task.Factory.StartNew(
-                () => collector.CollectAsync(privilege, linkedCts.Token),
-                CancellationToken.None,
-                TaskCreationOptions.LongRunning,
-                TaskScheduler.Default).Unwrap();
-
-            try
+        }
+        else
+        {
+            using var sem = new SemaphoreSlim(_maxConcurrency, _maxConcurrency);
+            var tasks = new Task[_collectors.Count];
+            for (int idx = 0; idx < _collectors.Count; idx++)
             {
-                var res = await moduleTask.WaitAsync(linkedCts.Token).ConfigureAwait(false);
-                sw.Stop();
-                results.Add(res.ExecutionState is null ? res with { ExecutionState = "Completed" } : res);
-            }
-            catch (ScanOperationCanceledException) when (cancellationToken.IsCancellationRequested)
-            {
-                throw;
-            }
-            catch (OperationCanceledException ex) when (cancellationToken.IsCancellationRequested)
-            {
-                await Task.WhenAny(moduleTask, Task.Delay(CancellationGraceWindow)).ConfigureAwait(false);
-                sw.Stop();
-                var innerDetached = await FindInnerDetachedExceptionAsync(ex, moduleTask).ConfigureAwait(false);
-                var stillRunning = innerDetached is not null || !moduleTask.IsCompleted;
-                if (!moduleTask.IsCompleted)
+                var localIdx = idx;
+                var collector = _collectors[localIdx];
+                tasks[localIdx] = Task.Run(async () =>
                 {
-                    ObserveDetachedFaults(moduleTask);
-                }
-
-                var actualState = stillRunning
-                    ? "DetachedBackgroundWorkerStillRunning"
-                    : "CooperativelyCancelled";
-                var innerDetail = innerDetached is not null ? $" Inner: {innerDetached.Message}" : string.Empty;
-                var cancelMsg = stillRunning
-                    ? $"User cancelled scan while module '{collector.ModuleId}' was running ({sw.ElapsedMilliseconds} ms elapsed), but the isolated background worker did not respond to cancellation and remains detached/running (not falsely marked as stopped).{innerDetail}"
-                    : $"User cancelled scan during module '{collector.ModuleId}' after {sw.ElapsedMilliseconds} ms; worker stopped cooperatively.";
-
-                throw new ScanOperationCanceledException(
-                    cancelMsg,
-                    collector.ModuleId,
-                    stillRunning,
-                    actualState,
-                    sw.ElapsedMilliseconds,
-                    cancellationToken);
-            }
-            catch (OperationCanceledException ex)
-            {
-                await Task.WhenAny(moduleTask, Task.Delay(CancellationGraceWindow)).ConfigureAwait(false);
-                sw.Stop();
-                var innerDetached = await FindInnerDetachedExceptionAsync(ex, moduleTask).ConfigureAwait(false);
-                var stillRunning = innerDetached is not null || !moduleTask.IsCompleted;
-                if (!moduleTask.IsCompleted)
-                {
-                    ObserveDetachedFaults(moduleTask);
-                }
-
-                var actualState = stillRunning
-                    ? "DetachedBackgroundWorkerStillRunning"
-                    : "CooperativelyStoppedAfterTimeout";
-                var innerDetail = innerDetached is not null ? $" Inner: {innerDetached.Message}" : string.Empty;
-                var rawTimeoutMessage = stillRunning
-                    ? $"Module '{collector.ModuleId}' exceeded timeout of {collector.DefaultTimeout.TotalSeconds:F2}s (elapsed {sw.ElapsedMilliseconds} ms). Isolated background worker did not respond to cancellation and remains detached/running in background; not falsely marked as cancelled.{innerDetail}"
-                    : $"Module '{collector.ModuleId}' exceeded timeout of {collector.DefaultTimeout.TotalSeconds:F2}s (elapsed {sw.ElapsedMilliseconds} ms) and stopped cooperatively.{innerDetail}";
-
-                results.Add(new ModuleExecutionResult
-                {
-                    ModuleId = collector.ModuleId,
-                    ChapterNumber = collector.ChapterNumber,
-                    DisplayNameZh = collector.DisplayNameZh,
-                    DisplayNameEn = collector.DisplayNameEn,
-                    Status = CollectionItemStatus.Failed,
-                    DataSource = "ScanEngine:Timeout",
-                    StartedAtUtc = modStart,
-                    EndedAtUtc = DateTimeOffset.UtcNow,
-                    Privilege = privilege,
-                    ExecutionState = actualState,
-                    Errors = ImmutableArray.Create(new CollectionErrorDetail
+                    await sem.WaitAsync(cancellationToken).ConfigureAwait(false);
+                    try
                     {
-                        DataSource = collector.ModuleId,
-                        ErrorCode = stillRunning ? "MODULE_TIMEOUT_DETACHED" : "MODULE_TIMEOUT",
-                        RawErrorMessage = rawTimeoutMessage,
-                        ExceptionType = nameof(TimeoutException)
-                    }),
-                    Notes = ImmutableArray.Create($"NOTE:TIMEOUT_EXECUTION_STATE|{actualState}|{sw.ElapsedMilliseconds}")
-                });
-            }
-            catch (Exception ex)
-            {
-                sw.Stop();
-                var mapped = NativeErrorClassifier.ClassifyException(NativeApiNamespace.Win32, ex);
-                results.Add(new ModuleExecutionResult
-                {
-                    ModuleId = collector.ModuleId,
-                    ChapterNumber = collector.ChapterNumber,
-                    DisplayNameZh = collector.DisplayNameZh,
-                    DisplayNameEn = collector.DisplayNameEn,
-                    Status = mapped,
-                    DataSource = collector.ModuleId,
-                    StartedAtUtc = modStart,
-                    EndedAtUtc = DateTimeOffset.UtcNow,
-                    Privilege = privilege,
-                    ExecutionState = "Faulted",
-                    Errors = ImmutableArray.Create(new CollectionErrorDetail
+                        orderedResults[localIdx] = await RunSingleCollectorAsync(
+                            collector, mode, selectedModuleIds, privilege, effElevation,
+                            () => Interlocked.Increment(ref completed), total, progress, cancellationToken).ConfigureAwait(false);
+                    }
+                    finally
                     {
-                        DataSource = collector.ModuleId,
-                        ErrorCode = "UNHANDLED_MODULE_EXCEPTION",
-                        RawErrorMessage = ex.Message,
-                        ExceptionType = ex.GetType().FullName,
-                        HResult = ex.HResult,
-                        StackTrace = ex.StackTrace
-                    })
-                });
+                        sem.Release();
+                    }
+                }, cancellationToken);
             }
-
-            completed++;
-            progress?.Report(new ScanProgressUpdate(collector.ModuleId, collector.DisplayNameZh, completed, total, "Done"));
+            await Task.WhenAll(tasks).ConfigureAwait(false);
         }
 
-        // Unimplemented Stage F-G chapters MUST explicitly be marked NotExecuted (never Success!)
+        var results = orderedResults.Where(r => r is not null).ToList();
+
+        // 若定制构造未注册部分章节，按官方 15 章编号诚实标记 NotRun (绝不伪装为 Success)
         var executedChapters = results.Select(r => r.ChapterNumber).ToHashSet();
         var stamp = DateTimeOffset.UtcNow;
-        foreach (var (mid, ch, zh, en) in PlannedFutureModules)
+        foreach (var (mid, ch, zh, en) in ExpectedChapterRegistry)
         {
             if (executedChapters.Contains(ch)) continue;
             results.Add(new ModuleExecutionResult
@@ -212,19 +130,23 @@ public sealed class ScanEngine : IScanEngine
                 ChapterNumber = ch,
                 DisplayNameZh = zh,
                 DisplayNameEn = en,
-                Status = CollectionItemStatus.NotExecuted,
-                DataSource = "NotImplementedInStageE",
+                Status = CollectionItemStatus.NotRun,
+                NotRunReason = NotRunReason.NotImplementedInCurrentVersion,
+                DataSource = "ScanEngine:NotRegistered",
                 StartedAtUtc = stamp,
                 EndedAtUtc = stamp,
                 Privilege = privilege,
-                ExecutionState = "NotImplementedInStageE",
-                Notes = ImmutableArray.Create("NOTE:NOT_IMPLEMENTED_STAGE_E")
+                ElevationSummary = effElevation,
+                ExecutionState = "NotImplementedInCurrentVersion",
+                Notes = ImmutableArray.Create("NOTE:NOT_IMPLEMENTED_CURRENT_VERSION")
             });
         }
 
         var endedLocal = DateTimeOffset.Now;
         var basicDto = results.Select(r => r.ParsedData).OfType<BasicSystemSnapshotDto>().FirstOrDefault();
         var hostName = !string.IsNullOrWhiteSpace(basicDto?.ComputerName) ? basicDto.ComputerName : Environment.MachineName;
+
+        var registry = BuildObjectIdRegistry(hostName, results);
 
         var snapshot = new DiagnosticScanSnapshot
         {
@@ -239,11 +161,270 @@ public sealed class ScanEngine : IScanEngine
             StartedAtUtc = startedUtc,
             EndedAtUtc = endedLocal.ToUniversalTime(),
             Privilege = privilege,
+            ElevationSummary = effElevation,
             PortableRoot = portableRoot,
-            ModuleResults = results.ToImmutableArray()
+            ModuleResults = results.ToImmutableArray(),
+            ObjectIds = registry
         };
 
+        _logger?.Log("INFO", "ScanEngine", $"Completed {mode} scan in {snapshot.DurationMs} ms with {results.Count} module results.");
         return new ScanRunOutcome(CancelledByUser: false, Snapshot: snapshot);
+    }
+
+    private async Task<ModuleExecutionResult> RunSingleCollectorAsync(
+        IDiagnosticCollectorModule collector,
+        ScanMode mode,
+        IReadOnlySet<string>? selectedModuleIds,
+        ExecutionPrivilegeLevel privilege,
+        ElevationAttemptSummary elevation,
+        Func<int> incrementCompleted,
+        int total,
+        IProgress<ScanProgressUpdate>? progress,
+        CancellationToken cancellationToken)
+    {
+        if (mode == ScanMode.Targeted && selectedModuleIds is not null && !selectedModuleIds.Contains(collector.ModuleId))
+        {
+            var nowUtc = DateTimeOffset.UtcNow;
+            return new ModuleExecutionResult
+            {
+                ModuleId = collector.ModuleId,
+                ChapterNumber = collector.ChapterNumber,
+                DisplayNameZh = collector.DisplayNameZh,
+                DisplayNameEn = collector.DisplayNameEn,
+                Status = CollectionItemStatus.NotRun,
+                NotRunReason = NotRunReason.SkippedByTargetedFilter,
+                DataSource = "ScanEngine",
+                StartedAtUtc = nowUtc,
+                EndedAtUtc = nowUtc,
+                Privilege = privilege,
+                ElevationSummary = elevation,
+                ExecutionState = "SkippedByTargetedFilter",
+                Notes = ImmutableArray.Create("NOTE:TARGETED_NOT_SELECTED")
+            };
+        }
+
+        cancellationToken.ThrowIfCancellationRequested();
+        progress?.Report(new ScanProgressUpdate(collector.ModuleId, collector.DisplayNameZh, 0, total, "Collecting"));
+
+        var modStart = DateTimeOffset.UtcNow;
+        var sw = Stopwatch.StartNew();
+        using var timeoutCts = new CancellationTokenSource(collector.DefaultTimeout);
+        using var linkedCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, timeoutCts.Token);
+
+        var moduleTask = Task.Factory.StartNew(
+            () => collector.CollectAsync(privilege, linkedCts.Token),
+            CancellationToken.None,
+            TaskCreationOptions.LongRunning,
+            TaskScheduler.Default).Unwrap();
+
+        ModuleExecutionResult result;
+        try
+        {
+            var res = await moduleTask.WaitAsync(linkedCts.Token).ConfigureAwait(false);
+            sw.Stop();
+            result = res with
+            {
+                ExecutionState = res.ExecutionState ?? "Completed",
+                ElevationSummary = res.ElevationSummary ?? elevation
+            };
+        }
+        catch (ScanOperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (OperationCanceledException ex) when (cancellationToken.IsCancellationRequested)
+        {
+            await Task.WhenAny(moduleTask, Task.Delay(CancellationGraceWindow)).ConfigureAwait(false);
+            sw.Stop();
+            var innerDetached = await FindInnerDetachedExceptionAsync(ex, moduleTask).ConfigureAwait(false);
+            var stillRunning = innerDetached is not null || !moduleTask.IsCompleted;
+            if (!moduleTask.IsCompleted)
+                ObserveDetachedFaults(moduleTask);
+
+            var actualState = stillRunning ? "DetachedBackgroundWorkerStillRunning" : "CooperativelyCancelled";
+            var innerDetail = innerDetached is not null ? $" Inner: {innerDetached.Message}" : string.Empty;
+            var cancelMsg = stillRunning
+                ? $"User cancelled scan while module '{collector.ModuleId}' was running ({sw.ElapsedMilliseconds} ms elapsed), but the isolated background worker did not respond to cancellation and remains detached/running (not falsely marked as stopped).{innerDetail}"
+                : $"User cancelled scan during module '{collector.ModuleId}' after {sw.ElapsedMilliseconds} ms; worker stopped cooperatively.";
+
+            throw new ScanOperationCanceledException(cancelMsg, collector.ModuleId, stillRunning, actualState, sw.ElapsedMilliseconds, cancellationToken);
+        }
+        catch (OperationCanceledException ex)
+        {
+            await Task.WhenAny(moduleTask, Task.Delay(CancellationGraceWindow)).ConfigureAwait(false);
+            sw.Stop();
+            var innerDetached = await FindInnerDetachedExceptionAsync(ex, moduleTask).ConfigureAwait(false);
+            var stillRunning = innerDetached is not null || !moduleTask.IsCompleted;
+            if (!moduleTask.IsCompleted)
+                ObserveDetachedFaults(moduleTask);
+
+            var actualState = stillRunning ? "DetachedBackgroundWorkerStillRunning" : "CooperativelyStoppedAfterTimeout";
+            var innerDetail = innerDetached is not null ? $" Inner: {innerDetached.Message}" : string.Empty;
+            var rawTimeoutMessage = stillRunning
+                ? $"Module '{collector.ModuleId}' exceeded timeout of {collector.DefaultTimeout.TotalSeconds:F2}s (elapsed {sw.ElapsedMilliseconds} ms). Isolated background worker did not respond to cancellation and remains detached/running in background; not falsely marked as cancelled.{innerDetail}"
+                : $"Module '{collector.ModuleId}' exceeded timeout of {collector.DefaultTimeout.TotalSeconds:F2}s (elapsed {sw.ElapsedMilliseconds} ms) and stopped cooperatively.{innerDetail}";
+
+            result = new ModuleExecutionResult
+            {
+                ModuleId = collector.ModuleId,
+                ChapterNumber = collector.ChapterNumber,
+                DisplayNameZh = collector.DisplayNameZh,
+                DisplayNameEn = collector.DisplayNameEn,
+                Status = CollectionItemStatus.Failed,
+                DataSource = "ScanEngine:Timeout",
+                StartedAtUtc = modStart,
+                EndedAtUtc = DateTimeOffset.UtcNow,
+                Privilege = privilege,
+                ElevationSummary = elevation,
+                ExecutionState = actualState,
+                Errors = ImmutableArray.Create(new CollectionErrorDetail
+                {
+                    DataSource = collector.ModuleId,
+                    ErrorCode = stillRunning ? "MODULE_TIMEOUT_DETACHED" : "MODULE_TIMEOUT",
+                    RawErrorMessage = rawTimeoutMessage,
+                    ExceptionType = nameof(TimeoutException)
+                }),
+                Notes = ImmutableArray.Create($"NOTE:TIMEOUT_EXECUTION_STATE|{actualState}|{sw.ElapsedMilliseconds}")
+            };
+        }
+        catch (Exception ex)
+        {
+            sw.Stop();
+            var mapped = NativeErrorClassifier.ClassifyException(NativeApiNamespace.Win32, ex);
+            result = new ModuleExecutionResult
+            {
+                ModuleId = collector.ModuleId,
+                ChapterNumber = collector.ChapterNumber,
+                DisplayNameZh = collector.DisplayNameZh,
+                DisplayNameEn = collector.DisplayNameEn,
+                Status = mapped,
+                DataSource = collector.ModuleId,
+                StartedAtUtc = modStart,
+                EndedAtUtc = DateTimeOffset.UtcNow,
+                Privilege = privilege,
+                ElevationSummary = elevation,
+                ExecutionState = "Faulted",
+                Errors = ImmutableArray.Create(new CollectionErrorDetail
+                {
+                    DataSource = collector.ModuleId,
+                    ErrorCode = "UNHANDLED_MODULE_EXCEPTION",
+                    RawErrorMessage = ex.Message,
+                    ExceptionType = ex.GetType().FullName,
+                    HResult = ex.HResult,
+                    StackTrace = ex.StackTrace
+                })
+            };
+        }
+
+        var done = incrementCompleted();
+        progress?.Report(new ScanProgressUpdate(collector.ModuleId, collector.DisplayNameZh, done, total, "Done"));
+        return result;
+    }
+
+    private static ObjectIdRegistry BuildObjectIdRegistry(string hostName, IReadOnlyList<ModuleExecutionResult> results)
+    {
+        var reg = new ObjectIdRegistry();
+        reg.Register("SYS", 1, $"host:{hostName}", hostName);
+
+        var basic = results.Select(r => r.ParsedData).OfType<BasicSystemSnapshotDto>().FirstOrDefault();
+        if (basic is not null)
+        {
+            if (!string.IsNullOrWhiteSpace(basic.CpuName))
+                reg.Register("CPU", 2, $"cpu:{basic.CpuName}", basic.CpuName);
+            if (!string.IsNullOrWhiteSpace(basic.BaseboardProduct) || !string.IsNullOrWhiteSpace(basic.BaseboardManufacturer))
+                reg.Register("MB", 4, $"mb:{basic.BaseboardManufacturer}|{basic.BaseboardProduct}", $"{basic.BaseboardManufacturer} {basic.BaseboardProduct}".Trim());
+            for (int i = 0; i < basic.MemoryModules.Length; i++)
+            {
+                var dimm = basic.MemoryModules[i];
+                reg.Register("RAM", 5, $"ram:{dimm.DeviceLocator ?? i.ToString()}|{dimm.BankLabel}", dimm.DeviceLocator ?? $"DIMM-{i + 1}");
+            }
+        }
+
+        var gpu = results.Select(r => r.ParsedData).OfType<GpuSnapshotDto>().FirstOrDefault();
+        if (gpu is not null)
+        {
+            foreach (var a in gpu.Adapters)
+                reg.Register("GPU", 3, $"gpu:{a.PnpDeviceId ?? a.Name ?? Guid.NewGuid().ToString("N")}", a.Name ?? "GPU");
+        }
+
+        var pnp = results.Select(r => r.ParsedData).OfType<PnpDevicesSnapshotDto>().FirstOrDefault();
+        if (pnp is not null)
+        {
+            foreach (var d in pnp.Devices)
+                reg.Register("DEV", 6, d.DeviceInstanceId ?? d.Name ?? Guid.NewGuid().ToString("N"), d.Name ?? "PnPDevice");
+        }
+
+        var usb = results.Select(r => r.ParsedData).OfType<UsbTopologySnapshotDto>().FirstOrDefault();
+        if (usb is not null)
+        {
+            foreach (var u in usb.HostControllers.Concat(usb.Hubs).Concat(usb.Devices))
+                reg.Register("DEV", 6, u.DeviceInstanceId ?? u.Name ?? Guid.NewGuid().ToString("N"), u.Name ?? "UsbNode", subPrefix: "USB");
+        }
+
+        var drv = results.Select(r => r.ParsedData).OfType<DriverSnapshotDto>().FirstOrDefault();
+        if (drv is not null)
+        {
+            foreach (var d in drv.Drivers)
+            {
+                var devRef = !string.IsNullOrWhiteSpace(d.DeviceInstanceId) ? reg.FindByIdentity("DEV", d.DeviceInstanceId) : null;
+                reg.Register("DRV", 7, $"drv:{d.DeviceInstanceId ?? d.InfName ?? d.DeviceName ?? Guid.NewGuid().ToString("N")}",
+                    d.InfName ?? d.DeviceName ?? "Driver",
+                    crossRefs: devRef is null ? null : [devRef]);
+            }
+        }
+
+        var storage = results.Select(r => r.ParsedData).OfType<StorageSnapshotDto>().FirstOrDefault();
+        if (storage is not null)
+        {
+            foreach (var d in storage.PhysicalDisks)
+                reg.Register("DISK", 8, $"disk:{d.DiskNumber?.ToString() ?? d.SerialNumber ?? d.Model ?? Guid.NewGuid().ToString("N")}", d.Model ?? d.FriendlyName ?? "Disk");
+            foreach (var p in storage.Partitions)
+                reg.Register("DISK", 8, $"part:{p.DiskNumber}:{p.PartitionNumber}:{p.OffsetBytes}", $"Disk{p.DiskNumber}-P{p.PartitionNumber}", subPrefix: "P");
+            foreach (var v in storage.Volumes)
+                reg.Register("DISK", 8, $"vol:{v.VolumePath ?? v.DriveLetter ?? Guid.NewGuid().ToString("N")}", v.DriveLetter ?? v.VolumePath ?? "Volume", subPrefix: "V");
+        }
+
+        var disp = results.Select(r => r.ParsedData).OfType<DisplaySnapshotDto>().FirstOrDefault();
+        if (disp is not null)
+        {
+            foreach (var d in disp.Displays)
+                reg.Register("DEV", 9, $"dsp:{d.PnpInstanceId ?? d.DisplayDeviceName ?? Guid.NewGuid().ToString("N")}", d.MonitorFriendlyName ?? d.DisplayDeviceName ?? "Display", subPrefix: "DSP");
+        }
+
+        var aud = results.Select(r => r.ParsedData).OfType<AudioSnapshotDto>().FirstOrDefault();
+        if (aud is not null)
+        {
+            foreach (var e in aud.Endpoints)
+                reg.Register("DEV", 9, $"aud:{e.EndpointId ?? e.FriendlyName ?? Guid.NewGuid().ToString("N")}", e.FriendlyName ?? "AudioEndpoint", subPrefix: "AUD");
+        }
+
+        var net = results.Select(r => r.ParsedData).OfType<NetworkSnapshotDto>().FirstOrDefault();
+        if (net is not null)
+        {
+            foreach (var a in net.Adapters)
+                reg.Register("NET", 10, $"nic:{a.InterfaceIndex?.ToString() ?? a.Name ?? Guid.NewGuid().ToString("N")}", a.Name ?? "Adapter");
+            foreach (var v in net.VpnConnections)
+                reg.Register("NET", 10, $"vpn:{v.Name ?? Guid.NewGuid().ToString("N")}", v.Name ?? "VPN", subPrefix: "VPN");
+        }
+
+        if (results.Any(r => r.ParsedData is WindowsSystemSnapshotDto))
+            reg.Register("WIN", 11, "win:system", "Windows System Configuration");
+        if (results.Any(r => r.ParsedData is PowerAndBatterySnapshotDto))
+            reg.Register("PWR", 12, "pwr:power", "Power Management");
+        if (results.Any(r => r.ParsedData is WindowsSecuritySnapshotDto))
+            reg.Register("SEC", 13, "sec:security", "Windows Security");
+
+        var evts = results.Select(r => r.ParsedData).OfType<TargetedEventsSnapshotDto>().FirstOrDefault();
+        if (evts is not null)
+        {
+            foreach (var topic in evts.Topics)
+            {
+                foreach (var ev in topic.Events)
+                    reg.Register("EVT", 14, $"evt:{ev.Channel}:{ev.RecordId?.ToString() ?? Guid.NewGuid().ToString("N")}", $"{ev.ProviderName}/{ev.EventId}");
+            }
+        }
+
+        return reg;
     }
 
     private static async Task<ScanOperationCanceledException?> FindInnerDetachedExceptionAsync(Exception caughtEx, Task moduleTask)
@@ -255,20 +436,10 @@ public sealed class ScanEngine : IScanEngine
 
         if (moduleTask.IsCompleted)
         {
-            try
-            {
-                await moduleTask.ConfigureAwait(false);
-            }
-            catch (ScanOperationCanceledException soc) when (soc.UnderlyingWorkerStillRunning)
-            {
-                return soc;
-            }
-            catch
-            {
-                // Observed cooperative cancellation or non-detached exception.
-            }
+            try { await moduleTask.ConfigureAwait(false); }
+            catch (ScanOperationCanceledException soc) when (soc.UnderlyingWorkerStillRunning) { return soc; }
+            catch { }
         }
-
         return null;
     }
 

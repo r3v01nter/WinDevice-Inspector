@@ -179,7 +179,7 @@ public sealed class PnpDevicesAndDriversCollector : IDiagnosticCollectorModule
         var finalStatus = devices.Count == 0
             ? CollectionItemStatus.NotFound
             : errors.Count > 0
-                ? CollectionItemStatus.PartialSuccess
+                ? CollectionItemStatus.Partial
                 : CollectionItemStatus.Success;
 
         return new ModuleExecutionResult

@@ -25,6 +25,17 @@ public sealed class ScanOperationCanceledException : OperationCanceledException
     public long ElapsedMs { get; }
 }
 
+public sealed record EvidenceSourceRecord
+{
+    public required string ApiName { get; init; }
+    public string? QueryTarget { get; init; }
+    public required ExecutionPrivilegeLevel PrivilegeUsed { get; init; }
+    public DateTimeOffset StartedAtUtc { get; init; }
+    public long DurationMs { get; init; }
+    public int? RecordCount { get; init; }
+    public string CalibrationType { get; init; } = "SystemReported";
+}
+
 public sealed record ModuleExecutionResult
 {
     public required string ModuleId { get; init; }
@@ -32,17 +43,34 @@ public sealed record ModuleExecutionResult
     public required string DisplayNameZh { get; init; }
     public required string DisplayNameEn { get; init; }
     public required CollectionItemStatus Status { get; init; }
+    public NotRunReason NotRunReason { get; init; } = NotRunReason.None;
     public required string DataSource { get; init; }
     public required DateTimeOffset StartedAtUtc { get; init; }
     public required DateTimeOffset EndedAtUtc { get; init; }
     public long DurationMs => Math.Max(0L, (long)(EndedAtUtc - StartedAtUtc).TotalMilliseconds);
     public required ExecutionPrivilegeLevel Privilege { get; init; }
+    public ElevationAttemptSummary? ElevationSummary { get; init; }
     public string? ExecutionState { get; init; }
     public object? ParsedData { get; init; }
     public RawEvidencePayload RawPayload { get; init; } = new();
+    public ImmutableArray<EvidenceSourceRecord> EvidenceSources { get; init; } = ImmutableArray<EvidenceSourceRecord>.Empty;
+    public ImmutableDictionary<string, CollectionItemStatus> FieldStatuses { get; init; } = ImmutableDictionary<string, CollectionItemStatus>.Empty;
     public ImmutableArray<CollectionErrorDetail> Errors { get; init; } = ImmutableArray<CollectionErrorDetail>.Empty;
     public ImmutableArray<string> Notes { get; init; } = ImmutableArray<string>.Empty;
     public int? MatchedCount { get; init; }
+}
+
+public sealed record MemoryDimmInfo
+{
+    public string? DeviceLocator { get; init; }
+    public string? BankLabel { get; init; }
+    public string? Manufacturer { get; init; }
+    public string? PartNumber { get; init; }
+    public string? SerialNumber { get; init; }
+    public ulong? CapacityBytes { get; init; }
+    public uint? ConfiguredClockSpeedMhz { get; init; }
+    public uint? SpeedMhz { get; init; }
+    public string? MemoryTypeLabel { get; init; }
 }
 
 public sealed record BasicSystemSnapshotDto
@@ -52,16 +80,31 @@ public sealed record BasicSystemSnapshotDto
     public string? OsVersion { get; init; }
     public string? OsBuildNumber { get; init; }
     public string? OsArchitecture { get; init; }
+    public string? LastBootUpTimeRaw { get; init; }
+    public string? UptimeText { get; init; }
     public string? CpuName { get; init; }
+    public string? CpuManufacturer { get; init; }
+    public string? CpuArchitecture { get; init; }
+    public string? CpuSocket { get; init; }
     public int? CpuCores { get; init; }
     public int? CpuLogicalProcessors { get; init; }
     public uint? CpuMaxClockMhz { get; init; }
     public ulong? TotalPhysicalMemoryBytes { get; init; }
+    public ulong? AvailablePhysicalMemoryBytes { get; init; }
+    public int? MemorySlotCount { get; init; }
+    public ImmutableArray<MemoryDimmInfo> MemoryModules { get; init; } = ImmutableArray<MemoryDimmInfo>.Empty;
     public string? BaseboardManufacturer { get; init; }
     public string? BaseboardProduct { get; init; }
+    public string? BaseboardVersion { get; init; }
+    public string? BaseboardSerialNumber { get; init; }
     public string? BiosManufacturer { get; init; }
     public string? BiosVersion { get; init; }
     public string? BiosReleaseDateRaw { get; init; }
+    public string? BiosSerialNumber { get; init; }
+    public string? FirmwareType { get; init; }
+    public string? ChipsetSummary { get; init; }
+    public string? BluetoothSummary { get; init; }
+    public ImmutableDictionary<string, CollectionItemStatus> FieldStatuses { get; init; } = ImmutableDictionary<string, CollectionItemStatus>.Empty;
 }
 
 public sealed record DiagnosticScanSnapshot
@@ -78,8 +121,10 @@ public sealed record DiagnosticScanSnapshot
     public required DateTimeOffset StartedAtUtc { get; init; }
     public required DateTimeOffset EndedAtUtc { get; init; }
     public required ExecutionPrivilegeLevel Privilege { get; init; }
+    public ElevationAttemptSummary? ElevationSummary { get; init; }
     public required string PortableRoot { get; init; }
     public ImmutableArray<ModuleExecutionResult> ModuleResults { get; init; } = ImmutableArray<ModuleExecutionResult>.Empty;
+    public ObjectIdRegistry? ObjectIds { get; init; }
 }
 
 public sealed record PortablePathInfo

@@ -215,4 +215,5 @@ public sealed record PowerAndBatterySnapshotDto
     public ImmutableArray<BatteryUnitInfo> Batteries { get; init; } = ImmutableArray<BatteryUnitInfo>.Empty;
     public ImmutableDictionary<string, string> PowerManagementSettings { get; init; } = ImmutableDictionary<string, string>.Empty;
     public string PlatformLimitationCode { get; init; } = "DESKTOP_PSU_NOT_READABLE_VIA_WINDOWS_API";
+    public ImmutableArray<PowerSettingItem> PowerSettings { get; init; } = ImmutableArray<PowerSettingItem>.Empty;
 }

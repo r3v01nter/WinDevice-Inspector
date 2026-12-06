@@ -1,5 +1,6 @@
 using System.Collections.Immutable;
 using System.Globalization;
+using System.Runtime.InteropServices;
 using WinDeviceInspector.Core.Classification;
 using WinDeviceInspector.Core.Interfaces;
 using WinDeviceInspector.Core.Models;
@@ -78,7 +79,7 @@ public sealed class BasicSystemAndHardwareCollector : IDiagnosticCollectorModule
             {
                 var st = NativeErrorClassifier.ClassifyException(NativeApiNamespace.ComOrWmi, res.Error);
                 statuses.Add(st);
-                var reason = st == CollectionItemStatus.AccessDenied
+                var reason = st == CollectionItemStatus.PermissionDenied
                     ? RawFieldUnavailabilityReason.AccessDenied
                     : st == CollectionItemStatus.Unsupported
                         ? RawFieldUnavailabilityReason.Unsupported
@@ -119,13 +120,21 @@ public sealed class BasicSystemAndHardwareCollector : IDiagnosticCollectorModule
             return res;
         }
 
-        var osRes   = await RunCimAsync("Win32_OperatingSystem", ["Caption", "Version", "BuildNumber", "OSArchitecture"]).ConfigureAwait(false);
+        var osRes   = await RunCimAsync("Win32_OperatingSystem", ["Caption", "Version", "BuildNumber", "OSArchitecture", "LastBootUpTime", "FreePhysicalMemory"]).ConfigureAwait(false);
         var csRes   = await RunCimAsync("Win32_ComputerSystem", ["TotalPhysicalMemory", "Manufacturer", "Model"]).ConfigureAwait(false);
-        var cpuRes  = await RunCimAsync("Win32_Processor", ["Name", "NumberOfCores", "NumberOfLogicalProcessors", "MaxClockSpeed"]).ConfigureAwait(false);
-        var bbRes   = await RunCimAsync("Win32_BaseBoard", ["Manufacturer", "Product"]).ConfigureAwait(false);
-        var biosRes = await RunCimAsync("Win32_BIOS", ["Manufacturer", "SMBIOSBIOSVersion", "ReleaseDate"]).ConfigureAwait(false);
+        var cpuRes  = await RunCimAsync("Win32_Processor", ["Name", "Manufacturer", "Architecture", "SocketDesignation", "NumberOfCores", "NumberOfLogicalProcessors", "MaxClockSpeed"]).ConfigureAwait(false);
+        var bbRes   = await RunCimAsync("Win32_BaseBoard", ["Manufacturer", "Product", "Version", "SerialNumber"]).ConfigureAwait(false);
+        var biosRes = await RunCimAsync("Win32_BIOS", ["Manufacturer", "SMBIOSBIOSVersion", "ReleaseDate", "SerialNumber"]).ConfigureAwait(false);
+        var memArrayRes = await RunCimAsync("Win32_PhysicalMemoryArray", ["MemoryDevices"]).ConfigureAwait(false);
+        var dimmMultiRes = await _client.QueryClassRowsAsync(
+            @"\\.\root\cimv2",
+            "Win32_PhysicalMemory",
+            ["DeviceLocator", "BankLabel", "Manufacturer", "PartNumber", "SerialNumber", "Capacity", "ConfiguredClockSpeed", "Speed", "SMBIOSMemoryType"],
+            PerQueryTimeout,
+            cancellationToken).ConfigureAwait(false);
 
-        static string? Str(CimQueryOutcome o, string k) => o.Values.TryGetValue(k, out var v) ? v?.ToString() : null;
+        static string? Str(CimQueryOutcome o, string k) => o.Values.TryGetValue(k, out var v) ? v?.ToString()?.Trim() : null;
+        static string? RowStr(IReadOnlyDictionary<string, object?> r, string k) => r.TryGetValue(k, out var v) ? v?.ToString()?.Trim() : null;
         static int? Int(CimQueryOutcome o, string k)
         {
             if (!o.Values.TryGetValue(k, out var v) || v is null) return null;
@@ -138,12 +147,96 @@ public sealed class BasicSystemAndHardwareCollector : IDiagnosticCollectorModule
             if (v is uint u) return u;
             return uint.TryParse(Convert.ToString(v, CultureInfo.InvariantCulture), NumberStyles.Integer, CultureInfo.InvariantCulture, out var parsed) ? parsed : null;
         }
+        static uint? RowUInt(IReadOnlyDictionary<string, object?> r, string k)
+        {
+            if (!r.TryGetValue(k, out var v) || v is null) return null;
+            if (v is uint u) return u;
+            return uint.TryParse(Convert.ToString(v, CultureInfo.InvariantCulture), NumberStyles.Integer, CultureInfo.InvariantCulture, out var parsed) ? parsed : null;
+        }
         static ulong? ULong(CimQueryOutcome o, string k)
         {
             if (!o.Values.TryGetValue(k, out var v) || v is null) return null;
             if (v is ulong ul) return ul;
             return ulong.TryParse(Convert.ToString(v, CultureInfo.InvariantCulture), NumberStyles.Integer, CultureInfo.InvariantCulture, out var parsed) ? parsed : null;
         }
+        static ulong? RowULong(IReadOnlyDictionary<string, object?> r, string k)
+        {
+            if (!r.TryGetValue(k, out var v) || v is null) return null;
+            if (v is ulong ul) return ul;
+            return ulong.TryParse(Convert.ToString(v, CultureInfo.InvariantCulture), NumberStyles.Integer, CultureInfo.InvariantCulture, out var parsed) ? parsed : null;
+        }
+
+        var cpuArchCode = Int(cpuRes, "Architecture");
+        var cpuArchText = cpuArchCode switch
+        {
+            0 => "x86",
+            5 => "ARM",
+            9 => "x64",
+            12 => "ARM64",
+            _ => cpuArchCode?.ToString(CultureInfo.InvariantCulture) ?? arch
+        };
+
+        var freeKb = ULong(osRes, "FreePhysicalMemory");
+        ulong? availBytes = freeKb.HasValue ? freeKb.Value * 1024UL : null;
+        var bootRaw = Str(osRes, "LastBootUpTime");
+        string? uptimeText = null;
+        if (!string.IsNullOrWhiteSpace(bootRaw))
+        {
+            try
+            {
+                var bootDt = System.Management.ManagementDateTimeConverter.ToDateTime(bootRaw);
+                var up = DateTime.Now - bootDt;
+                if (up >= TimeSpan.Zero)
+                    uptimeText = $"{(int)up.TotalDays}d {up.Hours:D2}h {up.Minutes:D2}m";
+            }
+            catch { }
+        }
+
+        var dimms = ImmutableArray.CreateBuilder<MemoryDimmInfo>();
+        if (dimmMultiRes.Succeeded)
+        {
+            foreach (var row in dimmMultiRes.Rows)
+            {
+                var memTypeCode = RowUInt(row, "SMBIOSMemoryType");
+                var memTypeLabel = memTypeCode switch
+                {
+                    20 => "DDR",
+                    21 => "DDR2",
+                    24 => "DDR3",
+                    26 => "DDR4",
+                    34 => "DDR5",
+                    { } other => $"SMBIOS:{other}",
+                    _ => null
+                };
+                dimms.Add(new MemoryDimmInfo
+                {
+                    DeviceLocator = RowStr(row, "DeviceLocator"),
+                    BankLabel = RowStr(row, "BankLabel"),
+                    Manufacturer = RowStr(row, "Manufacturer"),
+                    PartNumber = RowStr(row, "PartNumber"),
+                    SerialNumber = RowStr(row, "SerialNumber"),
+                    CapacityBytes = RowULong(row, "Capacity"),
+                    ConfiguredClockSpeedMhz = RowUInt(row, "ConfiguredClockSpeed"),
+                    SpeedMhz = RowUInt(row, "Speed"),
+                    MemoryTypeLabel = memTypeLabel
+                });
+            }
+        }
+        else if (dimmMultiRes.Error is not null)
+        {
+            var st = NativeErrorClassifier.ClassifyException(NativeApiNamespace.ComOrWmi, dimmMultiRes.Error);
+            statuses.Add(st);
+            errors.Add(new CollectionErrorDetail
+            {
+                DataSource = "CIM:Win32_PhysicalMemory",
+                ErrorCode = dimmMultiRes.TimedOut ? "CIM_QUERY_TIMEOUT" : $"CIM_QUERY_{st.ToString().ToUpperInvariant()}",
+                RawErrorMessage = dimmMultiRes.Error.Message,
+                ExceptionType = dimmMultiRes.Error.GetType().FullName,
+                HResult = dimmMultiRes.Error.HResult
+            });
+        }
+
+        string firmwareMode = DetectFirmwareMode();
 
         var dto = new BasicSystemSnapshotDto
         {
@@ -152,24 +245,36 @@ public sealed class BasicSystemAndHardwareCollector : IDiagnosticCollectorModule
             OsVersion = Str(osRes, "Version"),
             OsBuildNumber = Str(osRes, "BuildNumber"),
             OsArchitecture = Str(osRes, "OSArchitecture") ?? arch,
+            LastBootUpTimeRaw = bootRaw,
+            UptimeText = uptimeText,
             CpuName = Str(cpuRes, "Name"),
+            CpuManufacturer = Str(cpuRes, "Manufacturer"),
+            CpuArchitecture = cpuArchText,
+            CpuSocket = Str(cpuRes, "SocketDesignation"),
             CpuCores = Int(cpuRes, "NumberOfCores"),
             CpuLogicalProcessors = Int(cpuRes, "NumberOfLogicalProcessors"),
             CpuMaxClockMhz = UInt(cpuRes, "MaxClockSpeed"),
             TotalPhysicalMemoryBytes = ULong(csRes, "TotalPhysicalMemory"),
+            AvailablePhysicalMemoryBytes = availBytes,
+            MemorySlotCount = Int(memArrayRes, "MemoryDevices"),
+            MemoryModules = dimms.ToImmutable(),
             BaseboardManufacturer = Str(bbRes, "Manufacturer"),
             BaseboardProduct = Str(bbRes, "Product"),
+            BaseboardVersion = Str(bbRes, "Version"),
+            BaseboardSerialNumber = Str(bbRes, "SerialNumber"),
             BiosManufacturer = Str(biosRes, "Manufacturer"),
             BiosVersion = Str(biosRes, "SMBIOSBIOSVersion"),
-            BiosReleaseDateRaw = Str(biosRes, "ReleaseDate")
+            BiosReleaseDateRaw = Str(biosRes, "ReleaseDate"),
+            BiosSerialNumber = Str(biosRes, "SerialNumber"),
+            FirmwareType = firmwareMode
         };
 
         var overallStatus = statuses.All(s => s == CollectionItemStatus.Success)
             ? CollectionItemStatus.Success
             : statuses.Any(s => s == CollectionItemStatus.Success)
-                ? CollectionItemStatus.PartialSuccess
-                : statuses.Contains(CollectionItemStatus.AccessDenied)
-                    ? CollectionItemStatus.AccessDenied
+                ? CollectionItemStatus.Partial
+                : statuses.Contains(CollectionItemStatus.PermissionDenied)
+                    ? CollectionItemStatus.PermissionDenied
                     : CollectionItemStatus.Failed;
 
         return new ModuleExecutionResult
@@ -179,7 +284,7 @@ public sealed class BasicSystemAndHardwareCollector : IDiagnosticCollectorModule
             DisplayNameZh = DisplayNameZh,
             DisplayNameEn = DisplayNameEn,
             Status = overallStatus,
-            DataSource = "Environment + CIMv2 (Win32_OperatingSystem, Win32_ComputerSystem, Win32_Processor, Win32_BaseBoard, Win32_BIOS)",
+            DataSource = "Environment + kernel32:GetFirmwareType + CIMv2 (Win32_OperatingSystem, Win32_ComputerSystem, Win32_Processor, Win32_BaseBoard, Win32_BIOS, Win32_PhysicalMemory, Win32_PhysicalMemoryArray)",
             StartedAtUtc = startedUtc,
             EndedAtUtc = DateTimeOffset.UtcNow,
             Privilege = privilege,
@@ -190,4 +295,26 @@ public sealed class BasicSystemAndHardwareCollector : IDiagnosticCollectorModule
             Notes = notes.ToImmutable()
         };
     }
+
+    private static string DetectFirmwareMode()
+    {
+        try
+        {
+            if (GetFirmwareType(out uint fwType))
+            {
+                return fwType switch
+                {
+                    1 => "BIOS",
+                    2 => "UEFI",
+                    _ => $"Unknown({fwType})"
+                };
+            }
+        }
+        catch { }
+        return "Unknown";
+    }
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool GetFirmwareType(out uint firmwareType);
 }

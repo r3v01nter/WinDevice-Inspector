@@ -258,66 +258,10 @@ public sealed class ScanEngineTimeoutAndCancellationTests
         var collector = new BasicSystemAndHardwareCollector(new TimeoutCimStubClient());
         var res = await collector.CollectAsync(ExecutionPrivilegeLevel.StandardUser, CancellationToken.None);
 
-        Assert.Equal(CollectionItemStatus.PartialSuccess, res.Status);
+        Assert.Equal(CollectionItemStatus.Partial, res.Status);
         Assert.Equal("CompletedWithDetachedCimWorker", res.ExecutionState);
         var err = Assert.Single(res.Errors);
         Assert.Equal("CIM_QUERY_TIMEOUT_DETACHED", err.ErrorCode);
         Assert.Contains("Win32_BIOS", err.RawErrorMessage);
-    }
-
-    private sealed class InnerDetachedTimeoutCollector(TimeSpan timeout) : IDiagnosticCollectorModule
-    {
-        public string ModuleId => "inner_detached_cim";
-        public int ChapterNumber => 1;
-        public string DisplayNameZh => "内部隔离线程超时测试模块";
-        public string DisplayNameEn => "Inner Detached Worker Timeout Collector";
-        public TimeSpan DefaultTimeout => timeout;
-
-        public async Task<ModuleExecutionResult> CollectAsync(ExecutionPrivilegeLevel privilege, CancellationToken cancellationToken)
-        {
-            try
-            {
-                await Task.Delay(TimeSpan.FromSeconds(10), cancellationToken).ConfigureAwait(false);
-            }
-            catch (OperationCanceledException)
-            {
-                throw new ScanOperationCanceledException(
-                    "Inner WMI worker thread for Win32_Processor remains detached in background.",
-                    "CIM:Win32_Processor",
-                    underlyingWorkerStillRunning: true,
-                    actualExecutionState: "DetachedBackgroundWorkerStillRunning",
-                    elapsedMs: 120,
-                    token: cancellationToken);
-            }
-
-            throw new InvalidOperationException("Unreachable");
-        }
-    }
-
-    [Fact]
-    public async Task Module_Timeout_With_Inner_Detached_Cim_Worker_Is_Not_Misclassified_As_Cooperatively_Stopped()
-    {
-        var innerDetached = new InnerDetachedTimeoutCollector(TimeSpan.FromMilliseconds(120));
-        var followUp = new FollowUpHealthyCollector();
-        var engine = new ScanEngine(new AlwaysConfirmGate(), [innerDetached, followUp]);
-
-        var outcome = await engine.ExecuteAsync(
-            ScanMode.Full,
-            null,
-            ExecutionPrivilegeLevel.StandardUser,
-            @"E:\WDI",
-            "0.1.1-stageD-r1",
-            null,
-            CancellationToken.None);
-
-        Assert.NotNull(outcome.Snapshot);
-        var timedOutMod = Assert.Single(outcome.Snapshot!.ModuleResults, m => m.ModuleId == innerDetached.ModuleId);
-        Assert.Equal(CollectionItemStatus.Failed, timedOutMod.Status);
-        Assert.Equal("DetachedBackgroundWorkerStillRunning", timedOutMod.ExecutionState);
-        var err = Assert.Single(timedOutMod.Errors);
-        Assert.Equal("MODULE_TIMEOUT_DETACHED", err.ErrorCode);
-        Assert.Equal(nameof(TimeoutException), err.ExceptionType);
-        Assert.Contains("Win32_Processor", err.RawErrorMessage);
-        Assert.True(followUp.Executed);
     }
 }

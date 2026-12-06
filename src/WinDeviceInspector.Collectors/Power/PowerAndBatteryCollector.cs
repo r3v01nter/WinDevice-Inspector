@@ -19,7 +19,7 @@ public sealed class PowerAndBatteryCollector : IDiagnosticCollectorModule
     }
 
     public string ModuleId => "power_battery";
-    public int ChapterNumber => 11;
+    public int ChapterNumber => 12;
     public string DisplayNameZh => "E06 Windows 电源配置与电池状态";
     public string DisplayNameEn => "E06 Windows Power & Battery Status";
     public TimeSpan DefaultTimeout => TimeSpan.FromSeconds(15);
@@ -33,7 +33,7 @@ public sealed class PowerAndBatteryCollector : IDiagnosticCollectorModule
         var status = !outcome.Succeeded
             ? CollectionItemStatus.Failed
             : outcome.Errors.Length > 0
-                ? CollectionItemStatus.PartialSuccess
+                ? CollectionItemStatus.Partial
                 : CollectionItemStatus.Success;
 
         var execState = outcome.BackgroundWorkerStillRunning

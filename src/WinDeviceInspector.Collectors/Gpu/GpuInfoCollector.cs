@@ -152,7 +152,7 @@ public sealed partial class GpuInfoCollector : IDiagnosticCollectorModule
         var finalStatus = adapters.Count == 0
             ? CollectionItemStatus.NotFound
             : errors.Count > 0
-                ? CollectionItemStatus.PartialSuccess
+                ? CollectionItemStatus.Partial
                 : CollectionItemStatus.Success;
 
         return new ModuleExecutionResult
