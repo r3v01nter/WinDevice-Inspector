@@ -142,6 +142,9 @@ public sealed class ScanEngine : IScanEngine
             });
         }
 
+        // 纯内存跨模块事实汇总（Ch01 芯片组/蓝牙摘要 + Ch10 VPN 近期失败联动，绝不改写原始证据或虚构数据）
+        EnrichCrossModuleSummaries(results);
+
         var endedLocal = DateTimeOffset.Now;
         var basicDto = results.Select(r => r.ParsedData).OfType<BasicSystemSnapshotDto>().FirstOrDefault();
         var hostName = !string.IsNullOrWhiteSpace(basicDto?.ComputerName) ? basicDto.ComputerName : Environment.MachineName;
@@ -169,6 +172,126 @@ public sealed class ScanEngine : IScanEngine
 
         _logger?.Log("INFO", "ScanEngine", $"Completed {mode} scan in {snapshot.DurationMs} ms with {results.Count} module results.");
         return new ScanRunOutcome(CancelledByUser: false, Snapshot: snapshot);
+    }
+
+    private static void EnrichCrossModuleSummaries(List<ModuleExecutionResult> results)
+    {
+        var pnp = results.Select(r => r.ParsedData).OfType<PnpDevicesSnapshotDto>().FirstOrDefault();
+        var evts = results.Select(r => r.ParsedData).OfType<TargetedEventsSnapshotDto>().FirstOrDefault();
+
+        // 1. Enrich BasicSystemSnapshotDto (Ch01) ChipsetSummary & BluetoothSummary from PnP inventory
+        if (pnp is not null && !pnp.Devices.IsEmpty)
+        {
+            var basicIdx = results.FindIndex(r => r.ParsedData is BasicSystemSnapshotDto);
+            if (basicIdx >= 0 && results[basicIdx].ParsedData is BasicSystemSnapshotDto basic)
+            {
+                var needChipset = string.IsNullOrWhiteSpace(basic.ChipsetSummary);
+                var needBt = string.IsNullOrWhiteSpace(basic.BluetoothSummary);
+                if (needChipset || needBt)
+                {
+                    var chipsetSummary = needChipset ? SummarizeChipsetFromPnp(pnp) : basic.ChipsetSummary;
+                    var btSummary = needBt ? SummarizeBluetoothFromPnp(pnp) : basic.BluetoothSummary;
+                    results[basicIdx] = results[basicIdx] with
+                    {
+                        ParsedData = basic with
+                        {
+                            ChipsetSummary = chipsetSummary,
+                            BluetoothSummary = btSummary
+                        }
+                    };
+                }
+            }
+        }
+
+        // 2. Enrich NetworkSnapshotDto (Ch10) RecentVpnFailures from Ch14 vpn_failures topic
+        if (evts is not null && !evts.Topics.IsEmpty)
+        {
+            var vpnTopic = evts.Topics.FirstOrDefault(t =>
+                string.Equals(t.TopicKey, "vpn_failures", StringComparison.OrdinalIgnoreCase));
+            if (vpnTopic is not null && !vpnTopic.Events.IsEmpty)
+            {
+                var netIdx = results.FindIndex(r => r.ParsedData is NetworkSnapshotDto);
+                if (netIdx >= 0 && results[netIdx].ParsedData is NetworkSnapshotDto net && net.RecentVpnFailures.IsEmpty)
+                {
+                    results[netIdx] = results[netIdx] with
+                    {
+                        ParsedData = net with { RecentVpnFailures = vpnTopic.Events }
+                    };
+                }
+            }
+        }
+    }
+
+    private static string SummarizeChipsetFromPnp(PnpDevicesSnapshotDto pnp)
+    {
+        var matched = pnp.Devices
+            .Where(d => !string.IsNullOrWhiteSpace(d.Name) && IsChipsetDevice(d))
+            .Select(d => d.Name!.Trim())
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToList();
+
+        if (matched.Count == 0)
+            return "None detected in PnP inventory";
+
+        var preview = string.Join("; ", matched.Take(3));
+        return matched.Count > 3
+            ? $"{preview} (+{matched.Count - 3} more, {matched.Count} total)"
+            : $"{preview} ({matched.Count} total)";
+    }
+
+    private static bool IsChipsetDevice(PnpDeviceRecord d)
+    {
+        var cls = d.ClassName ?? string.Empty;
+        var cat = d.Category ?? string.Empty;
+        if (!cls.Equals("System", StringComparison.OrdinalIgnoreCase) &&
+            !cat.Equals("Chipset", StringComparison.OrdinalIgnoreCase) &&
+            !cat.Equals("System", StringComparison.OrdinalIgnoreCase))
+        {
+            return false;
+        }
+
+        var name = d.Name ?? string.Empty;
+        return name.Contains("Chipset", StringComparison.OrdinalIgnoreCase) ||
+               name.Contains("SMBus", StringComparison.OrdinalIgnoreCase) ||
+               name.Contains("LPC", StringComparison.OrdinalIgnoreCase) ||
+               name.Contains("PCH", StringComparison.OrdinalIgnoreCase) ||
+               name.Contains("Host Bridge", StringComparison.OrdinalIgnoreCase) ||
+               name.Contains("Management Engine", StringComparison.OrdinalIgnoreCase) ||
+               name.Contains("PCI Express Root", StringComparison.OrdinalIgnoreCase);
+    }
+
+    private static string SummarizeBluetoothFromPnp(PnpDevicesSnapshotDto pnp)
+    {
+        var matched = pnp.Devices
+            .Where(IsBluetoothDevice)
+            .ToList();
+
+        if (matched.Count == 0)
+            return "None detected in PnP inventory";
+
+        int presentCount = matched.Count(d => d.IsPresent == true);
+        var names = matched
+            .Where(d => !string.IsNullOrWhiteSpace(d.Name))
+            .Select(d => d.Name!.Trim())
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .Take(3)
+            .ToList();
+
+        var preview = names.Count > 0 ? string.Join("; ", names) : "Unnamed Bluetooth device";
+        return $"{presentCount}/{matched.Count} present: {preview}";
+    }
+
+    private static bool IsBluetoothDevice(PnpDeviceRecord d)
+    {
+        if (string.Equals(d.ClassName, "Bluetooth", StringComparison.OrdinalIgnoreCase) ||
+            string.Equals(d.Category, "Bluetooth", StringComparison.OrdinalIgnoreCase))
+        {
+            return true;
+        }
+
+        var id = d.DeviceInstanceId ?? string.Empty;
+        return id.StartsWith(@"BTH\", StringComparison.OrdinalIgnoreCase) ||
+               id.StartsWith(@"BTHENUM\", StringComparison.OrdinalIgnoreCase);
     }
 
     private async Task<ModuleExecutionResult> RunSingleCollectorAsync(

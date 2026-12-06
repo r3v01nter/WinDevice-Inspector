@@ -6,7 +6,11 @@
     <RootNamespace>WinDeviceInspector.App</RootNamespace>
     <AssemblyName>WinDeviceInspector</AssemblyName>
     <ApplicationManifest>app.manifest</ApplicationManifest>
-    <Version>0.1.0-staged</Version>
+    <Version>1.0.0</Version>
+    <AssemblyVersion>1.0.0.0</AssemblyVersion>
+    <FileVersion>1.0.0.0</FileVersion>
+    <Product>WinDevice-Inspector</Product>
+    <Description>Offline Portable Read-Only Windows Device Diagnostic Tool</Description>
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="..\WinDeviceInspector.Core\WinDeviceInspector.Core.csproj" />

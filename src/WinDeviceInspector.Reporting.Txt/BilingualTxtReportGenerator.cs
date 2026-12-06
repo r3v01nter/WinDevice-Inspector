@@ -293,6 +293,15 @@ public sealed class BilingualTxtReportGenerator : ITxtReportGenerator
             Line($"  [VPN] Status={FormatStatus(net.VpnStatus)} Count={net.VpnConnections.Length}");
             foreach (var v in net.VpnConnections)
                 Line($"      [NET-VPN] {Val(v.Name)} | Status={Val(v.ConnectionStatus)} | Interface={Val(v.InterfaceDescription)} | IPs=[{string.Join(", ", v.AssignedIps)}]");
+            Line($"  [VPN Failures] {L("近期失败事件数", "RecentCount")}={net.RecentVpnFailures.Length}");
+            if (!net.RecentVpnFailures.IsEmpty)
+            {
+                foreach (var vf in net.RecentVpnFailures)
+                {
+                    Line($"      [NET-VPN-FAIL] TimeUtc={vf.TimeCreatedUtc?.ToString("O") ?? Val(null)} | ProviderName={Val(vf.ProviderName)} | EventId={vf.EventId}");
+                    WriteMultiline("        MessageRaw: ", vf.MessageRaw);
+                }
+            }
             Line($"  [Connections/Listeners] Status={FormatStatus(net.ConnectionsStatus)} Count={net.ConnectionsAndListeners.Length}");
             foreach (var c in net.ConnectionsAndListeners)
                 Line($"      {c.Protocol} {Val(c.LocalEndpoint)} -> {Val(c.RemoteEndpoint)} | {Val(c.State)} | PID={c.ProcessId} Name={Val(c.ProcessName)} Path({FormatStatus(c.ProcessPathStatus)})={Val(c.ProcessPath)}");

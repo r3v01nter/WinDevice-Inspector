@@ -1,4 +1,5 @@
 using System.Windows;
+using System.Windows.Media;
 using Microsoft.Win32;
 using WinDeviceInspector.App.Startup;
 using WinDeviceInspector.App.ViewModels;
@@ -60,13 +61,63 @@ public partial class MainWindow : Window, IScanConfirmationGate
         var generator = new BilingualTxtReportGenerator();
         var redactor = new ReportRedactionService();
         var historyStore = new LocalScanHistoryStore();
+        var settingsStore = new UserSettingsStore();
 
         _vm = new MainViewModel(
-            engine, generator, redactor, store, historyStore,
+            engine, generator, redactor, store, historyStore, settingsStore,
             paths, privilege, elevation, collectors,
-            PromptFallbackPathAsync, ConfirmDialogAsync);
+            PromptFallbackPathAsync, ConfirmDialogAsync, ApplyTheme);
         DataContext = _vm;
         Loaded += async (_, _) => await _vm.RefreshHistoryAsync();
+    }
+
+    private static void ApplyTheme(bool softDark)
+    {
+        var res = Application.Current?.Resources;
+        if (res is null) return;
+
+        void SetBrush(string key, string hex) => res[key] = new SolidColorBrush((Color)ColorConverter.ConvertFromString(hex));
+
+        if (softDark)
+        {
+            SetBrush("AppCanvasBrush", "#13161B");
+            SetBrush("SidebarSurfaceBrush", "#1A1E26");
+            SetBrush("CardSurfaceBrush", "#202530");
+            SetBrush("CardSubtleBrush", "#262C38");
+            SetBrush("HairlineBorderBrush", "#323A4A");
+            SetBrush("PrimaryTextBrush", "#E8EAED");
+            SetBrush("SecondaryTextBrush", "#9AA0A6");
+            SetBrush("AccentBrush", "#8AB4F8");
+            SetBrush("AccentHoverBrush", "#669DF6");
+            SetBrush("AccentSoftBrush", "#283B5E");
+            SetBrush("AccentSoftTextBrush", "#D2E3FC");
+            SetBrush("DangerBrush", "#F28B82");
+            SetBrush("DangerSoftBrush", "#3C2020");
+            SetBrush("WarningBrush", "#FDD663");
+            SetBrush("WarningSoftBrush", "#3B311B");
+            SetBrush("SuccessBrush", "#81C995");
+            SetBrush("SuccessSoftBrush", "#1D3525");
+        }
+        else
+        {
+            SetBrush("AppCanvasBrush", "#F8FAFD");
+            SetBrush("SidebarSurfaceBrush", "#F0F4F9");
+            SetBrush("CardSurfaceBrush", "#FFFFFF");
+            SetBrush("CardSubtleBrush", "#F4F7FB");
+            SetBrush("HairlineBorderBrush", "#E1E6EE");
+            SetBrush("PrimaryTextBrush", "#1F1F1F");
+            SetBrush("SecondaryTextBrush", "#5F6368");
+            SetBrush("AccentBrush", "#1A73E8");
+            SetBrush("AccentHoverBrush", "#1557B0");
+            SetBrush("AccentSoftBrush", "#D3E3FD");
+            SetBrush("AccentSoftTextBrush", "#041E49");
+            SetBrush("DangerBrush", "#C5221F");
+            SetBrush("DangerSoftBrush", "#FCE8E6");
+            SetBrush("WarningBrush", "#B06000");
+            SetBrush("WarningSoftBrush", "#FEF7E0");
+            SetBrush("SuccessBrush", "#137333");
+            SetBrush("SuccessSoftBrush", "#E6F4EA");
+        }
     }
 
     public Task<bool> ConfirmScanAsync(ScanMode mode, ExecutionPrivilegeLevel privilege, CancellationToken cancellationToken)
@@ -95,10 +146,24 @@ public partial class MainWindow : Window, IScanConfirmationGate
         return Task.FromResult(dlg.ShowDialog(this) == true ? dlg.FileName : null);
     }
 
+    private void OnNavOverviewClick(object sender, RoutedEventArgs e) => _vm.SelectedNavIndex = 0;
+    private void OnNavDiagnosticsClick(object sender, RoutedEventArgs e) => _vm.SelectedNavIndex = 1;
+    private void OnNavDevicesClick(object sender, RoutedEventArgs e) => _vm.SelectedNavIndex = 2;
+    private void OnNavReportsClick(object sender, RoutedEventArgs e) => _vm.SelectedNavIndex = 3;
+    private void OnNavHistoryClick(object sender, RoutedEventArgs e) => _vm.SelectedNavIndex = 4;
+    private void OnNavSettingsClick(object sender, RoutedEventArgs e) => _vm.SelectedNavIndex = 5;
+    private void OnNavAboutClick(object sender, RoutedEventArgs e) => _vm.SelectedNavIndex = 6;
+
     private async void OnFullScanClick(object sender, RoutedEventArgs e) => await _vm.RunScanAsync(ScanMode.Full);
     private async void OnTargetedScanClick(object sender, RoutedEventArgs e) => await _vm.RunScanAsync(ScanMode.Targeted);
     private void OnCancelClick(object sender, RoutedEventArgs e) => _vm.CancelScan();
     private async void OnExportShareableClick(object sender, RoutedEventArgs e) => await _vm.ExportShareableCopyAsync();
+    private void OnOpenReportsFolderClick(object sender, RoutedEventArgs e) => _vm.OpenReportsFolder();
+    private void OnOpenLastRawClick(object sender, RoutedEventArgs e) => _vm.OpenLastRawReport();
+    private void OnOpenLastShareableClick(object sender, RoutedEventArgs e) => _vm.OpenLastShareableReport();
+    private void OnSelectAllModulesClick(object sender, RoutedEventArgs e) => _vm.SelectAllModules();
+    private void OnClearAllModulesClick(object sender, RoutedEventArgs e) => _vm.ClearAllModules();
+    private void OnSaveSettingsClick(object sender, RoutedEventArgs e) => _vm.SaveSettings();
     private async void OnRefreshHistoryClick(object sender, RoutedEventArgs e) => await _vm.RefreshHistoryAsync();
     private void OnOpenHistoryClick(object sender, RoutedEventArgs e) => _vm.OpenSelectedHistoryTxt();
     private async void OnDeleteHistoryClick(object sender, RoutedEventArgs e) => await _vm.DeleteSelectedHistoryAsync();

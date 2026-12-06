@@ -1,0 +1,14 @@
+# TASK-0005 SHA256SUMS Manifest (Verified on Windows 11 Build 26300.9974)
+# Format: <sha256_lowercase>  <relative_path_or_release_artifact_name>
+
+a05f69110b2fc79b6cd8080ef443294d364c6414027c45c9d666c638c82dc658  DELIVERY/TASK-0005/README.md
+4c32f4aac0b8a01afde08df2e8d2b50a56c78bbd95fe63dd80c6e51af9c57dcf  DELIVERY/TASK-0005/TASK-0005-Final-Self-Audit.md
+df2f7c29de787eafebc825efef8a0279293b53da588f5aafa7f3afc84ba09fe6  DELIVERY/TASK-0005/TASK-0005-Full-Implementation-Report.md
+cc61fabe15132adaaf9cf1f8887c59e7750087b097abb9888c5afd11ab5314be  DELIVERY/TASK-0005/TASK-0005-Manual-Acceptance-Guide.md
+31185cc862db0c2efc6a4c2012f95de1050c30e55f94103b801f52ff0236854b  DELIVERY/TASK-0005/TASK-0005-Release-Notes.md
+9771c6904bf9020be9c6c50ebdc73988132b686a169678f010a25573b1b145e8  DELIVERY/TASK-0005/TASK-0005-Security-and-Privacy-Report.md
+b916670351653e1d7f88b54c8f86ec822c1dff88d631fdfb1fd2f29a0c3ab99c  DELIVERY/TASK-0005/TASK-0005-Test-Report.md
+b64dbec2daa9d18d3715fe3e17db808ff74d2dd287a2b66f27b4c363549f0718  DELIVERY/TASK-0005/TASK-0005-UI-Redesign-Report.md
+c3c7b89a419295bfabd6c8b349f606f86417ed9525e782b50ee5422fc494d562  DELIVERY/TASK-0005/TASK-0005-Validation-Matrix.md
+# External portable executable (65,208,042 bytes, D:\[12]DevTools\Antigravity\WinDevice-Inspector\Release输出\WinDeviceInspector.exe, not tracked in Git):
+64396dfe1cb1863cb0c2b501da064fe740092fa0084f707a0794ac88dd5eafef  WinDeviceInspector.exe
