@@ -80,47 +80,55 @@ public partial class MainWindow : Window, IScanConfirmationGate
 
         if (softDark)
         {
-            SetBrush("AppCanvasBrush", "#13161B");
-            SetBrush("SidebarSurfaceBrush", "#1A1E26");
-            SetBrush("CardSurfaceBrush", "#202530");
-            SetBrush("CardSubtleBrush", "#252B37");
-            SetBrush("NavHoverBrush", "#283040");
-            SetBrush("HairlineBorderBrush", "#323A4A");
-            SetBrush("PrimaryTextBrush", "#E8EAED");
-            SetBrush("SecondaryTextBrush", "#9AA0A6");
-            SetBrush("AccentBrush", "#8AB4F8");
-            SetBrush("AccentHoverBrush", "#669DF6");
-            SetBrush("AccentSoftBrush", "#283B5E");
-            SetBrush("AccentSoftTextBrush", "#D2E3FC");
-            SetBrush("ChipSurfaceBrush", "#263248");
-            SetBrush("DangerBrush", "#F28B82");
+            SetBrush("AppCanvasBrush", "#1E1E1E");
+            SetBrush("SidebarSurfaceBrush", "#252526");
+            SetBrush("CardSurfaceBrush", "#252526");
+            SetBrush("CardSubtleBrush", "#2D2D30");
+            SetBrush("ActionBtnBrush", "#333337");
+            SetBrush("TabInactiveBrush", "#2D2D30");
+            SetBrush("GridLineBrush", "#333337");
+            SetBrush("NavHoverBrush", "#2A2D2E");
+            SetBrush("HairlineBorderBrush", "#3F3F46");
+            SetBrush("InputBorderBrush", "#55555E");
+            SetBrush("PrimaryTextBrush", "#E6E6E6");
+            SetBrush("SecondaryTextBrush", "#A0A0A0");
+            SetBrush("AccentBrush", "#3399FF");
+            SetBrush("AccentHoverBrush", "#1C86EE");
+            SetBrush("AccentSoftBrush", "#264F78");
+            SetBrush("AccentSoftTextBrush", "#FFFFFF");
+            SetBrush("ChipSurfaceBrush", "#2A2D2E");
+            SetBrush("DangerBrush", "#F48771");
             SetBrush("DangerSoftBrush", "#3C2020");
-            SetBrush("WarningBrush", "#FDD663");
+            SetBrush("WarningBrush", "#CCA700");
             SetBrush("WarningSoftBrush", "#3B311B");
-            SetBrush("SuccessBrush", "#81C995");
+            SetBrush("SuccessBrush", "#89D185");
             SetBrush("SuccessSoftBrush", "#1D3525");
         }
         else
         {
-            SetBrush("AppCanvasBrush", "#FFFFFF");
-            SetBrush("SidebarSurfaceBrush", "#F0F4F9");
+            SetBrush("AppCanvasBrush", "#F0F0F0");
+            SetBrush("SidebarSurfaceBrush", "#F5F5F5");
             SetBrush("CardSurfaceBrush", "#FFFFFF");
-            SetBrush("CardSubtleBrush", "#F8FAFD");
-            SetBrush("NavHoverBrush", "#E4ECF7");
-            SetBrush("HairlineBorderBrush", "#DDE3EA");
+            SetBrush("CardSubtleBrush", "#F9F9F9");
+            SetBrush("ActionBtnBrush", "#E1E1E1");
+            SetBrush("TabInactiveBrush", "#E6E6E6");
+            SetBrush("GridLineBrush", "#E6E6E6");
+            SetBrush("NavHoverBrush", "#E5F1FB");
+            SetBrush("HairlineBorderBrush", "#C8C8C8");
+            SetBrush("InputBorderBrush", "#ABADB3");
             SetBrush("PrimaryTextBrush", "#1F1F1F");
-            SetBrush("SecondaryTextBrush", "#5F6368");
-            SetBrush("AccentBrush", "#0B57D0");
-            SetBrush("AccentHoverBrush", "#0842A0");
-            SetBrush("AccentSoftBrush", "#D3E3FD");
-            SetBrush("AccentSoftTextBrush", "#041E49");
-            SetBrush("ChipSurfaceBrush", "#EDF2FA");
-            SetBrush("DangerBrush", "#B3261E");
-            SetBrush("DangerSoftBrush", "#FCE8E6");
-            SetBrush("WarningBrush", "#B06000");
-            SetBrush("WarningSoftBrush", "#FEF7E0");
-            SetBrush("SuccessBrush", "#137333");
-            SetBrush("SuccessSoftBrush", "#E6F4EA");
+            SetBrush("SecondaryTextBrush", "#595959");
+            SetBrush("AccentBrush", "#0078D7");
+            SetBrush("AccentHoverBrush", "#0063B1");
+            SetBrush("AccentSoftBrush", "#CCE8FF");
+            SetBrush("AccentSoftTextBrush", "#000000");
+            SetBrush("ChipSurfaceBrush", "#E5F1FB");
+            SetBrush("DangerBrush", "#C42B1C");
+            SetBrush("DangerSoftBrush", "#FDE7E9");
+            SetBrush("WarningBrush", "#9D5D00");
+            SetBrush("WarningSoftBrush", "#FFF4CE");
+            SetBrush("SuccessBrush", "#107C10");
+            SetBrush("SuccessSoftBrush", "#DFF6DD");
         }
     }
 
@@ -164,6 +172,19 @@ public partial class MainWindow : Window, IScanConfirmationGate
     }
 
     private void OnToggleUiLanguageClick(object sender, RoutedEventArgs e) => _vm.ToggleUiLanguage();
+    private void OnExitClick(object sender, RoutedEventArgs e) => Close();
+
+    private void OnOpenAboutDialogClick(object sender, RoutedEventArgs e)
+    {
+        var msg = $"WinDevice-Inspector {_vm.SoftwareVersionDisplay}\n\n" +
+                  $"{_vm.Ui.AboutPrinciple1}\n" +
+                  $"{_vm.Ui.AboutPrinciple2}\n" +
+                  $"{_vm.Ui.AboutPrinciple3}\n" +
+                  $"{_vm.Ui.AboutPrinciple4}\n\n" +
+                  $"{_vm.Ipv6GateNotice}\n" +
+                  $"{_vm.ElevationBanner}";
+        MessageBox.Show(this, msg, _vm.Ui.AboutTitle, MessageBoxButton.OK, MessageBoxImage.Information);
+    }
 
     private void OnNavOverviewClick(object sender, RoutedEventArgs e) => _vm.SelectedNavIndex = 0;
     private void OnNavDiagnosticsClick(object sender, RoutedEventArgs e) => _vm.SelectedNavIndex = 1;
