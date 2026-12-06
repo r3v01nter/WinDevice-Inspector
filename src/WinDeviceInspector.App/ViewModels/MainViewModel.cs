@@ -4,6 +4,8 @@ using System.Diagnostics;
 using System.IO;
 using System.Runtime.CompilerServices;
 using System.Security.Cryptography;
+using System.Windows.Media;
+using WinDeviceInspector.App.Helpers;
 using WinDeviceInspector.App.Localization;
 using WinDeviceInspector.App.Startup;
 using WinDeviceInspector.Core.Interfaces;
@@ -15,31 +17,51 @@ namespace WinDeviceInspector.App.ViewModels;
 public sealed class SelectableModuleItem : INotifyPropertyChanged
 {
     private readonly Func<bool> _isEnglish;
+    private readonly Action? _onSelectionChanged;
     private bool _isSelected = true;
 
-    public SelectableModuleItem(string moduleId, int chapterNumber, string displayNameZh, string displayNameEn, Func<bool> isEnglish)
+    public SelectableModuleItem(
+        string moduleId,
+        int chapterNumber,
+        string displayNameZh,
+        string displayNameEn,
+        Func<bool> isEnglish,
+        Action? onSelectionChanged = null)
     {
         ModuleId = moduleId;
         ChapterNumber = chapterNumber;
         DisplayNameZh = displayNameZh;
         DisplayNameEn = displayNameEn;
         _isEnglish = isEnglish;
+        _onSelectionChanged = onSelectionChanged;
     }
 
     public string ModuleId { get; }
     public int ChapterNumber { get; }
     public string DisplayNameZh { get; }
     public string DisplayNameEn { get; }
-    public string DisplayLabel => $"[Ch{ChapterNumber:D2}] {(_isEnglish() ? DisplayNameEn : DisplayNameZh)}";
+
+    public string ChapterTag => $"Ch{ChapterNumber:D2}";
+    public string DisplayLabel => MainViewModel.CleanModuleDisplayName(_isEnglish() ? DisplayNameEn : DisplayNameZh);
+    public string TooltipText => $"{ChapterTag} · {DisplayLabel}";
 
     public bool IsSelected
     {
         get => _isSelected;
-        set { if (_isSelected == value) return; _isSelected = value; PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(IsSelected))); }
+        set
+        {
+            if (_isSelected == value) return;
+            _isSelected = value;
+            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(IsSelected)));
+            _onSelectionChanged?.Invoke();
+        }
     }
 
-    public void NotifyLanguageChanged() =>
+    public void NotifyLanguageChanged()
+    {
         PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(DisplayLabel)));
+        PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(TooltipText)));
+    }
 
     public event PropertyChangedEventHandler? PropertyChanged;
 }
@@ -71,18 +93,27 @@ public sealed record ModuleStatusRow(
     string ChapterLabel,
     string ModuleName,
     string StatusText,
+    string StatusKind,
     string DurationText,
     int ErrorCount,
-    string DataSource);
+    string DataSource,
+    string DetailSummary,
+    string FullDetailsText);
 
 public sealed record DeviceInventoryRow(
     string Name,
+    ImageSource? ClassIcon,
     string Category,
     string StatusText,
+    string StatusKind,
     string Manufacturer,
     string DriverSummary,
     string ErrorCodeText,
     string DataSource,
+    string DeviceInstanceId,
+    string HardwareIdSummary,
+    string DriverDetailSummary,
+    string ClassAndServiceSummary,
     bool IsPresent,
     bool IsDisabled,
     bool HasProblem);
@@ -131,6 +162,8 @@ public sealed class MainViewModel : INotifyPropertyChanged
     private int _lastHistoryCount;
     private bool _lastHistoryQuarantined;
     private ScanHistoryEntry? _selectedHistoryEntry;
+    private ModuleStatusRow? _selectedModuleRow;
+    private DeviceInventoryRow? _selectedDeviceRow;
 
     // Overview real-data fields (strictly empty before first scan — never fabricated)
     private bool _hasScanSnapshot;
@@ -140,7 +173,9 @@ public sealed class MainViewModel : INotifyPropertyChanged
     private string _overviewMemory = "-";
     private string _overviewMotherboard = "-";
     private string _overviewStorage = "-";
+    private string _overviewDisplayAudio = "-";
     private string _overviewChipsetBt = "-";
+    private string _overviewNetwork = "-";
     private string _overviewPowerSecurity = "-";
     private string _overviewLastScanSummary = string.Empty;
     private int _statSuccessCount;
@@ -186,7 +221,13 @@ public sealed class MainViewModel : INotifyPropertyChanged
 
         Modules = new ObservableCollection<SelectableModuleItem>(
             collectors.OrderBy(c => c.ChapterNumber).ThenBy(c => c.ModuleId, StringComparer.Ordinal)
-                .Select(c => new SelectableModuleItem(c.ModuleId, c.ChapterNumber, c.DisplayNameZh, c.DisplayNameEn, () => IsEnglishUi)));
+                .Select(c => new SelectableModuleItem(
+                    c.ModuleId,
+                    c.ChapterNumber,
+                    c.DisplayNameZh,
+                    c.DisplayNameEn,
+                    () => IsEnglishUi,
+                    NotifyModuleSelectionChanged)));
         ModuleStatusRows = new ObservableCollection<ModuleStatusRow>();
         FilteredDevices = new ObservableCollection<DeviceInventoryRow>();
         HistoryEntries = new ObservableCollection<ScanHistoryEntry>();
@@ -219,6 +260,24 @@ public sealed class MainViewModel : INotifyPropertyChanged
         ResetLocalizedPlaceholderTexts();
     }
 
+    /// <summary>
+    /// Strips internal Stage-E IDs (E01..E99) from UI module labels while keeping backend collector contracts untouched.
+    /// </summary>
+    internal static string CleanModuleDisplayName(string? rawName)
+    {
+        if (string.IsNullOrWhiteSpace(rawName)) return string.Empty;
+        var trimmed = rawName.Trim();
+        if (trimmed.Length > 4 &&
+            (trimmed[0] == 'E' || trimmed[0] == 'e') &&
+            char.IsAsciiDigit(trimmed[1]) &&
+            char.IsAsciiDigit(trimmed[2]) &&
+            char.IsWhiteSpace(trimmed[3]))
+        {
+            trimmed = trimmed[4..].TrimStart();
+        }
+        return trimmed;
+    }
+
     public UiLocalizer Ui { get; } = new();
     public bool IsEnglishUi => Ui.IsEnglish;
 
@@ -232,6 +291,19 @@ public sealed class MainViewModel : INotifyPropertyChanged
     public LocalizedOption<string>[] ThemeOptions { get; }
     public LocalizedOption<ReportLanguage>[] ReportLanguageOptions { get; }
 
+    public string ModuleScopeHeaderText
+    {
+        get
+        {
+            int selected = Modules.Count(m => m.IsSelected);
+            return IsEnglishUi
+                ? $"Modules (15 Ch · {selected}/{Modules.Count} Selected)"
+                : $"模块范围 (15 章 · 已选 {selected}/{Modules.Count})";
+        }
+    }
+
+    private void NotifyModuleSelectionChanged() => OnPropertyChanged(nameof(ModuleScopeHeaderText));
+
     public string PortableRootDisplay => _paths.PortableRoot;
     public string ReportsDirDisplay => _paths.ReportsDirectory;
     public string SettingsPathDisplay => UserSettingsStore.GetSettingsFilePath(_paths);
@@ -241,6 +313,10 @@ public sealed class MainViewModel : INotifyPropertyChanged
         : "IPv6 自动脱敏门禁：已禁用（DISABLED · 待 TASK-0003-AUDIT-R7 审查通过前锁定关闭）";
 
     private string T(string zh, string en) => IsEnglishUi ? en : zh;
+
+    public ImageSource? PrivilegeIcon => _privilege == ExecutionPrivilegeLevel.Administrator
+        ? NativeSystemIconProvider.PrivilegeAdminIcon
+        : NativeSystemIconProvider.PrivilegeUserIcon;
 
     public string PrivilegePillText => _privilege == ExecutionPrivilegeLevel.Administrator
         ? T("管理员模式", "Administrator")
@@ -264,7 +340,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
             $"Privilege: {_privilege} ({_elevationResult.Status}) · Reports: {_paths.ReportsDirectory}")
     };
 
-    // Navigation state (0..6)
+    // Navigation state (0..5)
     public int SelectedNavIndex
     {
         get => _selectedNavIndex;
@@ -291,7 +367,21 @@ public sealed class MainViewModel : INotifyPropertyChanged
     public bool IsSettingsVisible => _selectedNavIndex == 5;
     public bool IsAboutVisible => _selectedNavIndex == 6;
 
-    public bool IsBusy { get => _isBusy; private set { if (_isBusy != value) { _isBusy = value; OnPropertyChanged(); OnPropertyChanged(nameof(CanStart)); OnPropertyChanged(nameof(CanExportShareable)); OnPropertyChanged(nameof(CanOpenLastRaw)); } } }
+    public bool IsBusy
+    {
+        get => _isBusy;
+        private set
+        {
+            if (_isBusy == value) return;
+            _isBusy = value;
+            OnPropertyChanged();
+            OnPropertyChanged(nameof(CanStart));
+            OnPropertyChanged(nameof(CanExportShareable));
+            OnPropertyChanged(nameof(CanOpenLastRaw));
+            OnPropertyChanged(nameof(CanDeleteHistory));
+        }
+    }
+
     public bool CanStart => !IsBusy;
     public bool CanExportShareable => !IsBusy && _lastSnapshot is not null && _lastRawBytes is not null;
     public bool CanOpenLastRaw => !string.IsNullOrWhiteSpace(_lastSavedPath) && File.Exists(_lastSavedPath);
@@ -313,14 +403,34 @@ public sealed class MainViewModel : INotifyPropertyChanged
     public string HistoryFilter
     {
         get => _historyFilter;
-        set { if (_historyFilter != value) { _historyFilter = value; OnPropertyChanged(); _ = RefreshHistoryAsync(); } }
+        set
+        {
+            if (_historyFilter == value) return;
+            _historyFilter = value;
+            OnPropertyChanged();
+            OnPropertyChanged(nameof(HasHistoryFilter));
+            _ = RefreshHistoryAsync();
+        }
     }
+
+    public bool HasHistoryFilter => !string.IsNullOrEmpty(_historyFilter);
+    public void ClearHistorySearch() => HistoryFilter = string.Empty;
 
     public string DeviceSearchText
     {
         get => _deviceSearchText;
-        set { if (_deviceSearchText != value) { _deviceSearchText = value; OnPropertyChanged(); ApplyDeviceFilter(); } }
+        set
+        {
+            if (_deviceSearchText == value) return;
+            _deviceSearchText = value;
+            OnPropertyChanged();
+            OnPropertyChanged(nameof(HasDeviceSearchText));
+            ApplyDeviceFilter();
+        }
     }
+
+    public bool HasDeviceSearchText => !string.IsNullOrEmpty(_deviceSearchText);
+    public void ClearDeviceSearch() => DeviceSearchText = string.Empty;
 
     public string DeviceFilterMode
     {
@@ -328,7 +438,56 @@ public sealed class MainViewModel : INotifyPropertyChanged
         set { if (_deviceFilterMode != value && !string.IsNullOrWhiteSpace(value)) { _deviceFilterMode = value; OnPropertyChanged(); ApplyDeviceFilter(); } }
     }
 
-    public ScanHistoryEntry? SelectedHistoryEntry { get => _selectedHistoryEntry; set { if (_selectedHistoryEntry != value) { _selectedHistoryEntry = value; OnPropertyChanged(); } } }
+    public ScanHistoryEntry? SelectedHistoryEntry
+    {
+        get => _selectedHistoryEntry;
+        set
+        {
+            if (_selectedHistoryEntry == value) return;
+            _selectedHistoryEntry = value;
+            OnPropertyChanged();
+            OnPropertyChanged(nameof(HasSelectedHistoryEntry));
+            OnPropertyChanged(nameof(CanDeleteHistory));
+        }
+    }
+
+    public bool HasSelectedHistoryEntry => _selectedHistoryEntry is not null;
+    public bool CanDeleteHistory => !IsBusy && _selectedHistoryEntry is not null;
+
+    public ModuleStatusRow? SelectedModuleRow
+    {
+        get => _selectedModuleRow;
+        set
+        {
+            if (_selectedModuleRow == value) return;
+            _selectedModuleRow = value;
+            OnPropertyChanged();
+            OnPropertyChanged(nameof(HasSelectedModuleRow));
+            OnPropertyChanged(nameof(SelectedModuleDetailLine));
+        }
+    }
+
+    public bool HasSelectedModuleRow => _selectedModuleRow is not null;
+
+    public string SelectedModuleDetailLine => _selectedModuleRow is not null
+        ? _selectedModuleRow.DetailSummary
+        : Ui.DiagSelectedHint;
+
+    public DeviceInventoryRow? SelectedDeviceRow
+    {
+        get => _selectedDeviceRow;
+        set
+        {
+            if (_selectedDeviceRow == value) return;
+            _selectedDeviceRow = value;
+            OnPropertyChanged();
+            OnPropertyChanged(nameof(HasSelectedDevice));
+            OnPropertyChanged(nameof(ShowSelectedDeviceEmptyHint));
+        }
+    }
+
+    public bool HasSelectedDevice => _selectedDeviceRow is not null;
+    public bool ShowSelectedDeviceEmptyHint => _selectedDeviceRow is null;
 
     // Overview bound properties
     public bool HasScanSnapshot { get => _hasScanSnapshot; private set { if (_hasScanSnapshot != value) { _hasScanSnapshot = value; OnPropertyChanged(); OnPropertyChanged(nameof(ShowOverviewEmptyState)); } } }
@@ -339,7 +498,9 @@ public sealed class MainViewModel : INotifyPropertyChanged
     public string OverviewMemory { get => _overviewMemory; private set { if (_overviewMemory != value) { _overviewMemory = value; OnPropertyChanged(); } } }
     public string OverviewMotherboard { get => _overviewMotherboard; private set { if (_overviewMotherboard != value) { _overviewMotherboard = value; OnPropertyChanged(); } } }
     public string OverviewStorage { get => _overviewStorage; private set { if (_overviewStorage != value) { _overviewStorage = value; OnPropertyChanged(); } } }
+    public string OverviewDisplayAudio { get => _overviewDisplayAudio; private set { if (_overviewDisplayAudio != value) { _overviewDisplayAudio = value; OnPropertyChanged(); } } }
     public string OverviewChipsetBt { get => _overviewChipsetBt; private set { if (_overviewChipsetBt != value) { _overviewChipsetBt = value; OnPropertyChanged(); } } }
+    public string OverviewNetwork { get => _overviewNetwork; private set { if (_overviewNetwork != value) { _overviewNetwork = value; OnPropertyChanged(); } } }
     public string OverviewPowerSecurity { get => _overviewPowerSecurity; private set { if (_overviewPowerSecurity != value) { _overviewPowerSecurity = value; OnPropertyChanged(); } } }
     public string OverviewLastScanSummary { get => _overviewLastScanSummary; private set { if (_overviewLastScanSummary != value) { _overviewLastScanSummary = value; OnPropertyChanged(); } } }
     public int StatSuccessCount { get => _statSuccessCount; private set { if (_statSuccessCount != value) { _statSuccessCount = value; OnPropertyChanged(); } } }
@@ -399,10 +560,12 @@ public sealed class MainViewModel : INotifyPropertyChanged
         foreach (var o in ReportLanguageOptions) o.NotifyLanguageChanged();
 
         OnPropertyChanged(nameof(IsEnglishUi));
+        OnPropertyChanged(nameof(ModuleScopeHeaderText));
         OnPropertyChanged(nameof(PrivilegePillText));
         OnPropertyChanged(nameof(ElevationBanner));
         OnPropertyChanged(nameof(SoftwareVersionDisplay));
         OnPropertyChanged(nameof(Ipv6GateNotice));
+        OnPropertyChanged(nameof(SelectedModuleDetailLine));
 
         if (_lastSnapshot is not null)
         {
@@ -440,6 +603,8 @@ public sealed class MainViewModel : INotifyPropertyChanged
         LastShareableMeta = T("尚未导出脱敏分享副本（原始报告始终保持独立完整）。", "No shareable redacted copy exported yet (raw report stays intact).");
         DeviceInventoryNote = T("请先执行包含 PnP 设备模块的扫描以查看真实设备清单。", "Run a scan including PnP devices to inspect the device inventory.");
         OverviewHostOs = T("尚未扫描", "Not Scanned Yet");
+        OverviewDisplayAudio = "-";
+        OverviewNetwork = "-";
         OverviewLastScanSummary = T(
             "首次启动尚未执行扫描。本工具严格只读，不会在启动时自动扫描。",
             "No scan run yet. This tool is strictly read-only and never scans automatically on startup.");
@@ -464,6 +629,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
         foreach (var o in UiLanguageOptions) o.NotifyLanguageChanged();
         foreach (var o in ThemeOptions) o.NotifyLanguageChanged();
         foreach (var o in ReportLanguageOptions) o.NotifyLanguageChanged();
+        OnPropertyChanged(nameof(ModuleScopeHeaderText));
     }
 
     public void SaveSettings()
@@ -499,8 +665,8 @@ public sealed class MainViewModel : INotifyPropertyChanged
         AllowIpv6AutoRedaction = false
     };
 
-    public void SelectAllModules() { foreach (var m in Modules) m.IsSelected = true; }
-    public void ClearAllModules() { foreach (var m in Modules) m.IsSelected = false; }
+    public void SelectAllModules() { foreach (var m in Modules) m.IsSelected = true; NotifyModuleSelectionChanged(); }
+    public void ClearAllModules() { foreach (var m in Modules) m.IsSelected = false; NotifyModuleSelectionChanged(); }
 
     public void OpenReportsFolder()
     {
@@ -547,6 +713,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
             if (selected.Count == 0)
             {
                 StatusMessage = T("请至少选择一个专项模块。", "Please select at least one module.");
+                SelectedNavIndex = 1;
                 return;
             }
         }
@@ -557,6 +724,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
         CurrentModuleLabel = T("等待确认并初始化采集器...", "Waiting for confirmation...");
         StatusMessage = T("正在等待用户确认只读扫描...", "Waiting for scan confirmation...");
         ModuleStatusRows.Clear();
+        SelectedModuleRow = null;
         _cts = new CancellationTokenSource();
 
         try
@@ -564,8 +732,9 @@ public sealed class MainViewModel : INotifyPropertyChanged
             var progress = new Progress<ScanProgressUpdate>(u =>
             {
                 ProgressPercent = u.TotalCount > 0 ? Math.Min(99, (int)Math.Round(100.0 * u.CompletedCount / u.TotalCount)) : 0;
-                CurrentModuleLabel = $"[{u.CompletedCount}/{u.TotalCount}] {u.DisplayName} ({u.StatusText})";
-                StatusMessage = T($"正在只读采集：{u.DisplayName} ({u.CompletedCount}/{u.TotalCount})", $"Collecting read-only: {u.DisplayName} ({u.CompletedCount}/{u.TotalCount})");
+                var cleanName = CleanModuleDisplayName(u.DisplayName);
+                CurrentModuleLabel = $"{u.CompletedCount}/{u.TotalCount} · {cleanName} ({u.StatusText})";
+                StatusMessage = T($"正在只读采集：{cleanName} ({u.CompletedCount}/{u.TotalCount})", $"Collecting read-only: {cleanName} ({u.CompletedCount}/{u.TotalCount})");
             });
 
             var outcome = await _engine.ExecuteAsync(
@@ -665,6 +834,9 @@ public sealed class MainViewModel : INotifyPropertyChanged
         var storage = snap.ModuleResults.Select(r => r.ParsedData).OfType<StorageSnapshotDto>().FirstOrDefault();
         var pnp = snap.ModuleResults.Select(r => r.ParsedData).OfType<PnpDevicesSnapshotDto>().FirstOrDefault();
         var drv = snap.ModuleResults.Select(r => r.ParsedData).OfType<DriverSnapshotDto>().FirstOrDefault();
+        var display = snap.ModuleResults.Select(r => r.ParsedData).OfType<DisplaySnapshotDto>().FirstOrDefault();
+        var audio = snap.ModuleResults.Select(r => r.ParsedData).OfType<AudioSnapshotDto>().FirstOrDefault();
+        var net = snap.ModuleResults.Select(r => r.ParsedData).OfType<NetworkSnapshotDto>().FirstOrDefault();
         var pwr = snap.ModuleResults.Select(r => r.ParsedData).OfType<PowerAndBatterySnapshotDto>().FirstOrDefault();
         var sec = snap.ModuleResults.Select(r => r.ParsedData).OfType<WindowsSecuritySnapshotDto>().FirstOrDefault();
 
@@ -684,9 +856,35 @@ public sealed class MainViewModel : INotifyPropertyChanged
         OverviewStorage = storage is not null
             ? T($"{storage.PhysicalDisks.Length} 块物理磁盘 · {storage.Volumes.Length} 个卷", $"{storage.PhysicalDisks.Length} Physical Disks · {storage.Volumes.Length} Volumes")
             : T("未采集", "Not Collected");
+
+        string dispSummary = display is not null
+            ? T($"{display.ConnectedCount} 台已连接显示器", $"{display.ConnectedCount} Connected Displays")
+            : T("显示器未采集", "Display N/A");
+        string audioSummary = audio is not null
+            ? (audio.DefaultPlaybackEndpointName ?? T($"{audio.Endpoints.Length} 个音频端点", $"{audio.Endpoints.Length} Audio Endpoints"))
+            : T("音频未采集", "Audio N/A");
+        OverviewDisplayAudio = $"{dispSummary} | {audioSummary}";
+
         OverviewChipsetBt = T(
             $"芯片组：{basic?.ChipsetSummary ?? "未采集"} | 蓝牙：{basic?.BluetoothSummary ?? "未采集"}",
             $"Chipset: {basic?.ChipsetSummary ?? "Not Collected"} | Bluetooth: {basic?.BluetoothSummary ?? "Not Collected"}");
+
+        if (net is not null)
+        {
+            var upCount = net.Adapters.Count(a => string.Equals(a.OperationalStatus, "Up", StringComparison.OrdinalIgnoreCase));
+            var upNames = string.Join(", ", net.Adapters
+                .Where(a => string.Equals(a.OperationalStatus, "Up", StringComparison.OrdinalIgnoreCase))
+                .Select(a => a.Name ?? a.Description ?? "NIC")
+                .Take(2));
+            OverviewNetwork = T(
+                $"{upCount}/{net.Adapters.Length} 个活跃网卡{(string.IsNullOrEmpty(upNames) ? "" : $" ({upNames})")} · VPN={net.VpnStatus}",
+                $"{upCount}/{net.Adapters.Length} Up Adapters{(string.IsNullOrEmpty(upNames) ? "" : $" ({upNames})")} · VPN={net.VpnStatus}");
+        }
+        else
+        {
+            OverviewNetwork = T("未采集", "Not Collected");
+        }
+
         OverviewPowerSecurity = T(
             $"电源计划：{pwr?.ActivePowerPlanName ?? "未采集"} ({pwr?.PowerSettings.Length ?? 0} 项子设置) | SecureBoot={sec?.SecureBootEnabled?.ToString() ?? "未知"} · TPM={sec?.TpmEnabled?.ToString() ?? "未知"}",
             $"Power Plan: {pwr?.ActivePowerPlanName ?? "Not Collected"} ({pwr?.PowerSettings.Length ?? 0} settings) | SecureBoot={sec?.SecureBootEnabled?.ToString() ?? "Unknown"} · TPM={sec?.TpmEnabled?.ToString() ?? "Unknown"}");
@@ -702,17 +900,36 @@ public sealed class MainViewModel : INotifyPropertyChanged
         ModuleStatusRows.Clear();
         foreach (var m in snap.ModuleResults.OrderBy(x => x.ChapterNumber).ThenBy(x => x.ModuleId, StringComparer.Ordinal))
         {
+            var cleanName = CleanModuleDisplayName(IsEnglishUi ? m.DisplayNameEn : m.DisplayNameZh);
+            var statusText = m.NotRunReason != NotRunReason.None ? $"{m.Status} ({m.NotRunReason})" : m.Status.ToString();
+            var statusKind = m.Status switch
+            {
+                CollectionItemStatus.Success => "Success",
+                CollectionItemStatus.Partial => "Partial",
+                CollectionItemStatus.Failed or CollectionItemStatus.PermissionDenied => "Issue",
+                _ => "Neutral"
+            };
+            var detailSummary = BuildModuleDetailSummary(m, cleanName, statusText);
+            var fullDetails = BuildModuleFullDetailsText(m, cleanName, statusText);
+
             ModuleStatusRows.Add(new ModuleStatusRow(
                 $"Ch{m.ChapterNumber:D2}",
-                IsEnglishUi ? m.DisplayNameEn : m.DisplayNameZh,
-                m.NotRunReason != NotRunReason.None ? $"{m.Status} ({m.NotRunReason})" : m.Status.ToString(),
+                cleanName,
+                statusText,
+                statusKind,
                 $"{m.DurationMs} ms",
                 m.Errors.Length,
-                m.DataSource));
+                m.DataSource,
+                detailSummary,
+                fullDetails));
         }
 
-        // Populate Device Inventory from PnP + Driver cross-lookup
+        SelectedModuleRow = ModuleStatusRows.FirstOrDefault(r => r.ErrorCount > 0) ?? ModuleStatusRows.FirstOrDefault();
+
+        // Populate Device Inventory from PnP + Driver cross-lookup with Native Windows Device Manager Icons
         _allDevices.Clear();
+        SelectedDeviceRow = null;
+
         var drvLookup = new Dictionary<string, DriverInventoryRecord>(StringComparer.OrdinalIgnoreCase);
         if (drv is not null)
         {
@@ -733,19 +950,52 @@ public sealed class MainViewModel : INotifyPropertyChanged
 
                 var drvVer = matchedDrv?.DriverVersion ?? d.DriverVersion;
                 var drvProv = matchedDrv?.DriverProvider ?? d.DriverProvider;
+                var drvDate = matchedDrv?.DriverDateRaw ?? d.DriverDateRaw;
+                var infName = matchedDrv?.InfName ?? d.InfName;
+                var svcName = matchedDrv?.ServiceName ?? d.Service;
+
                 var drvSummary = !string.IsNullOrWhiteSpace(drvVer) ? $"{drvProv ?? "?"} ({drvVer})" : (drvProv ?? "-");
                 var statusText = d.ProblemCode is int pc and > 0
                     ? $"Problem ({pc})"
                     : (d.IsDisabled ? "Disabled" : (d.IsPresent == true ? "Present" : (d.IsPresent == false ? "NonPresent" : "Unknown")));
+                var statusKind = d.ProblemCode is > 0
+                    ? "Problem"
+                    : (d.IsDisabled ? "Disabled" : "Normal");
+
+                var hwIdSummary = !d.HardwareIds.IsEmpty
+                    ? string.Join(" ; ", d.HardwareIds.Take(3))
+                    : (!d.CompatibleIds.IsEmpty ? string.Join(" ; ", d.CompatibleIds.Take(2)) : "-");
+
+                var signLabel = matchedDrv?.IsSigned switch
+                {
+                    true => T("已签名", "Signed"),
+                    false => T("未签名", "Unsigned"),
+                    null => string.Empty
+                };
+                var drvDetail = $"{drvSummary}" +
+                                $"{(string.IsNullOrWhiteSpace(drvDate) ? string.Empty : $" · {drvDate}")}" +
+                                $"{(string.IsNullOrWhiteSpace(infName) ? string.Empty : $" · INF: {infName}")}" +
+                                $"{(string.IsNullOrWhiteSpace(signLabel) ? string.Empty : $" · {signLabel}")}";
+
+                var classSummary = $"{d.ClassName ?? d.Category}" +
+                                   $"{(string.IsNullOrWhiteSpace(d.ClassGuid) ? string.Empty : $" ({d.ClassGuid})")} · " +
+                                   $"{T("服务", "Service")}: {(string.IsNullOrWhiteSpace(svcName) ? "-" : svcName)} · " +
+                                   $"{T("状态", "State")}: {d.DeviceStatusRaw ?? statusText}";
 
                 _allDevices.Add(new DeviceInventoryRow(
                     Name: d.Name ?? "(Unnamed Device)",
+                    ClassIcon: NativeSystemIconProvider.GetDeviceClassIcon(d.ClassGuid, d.Category),
                     Category: d.Category,
                     StatusText: statusText,
+                    StatusKind: statusKind,
                     Manufacturer: d.Manufacturer ?? "-",
                     DriverSummary: drvSummary,
                     ErrorCodeText: d.ProblemCode?.ToString() ?? "None",
                     DataSource: "CfgMgr32 + CIM",
+                    DeviceInstanceId: string.IsNullOrWhiteSpace(d.DeviceInstanceId) ? "-" : d.DeviceInstanceId,
+                    HardwareIdSummary: hwIdSummary,
+                    DriverDetailSummary: drvDetail,
+                    ClassAndServiceSummary: classSummary,
                     IsPresent: d.IsPresent == true,
                     IsDisabled: d.IsDisabled,
                     HasProblem: d.ProblemCode is > 0));
@@ -759,11 +1009,60 @@ public sealed class MainViewModel : INotifyPropertyChanged
         }
     }
 
+    private string BuildModuleDetailSummary(ModuleExecutionResult m, string cleanName, string statusText)
+    {
+        if (!m.Errors.IsEmpty)
+        {
+            var firstErr = m.Errors[0];
+            return T(
+                $"Ch{m.ChapterNumber:D2} {cleanName} [{statusText}] · 错误 {m.Errors.Length} 项：{firstErr.ErrorCode} ({firstErr.DataSource}) - {firstErr.RawErrorMessage}",
+                $"Ch{m.ChapterNumber:D2} {cleanName} [{statusText}] · {m.Errors.Length} error(s): {firstErr.ErrorCode} ({firstErr.DataSource}) - {firstErr.RawErrorMessage}");
+        }
+        if (!m.Notes.IsEmpty)
+        {
+            return $"Ch{m.ChapterNumber:D2} {cleanName} ({statusText}) · {m.Notes[0]}";
+        }
+        return T(
+            $"Ch{m.ChapterNumber:D2} {cleanName} · 状态={statusText} · 耗时={m.DurationMs} ms · 来源={m.DataSource}",
+            $"Ch{m.ChapterNumber:D2} {cleanName} · Status={statusText} · Duration={m.DurationMs} ms · Source={m.DataSource}");
+    }
+
+    private string BuildModuleFullDetailsText(ModuleExecutionResult m, string cleanName, string statusText)
+    {
+        var lines = new List<string>
+        {
+            T($"章节：Ch{m.ChapterNumber:D2}", $"Chapter: Ch{m.ChapterNumber:D2}"),
+            T($"模块名称：{cleanName}", $"Module: {cleanName}"),
+            T($"状态：{statusText}", $"Status: {statusText}"),
+            T($"耗时：{m.DurationMs} ms", $"Duration: {m.DurationMs} ms"),
+            T($"数据来源：{m.DataSource}", $"Data Source: {m.DataSource}")
+        };
+
+        if (!m.Notes.IsEmpty)
+        {
+            lines.Add(string.Empty);
+            lines.Add(T("补充说明：", "Notes:"));
+            foreach (var n in m.Notes) lines.Add($"• {n}");
+        }
+
+        if (!m.Errors.IsEmpty)
+        {
+            lines.Add(string.Empty);
+            lines.Add(T($"错误详情 ({m.Errors.Length})：", $"Errors ({m.Errors.Length}):"));
+            foreach (var err in m.Errors)
+                lines.Add($"• [{err.ErrorStage}] {err.ErrorCode} ({err.DataSource}): {err.RawErrorMessage}");
+        }
+
+        return string.Join(Environment.NewLine, lines);
+    }
+
     private void ApplyDeviceFilter()
     {
+        var prevInstanceId = _selectedDeviceRow?.DeviceInstanceId;
         FilteredDevices.Clear();
         if (_allDevices.Count == 0)
         {
+            SelectedDeviceRow = null;
             DeviceInventoryNote = T("尚未采集 PnP 设备数据。", "No PnP device inventory collected yet.");
             return;
         }
@@ -784,16 +1083,24 @@ public sealed class MainViewModel : INotifyPropertyChanged
                 !item.Name.Contains(q, StringComparison.OrdinalIgnoreCase) &&
                 !item.Category.Contains(q, StringComparison.OrdinalIgnoreCase) &&
                 !item.Manufacturer.Contains(q, StringComparison.OrdinalIgnoreCase) &&
-                !item.DriverSummary.Contains(q, StringComparison.OrdinalIgnoreCase))
+                !item.DriverSummary.Contains(q, StringComparison.OrdinalIgnoreCase) &&
+                !item.HardwareIdSummary.Contains(q, StringComparison.OrdinalIgnoreCase) &&
+                !item.DeviceInstanceId.Contains(q, StringComparison.OrdinalIgnoreCase))
             {
                 continue;
             }
             FilteredDevices.Add(item);
         }
 
+        SelectedDeviceRow = prevInstanceId is not null
+            ? FilteredDevices.FirstOrDefault(x => string.Equals(x.DeviceInstanceId, prevInstanceId, StringComparison.OrdinalIgnoreCase))
+            : null;
+
+        int probCount = _allDevices.Count(d => d.HasProblem);
+        int disCount = _allDevices.Count(d => d.IsDisabled);
         DeviceInventoryNote = T(
-            $"显示 {FilteredDevices.Count} / {_allDevices.Count} 台 PnP 设备（支持搜索名称/类别/厂商/驱动）",
-            $"Showing {FilteredDevices.Count} / {_allDevices.Count} PnP devices (filter by name, category, manufacturer, or driver)");
+            $"显示 {FilteredDevices.Count} / {_allDevices.Count} 台（异常 {probCount} · 禁用 {disCount}）",
+            $"Showing {FilteredDevices.Count} / {_allDevices.Count} devices ({probCount} problems · {disCount} disabled)");
     }
 
     public async Task ExportShareableCopyAsync()
@@ -829,6 +1136,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
     public async Task RefreshHistoryAsync()
     {
         var loaded = await _historyStore.LoadHistoryAsync(_paths, CancellationToken.None);
+        var prevPath = _selectedHistoryEntry?.RelativeReportPath;
         HistoryEntries.Clear();
         var filter = _historyFilter?.Trim() ?? string.Empty;
         foreach (var entry in loaded.Entries)
@@ -841,6 +1149,9 @@ public sealed class MainViewModel : INotifyPropertyChanged
                 HistoryEntries.Add(entry);
             }
         }
+        SelectedHistoryEntry = prevPath is not null
+            ? HistoryEntries.FirstOrDefault(e => string.Equals(e.RelativeReportPath, prevPath, StringComparison.OrdinalIgnoreCase))
+            : null;
         _lastHistoryCount = loaded.Entries.Length;
         _lastHistoryQuarantined = loaded.CorruptIndexQuarantined;
         UpdateHistoryStatusNote(_lastHistoryCount, _lastHistoryQuarantined);
@@ -850,7 +1161,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
     {
         HistoryStatusNote = quarantined
             ? T($"检测到损坏历史索引并已自动隔离重建（{count} 条）", $"Corrupt index quarantined and rebuilt ({count} entries).")
-            : T($"共 {count} 条本地历史（只读浏览，绝不触发新扫描）", $"{count} local history entries (read-only browsing, never triggers a scan).");
+            : T($"共 {count} 条本地历史（双击记录可直接打开 TXT，只读浏览绝不触发扫描）", $"{count} local history entries (double-click any entry to open TXT; strictly read-only).");
     }
 
     public void OpenSelectedHistoryTxt()
@@ -859,6 +1170,26 @@ public sealed class MainViewModel : INotifyPropertyChanged
         var full = LocalScanHistoryStore.ResolveSafePathInsideRoot(_paths.PortableRoot, SelectedHistoryEntry.RelativeReportPath);
         if (full is not null && File.Exists(full))
             Process.Start(new ProcessStartInfo { FileName = full, UseShellExecute = true });
+    }
+
+    public void LocateSelectedHistoryInExplorer()
+    {
+        if (SelectedHistoryEntry is null) return;
+        var full = LocalScanHistoryStore.ResolveSafePathInsideRoot(_paths.PortableRoot, SelectedHistoryEntry.RelativeReportPath);
+        if (full is null || !File.Exists(full)) return;
+        try
+        {
+            Process.Start(new ProcessStartInfo
+            {
+                FileName = "explorer.exe",
+                Arguments = $"/select,\"{full}\"",
+                UseShellExecute = true
+            });
+        }
+        catch (Exception ex)
+        {
+            StatusMessage = T($"定位文件失败：{ex.Message}", $"Locate file failed: {ex.Message}");
+        }
     }
 
     public async Task DeleteSelectedHistoryAsync()

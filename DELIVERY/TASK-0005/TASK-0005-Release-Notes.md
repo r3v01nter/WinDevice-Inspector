@@ -1,15 +1,15 @@
 # WinDevice-Inspector v1.0.0 发布说明 | Release Notes (TASK-0005)
 
 ## 版本亮点
-- **经典紧凑实用型 WPF 桌面界面**：采用标准 Windows 实用工具四层结构（顶部 Menu 菜单栏 + 统一 `28px` 单色线条矢量图标 ToolBar 工具栏 + 6 个顶部选项卡 TabControl + 底部经典 StatusBar 状态栏，支持浅色 `#F0F0F0/#FFFFFF` 与暗色切换）；去掉冗余双语拼接，右上角保留小巧 `⇄ EN` / `⇄ 中文` 按钮实现纯中文/纯英文即时整界面切换，默认 `1120×700` 一屏展示高密度信息。
+- **纯正经典 Windows 实用工具界面 + 原生 System32 系统图标**：采用 WinRAR + Windows 设备管理器 + AIDA64 风格的四层紧凑结构（顶部 Menu 菜单栏 + `28px` 原版彩色系统图标 ToolBar 工具栏 + 6 选项卡 TabControl + 底部经典 StatusBar 权限盾牌/用户图标与进度条）；新增 `NativeSystemIconProvider` 只读调用本机 `setupapi.dll:SetupDiLoadClassIcon`、`shell32.dll:SHGetStockIconInfo` 与 `ExtractIconEx`（`imageres.dll` / `shell32.dll` / `ddores.dll`），设备清单每一行直接渲染与设备管理器一致的 `16×16` 彩色硬件图标；去除模块列表与诊断表中的 `[ChXX]` / `E0x` 冗余前缀，补全设备清单横向滚动、AIDA64 选中详情栏、搜索提示与双击/右键快捷操作。
 - **固定 15 章完整诊断能力**：新增 Ch12 电源管理 7 项核心 AC/DC 子设置 + 快速启动原生只读采集、Ch01 芯片组/蓝牙跨模块真实摘要、Ch10 VPN 失败事件自动联动。
 - **离线便携与隐私保护**：单文件 `win-x64` 绿色便携运行，零安装、零联网；支持 6 项脱敏策略自由组合与本地便携设置持久化（`.wdi_config/settings.json`）；原始 TXT 报告永不被覆盖；IPv6 自动脱敏维持安全门禁锁定。
 
 ## 构建与运行信息（Windows 11 本机发布实测）
 - **EXE 文件名**：`WinDeviceInspector.exe`（本地交付路径：`D:\[12]DevTools\Antigravity\WinDevice-Inspector\Release输出\WinDeviceInspector.exe`）
-- **文件大小**：`65,217,169` bytes
-- **SHA-256**：`8b1b918108ed40c12784ec4b6643f62d33911b4725d5d24688db298d4b3fcca9`
-- **构建时间**：`2026-12-06 20:43:22 +08:00`
+- **文件大小**：`65,228,875` bytes
+- **SHA-256**：`741f1319d3ec4df474d59418110ca29e302a462fdb173115edd90917bc2106fc`
+- **构建时间**：`2026-12-06 21:10:57 +08:00`
 - **.NET SDK / Runtime**：`.NET SDK 10.0.404` / `.NET Runtime 10.0.15`（self-contained `win-x64` 单文件运行）
 - **发布命令**：`dotnet publish src/WinDeviceInspector.App/WinDeviceInspector.App.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=true -p:DebugType=none -p:DebugSymbols=false -p:NuGetAudit=false`
 

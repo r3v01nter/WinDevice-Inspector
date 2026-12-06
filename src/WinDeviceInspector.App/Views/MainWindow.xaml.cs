@@ -1,6 +1,8 @@
 using System.Windows;
+using System.Windows.Input;
 using System.Windows.Media;
 using Microsoft.Win32;
+using WinDeviceInspector.App.Helpers;
 using WinDeviceInspector.App.Startup;
 using WinDeviceInspector.App.ViewModels;
 using WinDeviceInspector.Collectors.Audio;
@@ -36,6 +38,7 @@ public partial class MainWindow : Window, IScanConfirmationGate
         IPortableReportStore store)
     {
         InitializeComponent();
+        Icon = NativeSystemIconProvider.WindowAppIcon;
 
         var cim = new WindowsCimSystemQueryClient();
         var cfgMgr = new NativeCfgMgr32Client();
@@ -85,6 +88,7 @@ public partial class MainWindow : Window, IScanConfirmationGate
             SetBrush("CardSurfaceBrush", "#252526");
             SetBrush("CardSubtleBrush", "#2D2D30");
             SetBrush("ActionBtnBrush", "#333337");
+            SetBrush("PrimarySoftBtnBrush", "#1F3F5F");
             SetBrush("TabInactiveBrush", "#2D2D30");
             SetBrush("GridLineBrush", "#333337");
             SetBrush("NavHoverBrush", "#2A2D2E");
@@ -111,6 +115,7 @@ public partial class MainWindow : Window, IScanConfirmationGate
             SetBrush("CardSurfaceBrush", "#FFFFFF");
             SetBrush("CardSubtleBrush", "#F9F9F9");
             SetBrush("ActionBtnBrush", "#E1E1E1");
+            SetBrush("PrimarySoftBtnBrush", "#EDF5FC");
             SetBrush("TabInactiveBrush", "#E6E6E6");
             SetBrush("GridLineBrush", "#E6E6E6");
             SetBrush("NavHoverBrush", "#E5F1FB");
@@ -171,6 +176,12 @@ public partial class MainWindow : Window, IScanConfirmationGate
         return Task.FromResult(dlg.ShowDialog(this) == true ? dlg.FileName : null);
     }
 
+    private static void SafeCopyText(string? text)
+    {
+        if (string.IsNullOrWhiteSpace(text)) return;
+        try { Clipboard.SetText(text); } catch { /* clipboard locked by another process */ }
+    }
+
     private void OnToggleUiLanguageClick(object sender, RoutedEventArgs e) => _vm.ToggleUiLanguage();
     private void OnExitClick(object sender, RoutedEventArgs e) => Close();
 
@@ -186,13 +197,7 @@ public partial class MainWindow : Window, IScanConfirmationGate
         MessageBox.Show(this, msg, _vm.Ui.AboutTitle, MessageBoxButton.OK, MessageBoxImage.Information);
     }
 
-    private void OnNavOverviewClick(object sender, RoutedEventArgs e) => _vm.SelectedNavIndex = 0;
-    private void OnNavDiagnosticsClick(object sender, RoutedEventArgs e) => _vm.SelectedNavIndex = 1;
-    private void OnNavDevicesClick(object sender, RoutedEventArgs e) => _vm.SelectedNavIndex = 2;
-    private void OnNavReportsClick(object sender, RoutedEventArgs e) => _vm.SelectedNavIndex = 3;
-    private void OnNavHistoryClick(object sender, RoutedEventArgs e) => _vm.SelectedNavIndex = 4;
     private void OnNavSettingsClick(object sender, RoutedEventArgs e) => _vm.SelectedNavIndex = 5;
-    private void OnNavAboutClick(object sender, RoutedEventArgs e) => _vm.SelectedNavIndex = 6;
 
     private async void OnFullScanClick(object sender, RoutedEventArgs e) => await _vm.RunScanAsync(ScanMode.Full);
     private async void OnTargetedScanClick(object sender, RoutedEventArgs e) => await _vm.RunScanAsync(ScanMode.Targeted);
@@ -201,10 +206,106 @@ public partial class MainWindow : Window, IScanConfirmationGate
     private void OnOpenReportsFolderClick(object sender, RoutedEventArgs e) => _vm.OpenReportsFolder();
     private void OnOpenLastRawClick(object sender, RoutedEventArgs e) => _vm.OpenLastRawReport();
     private void OnOpenLastShareableClick(object sender, RoutedEventArgs e) => _vm.OpenLastShareableReport();
+    private void OnStatusPathDoubleClick(object sender, MouseButtonEventArgs e) => _vm.OpenLastRawReport();
     private void OnSelectAllModulesClick(object sender, RoutedEventArgs e) => _vm.SelectAllModules();
     private void OnClearAllModulesClick(object sender, RoutedEventArgs e) => _vm.ClearAllModules();
     private void OnSaveSettingsClick(object sender, RoutedEventArgs e) => _vm.SaveSettings();
     private async void OnRefreshHistoryClick(object sender, RoutedEventArgs e) => await _vm.RefreshHistoryAsync();
     private void OnOpenHistoryClick(object sender, RoutedEventArgs e) => _vm.OpenSelectedHistoryTxt();
+    private void OnLocateHistoryFileClick(object sender, RoutedEventArgs e) => _vm.LocateSelectedHistoryInExplorer();
     private async void OnDeleteHistoryClick(object sender, RoutedEventArgs e) => await _vm.DeleteSelectedHistoryAsync();
+
+    private static bool IsRowDoubleClick(object sender, MouseButtonEventArgs e)
+    {
+        if (sender is not System.Windows.Controls.DataGrid grid || e.OriginalSource is not DependencyObject dep)
+            return false;
+        return System.Windows.Controls.ItemsControl.ContainerFromElement(grid, dep)
+            is System.Windows.Controls.DataGridRow;
+    }
+
+    // Diagnostics Center Row Inspection
+    private void ShowSelectedModuleDetails()
+    {
+        var row = _vm.SelectedModuleRow;
+        if (row is null) return;
+        MessageBox.Show(this, row.FullDetailsText, $"{row.ChapterLabel} · {row.ModuleName}", MessageBoxButton.OK,
+            row.ErrorCount > 0 ? MessageBoxImage.Warning : MessageBoxImage.Information);
+    }
+
+    private void OnDiagnosticsRowDoubleClick(object sender, MouseButtonEventArgs e)
+    {
+        if (IsRowDoubleClick(sender, e)) ShowSelectedModuleDetails();
+    }
+
+    private void OnDiagnosticsViewDetailsClick(object sender, RoutedEventArgs e) => ShowSelectedModuleDetails();
+
+    private void OnDiagnosticsCopyRowClick(object sender, RoutedEventArgs e)
+    {
+        var r = _vm.SelectedModuleRow;
+        if (r is null) return;
+        SafeCopyText($"{r.ChapterLabel}\t{r.ModuleName}\t{r.StatusText}\t{r.DurationText}\t{r.ErrorCount}\t{r.DataSource}");
+    }
+
+    // Device Inventory Search, Inspection & Context Menu
+    private void OnClearDeviceSearchClick(object sender, RoutedEventArgs e) => _vm.ClearDeviceSearch();
+
+    private void OnDeviceSearchKeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Key == Key.Escape)
+        {
+            _vm.ClearDeviceSearch();
+            e.Handled = true;
+        }
+    }
+
+    private void OnDeviceRowDoubleClick(object sender, MouseButtonEventArgs e)
+    {
+        if (!IsRowDoubleClick(sender, e)) return;
+        var d = _vm.SelectedDeviceRow;
+        if (d is null) return;
+        var summary = $"{d.Name}\n" +
+                      $"{_vm.Ui.ColDevCategory}: {d.Category}\n" +
+                      $"{_vm.Ui.ColDevStatus}: {d.StatusText}\n" +
+                      $"{_vm.Ui.ColDevManufacturer}: {d.Manufacturer}\n" +
+                      $"{_vm.Ui.DevPropInstanceId}: {d.DeviceInstanceId}\n" +
+                      $"{_vm.Ui.DevPropHardwareId}: {d.HardwareIdSummary}\n" +
+                      $"{_vm.Ui.DevPropDriverDetail}: {d.DriverDetailSummary}\n" +
+                      $"{_vm.Ui.DevPropClassService}: {d.ClassAndServiceSummary}";
+        MessageBox.Show(this, summary, d.Name, MessageBoxButton.OK,
+            d.HasProblem ? MessageBoxImage.Warning : MessageBoxImage.Information);
+    }
+
+    private void OnCopyDeviceNameClick(object sender, RoutedEventArgs e) =>
+        SafeCopyText(_vm.SelectedDeviceRow?.Name);
+
+    private void OnCopyDeviceHardwareIdClick(object sender, RoutedEventArgs e)
+    {
+        var d = _vm.SelectedDeviceRow;
+        if (d is null) return;
+        SafeCopyText($"{d.DeviceInstanceId}{Environment.NewLine}{d.HardwareIdSummary}");
+    }
+
+    private void OnCopyDeviceRowClick(object sender, RoutedEventArgs e)
+    {
+        var d = _vm.SelectedDeviceRow;
+        if (d is null) return;
+        SafeCopyText($"{d.Name}\t{d.Category}\t{d.StatusText}\t{d.Manufacturer}\t{d.DriverSummary}\t{d.ErrorCodeText}\t{d.DeviceInstanceId}");
+    }
+
+    // History Search & Double-Click Open TXT
+    private void OnClearHistorySearchClick(object sender, RoutedEventArgs e) => _vm.ClearHistorySearch();
+
+    private void OnHistorySearchKeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Key == Key.Escape)
+        {
+            _vm.ClearHistorySearch();
+            e.Handled = true;
+        }
+    }
+
+    private void OnHistoryRowDoubleClick(object sender, MouseButtonEventArgs e)
+    {
+        if (IsRowDoubleClick(sender, e)) _vm.OpenSelectedHistoryTxt();
+    }
 }

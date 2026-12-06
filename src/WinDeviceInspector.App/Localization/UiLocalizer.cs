@@ -69,7 +69,9 @@ public sealed class UiLocalizer : INotifyPropertyChanged
     public string CardMemory => T("内存 (RAM)", "Memory (RAM)");
     public string CardMotherboard => T("主板与 BIOS", "Motherboard & BIOS");
     public string CardStorage => T("存储设备", "Storage");
+    public string CardDisplayAudio => T("显示器 / 音频", "Display / Audio");
     public string CardChipsetBt => T("芯片组 / 蓝牙", "Chipset / Bluetooth");
+    public string CardNetwork => T("网络与连接", "Network & Links");
     public string CardPowerSecurity => T("电源 / 安全", "Power / Security");
 
     // Tab 2: Diagnostics Center
@@ -78,15 +80,25 @@ public sealed class UiLocalizer : INotifyPropertyChanged
     public string DiagClearAllBtn => T("清空", "Clear All");
     public string ModuleScopeTitle => T("模块范围 (15 章)", "Modules (15 Chapters)");
     public string ModuleStatusTableTitle => T("模块执行状态明细 (八态模型)", "Module Execution Details (8-State Model)");
+    public string SelectedModuleDetailTitle => T("选中模块执行详情与错误", "Selected Module Details & Errors");
+    public string DiagSelectedHint => T(
+        "单击表格行可查看该模块详细执行摘要与错误说明，双击可弹窗查看完整日志。",
+        "Click a row to view module execution notes and errors, or double-click for the full summary dialog.");
     public string ColChapter => T("章节", "Ch");
     public string ColModuleName => T("模块名称", "Module");
     public string ColStatus => T("状态", "Status");
     public string ColDuration => T("耗时", "Duration");
     public string ColErrors => T("错误数", "Errors");
     public string ColSource => T("数据来源", "Data Source");
+    public string CopyRowMenu => T("复制所选行信息", "Copy Row Details");
+    public string ViewDetailsMenu => T("查看完整详情", "View Full Details");
 
     // Tab 3: Device Inventory
-    public string DevicesSearchTooltip => T("按设备名称、类别、制造商或驱动关键字搜索", "Search by device name, category, manufacturer, or driver");
+    public string DevicesSearchTooltip => T(
+        "支持按设备名称、类别、厂商、驱动、硬件 ID 或实例路径实时过滤（按 Esc 清除）",
+        "Filter by device name, category, manufacturer, driver, hardware ID, or instance path (Esc to clear)");
+    public string DevicesSearchPlaceholder => T("搜索名称、厂商、驱动或硬件 ID...", "Search name, vendor, driver, or HW ID...");
+    public string ClearSearchBtn => T("清除", "Clear");
     public string ColDevName => T("设备名称", "Device Name");
     public string ColDevCategory => T("类别", "Category");
     public string ColDevStatus => T("状态", "Status");
@@ -94,6 +106,17 @@ public sealed class UiLocalizer : INotifyPropertyChanged
     public string ColDevDriver => T("驱动信息", "Driver");
     public string ColDevErrorCode => T("错误码", "Code");
     public string ColDevSource => T("来源", "Source");
+    public string DevPropTitle => T("选中设备属性 (AIDA64 / 设备管理器视图)", "Selected Device Properties");
+    public string DevPropEmptyHint => T(
+        "单击任意设备行即可在下方查看完整设备实例路径、硬件 ID、INF 文件与服务名称，右键可快速复制。",
+        "Select any device row above to inspect full Instance Path, Hardware IDs, INF driver info, and service name.");
+    public string DevPropInstanceId => T("设备实例路径", "Instance Path");
+    public string DevPropHardwareId => T("硬件 ID", "Hardware ID");
+    public string DevPropDriverDetail => T("驱动 / INF", "Driver / INF");
+    public string DevPropClassService => T("设备类 / 服务", "Class / Service");
+    public string CopyDeviceNameMenu => T("复制设备名称", "Copy Device Name");
+    public string CopyDeviceHardwareMenu => T("复制硬件 ID / 实例路径", "Copy Hardware ID / Instance Path");
+    public string CopyDeviceRowMenu => T("复制整行设备信息", "Copy Full Device Row");
 
     // Tab 4: Report Center
     public string RawReportCardTitle => T("原始诊断报告（唯一事实源 · 绝不被覆盖）", "Raw Diagnostic Report (Source of Truth · Never Overwritten)");
@@ -109,9 +132,11 @@ public sealed class UiLocalizer : INotifyPropertyChanged
     public string AdjustRedactionBtn => T("调整脱敏策略", "Redaction Settings");
 
     // Tab 5: History
+    public string HistorySearchPlaceholder => T("搜索历史文件名、模式或权限...", "Search report filename, mode, or privilege...");
     public string HistoryRefreshBtn => T("刷新 / 重建索引", "Refresh / Rebuild");
     public string HistoryOpenBtn => T("打开 TXT", "Open TXT");
     public string HistoryDeleteBtn => T("删除记录", "Delete");
+    public string LocateFileMenu => T("在文件管理器中定位", "Locate in Explorer");
     public string ColHistFileName => T("文件名", "File Name");
     public string ColHistMode => T("模式", "Mode");
     public string ColHistPrivilege => T("权限", "Privilege");

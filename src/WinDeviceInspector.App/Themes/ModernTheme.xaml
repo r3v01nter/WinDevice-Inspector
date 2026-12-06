@@ -7,6 +7,7 @@
     <SolidColorBrush x:Key="CardSurfaceBrush" Color="#FFFFFF"/>
     <SolidColorBrush x:Key="CardSubtleBrush" Color="#F9F9F9"/>
     <SolidColorBrush x:Key="ActionBtnBrush" Color="#E1E1E1"/>
+    <SolidColorBrush x:Key="PrimarySoftBtnBrush" Color="#EDF5FC"/>
     <SolidColorBrush x:Key="TabInactiveBrush" Color="#E6E6E6"/>
     <SolidColorBrush x:Key="GridLineBrush" Color="#E6E6E6"/>
     <SolidColorBrush x:Key="NavHoverBrush" Color="#E5F1FB"/>
@@ -28,11 +29,25 @@
 
     <FontFamily x:Key="AppFontFamily">Segoe UI, Microsoft YaHei UI, sans-serif</FontFamily>
 
+    <!-- ==================== 16x16 NATIVE SYSTEM ICON IMAGE STYLE ==================== -->
+    <Style x:Key="NativeIcon16Style" TargetType="Image">
+        <Setter Property="Width" Value="16"/>
+        <Setter Property="Height" Value="16"/>
+        <Setter Property="Stretch" Value="Uniform"/>
+        <Setter Property="VerticalAlignment" Value="Center"/>
+        <Setter Property="RenderOptions.BitmapScalingMode" Value="HighQuality"/>
+        <Style.Triggers>
+            <Trigger Property="Source" Value="{x:Null}">
+                <Setter Property="Visibility" Value="Collapsed"/>
+            </Trigger>
+        </Style.Triggers>
+    </Style>
+
     <!-- ==================== CLASSIC BUTTONS (NO SHADOWS, 2PX CORNERS) ==================== -->
     <!-- Toolbar button: Height 28 -->
     <Style x:Key="ClassicToolbarButtonStyle" TargetType="Button">
         <Setter Property="Height" Value="28"/>
-        <Setter Property="Padding" Value="10,0"/>
+        <Setter Property="Padding" Value="9,0"/>
         <Setter Property="Background" Value="Transparent"/>
         <Setter Property="Foreground" Value="{DynamicResource PrimaryTextBrush}"/>
         <Setter Property="BorderBrush" Value="Transparent"/>
@@ -67,25 +82,18 @@
         </Setter>
     </Style>
 
-    <!-- Toolbar primary action button: Height 28 -->
+    <!-- Toolbar primary button (light accent tint preserves colored Win32 icon visibility): Height 28 -->
     <Style x:Key="ClassicToolbarPrimaryButtonStyle" TargetType="Button" BasedOn="{StaticResource ClassicToolbarButtonStyle}">
-        <Setter Property="Background" Value="{DynamicResource AccentBrush}"/>
+        <Setter Property="Background" Value="{DynamicResource PrimarySoftBtnBrush}"/>
         <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}"/>
-        <Setter Property="Foreground" Value="#FFFFFF"/>
+        <Setter Property="Foreground" Value="{DynamicResource PrimaryTextBrush}"/>
         <Setter Property="FontWeight" Value="SemiBold"/>
-        <Style.Triggers>
-            <Trigger Property="IsMouseOver" Value="True">
-                <Setter Property="Background" Value="{DynamicResource AccentHoverBrush}"/>
-                <Setter Property="BorderBrush" Value="{DynamicResource AccentHoverBrush}"/>
-                <Setter Property="Foreground" Value="#FFFFFF"/>
-            </Trigger>
-        </Style.Triggers>
     </Style>
 
     <!-- Standard in-page action button: Height 26 -->
     <Style x:Key="ClassicActionButtonStyle" TargetType="Button">
         <Setter Property="Height" Value="26"/>
-        <Setter Property="Padding" Value="12,0"/>
+        <Setter Property="Padding" Value="10,0"/>
         <Setter Property="Background" Value="{DynamicResource ActionBtnBrush}"/>
         <Setter Property="Foreground" Value="{DynamicResource PrimaryTextBrush}"/>
         <Setter Property="BorderBrush" Value="{DynamicResource InputBorderBrush}"/>
@@ -120,16 +128,16 @@
 
     <!-- Accent in-page primary button: Height 26 -->
     <Style x:Key="ClassicPrimaryActionButtonStyle" TargetType="Button" BasedOn="{StaticResource ClassicActionButtonStyle}">
-        <Setter Property="Background" Value="{DynamicResource AccentBrush}"/>
+        <Setter Property="Background" Value="{DynamicResource PrimarySoftBtnBrush}"/>
         <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}"/>
-        <Setter Property="Foreground" Value="#FFFFFF"/>
+        <Setter Property="Foreground" Value="{DynamicResource PrimaryTextBrush}"/>
         <Setter Property="FontWeight" Value="SemiBold"/>
     </Style>
 
-    <!-- Compact auxiliary button (Select All / Clear / Quick Switch): Height 24 -->
+    <!-- Compact auxiliary button (Select All / Clear / Detail): Height 24 -->
     <Style x:Key="ClassicMiniButtonStyle" TargetType="Button" BasedOn="{StaticResource ClassicActionButtonStyle}">
         <Setter Property="Height" Value="24"/>
-        <Setter Property="Padding" Value="10,0"/>
+        <Setter Property="Padding" Value="8,0"/>
         <Setter Property="Background" Value="{DynamicResource CardSurfaceBrush}"/>
     </Style>
 
@@ -163,23 +171,48 @@
         </Style.Triggers>
     </Style>
 
-    <!-- ==================== CLASSIC INPUT BOX (2PX CORNERS) ==================== -->
+    <!-- ==================== CLASSIC INPUT BOX WITH WATERMARK CUE (TAG) ==================== -->
     <Style x:Key="ClassicTextBoxStyle" TargetType="TextBox">
         <Setter Property="Background" Value="{DynamicResource CardSurfaceBrush}"/>
         <Setter Property="Foreground" Value="{DynamicResource PrimaryTextBrush}"/>
         <Setter Property="BorderBrush" Value="{DynamicResource InputBorderBrush}"/>
         <Setter Property="BorderThickness" Value="1"/>
         <Setter Property="Padding" Value="6,2"/>
+        <Setter Property="FontFamily" Value="{StaticResource AppFontFamily}"/>
         <Setter Property="FontSize" Value="12"/>
         <Setter Property="VerticalContentAlignment" Value="Center"/>
-        <Style.Triggers>
-            <Trigger Property="IsKeyboardFocused" Value="True">
-                <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}"/>
-            </Trigger>
-        </Style.Triggers>
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="TextBox">
+                    <Border x:Name="Bd" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
+                            BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="2">
+                        <Grid>
+                            <ScrollViewer x:Name="PART_ContentHost" Margin="0" VerticalAlignment="Center"/>
+                            <TextBlock x:Name="Watermark" Text="{TemplateBinding Tag}"
+                                       Foreground="{DynamicResource SecondaryTextBrush}" Opacity="0.68"
+                                       Margin="7,0,6,0" VerticalAlignment="Center"
+                                       TextTrimming="CharacterEllipsis" IsHitTestVisible="False"
+                                       Visibility="Collapsed"/>
+                        </Grid>
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsKeyboardFocused" Value="True">
+                            <Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource AccentBrush}"/>
+                        </Trigger>
+                        <MultiTrigger>
+                            <MultiTrigger.Conditions>
+                                <Condition Property="Text" Value=""/>
+                                <Condition Property="IsKeyboardFocused" Value="False"/>
+                            </MultiTrigger.Conditions>
+                            <Setter TargetName="Watermark" Property="Visibility" Value="Visible"/>
+                        </MultiTrigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
     </Style>
 
-    <!-- Read-only selectable key-value TextBox for Device Overview & Settings paths -->
+    <!-- Read-only selectable key-value TextBox for Device Overview, Device Properties & Settings paths -->
     <Style x:Key="SelectableValueTextStyle" TargetType="TextBox">
         <Setter Property="IsReadOnly" Value="True"/>
         <Setter Property="BorderThickness" Value="0"/>
@@ -233,7 +266,7 @@
     <Style TargetType="TabItem">
         <Setter Property="FontFamily" Value="{StaticResource AppFontFamily}"/>
         <Setter Property="FontSize" Value="12"/>
-        <Setter Property="Padding" Value="12,5"/>
+        <Setter Property="Padding" Value="10,5"/>
         <Setter Property="Foreground" Value="{DynamicResource PrimaryTextBrush}"/>
         <Setter Property="Template">
             <Setter.Value>
@@ -260,7 +293,7 @@
         </Setter>
     </Style>
 
-    <!-- ==================== CLASSIC DATAGRID (24PX ROWS, ELLIPSIS + TOOLTIP) ==================== -->
+    <!-- ==================== CLASSIC DATAGRID (24PX ROWS, HORIZONTAL SCROLL, ELLIPSIS + TOOLTIP) ==================== -->
     <Style x:Key="ClassicDataGridHeaderStyle" TargetType="DataGridColumnHeader">
         <Setter Property="Background" Value="{DynamicResource SidebarSurfaceBrush}"/>
         <Setter Property="Foreground" Value="{DynamicResource PrimaryTextBrush}"/>
@@ -313,6 +346,30 @@
         <Setter Property="ToolTip" Value="{Binding Text, RelativeSource={RelativeSource Self}}"/>
     </Style>
 
+    <Style x:Key="DataGridStatusCellStyle" TargetType="TextBlock" BasedOn="{StaticResource DataGridTextCellLeftStyle}">
+        <Style.Triggers>
+            <DataTrigger Binding="{Binding StatusKind}" Value="Success">
+                <Setter Property="Foreground" Value="{DynamicResource SuccessBrush}"/>
+                <Setter Property="FontWeight" Value="SemiBold"/>
+            </DataTrigger>
+            <DataTrigger Binding="{Binding StatusKind}" Value="Partial">
+                <Setter Property="Foreground" Value="{DynamicResource WarningBrush}"/>
+                <Setter Property="FontWeight" Value="SemiBold"/>
+            </DataTrigger>
+            <DataTrigger Binding="{Binding StatusKind}" Value="Issue">
+                <Setter Property="Foreground" Value="{DynamicResource DangerBrush}"/>
+                <Setter Property="FontWeight" Value="SemiBold"/>
+            </DataTrigger>
+            <DataTrigger Binding="{Binding StatusKind}" Value="Problem">
+                <Setter Property="Foreground" Value="{DynamicResource DangerBrush}"/>
+                <Setter Property="FontWeight" Value="SemiBold"/>
+            </DataTrigger>
+            <DataTrigger Binding="{Binding StatusKind}" Value="Disabled">
+                <Setter Property="Foreground" Value="{DynamicResource WarningBrush}"/>
+            </DataTrigger>
+        </Style.Triggers>
+    </Style>
+
     <Style x:Key="ClassicDataGridStyle" TargetType="DataGrid">
         <Setter Property="Background" Value="{DynamicResource CardSurfaceBrush}"/>
         <Setter Property="Foreground" Value="{DynamicResource PrimaryTextBrush}"/>
@@ -329,6 +386,9 @@
         <Setter Property="CellStyle" Value="{StaticResource ClassicDataGridCellStyle}"/>
         <Setter Property="RowHeight" Value="24"/>
         <Setter Property="ColumnHeaderHeight" Value="26"/>
+        <Setter Property="ScrollViewer.HorizontalScrollBarVisibility" Value="Auto"/>
+        <Setter Property="ScrollViewer.VerticalScrollBarVisibility" Value="Auto"/>
+        <Setter Property="ScrollViewer.CanContentScroll" Value="True"/>
         <Setter Property="CanUserAddRows" Value="False"/>
         <Setter Property="CanUserDeleteRows" Value="False"/>
         <Setter Property="CanUserResizeColumns" Value="True"/>

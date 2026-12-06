@@ -1,0 +1,239 @@
+using System.Collections.Concurrent;
+using System.IO;
+using System.Runtime.InteropServices;
+using System.Windows;
+using System.Windows.Interop;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
+
+namespace WinDeviceInspector.App.Helpers;
+
+/// <summary>
+/// Read-only loader for authentic Windows 16x16 system, shell, and PnP device-class icons
+/// from local System32 DLLs (setupapi.dll, shell32.dll, imageres.dll, ddores.dll).
+/// All loaded ImageSources are frozen and memory-cached with immediate DestroyIcon cleanup
+/// and silent null fallback on unsupported or restricted environments.
+/// </summary>
+public static class NativeSystemIconProvider
+{
+    private const uint ShgsiIcon = 0x00000100;
+    private const uint ShgsiSmallIcon = 0x00000001;
+
+    private static readonly ConcurrentDictionary<string, ImageSource?> Cache = new(StringComparer.OrdinalIgnoreCase);
+
+    private static readonly Dictionary<string, string> CategoryFallbackClassGuids = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ["Display"] = "4d36e968-e325-11ce-bfc1-08002be10318",
+        ["GPU"] = "4d36e968-e325-11ce-bfc1-08002be10318",
+        ["Monitor"] = "4d36e96e-e325-11ce-bfc1-08002be10318",
+        ["Audio"] = "4d36e96c-e325-11ce-bfc1-08002be10318",
+        ["Media"] = "4d36e96c-e325-11ce-bfc1-08002be10318",
+        ["AudioEndpoint"] = "c166523c-fe0c-4a94-a586-f1a80cfbbf3e",
+        ["Network"] = "4d36e972-e325-11ce-bfc1-08002be10318",
+        ["Net"] = "4d36e972-e325-11ce-bfc1-08002be10318",
+        ["Bluetooth"] = "e0cbf06c-cd8b-4647-bb8a-263b43f0f974",
+        ["USB"] = "36fc9e60-c465-11cf-8056-444553540000",
+        ["Storage"] = "4d36e967-e325-11ce-bfc1-08002be10318",
+        ["DiskDrive"] = "4d36e967-e325-11ce-bfc1-08002be10318",
+        ["HID"] = "745a17a0-74d3-11d0-b6fe-00a0c90f57da",
+        ["Keyboard"] = "4d36e96b-e325-11ce-bfc1-08002be10318",
+        ["Mouse"] = "4d36e96f-e325-11ce-bfc1-08002be10318",
+        ["Battery"] = "72631e54-78a4-11d0-bcf7-00aa00b7b32a",
+        ["Processor"] = "50127dc3-0f36-415e-a6cc-4cb3be910b65",
+        ["Security"] = "d94ee5d8-d189-4994-83d2-f68d7d41b0e6",
+        ["System"] = "4d36e97d-e325-11ce-bfc1-08002be10318"
+    };
+
+    private const string GenericSystemClassGuid = "4d36e97d-e325-11ce-bfc1-08002be10318";
+
+    // Cached static icons for XAML static binding ({x:Static helpers:NativeSystemIconProvider.*})
+    public static ImageSource? WindowAppIcon => GetStockIcon(15, small: false, targetPixels: 32);
+    public static ImageSource? TabOverviewIcon => GetStockIcon(15);
+    public static ImageSource? TabDiagnosticsIcon => GetDllIcon("imageres.dll", 144) ?? GetStockIcon(21);
+    public static ImageSource? TabDevicesIcon => GetStockIcon(12) ?? GetDeviceClassIcon(GenericSystemClassGuid);
+    public static ImageSource? TabReportsIcon => GetStockIcon(1);
+    public static ImageSource? TabHistoryIcon => GetDllIcon("shell32.dll", 249) ?? GetDllIcon("shell32.dll", 316);
+    public static ImageSource? TabSettingsIcon => GetDllIcon("shell32.dll", 314) ?? GetDllIcon("imageres.dll", 63);
+
+    public static ImageSource? FullScanIcon => GetDllIcon("shell32.dll", 137) ?? GetStockIcon(174);
+    public static ImageSource? TargetedScanIcon => GetDllIcon("imageres.dll", 109) ?? GetStockIcon(35);
+    public static ImageSource? CancelIcon => GetDllIcon("imageres.dll", 161) ?? GetStockIcon(84);
+    public static ImageSource? ExportShareableIcon => GetStockIcon(130) ?? GetDllIcon("imageres.dll", 73);
+    public static ImageSource? OpenFolderIcon => GetStockIcon(4);
+    public static ImageSource? OpenTxtIcon => GetStockIcon(1);
+    public static ImageSource? RefreshIcon => GetDllIcon("shell32.dll", 238) ?? GetDllIcon("shell32.dll", 46);
+    public static ImageSource? DeleteIcon => GetStockIcon(32) ?? GetDllIcon("imageres.dll", 161);
+    public static ImageSource? SaveIcon => GetDllIcon("shell32.dll", 258) ?? GetStockIcon(173);
+    public static ImageSource? SelectAllIcon => GetDllIcon("shell32.dll", 165) ?? GetStockIcon(173);
+    public static ImageSource? ClearAllIcon => GetDllIcon("imageres.dll", 161) ?? GetStockIcon(84);
+    public static ImageSource? SettingsAdjustIcon => GetDllIcon("shell32.dll", 314) ?? GetDllIcon("imageres.dll", 63);
+    public static ImageSource? LanguageGlobeIcon => GetDllIcon("shell32.dll", 13) ?? GetStockIcon(14);
+    public static ImageSource? AboutInfoIcon => GetStockIcon(79) ?? GetDllIcon("shell32.dll", 277);
+    public static ImageSource? SearchIcon => GetStockIcon(22) ?? GetDllIcon("shell32.dll", 22);
+
+    public static ImageSource? PrivilegeAdminIcon => GetStockIcon(77);
+    public static ImageSource? PrivilegeUserIcon => GetStockIcon(96);
+
+    /// <summary>
+    /// Extracts the classic 16x16 Windows Device Manager icon for a PnP setup class GUID via setupapi.dll:SetupDiLoadClassIcon.
+    /// Falls back safely to category GUID mapping or generic System Device class icon.
+    /// </summary>
+    public static ImageSource? GetDeviceClassIcon(string? classGuid, string? category = null)
+    {
+        if (Guid.TryParse(classGuid?.Trim('{', '}'), out var parsed))
+        {
+            var exact = GetOrAddClassIcon(parsed);
+            if (exact is not null)
+                return exact;
+        }
+
+        if (!string.IsNullOrWhiteSpace(category) &&
+            CategoryFallbackClassGuids.TryGetValue(category.Trim(), out var mappedGuid) &&
+            Guid.TryParse(mappedGuid, out var catGuid))
+        {
+            var byCat = GetOrAddClassIcon(catGuid);
+            if (byCat is not null)
+                return byCat;
+        }
+
+        if (Guid.TryParse(GenericSystemClassGuid, out var fallbackGuid))
+            return GetOrAddClassIcon(fallbackGuid);
+
+        return GetStockIcon(12);
+    }
+
+    /// <summary>
+    /// Loads a 16x16 or 32x32 Windows stock icon via shell32.dll:SHGetStockIconInfo.
+    /// </summary>
+    public static ImageSource? GetStockIcon(uint stockIconId, bool small = true, int targetPixels = 16)
+    {
+        return Cache.GetOrAdd($"STOCK:{stockIconId}:{targetPixels}", _ =>
+        {
+            IntPtr hIcon = IntPtr.Zero;
+            try
+            {
+                var info = new ShStockIconInfo
+                {
+                    cbSize = (uint)Marshal.SizeOf<ShStockIconInfo>()
+                };
+                uint flags = ShgsiIcon | (small ? ShgsiSmallIcon : 0u);
+                int hr = SHGetStockIconInfo(stockIconId, flags, ref info);
+                if (hr != 0 || info.hIcon == IntPtr.Zero)
+                    return null;
+
+                hIcon = info.hIcon;
+                return CreateFrozenBitmapSource(hIcon, targetPixels);
+            }
+            catch
+            {
+                return null;
+            }
+            finally
+            {
+                if (hIcon != IntPtr.Zero)
+                    DestroyIcon(hIcon);
+            }
+        });
+    }
+
+    /// <summary>
+    /// Extracts a 16x16 icon by index from a System32 DLL (shell32.dll, imageres.dll, ddores.dll).
+    /// </summary>
+    public static ImageSource? GetDllIcon(string dllFileName, int iconIndex)
+    {
+        return Cache.GetOrAdd($"DLL:{dllFileName}:{iconIndex}", _ =>
+        {
+            var smallHandles = new IntPtr[1];
+            try
+            {
+                var fullPath = Path.Combine(Environment.SystemDirectory, dllFileName);
+                if (!File.Exists(fullPath))
+                    return null;
+
+                uint count = ExtractIconEx(fullPath, iconIndex, null, smallHandles, 1);
+                if (count == 0 || smallHandles[0] == IntPtr.Zero)
+                    return null;
+
+                return CreateFrozenBitmapSource(smallHandles[0], targetPixels: 16);
+            }
+            catch
+            {
+                return null;
+            }
+            finally
+            {
+                if (smallHandles[0] != IntPtr.Zero)
+                    DestroyIcon(smallHandles[0]);
+            }
+        });
+    }
+
+    private static ImageSource? GetOrAddClassIcon(Guid classGuid)
+    {
+        return Cache.GetOrAdd($"CLASS:{classGuid:N}", _ =>
+        {
+            IntPtr hIcon = IntPtr.Zero;
+            try
+            {
+                var g = classGuid;
+                if (!SetupDiLoadClassIcon(ref g, out hIcon, out int _) || hIcon == IntPtr.Zero)
+                    return null;
+
+                return CreateFrozenBitmapSource(hIcon, targetPixels: 16);
+            }
+            catch
+            {
+                return null;
+            }
+            finally
+            {
+                if (hIcon != IntPtr.Zero)
+                    DestroyIcon(hIcon);
+            }
+        });
+    }
+
+    private static BitmapSource? CreateFrozenBitmapSource(IntPtr hIcon, int targetPixels)
+    {
+        if (hIcon == IntPtr.Zero) return null;
+        var source = Imaging.CreateBitmapSourceFromHIcon(
+            hIcon,
+            Int32Rect.Empty,
+            BitmapSizeOptions.FromWidthAndHeight(targetPixels, targetPixels));
+        source.Freeze();
+        return source;
+    }
+
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+    private struct ShStockIconInfo
+    {
+        public uint cbSize;
+        public IntPtr hIcon;
+        public int iSysImageIndex;
+        public int iIcon;
+        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 260)]
+        public string szPath;
+    }
+
+    [DllImport("shell32.dll")]
+    private static extern int SHGetStockIconInfo(uint siid, uint uFlags, ref ShStockIconInfo psii);
+
+    [DllImport("shell32.dll", CharSet = CharSet.Unicode)]
+    private static extern uint ExtractIconEx(
+        string lpszFile,
+        int nIconIndex,
+        IntPtr[]? phiconLarge,
+        IntPtr[]? phiconSmall,
+        uint nIcons);
+
+    [DllImport("setupapi.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool SetupDiLoadClassIcon(
+        ref Guid ClassGuid,
+        out IntPtr LargeIcon,
+        out int MiniIconIndex);
+
+    [DllImport("user32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool DestroyIcon(IntPtr hIcon);
+}
