@@ -38,22 +38,34 @@ public sealed class UiLocalizer : INotifyPropertyChanged
         "Offline Portable First · UTF-8 BOM + CRLF · Fixed 15 Chapters TXT · Raw Evidence Never Overwritten");
 
     // Left Navigation Pills
-    public string NavOverview => T("◈  设备总览", "◈  Overview");
-    public string NavDiagnostics => T("⚡  诊断中心", "⚡  Diagnostics");
-    public string NavDevices => T("▤  设备清单", "▤  Devices");
-    public string NavReports => T("📄  报告中心", "📄  Reports");
-    public string NavHistory => T("◷  历史记录", "◷  History");
-    public string NavSettings => T("⚙  设置中心", "⚙  Settings");
-    public string NavAbout => T("ⓘ  关于软件", "ⓘ  About");
+    public string NavOverview => T("设备总览", "Overview");
+    public string NavDiagnostics => T("诊断中心", "Diagnostics");
+    public string NavDevices => T("设备清单", "Devices");
+    public string NavReports => T("报告中心", "Reports");
+    public string NavHistory => T("历史记录", "History");
+    public string NavSettings => T("设置中心", "Settings");
+    public string NavAbout => T("关于软件", "About");
 
     // Page 0: Device Overview
     public string OverviewTitle => T("设备总览", "Device Overview");
+    public string HeroGreeting => T("你好，准备开始设备诊断", "Hello, Ready to Inspect Your PC");
+    public string HeroSubtitle => T(
+        "本工具严格保持只读、离线与便携，绝不在启动时自动扫描，也不会用虚构硬件信息填充界面。",
+        "Strictly read-only, offline, and portable — never scans silently on startup and never shows fabricated hardware data.");
     public string EmptyStateTitle => T("尚未执行设备扫描", "No Device Scan Run Yet");
     public string EmptyStateBody => T(
-        "本工具绝不在启动时后台偷偷扫描，也不会使用虚构硬件信息填充界面。请点击下方按钮开始一次安全的只读全面扫描。",
-        "This tool never runs silent background scans at startup and never shows fabricated hardware data. Start a safe read-only scan below.");
+        "一次全面只读体检将覆盖固定 15 章硬件、驱动、存储、网络、电源与安全状态，并生成 UTF-8 BOM + CRLF 中英双语原始报告。",
+        "A full read-only inspection covers all 15 fixed chapters across hardware, drivers, storage, network, power, and security, saved as UTF-8 BOM + CRLF TXT.");
     public string StartFullScanBtn => T("立即开始全面扫描", "Start Full Scan");
-    public string GoTargetedBtn => T("自选模块专项扫描", "Targeted Scan");
+    public string GoTargetedBtn => T("自选专项模块", "Targeted Modules");
+    public string ChipFullTitle => T("全面只读体检（15 章）", "Full Read-Only Scan (15 Ch)");
+    public string ChipFullDesc => T("完整采集 CPU、GPU、内存、磁盘、电源与安全状态", "Collect CPU, GPU, RAM, storage, power, and security state");
+    public string ChipTargetedTitle => T("专项模块快速排查", "Targeted Quick Check");
+    public string ChipTargetedDesc => T("按需勾选网络、存储、电源或事件日志单独扫描", "Select network, storage, power, or event logs individually");
+    public string ChipHistoryTitle => T("浏览本地历史报告", "Browse Scan History");
+    public string ChipHistoryDesc => T("纯只读打开既有 TXT 报告，不触发任何新扫描", "Open saved TXT reports read-only without triggering new scans");
+    public string ChipSettingsTitle => T("自定义脱敏与蓝白/暗色主题", "Privacy & Theme Settings");
+    public string ChipSettingsDesc => T("灵活控制 6 项脱敏开关与本地便携配置保存", "Configure 6 redaction toggles and portable settings");
     public string StatSuccessLabel => T("成功模块", "Success");
     public string StatPartialLabel => T("部分采集", "Partial");
     public string StatIssueLabel => T("受限或异常", "Issues");

@@ -83,7 +83,8 @@ public partial class MainWindow : Window, IScanConfirmationGate
             SetBrush("AppCanvasBrush", "#13161B");
             SetBrush("SidebarSurfaceBrush", "#1A1E26");
             SetBrush("CardSurfaceBrush", "#202530");
-            SetBrush("CardSubtleBrush", "#262C38");
+            SetBrush("CardSubtleBrush", "#252B37");
+            SetBrush("NavHoverBrush", "#283040");
             SetBrush("HairlineBorderBrush", "#323A4A");
             SetBrush("PrimaryTextBrush", "#E8EAED");
             SetBrush("SecondaryTextBrush", "#9AA0A6");
@@ -91,6 +92,7 @@ public partial class MainWindow : Window, IScanConfirmationGate
             SetBrush("AccentHoverBrush", "#669DF6");
             SetBrush("AccentSoftBrush", "#283B5E");
             SetBrush("AccentSoftTextBrush", "#D2E3FC");
+            SetBrush("ChipSurfaceBrush", "#263248");
             SetBrush("DangerBrush", "#F28B82");
             SetBrush("DangerSoftBrush", "#3C2020");
             SetBrush("WarningBrush", "#FDD663");
@@ -100,18 +102,20 @@ public partial class MainWindow : Window, IScanConfirmationGate
         }
         else
         {
-            SetBrush("AppCanvasBrush", "#F8FAFD");
+            SetBrush("AppCanvasBrush", "#FFFFFF");
             SetBrush("SidebarSurfaceBrush", "#F0F4F9");
             SetBrush("CardSurfaceBrush", "#FFFFFF");
-            SetBrush("CardSubtleBrush", "#F4F7FB");
-            SetBrush("HairlineBorderBrush", "#E1E6EE");
+            SetBrush("CardSubtleBrush", "#F8FAFD");
+            SetBrush("NavHoverBrush", "#E4ECF7");
+            SetBrush("HairlineBorderBrush", "#DDE3EA");
             SetBrush("PrimaryTextBrush", "#1F1F1F");
             SetBrush("SecondaryTextBrush", "#5F6368");
-            SetBrush("AccentBrush", "#1A73E8");
-            SetBrush("AccentHoverBrush", "#1557B0");
+            SetBrush("AccentBrush", "#0B57D0");
+            SetBrush("AccentHoverBrush", "#0842A0");
             SetBrush("AccentSoftBrush", "#D3E3FD");
             SetBrush("AccentSoftTextBrush", "#041E49");
-            SetBrush("DangerBrush", "#C5221F");
+            SetBrush("ChipSurfaceBrush", "#EDF2FA");
+            SetBrush("DangerBrush", "#B3261E");
             SetBrush("DangerSoftBrush", "#FCE8E6");
             SetBrush("WarningBrush", "#B06000");
             SetBrush("WarningSoftBrush", "#FEF7E0");

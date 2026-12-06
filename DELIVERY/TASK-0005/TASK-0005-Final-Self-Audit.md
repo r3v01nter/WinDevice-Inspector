@@ -19,5 +19,5 @@
 ## 2. 本机执行后自审更新区（已实测回填）
 - Release 构建：`PASS` — 在 `HOST-a7548c74`（Windows 11 Pro `26300.9974` X64 / `.NET SDK 10.0.404`）执行 `dotnet build WinDeviceInspector.sln -c Release -p:NuGetAudit=false`，结果 `0` Warnings / `0` Errors（注：离线环境未禁用 `NuGetAudit` 时会因无法访问 `api.nuget.org` 触发 `NU1900`，代码与 MSBuild 零警告零错误）。
 - 全量测试结果：`PASS` — `dotnet test WinDeviceInspector.sln -c Release --no-build`，Total=`75`, Passed=`75`, Failed=`0`, Skipped=`0`（Core `7`、ReportingAndPersistence `29`、Collectors `39`）。
-- 便携版单文件 EXE 运行验证：`PASS`（StandardUser 会话）— `WinDeviceInspector.exe`（`65,215,503` bytes，SHA-256 `bec00c7181aba586f1937a809dd9fb44f33746006596a2c58187bbc511249bea`）实机验证通过：单语言纯中文首屏展示（无冗长并排英文）+ 右上角 `⇄ EN` / `⇄ 中文` 按钮即时切换 7 页标题/卡片/表格列头（`CLIP=0`）并支持 `.wdi_config/settings.json` 重启恢复；全面扫描 15 章 TXT + 脱敏导出 + 历史重建 + `ExitCode=0` 全部实测通过。
+- 便携版单文件 EXE 运行验证：`PASS`（StandardUser 会话）— `WinDeviceInspector.exe`（`65,218,079` bytes，SHA-256 `0b574f48387345439ae1f7faec3f3ab8b7de0b38c263f661606062df7f66316a`）实机验证通过：蓝白 Google AI 风格矢量图标 7 页界面 + 单语言纯中文首屏展示（无 `|` 并排）+ 右上角 `⇄ EN` / `⇄ 中文` 按钮即时切换 7 页标题/卡片/表格列头（`CLIP=0`）并支持 `.wdi_config/settings.json` 重启恢复；全面扫描 15 章 TXT + `ExitCode=0` 全部实测通过。
 - UAC 同意/拒绝人工验证：`NOT VERIFIED`（Windows 安全桌面隔离，需用户本人按 `TASK-0005-Manual-Acceptance-Guide.md` 执行最终人工验收）
