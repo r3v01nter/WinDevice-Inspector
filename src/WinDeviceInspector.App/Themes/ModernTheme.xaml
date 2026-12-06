@@ -131,6 +131,14 @@
         </Setter>
     </Style>
 
+    <!-- Compact Language Switch Pill Button -->
+    <Style x:Key="CompactPillButtonStyle" TargetType="Button" BasedOn="{StaticResource SecondaryPillButtonStyle}">
+        <Setter Property="Padding" Value="12,7"/>
+        <Setter Property="FontSize" Value="12.5"/>
+        <Setter Property="FontWeight" Value="SemiBold"/>
+        <Setter Property="Foreground" Value="{DynamicResource AccentBrush}"/>
+    </Style>
+
     <!-- Subtle Danger Pill Button -->
     <Style x:Key="DangerPillButtonStyle" TargetType="Button" BasedOn="{StaticResource SecondaryPillButtonStyle}">
         <Setter Property="Foreground" Value="{DynamicResource DangerBrush}"/>

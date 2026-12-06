@@ -27,4 +27,4 @@
 - **验证环境（脱敏）**：`HOST-a7548c74` ｜ Windows 11 Pro `26H2`（OS Build `26300.9974`, `X64`）｜ `.NET SDK 10.0.404` / Runtime `10.0.15` ｜ `StandardUser` 会话。
 - **Ch10 VPN 失败渲染补齐**：已在 `BilingualTxtReportGenerator.cs` 第 10 章 `[VPN]` 后补充输出 `[VPN Failures]` 及 `net.RecentVpnFailures` 明细（`TimeUtc`、`ProviderName`、`EventId`、`MessageRaw`），完整保留 `4a1c0478` 修复。
 - **Windows 11 Release 构建与测试**：`0` Errors / `0` Code Warnings（`dotnet build -c Release -p:NuGetAudit=false` `0` Warn / `0` Err），全量 xUnit **75 / 75 通过**（`0 Failed / 0 Skipped`）。
-- **单文件便携 EXE 发布与实机运行**：产出 `WinDeviceInspector.exe`（`65,208,042` bytes，SHA-256 `64396dfe1cb1863cb0c2b501da064fe740092fa0084f707a0794ac88dd5eafef`）；StandardUser 下 7 页切换、主题重启持久化、全量扫描、15 章 TXT、Ch01/Ch10/Ch12、脱敏导出与历史损坏重建全部实测 `PASS`；交互式安全桌面 UAC 同意/拒绝诚实标注为 `NOT VERIFIED`。
+- **单文件便携 EXE 发布与实机运行**：产出 `WinDeviceInspector.exe`（`65,215,503` bytes，SHA-256 `bec00c7181aba586f1937a809dd9fb44f33746006596a2c58187bbc511249bea`）；完成纯中文/纯英文单语言 UI 重构与顶部 `⇄ EN` / `⇄ 中文` 快捷切换按钮（`UiLocalizer` + `BindingProxy` + `UiLanguage` 持久化），StandardUser 下 7 页切换、主题与界面语言重启持久化、全量扫描、15 章 TXT、Ch01/Ch10/Ch12、脱敏导出与历史损坏重建全部实测 `PASS`；交互式安全桌面 UAC 同意/拒绝诚实标注为 `NOT VERIFIED`。

@@ -7,6 +7,7 @@ namespace WinDeviceInspector.Persistence;
 public sealed record UserAppSettings
 {
     public string ThemeMode { get; init; } = "Light";
+    public string UiLanguage { get; init; } = "ZhCn";
     public ReportLanguage ReportLanguage { get; init; } = ReportLanguage.BilingualZhEn;
     public bool RedactHostname { get; init; } = true;
     public bool RedactUsernameAndPaths { get; init; } = true;
@@ -68,9 +69,11 @@ public sealed class UserSettingsStore
             var safeTheme = string.Equals(parsed.ThemeMode, "SoftDark", StringComparison.OrdinalIgnoreCase)
                 ? "SoftDark"
                 : "Light";
+            var safeUiLang = NormalizeUiLanguage(parsed.UiLanguage);
             return parsed with
             {
                 ThemeMode = safeTheme,
+                UiLanguage = safeUiLang,
                 AllowIpv6AutoRedaction = false // Hard gate
             };
         }
@@ -79,6 +82,9 @@ public sealed class UserSettingsStore
             return new UserAppSettings();
         }
     }
+
+    public static string NormalizeUiLanguage(string? uiLanguage) =>
+        string.Equals(uiLanguage, "EnUs", StringComparison.OrdinalIgnoreCase) ? "EnUs" : "ZhCn";
 
     public SettingsSaveResult Save(PortablePathInfo paths, UserAppSettings settings)
     {
@@ -93,6 +99,7 @@ public sealed class UserSettingsStore
             var safe = settings with
             {
                 ThemeMode = string.Equals(settings.ThemeMode, "SoftDark", StringComparison.OrdinalIgnoreCase) ? "SoftDark" : "Light",
+                UiLanguage = NormalizeUiLanguage(settings.UiLanguage),
                 AllowIpv6AutoRedaction = false
             };
             var tmp = Path.Combine(dir, $".tmp_settings_{Guid.NewGuid():N}.json");

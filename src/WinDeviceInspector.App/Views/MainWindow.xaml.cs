@@ -122,10 +122,21 @@ public partial class MainWindow : Window, IScanConfirmationGate
 
     public Task<bool> ConfirmScanAsync(ScanMode mode, ExecutionPrivilegeLevel privilege, CancellationToken cancellationToken)
     {
-        var msg = $"确认启动只读 {mode} 扫描？（当前权限：{privilege}）\n" +
-                  "本工具不会修改任何系统设置、驱动、电源计划或注册表，也不会联网上传数据。\n\n" +
-                  $"Start read-only {mode} scan (Privilege: {privilege})?";
-        var res = MessageBox.Show(this, msg, "扫描确认 | Confirm Scan", MessageBoxButton.YesNo, MessageBoxImage.Question);
+        string title;
+        string msg;
+        if (_vm.IsEnglishUi)
+        {
+            title = "Confirm Read-Only Scan";
+            msg = $"Start read-only {mode} scan? (Privilege: {privilege})\n" +
+                  "This tool never modifies system settings, drivers, power plans, or the Registry, and never uploads data.";
+        }
+        else
+        {
+            title = "扫描确认";
+            msg = $"确认启动只读 {mode} 扫描？（当前权限：{privilege}）\n" +
+                  "本工具不会修改任何系统设置、驱动、电源计划或注册表，也不会联网上传数据。";
+        }
+        var res = MessageBox.Show(this, msg, title, MessageBoxButton.YesNo, MessageBoxImage.Question);
         return Task.FromResult(res == MessageBoxResult.Yes);
     }
 
@@ -139,12 +150,16 @@ public partial class MainWindow : Window, IScanConfirmationGate
     {
         var dlg = new SaveFileDialog
         {
-            Title = $"主目录写入失败，请另选保存路径 ({failureReason})",
+            Title = _vm.IsEnglishUi
+                ? $"Primary path write failed; choose fallback path ({failureReason})"
+                : $"主目录写入失败，请另选保存路径 ({failureReason})",
             FileName = defaultFileName,
             Filter = "Text Report (*.txt)|*.txt"
         };
         return Task.FromResult(dlg.ShowDialog(this) == true ? dlg.FileName : null);
     }
+
+    private void OnToggleUiLanguageClick(object sender, RoutedEventArgs e) => _vm.ToggleUiLanguage();
 
     private void OnNavOverviewClick(object sender, RoutedEventArgs e) => _vm.SelectedNavIndex = 0;
     private void OnNavDiagnosticsClick(object sender, RoutedEventArgs e) => _vm.SelectedNavIndex = 1;

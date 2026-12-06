@@ -4,6 +4,7 @@ using System.Diagnostics;
 using System.IO;
 using System.Runtime.CompilerServices;
 using System.Security.Cryptography;
+using WinDeviceInspector.App.Localization;
 using WinDeviceInspector.App.Startup;
 using WinDeviceInspector.Core.Interfaces;
 using WinDeviceInspector.Core.Models;
@@ -13,27 +14,55 @@ namespace WinDeviceInspector.App.ViewModels;
 
 public sealed class SelectableModuleItem : INotifyPropertyChanged
 {
+    private readonly Func<bool> _isEnglish;
     private bool _isSelected = true;
 
-    public SelectableModuleItem(string moduleId, int chapterNumber, string displayNameZh, string displayNameEn)
+    public SelectableModuleItem(string moduleId, int chapterNumber, string displayNameZh, string displayNameEn, Func<bool> isEnglish)
     {
         ModuleId = moduleId;
         ChapterNumber = chapterNumber;
         DisplayNameZh = displayNameZh;
         DisplayNameEn = displayNameEn;
+        _isEnglish = isEnglish;
     }
 
     public string ModuleId { get; }
     public int ChapterNumber { get; }
     public string DisplayNameZh { get; }
     public string DisplayNameEn { get; }
-    public string DisplayLabel => $"[Ch{ChapterNumber:D2}] {DisplayNameZh} | {DisplayNameEn}";
+    public string DisplayLabel => $"[Ch{ChapterNumber:D2}] {(_isEnglish() ? DisplayNameEn : DisplayNameZh)}";
 
     public bool IsSelected
     {
         get => _isSelected;
         set { if (_isSelected == value) return; _isSelected = value; PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(IsSelected))); }
     }
+
+    public void NotifyLanguageChanged() =>
+        PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(DisplayLabel)));
+
+    public event PropertyChangedEventHandler? PropertyChanged;
+}
+
+public sealed class LocalizedOption<T> : INotifyPropertyChanged
+{
+    private readonly Func<bool> _isEnglish;
+
+    public LocalizedOption(T value, string labelZh, string labelEn, Func<bool> isEnglish)
+    {
+        Value = value;
+        LabelZh = labelZh;
+        LabelEn = labelEn;
+        _isEnglish = isEnglish;
+    }
+
+    public T Value { get; }
+    public string LabelZh { get; }
+    public string LabelEn { get; }
+    public string Display => _isEnglish() ? LabelEn : LabelZh;
+
+    public void NotifyLanguageChanged() =>
+        PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(Display)));
 
     public event PropertyChangedEventHandler? PropertyChanged;
 }
@@ -79,29 +108,33 @@ public sealed class MainViewModel : INotifyPropertyChanged
     private int _selectedNavIndex;
     private bool _isBusy;
     private int _progressPercent;
-    private string _currentModuleLabel = "尚未启动扫描 | Ready";
-    private string _statusMessage = "就绪 — 点击「全面扫描」或「专项扫描」开始只读诊断 | Ready";
+    private string _currentModuleLabel = string.Empty;
+    private string _statusMessage = string.Empty;
     private string _lastSavedPath = string.Empty;
-    private string _lastRawFileName = "尚未生成 | None";
-    private string _lastRawMeta = "请先执行扫描以生成原始只读 TXT 报告。";
+    private string _lastRawFileName = string.Empty;
+    private string _lastRawMeta = string.Empty;
     private string _lastRawSha256Short = "-";
     private string _lastShareablePath = string.Empty;
-    private string _lastShareableMeta = "尚未导出脱敏分享副本（原始报告始终保持独立完整）。";
+    private string _lastShareableMeta = string.Empty;
     private string _historyFilter = string.Empty;
     private string _historyStatusNote = string.Empty;
     private string _deviceSearchText = string.Empty;
     private string _deviceFilterMode = "All";
-    private string _deviceInventoryNote = "请先执行包含 PnP 设备模块的扫描以查看真实设备清单。";
+    private string _deviceInventoryNote = string.Empty;
     private string _settingsStatusNote = string.Empty;
     private ReportLanguage _language = ReportLanguage.BilingualZhEn;
     private string _themeMode = "Light";
+    private string _uiLanguage = "ZhCn";
     private DiagnosticScanSnapshot? _lastSnapshot;
     private byte[]? _lastRawBytes;
+    private int _lastShareableRedactedCount;
+    private int _lastHistoryCount;
+    private bool _lastHistoryQuarantined;
     private ScanHistoryEntry? _selectedHistoryEntry;
 
     // Overview real-data fields (strictly empty before first scan — never fabricated)
     private bool _hasScanSnapshot;
-    private string _overviewHostOs = "尚未扫描 | Not Scanned Yet";
+    private string _overviewHostOs = string.Empty;
     private string _overviewCpu = "-";
     private string _overviewGpu = "-";
     private string _overviewMemory = "-";
@@ -109,7 +142,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
     private string _overviewStorage = "-";
     private string _overviewChipsetBt = "-";
     private string _overviewPowerSecurity = "-";
-    private string _overviewLastScanSummary = "首次启动尚未执行扫描。本工具严格只读，不会在启动时自动扫描。";
+    private string _overviewLastScanSummary = string.Empty;
     private int _statSuccessCount;
     private int _statPartialCount;
     private int _statIssueCount;
@@ -153,41 +186,82 @@ public sealed class MainViewModel : INotifyPropertyChanged
 
         Modules = new ObservableCollection<SelectableModuleItem>(
             collectors.OrderBy(c => c.ChapterNumber).ThenBy(c => c.ModuleId, StringComparer.Ordinal)
-                .Select(c => new SelectableModuleItem(c.ModuleId, c.ChapterNumber, c.DisplayNameZh, c.DisplayNameEn)));
+                .Select(c => new SelectableModuleItem(c.ModuleId, c.ChapterNumber, c.DisplayNameZh, c.DisplayNameEn, () => IsEnglishUi)));
         ModuleStatusRows = new ObservableCollection<ModuleStatusRow>();
         FilteredDevices = new ObservableCollection<DeviceInventoryRow>();
         HistoryEntries = new ObservableCollection<ScanHistoryEntry>();
 
+        DeviceFilterOptions =
+        [
+            new("All", "全部设备", "All Devices", () => IsEnglishUi),
+            new("ProblemOnly", "仅异常设备", "Problems Only", () => IsEnglishUi),
+            new("PresentOnly", "仅已连接", "Present Only", () => IsEnglishUi),
+            new("DisabledOnly", "仅已禁用", "Disabled Only", () => IsEnglishUi)
+        ];
+        UiLanguageOptions =
+        [
+            new("ZhCn", "简体中文", "Simplified Chinese", () => IsEnglishUi),
+            new("EnUs", "English", "English", () => IsEnglishUi)
+        ];
+        ThemeOptions =
+        [
+            new("Light", "浅色 (Light)", "Light", () => IsEnglishUi),
+            new("SoftDark", "柔和暗色 (SoftDark)", "Soft Dark", () => IsEnglishUi)
+        ];
+        ReportLanguageOptions =
+        [
+            new(ReportLanguage.BilingualZhEn, "中英双语 (推荐)", "Bilingual (Zh + En)", () => IsEnglishUi),
+            new(ReportLanguage.ZhCn, "仅简体中文", "Chinese Only", () => IsEnglishUi),
+            new(ReportLanguage.EnUs, "仅英文", "English Only", () => IsEnglishUi)
+        ];
+
         LoadPersistedSettings();
+        ResetLocalizedPlaceholderTexts();
     }
+
+    public UiLocalizer Ui { get; } = new();
+    public bool IsEnglishUi => Ui.IsEnglish;
 
     public ObservableCollection<SelectableModuleItem> Modules { get; }
     public ObservableCollection<ModuleStatusRow> ModuleStatusRows { get; }
     public ObservableCollection<DeviceInventoryRow> FilteredDevices { get; }
     public ObservableCollection<ScanHistoryEntry> HistoryEntries { get; }
 
-    public string[] DeviceFilterModes { get; } = ["All", "ProblemOnly", "PresentOnly", "DisabledOnly"];
-    public string[] ThemeModes { get; } = ["Light", "SoftDark"];
-    public ReportLanguage[] AvailableLanguages { get; } = [ReportLanguage.BilingualZhEn, ReportLanguage.ZhCn, ReportLanguage.EnUs];
+    public LocalizedOption<string>[] DeviceFilterOptions { get; }
+    public LocalizedOption<string>[] UiLanguageOptions { get; }
+    public LocalizedOption<string>[] ThemeOptions { get; }
+    public LocalizedOption<ReportLanguage>[] ReportLanguageOptions { get; }
 
     public string PortableRootDisplay => _paths.PortableRoot;
     public string ReportsDirDisplay => _paths.ReportsDirectory;
     public string SettingsPathDisplay => UserSettingsStore.GetSettingsFilePath(_paths);
-    public string SoftwareVersionDisplay => "1.0.0 (TASK-0005 Release)";
-    public string Ipv6GateNotice => "IPv6 Auto-Redaction: DISABLED (NOT VERIFIED - Pending TASK-0003-AUDIT-R7)";
+    public string SoftwareVersionDisplay => IsEnglishUi ? "v1.0.0 (TASK-0005 Release)" : "v1.0.0（TASK-0005 正式版）";
+    public string Ipv6GateNotice => IsEnglishUi
+        ? "IPv6 Auto-Redaction: DISABLED (NOT VERIFIED - Pending TASK-0003-AUDIT-R7)"
+        : "IPv6 自动脱敏门禁：已禁用（DISABLED · 待 TASK-0003-AUDIT-R7 审查通过前锁定关闭）";
+
+    private string T(string zh, string en) => IsEnglishUi ? en : zh;
 
     public string PrivilegePillText => _privilege == ExecutionPrivilegeLevel.Administrator
-        ? "管理员模式 | Administrator"
+        ? T("管理员模式", "Administrator")
         : (_elevationResult.Status == ElevationStatus.UserDeclinedUac
-            ? "普通用户（UAC 已拒绝）"
-            : "普通用户 | StandardUser");
+            ? T("普通用户（UAC 已拒绝）", "StandardUser (UAC Declined)")
+            : T("普通用户", "StandardUser"));
 
     public string ElevationBanner => _elevationResult.Status switch
     {
-        ElevationStatus.AlreadyElevated => $"当前权限：管理员 (Administrator) · 便携根目录：{_paths.PortableRoot}",
-        ElevationStatus.UserDeclinedUac => $"当前权限：普通用户（已拒绝 UAC，部分受限项如 SMART/BitLocker/TPM 将诚实标注 PermissionDenied）",
-        ElevationStatus.LaunchFailed or ElevationStatus.ProcessPathUnavailable => $"当前权限：普通用户（提权启动失败：{_elevationResult.ErrorMessage}）",
-        _ => $"当前权限：{_privilege} ({_elevationResult.Status}) · 报告目录：{_paths.ReportsDirectory}"
+        ElevationStatus.AlreadyElevated => T(
+            $"当前权限：管理员 · 便携根目录：{_paths.PortableRoot}",
+            $"Privilege: Administrator · Portable Root: {_paths.PortableRoot}"),
+        ElevationStatus.UserDeclinedUac => T(
+            "当前权限：普通用户（已拒绝 UAC，受限项如 SMART/BitLocker/TPM 将诚实标注 PermissionDenied）",
+            "Privilege: StandardUser (UAC Declined; restricted items like SMART/BitLocker/TPM report PermissionDenied)"),
+        ElevationStatus.LaunchFailed or ElevationStatus.ProcessPathUnavailable => T(
+            $"当前权限：普通用户（提权启动失败：{_elevationResult.ErrorMessage}）",
+            $"Privilege: StandardUser (Elevation failed: {_elevationResult.ErrorMessage})"),
+        _ => T(
+            $"当前权限：{_privilege} ({_elevationResult.Status}) · 报告目录：{_paths.ReportsDirectory}",
+            $"Privilege: {_privilege} ({_elevationResult.Status}) · Reports: {_paths.ReportsDirectory}")
     };
 
     // Navigation state (0..6)
@@ -251,7 +325,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
     public string DeviceFilterMode
     {
         get => _deviceFilterMode;
-        set { if (_deviceFilterMode != value) { _deviceFilterMode = value; OnPropertyChanged(); ApplyDeviceFilter(); } }
+        set { if (_deviceFilterMode != value && !string.IsNullOrWhiteSpace(value)) { _deviceFilterMode = value; OnPropertyChanged(); ApplyDeviceFilter(); } }
     }
 
     public ScanHistoryEntry? SelectedHistoryEntry { get => _selectedHistoryEntry; set { if (_selectedHistoryEntry != value) { _selectedHistoryEntry = value; OnPropertyChanged(); } } }
@@ -299,10 +373,83 @@ public sealed class MainViewModel : INotifyPropertyChanged
         }
     }
 
+    public string UiLanguage
+    {
+        get => _uiLanguage;
+        set
+        {
+            var normalized = UserSettingsStore.NormalizeUiLanguage(value);
+            if (_uiLanguage == normalized) return;
+            _uiLanguage = normalized;
+            OnPropertyChanged();
+            ApplyUiLanguageState();
+        }
+    }
+
+    public void ToggleUiLanguage() =>
+        UiLanguage = string.Equals(_uiLanguage, "EnUs", StringComparison.OrdinalIgnoreCase) ? "ZhCn" : "EnUs";
+
+    private void ApplyUiLanguageState()
+    {
+        Ui.SetLanguage(string.Equals(_uiLanguage, "EnUs", StringComparison.OrdinalIgnoreCase));
+        foreach (var m in Modules) m.NotifyLanguageChanged();
+        foreach (var o in DeviceFilterOptions) o.NotifyLanguageChanged();
+        foreach (var o in UiLanguageOptions) o.NotifyLanguageChanged();
+        foreach (var o in ThemeOptions) o.NotifyLanguageChanged();
+        foreach (var o in ReportLanguageOptions) o.NotifyLanguageChanged();
+
+        OnPropertyChanged(nameof(IsEnglishUi));
+        OnPropertyChanged(nameof(PrivilegePillText));
+        OnPropertyChanged(nameof(ElevationBanner));
+        OnPropertyChanged(nameof(SoftwareVersionDisplay));
+        OnPropertyChanged(nameof(Ipv6GateNotice));
+
+        if (_lastSnapshot is not null)
+        {
+            PopulateUiFromSnapshot(_lastSnapshot);
+            if (_lastRawBytes is not null && !string.IsNullOrWhiteSpace(_lastSavedPath))
+                UpdateRawReportMetadata(_lastSnapshot, _lastRawBytes, _lastSavedPath);
+            if (!string.IsNullOrWhiteSpace(_lastShareablePath))
+                UpdateShareableMetadata(_lastShareablePath, _lastShareableRedactedCount);
+            else
+                LastShareableMeta = T("尚未导出脱敏分享副本（原始报告始终保持独立完整）。", "No shareable redacted copy exported yet (raw report stays intact).");
+
+            if (!IsBusy)
+            {
+                CurrentModuleLabel = T($"扫描完成（耗时 {_lastSnapshot.DurationMs} ms）", $"Completed ({_lastSnapshot.DurationMs} ms)");
+                StatusMessage = !string.IsNullOrWhiteSpace(_lastSavedPath)
+                    ? T($"原始报告已保存：{_lastSavedPath}", $"Raw report saved: {_lastSavedPath}")
+                    : T("就绪", "Ready");
+            }
+        }
+        else
+        {
+            ResetLocalizedPlaceholderTexts();
+        }
+
+        UpdateHistoryStatusNote(_lastHistoryCount, _lastHistoryQuarantined);
+        if (!string.IsNullOrEmpty(SettingsStatusNote)) SettingsStatusNote = string.Empty;
+    }
+
+    private void ResetLocalizedPlaceholderTexts()
+    {
+        CurrentModuleLabel = T("尚未启动扫描", "Ready to Scan");
+        StatusMessage = T("就绪 — 点击「全面扫描」或「专项扫描」开始只读诊断", "Ready — Click Full Scan or Targeted Scan to begin");
+        LastRawFileName = T("尚未生成", "None Generated");
+        LastRawMeta = T("请先执行扫描以生成原始只读 TXT 报告。", "Run a scan first to generate the raw read-only TXT report.");
+        LastShareableMeta = T("尚未导出脱敏分享副本（原始报告始终保持独立完整）。", "No shareable redacted copy exported yet (raw report stays intact).");
+        DeviceInventoryNote = T("请先执行包含 PnP 设备模块的扫描以查看真实设备清单。", "Run a scan including PnP devices to inspect the device inventory.");
+        OverviewHostOs = T("尚未扫描", "Not Scanned Yet");
+        OverviewLastScanSummary = T(
+            "首次启动尚未执行扫描。本工具严格只读，不会在启动时自动扫描。",
+            "No scan run yet. This tool is strictly read-only and never scans automatically on startup.");
+    }
+
     private void LoadPersistedSettings()
     {
         var loaded = _settingsStore.Load(_paths);
         _themeMode = loaded.ThemeMode;
+        _uiLanguage = loaded.UiLanguage;
         _language = loaded.ReportLanguage;
         _redactHostname = loaded.RedactHostname;
         _redactUsernameAndPaths = loaded.RedactUsernameAndPaths;
@@ -311,6 +458,12 @@ public sealed class MainViewModel : INotifyPropertyChanged
         _redactIpv4Addresses = loaded.RedactIpv4Addresses;
         _redactPnpUniqueInstances = loaded.RedactPnpUniqueInstances;
         _applyThemeCallback(string.Equals(_themeMode, "SoftDark", StringComparison.OrdinalIgnoreCase));
+        Ui.SetLanguage(string.Equals(_uiLanguage, "EnUs", StringComparison.OrdinalIgnoreCase));
+        foreach (var m in Modules) m.NotifyLanguageChanged();
+        foreach (var o in DeviceFilterOptions) o.NotifyLanguageChanged();
+        foreach (var o in UiLanguageOptions) o.NotifyLanguageChanged();
+        foreach (var o in ThemeOptions) o.NotifyLanguageChanged();
+        foreach (var o in ReportLanguageOptions) o.NotifyLanguageChanged();
     }
 
     public void SaveSettings()
@@ -318,6 +471,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
         var dto = new UserAppSettings
         {
             ThemeMode = ThemeMode,
+            UiLanguage = UiLanguage,
             ReportLanguage = Language,
             RedactHostname = RedactHostname,
             RedactUsernameAndPaths = RedactUsernameAndPaths,
@@ -330,8 +484,8 @@ public sealed class MainViewModel : INotifyPropertyChanged
 
         var result = _settingsStore.Save(_paths, dto);
         SettingsStatusNote = result.Succeeded
-            ? $"设置已保存至本地便携配置 | Settings saved: {result.SettingsFilePath}"
-            : $"设置保存失败（当前会话仍生效）| Save failed: {result.ErrorMessage}";
+            ? T($"设置已保存至本地便携配置：{result.SettingsFilePath}", $"Settings saved: {result.SettingsFilePath}")
+            : T($"设置保存失败（当前会话仍生效）：{result.ErrorMessage}", $"Save failed (active this session): {result.ErrorMessage}");
     }
 
     public RedactionPolicy BuildRedactionPolicy() => new()
@@ -357,7 +511,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
         }
         catch (Exception ex)
         {
-            StatusMessage = $"无法打开报告目录 | Failed to open reports folder: {ex.Message}";
+            StatusMessage = T($"无法打开报告目录：{ex.Message}", $"Failed to open reports folder: {ex.Message}");
         }
     }
 
@@ -392,7 +546,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
             selected = Modules.Where(m => m.IsSelected).Select(m => m.ModuleId).ToHashSet(StringComparer.OrdinalIgnoreCase);
             if (selected.Count == 0)
             {
-                StatusMessage = "请至少选择一个专项模块 | Please select at least one module.";
+                StatusMessage = T("请至少选择一个专项模块。", "Please select at least one module.");
                 return;
             }
         }
@@ -400,8 +554,8 @@ public sealed class MainViewModel : INotifyPropertyChanged
         SelectedNavIndex = 1; // Switch to Diagnostics Center for live progress
         IsBusy = true;
         ProgressPercent = 0;
-        CurrentModuleLabel = "等待确认并初始化采集器... | Waiting for confirmation...";
-        StatusMessage = "正在等待用户确认只读扫描... | Waiting for scan confirmation...";
+        CurrentModuleLabel = T("等待确认并初始化采集器...", "Waiting for confirmation...");
+        StatusMessage = T("正在等待用户确认只读扫描...", "Waiting for scan confirmation...");
         ModuleStatusRows.Clear();
         _cts = new CancellationTokenSource();
 
@@ -411,7 +565,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
             {
                 ProgressPercent = u.TotalCount > 0 ? Math.Min(99, (int)Math.Round(100.0 * u.CompletedCount / u.TotalCount)) : 0;
                 CurrentModuleLabel = $"[{u.CompletedCount}/{u.TotalCount}] {u.DisplayName} ({u.StatusText})";
-                StatusMessage = $"正在只读采集：{u.DisplayName} ({u.CompletedCount}/{u.TotalCount})";
+                StatusMessage = T($"正在只读采集：{u.DisplayName} ({u.CompletedCount}/{u.TotalCount})", $"Collecting read-only: {u.DisplayName} ({u.CompletedCount}/{u.TotalCount})");
             });
 
             var outcome = await _engine.ExecuteAsync(
@@ -420,8 +574,8 @@ public sealed class MainViewModel : INotifyPropertyChanged
 
             if (outcome.CancelledByUser || outcome.Snapshot is null)
             {
-                CurrentModuleLabel = "扫描已取消 | Cancelled";
-                StatusMessage = "扫描已取消 | Scan cancelled.";
+                CurrentModuleLabel = T("扫描已取消", "Scan Cancelled");
+                StatusMessage = T("扫描已取消。", "Scan cancelled.");
                 return;
             }
 
@@ -433,16 +587,14 @@ public sealed class MainViewModel : INotifyPropertyChanged
 
             var save = await _store.SaveReportAsync(_paths, fileName, _lastRawBytes, _fallbackPrompt, _cts.Token);
             ProgressPercent = 100;
-            CurrentModuleLabel = $"扫描完成（耗时 {outcome.Snapshot.DurationMs} ms）| Completed";
+            CurrentModuleLabel = T($"扫描完成（耗时 {outcome.Snapshot.DurationMs} ms）", $"Completed ({outcome.Snapshot.DurationMs} ms)");
 
             if (save.Succeeded && !string.IsNullOrWhiteSpace(save.SavedFilePath))
             {
                 var sha = Convert.ToHexString(SHA256.HashData(_lastRawBytes)).ToLowerInvariant();
                 LastSavedPath = save.SavedFilePath;
-                LastRawFileName = Path.GetFileName(save.SavedFilePath);
-                LastRawSha256Short = sha[..16] + "...";
-                LastRawMeta = $"模式：{outcome.Snapshot.ScanMode} · 大小：{_lastRawBytes.Length:N0} B · 时间：{outcome.Snapshot.EndedAtLocal:yyyy-MM-dd HH:mm:ss} · 原始证据受保护";
-                StatusMessage = $"原始报告已保存 | Raw report saved: {save.SavedFilePath}";
+                UpdateRawReportMetadata(outcome.Snapshot, _lastRawBytes, save.SavedFilePath);
+                StatusMessage = T($"原始报告已保存：{save.SavedFilePath}", $"Raw report saved: {save.SavedFilePath}");
 
                 var rel = Path.GetRelativePath(_paths.PortableRoot, save.SavedFilePath);
                 await _historyStore.RecordSavedReportAsync(_paths, new ScanHistoryEntry
@@ -461,23 +613,23 @@ public sealed class MainViewModel : INotifyPropertyChanged
             }
             else
             {
-                StatusMessage = $"保存失败 | Save failed: {save.FailureReason}";
+                StatusMessage = T($"保存失败：{save.FailureReason}", $"Save failed: {save.FailureReason}");
             }
         }
         catch (ScanOperationCanceledException ex)
         {
-            CurrentModuleLabel = $"已取消 ({ex.ActualExecutionState})";
-            StatusMessage = $"扫描已取消 ({ex.ActualExecutionState}) | {ex.Message}";
+            CurrentModuleLabel = T($"已取消 ({ex.ActualExecutionState})", $"Cancelled ({ex.ActualExecutionState})");
+            StatusMessage = T($"扫描已取消 ({ex.ActualExecutionState})：{ex.Message}", $"Scan cancelled ({ex.ActualExecutionState}): {ex.Message}");
         }
         catch (OperationCanceledException)
         {
-            CurrentModuleLabel = "扫描已取消 | Cancelled";
-            StatusMessage = "扫描已取消 | Scan cancelled.";
+            CurrentModuleLabel = T("扫描已取消", "Scan Cancelled");
+            StatusMessage = T("扫描已取消。", "Scan cancelled.");
         }
         catch (Exception ex)
         {
-            CurrentModuleLabel = "扫描发生异常 | Error";
-            StatusMessage = $"扫描异常 | Scan error: {ex.Message}";
+            CurrentModuleLabel = T("扫描发生异常", "Scan Error");
+            StatusMessage = T($"扫描异常：{ex.Message}", $"Scan error: {ex.Message}");
         }
         finally
         {
@@ -485,6 +637,23 @@ public sealed class MainViewModel : INotifyPropertyChanged
             _cts = null;
             IsBusy = false;
         }
+    }
+
+    private void UpdateRawReportMetadata(DiagnosticScanSnapshot snap, byte[] rawBytes, string savedPath)
+    {
+        var sha = Convert.ToHexString(SHA256.HashData(rawBytes)).ToLowerInvariant();
+        LastRawFileName = Path.GetFileName(savedPath);
+        LastRawSha256Short = T($"SHA-256 前缀：{sha[..16]}...", $"SHA-256 Prefix: {sha[..16]}...");
+        LastRawMeta = T(
+            $"模式：{snap.ScanMode} · 大小：{rawBytes.Length:N0} B · 时间：{snap.EndedAtLocal:yyyy-MM-dd HH:mm:ss} · 原始证据受保护",
+            $"Mode: {snap.ScanMode} · Size: {rawBytes.Length:N0} B · Ended: {snap.EndedAtLocal:yyyy-MM-dd HH:mm:ss} · Raw Evidence Protected");
+    }
+
+    private void UpdateShareableMetadata(string savedPath, int redactedCount)
+    {
+        LastShareableMeta = T(
+            $"已导出独立分享副本：{Path.GetFileName(savedPath)} · 替换 {redactedCount} 处敏感项 · IPv6 自动脱敏=DISABLED",
+            $"Exported Shareable Copy: {Path.GetFileName(savedPath)} · Redacted {redactedCount} items · IPv6 Auto-Redaction=DISABLED");
     }
 
     private void PopulateUiFromSnapshot(DiagnosticScanSnapshot snap)
@@ -499,37 +668,43 @@ public sealed class MainViewModel : INotifyPropertyChanged
         var pwr = snap.ModuleResults.Select(r => r.ParsedData).OfType<PowerAndBatterySnapshotDto>().FirstOrDefault();
         var sec = snap.ModuleResults.Select(r => r.ParsedData).OfType<WindowsSecuritySnapshotDto>().FirstOrDefault();
 
-        OverviewHostOs = $"{snap.ComputerName} · {basic?.OsCaption ?? "OS 未采集"} (Build {basic?.OsBuildNumber ?? "?"})";
+        OverviewHostOs = $"{snap.ComputerName} · {basic?.OsCaption ?? T("OS 未采集", "OS Not Collected")} (Build {basic?.OsBuildNumber ?? "?"})";
         OverviewCpu = basic?.CpuName is not null
             ? $"{basic.CpuName} ({basic.CpuCores?.ToString() ?? "?"}C / {basic.CpuLogicalProcessors?.ToString() ?? "?"}T)"
-            : "未采集 | Not Collected";
+            : T("未采集", "Not Collected");
         OverviewGpu = gpu is not null && !gpu.Adapters.IsEmpty
             ? string.Join(" / ", gpu.Adapters.Select(a => a.Name ?? "GPU").Take(2))
-            : "未采集 | Not Collected";
+            : T("未采集", "Not Collected");
         OverviewMemory = basic?.TotalPhysicalMemoryBytes is ulong memBytes
             ? $"{memBytes / (1024.0 * 1024 * 1024):F1} GB ({basic.MemoryModules.Length} DIMMs)"
-            : "未采集 | Not Collected";
+            : T("未采集", "Not Collected");
         OverviewMotherboard = basic is not null
             ? $"{basic.BaseboardManufacturer ?? "?"} {basic.BaseboardProduct ?? "?"} · BIOS {basic.BiosVersion ?? "?"} ({basic.FirmwareType ?? "?"})"
-            : "未采集 | Not Collected";
+            : T("未采集", "Not Collected");
         OverviewStorage = storage is not null
-            ? $"{storage.PhysicalDisks.Length} 块物理磁盘 · {storage.Volumes.Length} 个卷"
-            : "未采集 | Not Collected";
-        OverviewChipsetBt = $"芯片组：{basic?.ChipsetSummary ?? "未采集"} | 蓝牙：{basic?.BluetoothSummary ?? "未采集"}";
-        OverviewPowerSecurity = $"电源计划：{pwr?.ActivePowerPlanName ?? "未采集"} ({pwr?.PowerSettings.Length ?? 0} 项子设置) | SecureBoot={sec?.SecureBootEnabled?.ToString() ?? "未知"} · TPM={sec?.TpmEnabled?.ToString() ?? "未知"}";
+            ? T($"{storage.PhysicalDisks.Length} 块物理磁盘 · {storage.Volumes.Length} 个卷", $"{storage.PhysicalDisks.Length} Physical Disks · {storage.Volumes.Length} Volumes")
+            : T("未采集", "Not Collected");
+        OverviewChipsetBt = T(
+            $"芯片组：{basic?.ChipsetSummary ?? "未采集"} | 蓝牙：{basic?.BluetoothSummary ?? "未采集"}",
+            $"Chipset: {basic?.ChipsetSummary ?? "Not Collected"} | Bluetooth: {basic?.BluetoothSummary ?? "Not Collected"}");
+        OverviewPowerSecurity = T(
+            $"电源计划：{pwr?.ActivePowerPlanName ?? "未采集"} ({pwr?.PowerSettings.Length ?? 0} 项子设置) | SecureBoot={sec?.SecureBootEnabled?.ToString() ?? "未知"} · TPM={sec?.TpmEnabled?.ToString() ?? "未知"}",
+            $"Power Plan: {pwr?.ActivePowerPlanName ?? "Not Collected"} ({pwr?.PowerSettings.Length ?? 0} settings) | SecureBoot={sec?.SecureBootEnabled?.ToString() ?? "Unknown"} · TPM={sec?.TpmEnabled?.ToString() ?? "Unknown"}");
 
         StatSuccessCount = snap.ModuleResults.Count(m => m.Status == CollectionItemStatus.Success);
         StatPartialCount = snap.ModuleResults.Count(m => m.Status == CollectionItemStatus.Partial);
         StatIssueCount = snap.ModuleResults.Count(m => m.Status is CollectionItemStatus.Failed or CollectionItemStatus.PermissionDenied or CollectionItemStatus.Unavailable or CollectionItemStatus.Unsupported);
         StatNotRunCount = snap.ModuleResults.Count(m => m.Status is CollectionItemStatus.NotRun or CollectionItemStatus.NotFound);
-        OverviewLastScanSummary = $"最近扫描：{snap.EndedAtLocal:yyyy-MM-dd HH:mm:ss} · 模式：{snap.ScanMode} · 耗时：{snap.DurationMs} ms · 成功 {StatSuccessCount} / 部分 {StatPartialCount} / 受限或异常 {StatIssueCount} / 未执行 {StatNotRunCount}";
+        OverviewLastScanSummary = T(
+            $"最近扫描：{snap.EndedAtLocal:yyyy-MM-dd HH:mm:ss} · 模式：{snap.ScanMode} · 耗时：{snap.DurationMs} ms · 成功 {StatSuccessCount} / 部分 {StatPartialCount} / 受限或异常 {StatIssueCount} / 未执行 {StatNotRunCount}",
+            $"Latest Scan: {snap.EndedAtLocal:yyyy-MM-dd HH:mm:ss} · Mode: {snap.ScanMode} · Duration: {snap.DurationMs} ms · Success {StatSuccessCount} / Partial {StatPartialCount} / Issues {StatIssueCount} / NotRun {StatNotRunCount}");
 
         ModuleStatusRows.Clear();
         foreach (var m in snap.ModuleResults.OrderBy(x => x.ChapterNumber).ThenBy(x => x.ModuleId, StringComparer.Ordinal))
         {
             ModuleStatusRows.Add(new ModuleStatusRow(
                 $"Ch{m.ChapterNumber:D2}",
-                $"{m.DisplayNameZh} | {m.DisplayNameEn}",
+                IsEnglishUi ? m.DisplayNameEn : m.DisplayNameZh,
                 m.NotRunReason != NotRunReason.None ? $"{m.Status} ({m.NotRunReason})" : m.Status.ToString(),
                 $"{m.DurationMs} ms",
                 m.Errors.Length,
@@ -580,7 +755,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
         else
         {
             FilteredDevices.Clear();
-            DeviceInventoryNote = "本次扫描未包含 PnP 设备模块（Ch06）。";
+            DeviceInventoryNote = T("本次扫描未包含 PnP 设备模块（Ch06）。", "Current scan did not include the PnP Devices module (Ch06).");
         }
     }
 
@@ -589,7 +764,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
         FilteredDevices.Clear();
         if (_allDevices.Count == 0)
         {
-            DeviceInventoryNote = "尚未采集 PnP 设备数据。";
+            DeviceInventoryNote = T("尚未采集 PnP 设备数据。", "No PnP device inventory collected yet.");
             return;
         }
 
@@ -616,7 +791,9 @@ public sealed class MainViewModel : INotifyPropertyChanged
             FilteredDevices.Add(item);
         }
 
-        DeviceInventoryNote = $"显示 {FilteredDevices.Count} / {_allDevices.Count} 台 PnP 设备（支持搜索名称/类别/厂商/驱动）";
+        DeviceInventoryNote = T(
+            $"显示 {FilteredDevices.Count} / {_allDevices.Count} 台 PnP 设备（支持搜索名称/类别/厂商/驱动）",
+            $"Showing {FilteredDevices.Count} / {_allDevices.Count} PnP devices (filter by name, category, manufacturer, or driver)");
     }
 
     public async Task ExportShareableCopyAsync()
@@ -624,8 +801,10 @@ public sealed class MainViewModel : INotifyPropertyChanged
         if (!CanExportShareable || _lastSnapshot is null || _lastRawBytes is null) return;
 
         var ok = await _confirmDialog(
-            "导出脱敏分享副本确认 | Confirm Shareable Export",
-            "原始报告将保持原样不被覆盖。\n注意：受 TASK-0003-AUDIT-R7 安全门禁限制，自动 IPv6 脱敏当前处于关闭状态（NOT VERIFIED），分享前请人工复核 IPv6 信息。\n\n是否继续生成独立分享副本？");
+            T("导出脱敏分享副本确认", "Confirm Shareable Redacted Export"),
+            T(
+                "原始报告将保持原样不被覆盖。\n注意：受 TASK-0003-AUDIT-R7 安全门禁限制，自动 IPv6 脱敏当前处于关闭状态（NOT VERIFIED），分享前请人工复核 IPv6 信息。\n\n是否继续生成独立分享副本？",
+                "The raw report will remain unmodified.\nNotice: IPv6 Auto-Redaction is DISABLED per TASK-0003-AUDIT-R7 (NOT VERIFIED). Please review IPv6 values manually before sharing.\n\nContinue exporting shareable copy?"));
         if (!ok) return;
 
         var policy = BuildRedactionPolicy();
@@ -636,14 +815,14 @@ public sealed class MainViewModel : INotifyPropertyChanged
         if (save.Succeeded && !string.IsNullOrWhiteSpace(save.SavedFilePath))
         {
             LastShareablePath = save.SavedFilePath;
-            var totalRedacted = res.RedactedCounts.Values.Sum();
-            LastShareableMeta = $"已导出独立分享副本：{Path.GetFileName(save.SavedFilePath)} · 替换 {totalRedacted} 处敏感项 · IPv6 自动脱敏=DISABLED";
-            StatusMessage = $"分享副本已生成（原始报告未改动）| Shareable copy saved: {save.SavedFilePath}";
+            _lastShareableRedactedCount = res.RedactedCounts.Values.Sum();
+            UpdateShareableMetadata(save.SavedFilePath, _lastShareableRedactedCount);
+            StatusMessage = T($"分享副本已生成（原始报告未改动）：{save.SavedFilePath}", $"Shareable copy saved (raw unchanged): {save.SavedFilePath}");
             await RefreshHistoryAsync();
         }
         else
         {
-            StatusMessage = $"分享副本保存失败 | Shareable save failed: {save.FailureReason}";
+            StatusMessage = T($"分享副本保存失败：{save.FailureReason}", $"Shareable save failed: {save.FailureReason}");
         }
     }
 
@@ -662,9 +841,16 @@ public sealed class MainViewModel : INotifyPropertyChanged
                 HistoryEntries.Add(entry);
             }
         }
-        HistoryStatusNote = loaded.CorruptIndexQuarantined
-            ? $"检测到损坏历史索引并已自动隔离重建（{loaded.Entries.Length} 条）| Corrupt index quarantined & rebuilt."
-            : $"共 {loaded.Entries.Length} 条本地历史（只读浏览，绝不触发新扫描）| {loaded.Entries.Length} entries (read-only).";
+        _lastHistoryCount = loaded.Entries.Length;
+        _lastHistoryQuarantined = loaded.CorruptIndexQuarantined;
+        UpdateHistoryStatusNote(_lastHistoryCount, _lastHistoryQuarantined);
+    }
+
+    private void UpdateHistoryStatusNote(int count, bool quarantined)
+    {
+        HistoryStatusNote = quarantined
+            ? T($"检测到损坏历史索引并已自动隔离重建（{count} 条）", $"Corrupt index quarantined and rebuilt ({count} entries).")
+            : T($"共 {count} 条本地历史（只读浏览，绝不触发新扫描）", $"{count} local history entries (read-only browsing, never triggers a scan).");
     }
 
     public void OpenSelectedHistoryTxt()
@@ -678,7 +864,9 @@ public sealed class MainViewModel : INotifyPropertyChanged
     public async Task DeleteSelectedHistoryAsync()
     {
         if (SelectedHistoryEntry is null) return;
-        var ok = await _confirmDialog("删除历史记录 | Delete History", $"确认删除历史条目及对应 TXT 文件？\n{SelectedHistoryEntry.FileName}");
+        var ok = await _confirmDialog(
+            T("删除历史记录确认", "Delete History Entry"),
+            T($"确认删除历史条目及对应 TXT 文件？\n{SelectedHistoryEntry.FileName}", $"Delete history entry and its TXT report file?\n{SelectedHistoryEntry.FileName}"));
         if (!ok) return;
         await _historyStore.DeleteHistoryEntryAsync(_paths, SelectedHistoryEntry.RelativeReportPath, deleteTxtFile: true, CancellationToken.None);
         await RefreshHistoryAsync();

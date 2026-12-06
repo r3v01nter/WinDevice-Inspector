@@ -374,6 +374,7 @@ public sealed class Task0004RedactionPolicyAndHistoryTests
             var saveRes = store.Save(paths, new UserAppSettings
             {
                 ThemeMode = "SoftDark",
+                UiLanguage = "EnUs",
                 ReportLanguage = ReportLanguage.EnUs,
                 RedactHostname = false,
                 RedactIpv4Addresses = false,
@@ -383,6 +384,7 @@ public sealed class Task0004RedactionPolicyAndHistoryTests
             Assert.True(saveRes.Succeeded);
             var loaded = store.Load(paths);
             Assert.Equal("SoftDark", loaded.ThemeMode);
+            Assert.Equal("EnUs", loaded.UiLanguage);
             Assert.Equal(ReportLanguage.EnUs, loaded.ReportLanguage);
             Assert.False(loaded.RedactHostname);
             Assert.False(loaded.RedactIpv4Addresses);
@@ -428,9 +430,10 @@ public sealed class Task0004RedactionPolicyAndHistoryTests
         {
             var paths = new PortablePathInfo { PortableRoot = root, ReportsDirectory = Path.Combine(root, "Reports"), SourceDescription = "Test" };
             var store = new UserSettingsStore();
-            store.Save(paths, new UserAppSettings { ThemeMode = "NeonPurple" });
+            store.Save(paths, new UserAppSettings { ThemeMode = "NeonPurple", UiLanguage = "FrFr" });
             var loaded = store.Load(paths);
             Assert.Equal("Light", loaded.ThemeMode);
+            Assert.Equal("ZhCn", loaded.UiLanguage);
         }
         finally
         {
