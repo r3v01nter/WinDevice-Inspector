@@ -14,6 +14,6 @@
 | V-08 | 本地历史与路径安全 | 索引缺失重建、损坏隔离重建、删除确认、路径穿越拦截 | `PASS` | Synthetic 3 项单测通过；实机损坏 `.wdi_history/index.json` 自动隔离 `corrupt_index_*.json` 并重建 `2` 条记录 |
 | V-09 | 便携设置持久化 | `.wdi_config/settings.json` 读写、损坏回退、IPv6 强制 false | `PASS` | Synthetic 3 项单测通过；实机验证 `SoftDark` 与 `UiLanguage=EnUs` 写入重启自动加载，`AllowIpv6AutoRedaction=false` |
 | V-10 | 自动化测试全量通过 | Release 构建 0 Warn/Err，全量 xUnit（预期 ≥74 项）0 Failed | `PASS` | `dotnet build -c Release -p:NuGetAudit=false` `0 Warn / 0 Err`；`dotnet test --no-build` `Total=75, Passed=75, Failed=0, Skipped=0` |
-| V-11 | Release 单文件便携版 | `win-x64` 单文件 EXE 构建成功并独立启动退出正常 | `PASS` | `WinDeviceInspector.exe` = `65,228,875` B，SHA-256 `741f1319d3ec4df474d59418110ca29e302a462fdb173115edd90917bc2106fc`，实机启动退出 `ExitCode=0` |
+| V-11 | Release 单文件便携版 | `win-x64` 单文件 EXE 构建成功并独立启动退出正常 | `PASS` | `WinDeviceInspector.exe` = `65,358,480` B，SHA-256 `8f45ef7a71492e17562d6586eaaa0df1eea2166afa8fe1009639b2a3f452c0a3`，实机启动退出 `ExitCode=0` |
 | V-12 | UAC 同意与拒绝真实交互 | 管理员同意路径 & UAC 拒绝降级路径真实人工交互验证 | `NOT VERIFIED` | 受非提权会话与 Windows 安全桌面隔离限制未自动化点选；需人工按 `TASK-0005-Manual-Acceptance-Guide.md` 点击“是/否”验收 |
 | V-13 | Git 卫生与分支隔离 | 仅提交源码与文档、无 EXE/隐私、不触碰 `main` 与 `StageE` | `PASS` | 专用分支 `delivery/TASK-0005-Final-Completion` 仅暂存 `src/`、`tests/`、`DELIVERY/TASK-0005/`，零 `.exe/bin/obj/报告`，`main` 与 `StageE` 未改动，将执行非强制推送 |
