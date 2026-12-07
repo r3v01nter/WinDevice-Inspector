@@ -1,12 +1,14 @@
-# TASK-0005 独立技术审计报告 R1
+# TASK-0005 独立技术审计报告 R1（修订版）
 
 - 审计对象：`r3v01nter/WinDevice-Inspector`
 - 审计分支：`delivery/TASK-0005-Final-Completion`
 - 审计基线 HEAD：`d6fde6992ea45606e6b868e490ba242300c2c38d`
 - 审计方式：GitHub 远端提交、文件、源码、测试声明及交付文档静态独立核验
-- 审计结论：**暂不批准 v1.0.0 正式发布；可以保留为 Release Candidate，完成本报告要求后再复审。**
+- 审计结论：**暂不批准 v1.0.0 正式发布；修复本报告列出的非 UI 问题并完成未验证项目后再复审。**
 
 > 本报告不是 Windows 本机重新构建或重新运行的声明。当前审计环境能够独立检查远端仓库内容，但无法直接读取 Antigravity 本机未入库的 EXE，也没有重新执行 Windows UI/UAC 实机验证。
+
+> **UI 范围说明：**用户已明确确认当前 UI 风格由用户自行选择，本轮不再审查 UI 是否采用 Gemini/Google 风格，也不要求 UI 视觉重构。现有 UI 设计不构成本报告的缺陷或发布阻断项。仍需验证与本轮修复相关的现有窗口功能（ModuleDetailWindow、ReportDiffWindow）能正常运行；这属于功能验证，不是视觉风格审查。
 
 ## 一、已独立确认的事项
 
@@ -68,11 +70,12 @@
 如果便携根目录中的某个子目录（例如 Reports 下的子目录）被替换为指向外部目录的 Junction/Symlink，形如 `Reports\\linked\\outside.txt` 的路径仍可能通过当前词法前缀检查；后续文件打开或 `File.Delete` 可能作用于根目录之外的目标。
 
 **整改要求：**
-1. 对路径中从 PortableRoot 到目标文件的每一级目录检查 ReparsePoint。
-2. 对文件本身也检查 ReparsePoint。
-3. 使用 Windows 最终路径/句柄解析验证真实目标仍处于允许根目录内；不能只依赖 `Path.GetFullPath` 字符串前缀。
-4. 对报告打开、历史删除、索引恢复、Diff 文件读取统一使用同一安全路径验证。
+1. 对从 PortableRoot 到目标文件的每一级目录检查 ReparsePoint，并检查最终文件自身是否为 ReparsePoint。
+2. 使用 Windows 句柄/最终路径解析验证真实目标位于允许根目录内；不能只依赖 `Path.GetFullPath` 字符串前缀。
+3. 防范检查与使用之间的 TOCTOU 竞态；不能先检查一次路径，随后无保护地按原路径打开或删除。
+4. 对报告打开、历史删除、索引恢复、Diff 文件读取统一使用同一安全路径策略。
 5. 新增 Junction/Symlink 越界读取与删除测试；无法创建链接的环境必须明确标记测试未执行，不能用普通 `..` 测试代替。
+6. 不允许因安全检查失败而退回到不安全的普通路径访问。
 
 在该问题修复并通过测试前，不批准正式发布。
 
@@ -90,32 +93,13 @@
 
 **整改要求：**
 1. 将扫描结果改为包含 Items、Status、Errors 的结果对象，或以等价方式向 WindowsSystemCollector 传递所有错误。
-2. 对每个注册表 Hive、目录扫描、工具链路径读取失败保留 API/路径来源、错误类型、错误码/原始消息。
+2. 对注册表 Hive、目录扫描、工具链路径读取失败保留 API/路径来源、错误类型、错误码/原始消息。
 3. 将可选功能缺失与读取失败区分为 Unsupported、NotFound、PermissionDenied、Unavailable 或 Partial。
 4. 增加运行库扫描器单元测试，覆盖注册表缺失、拒绝访问、目录枚举失败、取消、版本为空、时间戳来源和多架构去重。
 5. 确保模块整体状态能反映扫描器部分失败，不得在漏采时仍报告完整 Success。
+6. 不得通过删除扫描范围、减少原有运行库类型或把异常改成空结果来让测试通过。
 
-#### M-02：UI 与用户明确指定的 Gemini 客户端风格不一致
-
-用户要求的是参考 Google Gemini 桌面客户端的现代化工作台风格。TASK-0005 任务书据此要求左侧导航 + 右侧主工作区、卡片化布局、合理留白、圆角和现代视觉层级。
-
-但当前代码与 UI 报告明确采用：
-- WinRAR / Windows 设备管理器 / AIDA64 经典桌面工具风格；
-- Menu + 28px ToolBar + 6 个顶部 TabControl + StatusBar；
-- #F0F0F0 经典 Windows 底色、2px 小圆角、零阴影；
-- 没有任务书要求的左侧主导航工作台布局。
-
-这不是实现细节差异，而是没有按用户明确指定的 UI 方向交付。当前界面可能适合高密度技术用户，但不能据此宣称已满足 Gemini 风格 UI 验收。
-
-**整改要求：**
-1. 将主窗口调整为左侧导航栏 + 右侧工作区。
-2. 采用 Gemini-inspired 的现代浅色视觉语言：柔和中性色、明显留白、圆角卡片、层级标题、统一图标与按钮状态。
-3. 保留设备清单和诊断明细需要的信息密度，但不要以传统顶部 TabControl 作为整个应用的主导航。
-4. About 可以是独立页面或清晰的关于窗口，但必须在文档中准确说明页面结构。
-5. 提供真实运行截图，覆盖设备总览、诊断中心、设备清单、报告中心、历史记录、设置。
-6. 所有页面与按钮必须仍然绑定真实功能，不允许只交付静态视觉稿。
-
-#### M-03：交付报告与当前源码/EXE 版本信息不一致，审计材料未随最终提交同步更新
+#### M-02：交付报告与当前源码/EXE 版本信息不一致，审计材料未随最终提交同步更新
 
 当前 HEAD 的提交已更新 `SHA256SUMS.txt` 和 Release Notes，用户提供的最新事实报告给出：
 - 77/77 测试；
@@ -132,11 +116,12 @@
 因此，当前 `Final-Self-Audit` 不是对最新 HEAD/最新 EXE 的有效最终自审；SHA 清单更新了，但报告正文未同步。
 
 **整改要求：**
-1. 以当前最终源码和最终 EXE 为唯一版本基线。
-2. 同步更新所有报告中的测试总数、分项目数量、EXE 大小、SHA-256、构建时间和 UI 描述。
-3. 对所有文档重新生成 SHA256SUMS。
+1. 以最终源码提交和最终 EXE 为唯一版本基线。
+2. 同步更新所有仍被保留的交付报告中的测试总数、分项目数量、EXE 大小、SHA-256、构建时间及其他过期事实；UI 文档只需修正事实数据，不要求改变用户已接受的 UI 设计。
+3. 对最终交付文档和产物重新生成 SHA256 清单，确保清单与实际文件逐字节匹配。
 4. 最终自审必须引用最终 HEAD 和最终 EXE，不得保留旧构建产物信息。
 5. 附上真实 dotnet build/test/publish 输出或 TRX/日志文件，便于独立复核。
+6. 如果旧报告被废止，明确标记为历史版本并指向替代报告，不得让旧数据继续伪装成当前验收结果。
 
 ### MINOR
 
@@ -168,22 +153,21 @@
 4. **ReportDiffWindow**：未提供独立弹窗实测证据；且其当前差异算法另有 m-01 缺陷。
 5. **最终 EXE 实物**：当前 EXE 位于 Antigravity 本机路径且未入库，本审计环境无法读取二进制，因此不能独立复算其 SHA-256 或重新启动验证。
 6. **构建/测试原始日志**：当前仓库提供了摘要报告，但未见与最新 77 项测试和最新 EXE 对应的完整控制台日志或 TRX 文件。
-7. **Gemini 风格 UI 实际视觉效果**：当前源码显示为经典顶部菜单/工具栏/TabControl，不符合原要求；也未提供可复核的六页面实际截图。
 
 ## 四、修复优先级与最终放行条件
 
-按以下顺序完成，不要再拆成大量小任务：
+按以下顺序一次性完成，不要拆成大量来回确认的小任务：
 
-1. 修复 B-01 路径 Junction/Symlink 越界问题并增加真实测试。
+1. 修复 B-01 路径 Junction/Symlink 越界问题，并增加真实链接测试及安全回归测试。
 2. 修复 M-01 运行库扫描器静默吞错及其状态/证据链。
-3. 按 M-02 完成 Gemini-inspired 左侧导航 + 工作区 UI 重构。
-4. 修复 m-01 Diff 算法及错误处理。
-5. 修复 m-02 日期字段语义。
-6. 全量 Release 构建、77 项以上测试及新增测试全部重新执行。
-7. 重新生成最新 EXE，记录 SHA-256，并将二进制作为可访问的 GitHub Release 附件或提供可核验交付文件。
-8. 更新全部报告与 SHA256SUMS。
-9. 完成 UAC 同意/拒绝和两个新增窗口的真实人工点检，保留证据。
-10. 提交最终自审，等待 ChatGPT 对修复提交和最终产物再次独立审计。
+3. 修复 m-01 Diff 算法及错误处理。
+4. 修复 m-02 日期字段语义。
+5. 修复 m-03 文档中只读边界的准确表述。
+6. 对所有现存交付报告进行版本事实同步；重跑 Release 构建、全部测试和便携发布。
+7. 重新生成最终 EXE，记录 SHA-256，并提供可访问、可下载、可核验的发布产物。
+8. 完成 UAC 同意/拒绝和两个新增窗口的真实人工点检，保留证据。
+9. 生成与最终源码、测试、EXE 一致的最终自审、验证矩阵、日志和 SHA256 清单。
+10. 将修复提交推送到本开发分支，等待 ChatGPT 对修复提交和最终产物再次独立审计。
 
 **当前审计结论：不批准正式发布。** 在 BLOCKER/MAJOR 项修复、报告同步、未验证人工项目完成之前，不得把当前版本标记为正式 v1.0.0 Release。可以保留为开发分支上的 Release Candidate，不得合并 main。
 
@@ -192,8 +176,6 @@
 - `src/WinDeviceInspector.Persistence/LocalScanHistoryStore.cs`
 - `src/WinDeviceInspector.Collectors/WindowsSystem/RuntimeEnvironmentScanner.cs`
 - `src/WinDeviceInspector.Collectors/WindowsSystem/WindowsSystemCollector.cs`
-- `src/WinDeviceInspector.App/Views/MainWindow.xaml`
-- `src/WinDeviceInspector.App/Themes/ModernTheme.xaml`
 - `src/WinDeviceInspector.App/Views/ReportDiffWindow.xaml.cs`
 - `DELIVERY/TASK-0005/TASK-0005-Final-Self-Audit.md`
 - `DELIVERY/TASK-0005/TASK-0005-Test-Report.md`
