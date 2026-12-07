@@ -5,10 +5,10 @@ a05f69110b2fc79b6cd8080ef443294d364c6414027c45c9d666c638c82dc658  DELIVERY/TASK-
 9419afad9a2d752aeedc432e63b9d54a6ae72e43fe26d562379fe5213efa40b9  DELIVERY/TASK-0005/TASK-0005-Final-Self-Audit.md
 b1b3c8cc2ebb014938ba7c916d85f716e8858e34a5341bcb463d09be88f1d62e  DELIVERY/TASK-0005/TASK-0005-Full-Implementation-Report.md
 cc61fabe15132adaaf9cf1f8887c59e7750087b097abb9888c5afd11ab5314be  DELIVERY/TASK-0005/TASK-0005-Manual-Acceptance-Guide.md
-e418a876ec33d318acd585f7474e469bf8113c82ddc64141f2e3fcfb8ebd053f  DELIVERY/TASK-0005/TASK-0005-Release-Notes.md
+cc7ef752681b4e7aa58a7965470a393b1c475c7d060a8ec6f54efde0d419cf4a  DELIVERY/TASK-0005/TASK-0005-Release-Notes.md
 9771c6904bf9020be9c6c50ebdc73988132b686a169678f010a25573b1b145e8  DELIVERY/TASK-0005/TASK-0005-Security-and-Privacy-Report.md
 cf4c61a48312b74a4cbb0cac024678649c7c0d8cace195db07bcf11900798520  DELIVERY/TASK-0005/TASK-0005-Test-Report.md
 d1ee446fa4418148b23c9d20bea9a395d567b6537c2157b29980ac5f5abe4c7a  DELIVERY/TASK-0005/TASK-0005-UI-Redesign-Report.md
 ba114bb4dcbad6dddd70752f954aef45867719564f6a2e9aefa7ca442c7335c4  DELIVERY/TASK-0005/TASK-0005-Validation-Matrix.md
-# External portable executable (65,228,875 bytes, Release输出\WinDeviceInspector.exe, not tracked in Git):
-741f1319d3ec4df474d59418110ca29e302a462fdb173115edd90917bc2106fc  WinDeviceInspector.exe
+# External portable executable (65,357,282 bytes, Release输出\WinDeviceInspector.exe, not tracked in Git):
+9cb9e8f07a96be8b8e8a0a95386a2c75259f80af18a897eed9edeb6f294d2a91  WinDeviceInspector.exe
