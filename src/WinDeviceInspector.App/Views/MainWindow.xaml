@@ -78,16 +78,11 @@
                 <!-- Right: Compact Zh/En Language Switch Button -->
                 <Button x:Name="LangSwitchButton" DockPanel.Dock="Right"
                         Style="{StaticResource ClassicToolbarButtonStyle}"
+                        Content="{Binding Ui.LangSwitchBtnText}"
+                        FontWeight="SemiBold"
                         AutomationProperties.Name="{Binding Ui.LangSwitchBtnText}"
                         ToolTip="{Binding Ui.LangSwitchBtnTooltip}"
-                        Click="OnToggleUiLanguageClick" Margin="6,0,0,0">
-                    <StackPanel Orientation="Horizontal">
-                        <Path Data="M8,1.5 A6.5,6.5 0 1 1 7.99,1.5 Z M1.5,8 H14.5 M8,1.5 C5.6,4.2 5.6,11.8 8,14.5 M8,1.5 C10.4,4.2 10.4,11.8 8,14.5"
-                              Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
-                              StrokeThickness="1.35" Width="14" Height="14" Stretch="Uniform" Margin="0,0,5,0" VerticalAlignment="Center"/>
-                        <TextBlock Text="{Binding Ui.LangSwitchBtnText}" VerticalAlignment="Center" FontWeight="SemiBold"/>
-                    </StackPanel>
-                </Button>
+                        Click="OnToggleUiLanguageClick" Margin="6,0,0,0"/>
 
                 <!-- Left: Grouped Tool Actions (Unified 28px height, 16x16 native system icons) -->
                 <StackPanel Orientation="Horizontal" VerticalAlignment="Center">

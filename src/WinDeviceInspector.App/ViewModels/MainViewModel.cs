@@ -1225,21 +1225,23 @@ public sealed class MainViewModel : INotifyPropertyChanged
     private string BuildHumanReportFileName(DiagnosticScanSnapshot snap, ReportLanguage language)
     {
         var invalid = Path.GetInvalidFileNameChars();
-        string Sanitize(string? s)
+        string SanitizeAscii(string? s)
         {
             if (string.IsNullOrWhiteSpace(s)) return "Unknown";
-            var chars = s.Trim().Select(c => invalid.Contains(c) ? '-' : c).ToArray();
-            return new string(chars);
+            var chars = s.Trim()
+                .Select(c => c <= 127 && !invalid.Contains(c) ? c : '-')
+                .ToArray();
+            var cleaned = new string(chars).Trim('-');
+            return string.IsNullOrWhiteSpace(cleaned) ? "Device" : cleaned;
         }
 
-        var host = Sanitize(snap.ComputerName);
-        var ts = snap.StartedAtLocal.ToString("yyyy-MM-dd-HH-mm-ss");
-        bool isEn = language == ReportLanguage.EnUs;
+        var host = SanitizeAscii(snap.ComputerName);
+        var ts = snap.StartedAtLocal.ToString("yyyy.MM.dd-HH.mm.ss");
 
         string scopeLabel;
         if (snap.ScanMode == ScanMode.Full)
         {
-            scopeLabel = isEn ? "FullScan" : "全面扫描";
+            scopeLabel = "FullScan";
         }
         else
         {
@@ -1248,12 +1250,12 @@ public sealed class MainViewModel : INotifyPropertyChanged
                 .ToList();
             if (executed.Count == 1)
             {
-                var modName = CleanModuleDisplayName(isEn ? executed[0].DisplayNameEn : executed[0].DisplayNameZh);
-                scopeLabel = isEn ? $"{Sanitize(modName)} TargetedScan" : $"{Sanitize(modName)}专项扫描";
+                var modName = CleanModuleDisplayName(executed[0].DisplayNameEn);
+                scopeLabel = $"{SanitizeAscii(modName)} TargetedScan";
             }
             else
             {
-                scopeLabel = isEn ? $"{executed.Count}-Module TargetedScan" : $"{executed.Count}项专项扫描";
+                scopeLabel = $"{executed.Count}-Module TargetedScan";
             }
         }
 
