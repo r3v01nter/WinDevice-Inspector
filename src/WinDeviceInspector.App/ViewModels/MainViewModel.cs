@@ -844,9 +844,26 @@ public sealed class MainViewModel : INotifyPropertyChanged
         OverviewCpu = basic?.CpuName is not null
             ? $"{basic.CpuName} ({basic.CpuCores?.ToString() ?? "?"}C / {basic.CpuLogicalProcessors?.ToString() ?? "?"}T)"
             : T("未采集", "Not Collected");
-        OverviewGpu = gpu is not null && !gpu.Adapters.IsEmpty
-            ? string.Join(" / ", gpu.Adapters.Select(a => a.Name ?? "GPU").Take(2))
-            : T("未采集", "Not Collected");
+        if (gpu is not null && !gpu.Adapters.IsEmpty)
+        {
+            var physical = gpu.Adapters.Where(a => !a.IsVirtualAdapter).Select(a => a.Name ?? "GPU").ToList();
+            var virtualCount = gpu.Adapters.Count(a => a.IsVirtualAdapter);
+            if (physical.Count > 0)
+            {
+                var physText = string.Join(" / ", physical);
+                OverviewGpu = virtualCount > 0
+                    ? T($"{physText}（另有 {virtualCount} 个虚拟显示适配器）", $"{physText} (+{virtualCount} virtual)")
+                    : physText;
+            }
+            else
+            {
+                OverviewGpu = string.Join(" / ", gpu.Adapters.Select(a => a.Name ?? "GPU"));
+            }
+        }
+        else
+        {
+            OverviewGpu = T("未采集", "Not Collected");
+        }
         OverviewMemory = basic?.TotalPhysicalMemoryBytes is ulong memBytes
             ? $"{memBytes / (1024.0 * 1024 * 1024):F1} GB ({basic.MemoryModules.Length} DIMMs)"
             : T("未采集", "Not Collected");

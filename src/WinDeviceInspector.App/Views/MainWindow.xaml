@@ -82,8 +82,9 @@
                         ToolTip="{Binding Ui.LangSwitchBtnTooltip}"
                         Click="OnToggleUiLanguageClick" Margin="6,0,0,0">
                     <StackPanel Orientation="Horizontal">
-                        <Image Source="{x:Static helpers:NativeSystemIconProvider.LanguageGlobeIcon}"
-                               Style="{StaticResource NativeIcon16Style}" Margin="0,0,5,0"/>
+                        <Path Data="M8,1.5 A6.5,6.5 0 1 1 7.99,1.5 Z M1.5,8 H14.5 M8,1.5 C5.6,4.2 5.6,11.8 8,14.5 M8,1.5 C10.4,4.2 10.4,11.8 8,14.5"
+                              Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                              StrokeThickness="1.35" Width="14" Height="14" Stretch="Uniform" Margin="0,0,5,0" VerticalAlignment="Center"/>
                         <TextBlock Text="{Binding Ui.LangSwitchBtnText}" VerticalAlignment="Center" FontWeight="SemiBold"/>
                     </StackPanel>
                 </Button>
