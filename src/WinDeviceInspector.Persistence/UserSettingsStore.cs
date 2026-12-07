@@ -9,6 +9,7 @@ public sealed record UserAppSettings
     public string ThemeMode { get; init; } = "Light";
     public string UiLanguage { get; init; } = "ZhCn";
     public ReportLanguage ReportLanguage { get; init; } = ReportLanguage.BilingualZhEn;
+    public bool AutoElevateOnStartup { get; init; } = true;
     public bool RedactHostname { get; init; } = true;
     public bool RedactUsernameAndPaths { get; init; } = true;
     public bool RedactSerialNumbers { get; init; } = true;

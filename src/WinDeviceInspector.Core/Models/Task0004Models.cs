@@ -270,6 +270,18 @@ public sealed record DiagnosticPolicyItem
     public CollectionItemStatus Status { get; init; } = CollectionItemStatus.Success;
 }
 
+public sealed record RuntimeEnvironmentItem
+{
+    public required string Category { get; init; }
+    public required string Name { get; init; }
+    public string? Version { get; init; }
+    public string? Architecture { get; init; }
+    public string? InstallOrUpdateDate { get; init; }
+    public string? DateSource { get; init; }
+    public string? InstallLocation { get; init; }
+    public required string DataSource { get; init; }
+}
+
 public sealed record WindowsSystemSnapshotDto
 {
     public string? CultureName { get; init; }
@@ -283,6 +295,7 @@ public sealed record WindowsSystemSnapshotDto
     public ImmutableArray<InstalledHotfixInfo> RecentHotfixes { get; init; } = ImmutableArray<InstalledHotfixInfo>.Empty;
     public ImmutableArray<KeyServiceStatusInfo> KeyServices { get; init; } = ImmutableArray<KeyServiceStatusInfo>.Empty;
     public ImmutableArray<DiagnosticPolicyItem> Policies { get; init; } = ImmutableArray<DiagnosticPolicyItem>.Empty;
+    public ImmutableArray<RuntimeEnvironmentItem> RuntimesAndEnvironments { get; init; } = ImmutableArray<RuntimeEnvironmentItem>.Empty;
 }
 
 // ===================== Ch12 Power Settings Extension =====================

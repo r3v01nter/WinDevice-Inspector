@@ -32,9 +32,9 @@ public static class ElevationBootstrapper
         return new WindowsPrincipal(identity).IsInRole(WindowsBuiltInRole.Administrator);
     }
 
-    public static ElevationAttemptResult TryAutoElevateOnStartup(string[] args)
+    public static ElevationAttemptResult TryAutoElevateOnStartup(string[] args, bool suppressAutoElevate = false)
     {
-        var noAuto = args.Any(a => string.Equals(a, "--no-auto-elevate", StringComparison.OrdinalIgnoreCase));
+        var noAuto = suppressAutoElevate || args.Any(a => string.Equals(a, "--no-auto-elevate", StringComparison.OrdinalIgnoreCase));
         var processPath = Environment.ProcessPath;
         var portableRoot = ResolvePortableRoot(args, processPath);
 

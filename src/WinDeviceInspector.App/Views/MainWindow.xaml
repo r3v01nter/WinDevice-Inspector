@@ -684,6 +684,14 @@
                                 <TextBlock Text="{Binding Ui.HistoryOpenBtn}" VerticalAlignment="Center"/>
                             </StackPanel>
                         </Button>
+                        <Button Style="{StaticResource ClassicActionButtonStyle}" AutomationProperties.Name="{Binding Ui.HistoryCompareBtn}"
+                                IsEnabled="{Binding CanCompareHistory}"
+                                Click="OnCompareHistoryClick" Margin="0,0,6,0">
+                            <StackPanel Orientation="Horizontal">
+                                <Image Source="{x:Static helpers:NativeSystemIconProvider.TabDiagnosticsIcon}" Style="{StaticResource NativeIcon16Style}" Margin="0,0,5,0"/>
+                                <TextBlock Text="{Binding Ui.HistoryCompareBtn}" VerticalAlignment="Center"/>
+                            </StackPanel>
+                        </Button>
                         <Button Style="{StaticResource ClassicActionButtonStyle}" AutomationProperties.Name="{Binding Ui.HistoryDeleteBtn}"
                                 IsEnabled="{Binding CanDeleteHistory}"
                                 Foreground="{DynamicResource DangerBrush}" Click="OnDeleteHistoryClick">
@@ -694,13 +702,15 @@
                         </Button>
                     </StackPanel>
 
-                    <DataGrid Grid.Row="1" Style="{StaticResource ClassicDataGridStyle}"
+                    <DataGrid x:Name="HistoryDataGrid" Grid.Row="1" Style="{StaticResource ClassicDataGridStyle}"
+                              SelectionMode="Extended"
                               ItemsSource="{Binding HistoryEntries}"
                               SelectedItem="{Binding SelectedHistoryEntry}"
                               MouseDoubleClick="OnHistoryRowDoubleClick">
                         <DataGrid.ContextMenu>
                             <ContextMenu>
                                 <MenuItem Header="{Binding Data.Ui.HistoryOpenBtn, Source={StaticResource VmProxy}}" Click="OnOpenHistoryClick"/>
+                                <MenuItem Header="{Binding Data.Ui.HistoryCompareBtn, Source={StaticResource VmProxy}}" Click="OnCompareHistoryClick"/>
                                 <MenuItem Header="{Binding Data.Ui.LocateFileMenu, Source={StaticResource VmProxy}}" Click="OnLocateHistoryFileClick"/>
                                 <Separator/>
                                 <MenuItem Header="{Binding Data.Ui.HistoryDeleteBtn, Source={StaticResource VmProxy}}" Click="OnDeleteHistoryClick"/>
@@ -743,23 +753,26 @@
                 <ScrollViewer Margin="2" VerticalScrollBarVisibility="Auto">
                     <StackPanel>
                         <GroupBox Header="{Binding Ui.SettingsAppearanceTitle}" Padding="8" Margin="0,0,0,6">
-                            <WrapPanel>
-                                <StackPanel Orientation="Horizontal" Margin="0,2,20,2">
-                                    <TextBlock Text="{Binding Ui.SettingsUiLangLabel}" VerticalAlignment="Center" Margin="0,0,6,0" Foreground="{DynamicResource SecondaryTextBrush}"/>
-                                    <ComboBox Width="155" Height="26" ItemsSource="{Binding UiLanguageOptions}"
-                                              DisplayMemberPath="Display" SelectedValuePath="Value" SelectedValue="{Binding UiLanguage}"/>
-                                </StackPanel>
-                                <StackPanel Orientation="Horizontal" Margin="0,2,20,2">
-                                    <TextBlock Text="{Binding Ui.SettingsThemeLabel}" VerticalAlignment="Center" Margin="0,0,6,0" Foreground="{DynamicResource SecondaryTextBrush}"/>
-                                    <ComboBox Width="165" Height="26" ItemsSource="{Binding ThemeOptions}"
-                                              DisplayMemberPath="Display" SelectedValuePath="Value" SelectedValue="{Binding ThemeMode}"/>
-                                </StackPanel>
-                                <StackPanel Orientation="Horizontal" Margin="0,2,0,2">
-                                    <TextBlock Text="{Binding Ui.SettingsReportLangLabel}" VerticalAlignment="Center" Margin="0,0,6,0" Foreground="{DynamicResource SecondaryTextBrush}"/>
-                                    <ComboBox Width="185" Height="26" ItemsSource="{Binding ReportLanguageOptions}"
-                                              DisplayMemberPath="Display" SelectedValuePath="Value" SelectedValue="{Binding Language}"/>
-                                </StackPanel>
-                            </WrapPanel>
+                            <StackPanel>
+                                <WrapPanel>
+                                    <StackPanel Orientation="Horizontal" Margin="0,2,20,2">
+                                        <TextBlock Text="{Binding Ui.SettingsUiLangLabel}" VerticalAlignment="Center" Margin="0,0,6,0" Foreground="{DynamicResource SecondaryTextBrush}"/>
+                                        <ComboBox Width="155" Height="26" ItemsSource="{Binding UiLanguageOptions}"
+                                                  DisplayMemberPath="Display" SelectedValuePath="Value" SelectedValue="{Binding UiLanguage}"/>
+                                    </StackPanel>
+                                    <StackPanel Orientation="Horizontal" Margin="0,2,20,2">
+                                        <TextBlock Text="{Binding Ui.SettingsThemeLabel}" VerticalAlignment="Center" Margin="0,0,6,0" Foreground="{DynamicResource SecondaryTextBrush}"/>
+                                        <ComboBox Width="165" Height="26" ItemsSource="{Binding ThemeOptions}"
+                                                  DisplayMemberPath="Display" SelectedValuePath="Value" SelectedValue="{Binding ThemeMode}"/>
+                                    </StackPanel>
+                                    <StackPanel Orientation="Horizontal" Margin="0,2,0,2">
+                                        <TextBlock Text="{Binding Ui.SettingsReportLangLabel}" VerticalAlignment="Center" Margin="0,0,6,0" Foreground="{DynamicResource SecondaryTextBrush}"/>
+                                        <ComboBox Width="185" Height="26" ItemsSource="{Binding ReportLanguageOptions}"
+                                                  DisplayMemberPath="Display" SelectedValuePath="Value" SelectedValue="{Binding Language}"/>
+                                    </StackPanel>
+                                </WrapPanel>
+                                <CheckBox Content="{Binding Ui.ChkAutoElevateStartup}" IsChecked="{Binding AutoElevateOnStartup}" Margin="0,6,0,0"/>
+                            </StackPanel>
                         </GroupBox>
 
                         <GroupBox Header="{Binding Ui.SettingsRedactionTitle}" Padding="8" Margin="0,0,0,6">

@@ -106,6 +106,8 @@ public sealed class NativeWindowsSystemQueryClient : IWindowsSystemQueryClient
         policies.Add(ReadPolicy("CrashDumpEnabled", @"SYSTEM\CurrentControlSet\Control\CrashControl", "CrashDumpEnabled"));
         policies.Add(ReadPolicy("HiberbootEnabled (FastStartup)", @"SYSTEM\CurrentControlSet\Control\Session Manager\Power", "HiberbootEnabled"));
 
+        var runtimes = RuntimeEnvironmentScanner.Scan(ct);
+
         var dto = new WindowsSystemSnapshotDto
         {
             CultureName = CultureInfo.CurrentCulture.Name,
@@ -118,7 +120,8 @@ public sealed class NativeWindowsSystemQueryClient : IWindowsSystemQueryClient
             Ubr = ubr,
             RecentHotfixes = hotfixes.ToImmutableArray(),
             KeyServices = services.ToImmutableArray(),
-            Policies = policies.ToImmutableArray()
+            Policies = policies.ToImmutableArray(),
+            RuntimesAndEnvironments = runtimes
         };
 
         var overall = errors.Count == 0 ? CollectionItemStatus.Success : CollectionItemStatus.Partial;

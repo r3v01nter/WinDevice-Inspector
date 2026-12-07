@@ -320,6 +320,9 @@ public sealed class BilingualTxtReportGenerator : ITxtReportGenerator
             foreach (var p in winSys.Policies)
                 Line($"  [Policy] {p.Name} = {Val(p.Value)} ({FormatStatus(p.Status)}) | Source={Val(p.SourcePath)}");
             Line($"  [Hotfixes] Count={winSys.RecentHotfixes.Length}: {string.Join(", ", winSys.RecentHotfixes.Select(h => $"{h.HotFixId}({h.InstalledOnRaw})"))}");
+            Line($"  [Runtimes & Environments] {L("已检出运行库与工具链数", "DetectedCount")}={winSys.RuntimesAndEnvironments.Length}");
+            foreach (var rt in winSys.RuntimesAndEnvironments)
+                Line($"      [Runtime] [{rt.Category}] {rt.Name} | Ver={Val(rt.Version)} | Arch={Val(rt.Architecture)} | Date={Val(rt.InstallOrUpdateDate)} ({Val(rt.DateSource)}) | Path={Val(rt.InstallLocation)} | Source={rt.DataSource}");
         }
         Line();
 

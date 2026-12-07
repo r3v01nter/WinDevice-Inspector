@@ -7,9 +7,9 @@
 
 ## 构建与运行信息（Windows 11 本机发布实测）
 - **EXE 文件名**：`WinDeviceInspector.exe`（本地交付路径：`D:\[12]DevTools\Antigravity\WinDevice-Inspector\Release输出\WinDeviceInspector.exe`）
-- **文件大小**：`65,358,295` bytes
-- **SHA-256**：`3c7014544ad975ff2eec521413614d923413ed40c0356cdbd65775587a30c61a`
-- **构建时间**：`2026-12-07 23:54:12 +08:00`
+- **文件大小**：`65,374,308` bytes
+- **SHA-256**：`7a5b699d81558730e7c3c49a45172e48e4f1df4bfa98e006703fc4eeff893ee3`
+- **构建时间**：`2026-12-08 00:07:16 +08:00`
 - **.NET SDK / Runtime**：`.NET SDK 10.0.404` / `.NET Runtime 10.0.15`（self-contained `win-x64` 单文件运行）
 - **发布命令**：`dotnet publish src/WinDeviceInspector.App/WinDeviceInspector.App.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=true -p:DebugType=none -p:DebugSymbols=false -p:NuGetAudit=false`
 

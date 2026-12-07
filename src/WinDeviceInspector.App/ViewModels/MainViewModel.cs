@@ -156,6 +156,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
     private ReportLanguage _language = ReportLanguage.BilingualZhEn;
     private string _themeMode = "Light";
     private string _uiLanguage = "ZhCn";
+    private bool _autoElevateOnStartup = true;
     private DiagnosticScanSnapshot? _lastSnapshot;
     private byte[]? _lastRawBytes;
     private int _lastShareableRedactedCount;
@@ -516,6 +517,14 @@ public sealed class MainViewModel : INotifyPropertyChanged
     public bool RedactIpv4Addresses { get => _redactIpv4Addresses; set { if (_redactIpv4Addresses != value) { _redactIpv4Addresses = value; OnPropertyChanged(); } } }
     public bool RedactPnpUniqueInstances { get => _redactPnpUniqueInstances; set { if (_redactPnpUniqueInstances != value) { _redactPnpUniqueInstances = value; OnPropertyChanged(); } } }
 
+    public DiagnosticScanSnapshot? CurrentSnapshot => _lastSnapshot;
+
+    public bool AutoElevateOnStartup
+    {
+        get => _autoElevateOnStartup;
+        set { if (_autoElevateOnStartup != value) { _autoElevateOnStartup = value; OnPropertyChanged(); } }
+    }
+
     public ReportLanguage Language
     {
         get => _language;
@@ -616,6 +625,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
         _themeMode = loaded.ThemeMode;
         _uiLanguage = loaded.UiLanguage;
         _language = loaded.ReportLanguage;
+        _autoElevateOnStartup = loaded.AutoElevateOnStartup;
         _redactHostname = loaded.RedactHostname;
         _redactUsernameAndPaths = loaded.RedactUsernameAndPaths;
         _redactSerialNumbers = loaded.RedactSerialNumbers;
@@ -639,6 +649,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
             ThemeMode = ThemeMode,
             UiLanguage = UiLanguage,
             ReportLanguage = Language,
+            AutoElevateOnStartup = AutoElevateOnStartup,
             RedactHostname = RedactHostname,
             RedactUsernameAndPaths = RedactUsernameAndPaths,
             RedactSerialNumbers = RedactSerialNumbers,
@@ -1172,7 +1183,13 @@ public sealed class MainViewModel : INotifyPropertyChanged
         _lastHistoryCount = loaded.Entries.Length;
         _lastHistoryQuarantined = loaded.CorruptIndexQuarantined;
         UpdateHistoryStatusNote(_lastHistoryCount, _lastHistoryQuarantined);
+        OnPropertyChanged(nameof(CanCompareHistory));
     }
+
+    public bool CanCompareHistory => HistoryEntries.Count >= 2;
+
+    public string? ResolveHistoryFilePath(ScanHistoryEntry? entry) =>
+        entry is null ? null : LocalScanHistoryStore.ResolveSafePathInsideRoot(_paths.PortableRoot, entry.RelativeReportPath);
 
     private void UpdateHistoryStatusNote(int count, bool quarantined)
     {

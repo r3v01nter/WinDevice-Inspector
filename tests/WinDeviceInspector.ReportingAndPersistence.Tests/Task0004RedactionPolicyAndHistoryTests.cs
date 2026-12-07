@@ -459,4 +459,84 @@ public sealed class Task0004RedactionPolicyAndHistoryTests
         Assert.Contains("<REDACTED_SERIAL>", msg);
         Assert.Contains("<REDACTED_IPV6_LOG>", msg);
     }
+
+    [Fact]
+    public void BilingualReport_RendersCh11RuntimesAndEnvironments_WithVersionAndInstallDate()
+    {
+        var gen = new BilingualTxtReportGenerator();
+        var baseSnap = BuildRichSnapshot();
+        var winDto = new WindowsSystemSnapshotDto
+        {
+            ProductName = "Windows 11 Pro",
+            CurrentBuildNumber = "26300",
+            RuntimesAndEnvironments = ImmutableArray.Create(
+                new RuntimeEnvironmentItem
+                {
+                    Category = "VC++",
+                    Name = "Microsoft Visual C++ 2015-2022 Redistributable (x64)",
+                    Version = "14.42.34433.0",
+                    Architecture = "x64",
+                    InstallOrUpdateDate = "2025-11-12",
+                    DateSource = "Registry:InstallDate",
+                    DataSource = "Registry:HKLM64\\Uninstall"
+                },
+                new RuntimeEnvironmentItem
+                {
+                    Category = "DotNet",
+                    Name = "Microsoft.WindowsDesktop.App (x64)",
+                    Version = "10.0.15",
+                    Architecture = "x64",
+                    InstallOrUpdateDate = "2026-12-01",
+                    DateSource = "DirectoryTimestamp",
+                    DataSource = "FileSystem:dotnet/shared"
+                })
+        };
+
+        var enriched = baseSnap with
+        {
+            ModuleResults = baseSnap.ModuleResults.Add(new ModuleExecutionResult
+            {
+                ModuleId = "windows_settings",
+                ChapterNumber = 11,
+                DisplayNameZh = "Windows 系统设置",
+                DisplayNameEn = "Windows System Configuration",
+                Status = CollectionItemStatus.Success,
+                DataSource = "Synthetic",
+                StartedAtUtc = DateTimeOffset.UtcNow,
+                EndedAtUtc = DateTimeOffset.UtcNow,
+                Privilege = ExecutionPrivilegeLevel.StandardUser,
+                ParsedData = winDto
+            })
+        };
+
+        var text = DecodeUtf8Bom(gen.GenerateUtf8BomCrlfBytes(enriched, ReportLanguage.BilingualZhEn));
+        Assert.Contains("[Runtimes & Environments]", text);
+        Assert.Contains("[VC++] Microsoft Visual C++ 2015-2022 Redistributable (x64)", text);
+        Assert.Contains("Ver=14.42.34433.0", text);
+        Assert.Contains("Date=2025-11-12 (Registry:InstallDate)", text);
+        Assert.Contains("Microsoft.WindowsDesktop.App (x64) | Ver=10.0.15", text);
+    }
+
+    [Fact]
+    public void UserSettingsStore_SavesAndLoads_AutoElevateOnStartup()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "wdi_opt_uac_" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(root);
+        try
+        {
+            var paths = new PortablePathInfo { PortableRoot = root, ReportsDirectory = Path.Combine(root, "Reports"), SourceDescription = "Test" };
+            var store = new UserSettingsStore();
+
+            Assert.True(store.Load(paths).AutoElevateOnStartup);
+
+            store.Save(paths, new UserAppSettings { AutoElevateOnStartup = false });
+            var loaded = store.Load(paths);
+            Assert.False(loaded.AutoElevateOnStartup);
+            Assert.False(loaded.AllowIpv6AutoRedaction);
+        }
+        finally
+        {
+            if (Directory.Exists(root)) Directory.Delete(root, recursive: true);
+        }
+    }
 }

@@ -135,6 +135,7 @@ public sealed class UiLocalizer : INotifyPropertyChanged
     public string HistorySearchPlaceholder => T("搜索历史文件名、模式或权限...", "Search report filename, mode, or privilege...");
     public string HistoryRefreshBtn => T("刷新 / 重建索引", "Refresh / Rebuild");
     public string HistoryOpenBtn => T("打开 TXT", "Open TXT");
+    public string HistoryCompareBtn => T("对比两份报告", "Compare (Diff)");
     public string HistoryDeleteBtn => T("删除记录", "Delete");
     public string LocateFileMenu => T("在文件管理器中定位", "Locate in Explorer");
     public string ColHistFileName => T("文件名", "File Name");
@@ -149,6 +150,9 @@ public sealed class UiLocalizer : INotifyPropertyChanged
     public string SettingsUiLangLabel => T("界面语言：", "UI Language:");
     public string SettingsThemeLabel => T("主题风格：", "Theme:");
     public string SettingsReportLangLabel => T("报告输出语言：", "Report Language:");
+    public string ChkAutoElevateStartup => T(
+        "启动时自动请求管理员权限 (UAC) — 关闭后默认以普通用户模式快速启动",
+        "Request Administrator (UAC) on startup — uncheck to launch as StandardUser");
     public string SettingsRedactionTitle => T("脱敏分享副本策略", "Shareable Copy Redaction Policy");
     public string ChkRedactHostname => T("脱敏计算机名", "Redact Hostname");
     public string ChkRedactPaths => T("脱敏本地与 UNC 路径 / 用户名", "Redact Local & UNC Paths / Username");

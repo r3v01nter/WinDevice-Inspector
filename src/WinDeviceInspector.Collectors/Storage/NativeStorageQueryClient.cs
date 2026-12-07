@@ -250,6 +250,17 @@ public sealed class NativeStorageQueryClient : IStorageQueryClient
             }
         }
         catch (OperationCanceledException) { throw; }
+        catch (ManagementException mex) when (mex.ErrorCode is ManagementStatus.InvalidClass or ManagementStatus.InvalidNamespace or ManagementStatus.InvalidQuery)
+        {
+            // BitLocker WMI provider is absent/disabled on some Windows editions/systems — report cleanly as Unsupported without marking Ch08 Partial.
+            bitlocker.Add(new BitLockerVolumeStatus
+            {
+                DriveLetterOrPath = "*",
+                QueryStatus = CollectionItemStatus.Unsupported,
+                ProtectionStatus = "NotAvailable",
+                Note = $"BitLocker WMI provider not registered ({mex.ErrorCode})."
+            });
+        }
         catch (Exception ex)
         {
             var st = NativeErrorClassifier.ClassifyException(NativeApiNamespace.ComOrWmi, ex);

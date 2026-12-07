@@ -223,13 +223,46 @@ public partial class MainWindow : Window, IScanConfirmationGate
             is System.Windows.Controls.DataGridRow;
     }
 
-    // Diagnostics Center Row Inspection
+    // Diagnostics Center Row Inspection (AIDA64 structured detail inspector)
     private void ShowSelectedModuleDetails()
     {
         var row = _vm.SelectedModuleRow;
         if (row is null) return;
-        MessageBox.Show(this, row.FullDetailsText, $"{row.ChapterLabel} · {row.ModuleName}", MessageBoxButton.OK,
-            row.ErrorCount > 0 ? MessageBoxImage.Warning : MessageBoxImage.Information);
+        var win = new ModuleDetailWindow(row, _vm.CurrentSnapshot, _vm.IsEnglishUi) { Owner = this };
+        win.ShowDialog();
+    }
+
+    private void OnCompareHistoryClick(object sender, RoutedEventArgs e)
+    {
+        if (_vm.HistoryEntries.Count < 2) return;
+        var selected = HistoryDataGrid.SelectedItems.OfType<ScanHistoryEntry>().ToList();
+        ScanHistoryEntry first, second;
+        if (selected.Count >= 2)
+        {
+            var ordered = selected.OrderBy(x => x.CreatedAtUtc).ToList();
+            first = ordered[0];
+            second = ordered[^1];
+        }
+        else
+        {
+            var ordered = _vm.HistoryEntries.OrderBy(x => x.CreatedAtUtc).ToList();
+            first = ordered[^2];
+            second = ordered[^1];
+        }
+
+        var pathA = _vm.ResolveHistoryFilePath(first);
+        var pathB = _vm.ResolveHistoryFilePath(second);
+        if (string.IsNullOrWhiteSpace(pathA) || string.IsNullOrWhiteSpace(pathB) ||
+            !System.IO.File.Exists(pathA) || !System.IO.File.Exists(pathB))
+        {
+            MessageBox.Show(this,
+                _vm.IsEnglishUi ? "One or both selected report files do not exist on disk." : "所选历史报告文件不存在或已被移除。",
+                _vm.Ui.HistoryCompareBtn, MessageBoxButton.OK, MessageBoxImage.Warning);
+            return;
+        }
+
+        var win = new ReportDiffWindow(pathA, pathB, _vm.IsEnglishUi) { Owner = this };
+        win.ShowDialog();
     }
 
     private void OnDiagnosticsRowDoubleClick(object sender, MouseButtonEventArgs e)

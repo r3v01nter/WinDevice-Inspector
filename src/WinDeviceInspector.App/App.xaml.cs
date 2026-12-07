@@ -12,7 +12,11 @@ public partial class App : Application
     {
         base.OnStartup(e);
 
-        var elevation = ElevationBootstrapper.TryAutoElevateOnStartup(e.Args);
+        var store = new PortableReportStore();
+        var paths = store.ResolvePortablePaths(e.Args, Environment.ProcessPath, AppContext.BaseDirectory);
+        var settings = new UserSettingsStore().Load(paths);
+
+        var elevation = ElevationBootstrapper.TryAutoElevateOnStartup(e.Args, suppressAutoElevate: !settings.AutoElevateOnStartup);
         if (elevation.Status == ElevationStatus.ElevatedProcessStarted)
         {
             Shutdown(0);
@@ -22,9 +26,6 @@ public partial class App : Application
         var privilege = ElevationBootstrapper.IsCurrentProcessAdministrator()
             ? ExecutionPrivilegeLevel.Administrator
             : ExecutionPrivilegeLevel.StandardUser;
-
-        var store = new PortableReportStore();
-        var paths = store.ResolvePortablePaths(e.Args, Environment.ProcessPath, AppContext.BaseDirectory);
 
         var win = new MainWindow(paths, privilege, elevation, store);
         MainWindow = win;
