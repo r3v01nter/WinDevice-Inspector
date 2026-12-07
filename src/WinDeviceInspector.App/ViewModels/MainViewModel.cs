@@ -751,7 +751,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
             _lastSnapshot = outcome.Snapshot;
             PopulateUiFromSnapshot(outcome.Snapshot);
 
-            var fileName = _generator.BuildFileName(outcome.Snapshot, _language);
+            var fileName = BuildHumanReportFileName(outcome.Snapshot, _language);
             _lastRawBytes = _generator.GenerateUtf8BomCrlfBytes(outcome.Snapshot, _language);
 
             var save = await _store.SaveReportAsync(_paths, fileName, _lastRawBytes, _fallbackPrompt, _cts.Token);
@@ -1133,7 +1133,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
 
         var policy = BuildRedactionPolicy();
         var res = _redactor.CreateShareableRedactedCopy(_lastRawBytes, _lastSnapshot, policy);
-        var shareName = "SHAREABLE_" + _generator.BuildFileName(_lastSnapshot, _language);
+        var shareName = "SHAREABLE_" + BuildHumanReportFileName(_lastSnapshot, _language);
         var sharePaths = _paths with { ReportsDirectory = Path.Combine(_paths.ReportsDirectory, "Shareable") };
         var save = await _store.SaveReportAsync(sharePaths, shareName, res.RedactedUtf8BomCrlfBytes, _fallbackPrompt, CancellationToken.None);
         if (save.Succeeded && !string.IsNullOrWhiteSpace(save.SavedFilePath))
@@ -1221,6 +1221,44 @@ public sealed class MainViewModel : INotifyPropertyChanged
     }
 
     public void CancelScan() => _cts?.Cancel();
+
+    private string BuildHumanReportFileName(DiagnosticScanSnapshot snap, ReportLanguage language)
+    {
+        var invalid = Path.GetInvalidFileNameChars();
+        string Sanitize(string? s)
+        {
+            if (string.IsNullOrWhiteSpace(s)) return "Unknown";
+            var chars = s.Trim().Select(c => invalid.Contains(c) ? '-' : c).ToArray();
+            return new string(chars);
+        }
+
+        var host = Sanitize(snap.ComputerName);
+        var ts = snap.StartedAtLocal.ToString("yyyy-MM-dd-HH-mm-ss");
+        bool isEn = language == ReportLanguage.EnUs;
+
+        string scopeLabel;
+        if (snap.ScanMode == ScanMode.Full)
+        {
+            scopeLabel = isEn ? "FullScan" : "全面扫描";
+        }
+        else
+        {
+            var executed = snap.ModuleResults
+                .Where(m => m.NotRunReason != NotRunReason.SkippedByTargetedFilter)
+                .ToList();
+            if (executed.Count == 1)
+            {
+                var modName = CleanModuleDisplayName(isEn ? executed[0].DisplayNameEn : executed[0].DisplayNameZh);
+                scopeLabel = isEn ? $"{Sanitize(modName)} TargetedScan" : $"{Sanitize(modName)}专项扫描";
+            }
+            else
+            {
+                scopeLabel = isEn ? $"{executed.Count}-Module TargetedScan" : $"{executed.Count}项专项扫描";
+            }
+        }
+
+        return $"{host} {scopeLabel} {ts}.txt";
+    }
 
     public event PropertyChangedEventHandler? PropertyChanged;
     private void OnPropertyChanged([CallerMemberName] string? name = null) =>
