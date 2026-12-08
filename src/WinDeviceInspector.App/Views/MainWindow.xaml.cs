@@ -71,7 +71,64 @@ public partial class MainWindow : Window, IScanConfirmationGate
             paths, privilege, elevation, collectors,
             PromptFallbackPathAsync, ConfirmDialogAsync, ApplyTheme);
         DataContext = _vm;
+        _vm.PropertyChanged += OnViewModelPropertyChanged;
         Loaded += async (_, _) => await _vm.RefreshHistoryAsync();
+    }
+
+    private bool _syncingTreeSelection;
+
+    private void OnViewModelPropertyChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName == nameof(MainViewModel.SelectedNavIndex) && !_syncingTreeSelection)
+        {
+            SelectTreeItemByIndex(_vm.SelectedNavIndex);
+        }
+    }
+
+    private void SelectTreeItemByIndex(int index)
+    {
+        _syncingTreeSelection = true;
+        try
+        {
+            var tagStr = index.ToString();
+            foreach (var rootObj in NavTreeView.Items)
+            {
+                if (rootObj is not System.Windows.Controls.TreeViewItem groupItem) continue;
+                foreach (var childObj in groupItem.Items)
+                {
+                    if (childObj is System.Windows.Controls.TreeViewItem leaf &&
+                        string.Equals(leaf.Tag?.ToString(), tagStr, StringComparison.Ordinal))
+                    {
+                        groupItem.IsExpanded = true;
+                        leaf.IsSelected = true;
+                        return;
+                    }
+                }
+            }
+        }
+        finally
+        {
+            _syncingTreeSelection = false;
+        }
+    }
+
+    private void OnTreeSelectedItemChanged(object sender, RoutedPropertyChangedEventArgs<object> e)
+    {
+        if (_syncingTreeSelection || _vm is null) return;
+        if (e.NewValue is System.Windows.Controls.TreeViewItem item &&
+            item.Tag is not null &&
+            int.TryParse(item.Tag.ToString(), out var idx))
+        {
+            _syncingTreeSelection = true;
+            try
+            {
+                _vm.SelectedNavIndex = idx;
+            }
+            finally
+            {
+                _syncingTreeSelection = false;
+            }
+        }
     }
 
     private static void ApplyTheme(bool softDark)
@@ -93,6 +150,7 @@ public partial class MainWindow : Window, IScanConfirmationGate
             SetBrush("GridLineBrush", "#333337");
             SetBrush("NavHoverBrush", "#2A2D2E");
             SetBrush("HairlineBorderBrush", "#3F3F46");
+            SetBrush("SunkenBorderBrush", "#55555E");
             SetBrush("InputBorderBrush", "#55555E");
             SetBrush("PrimaryTextBrush", "#E6E6E6");
             SetBrush("SecondaryTextBrush", "#A0A0A0");
@@ -111,12 +169,13 @@ public partial class MainWindow : Window, IScanConfirmationGate
         else
         {
             SetBrush("AppCanvasBrush", "#F0F0F0");
-            SetBrush("SidebarSurfaceBrush", "#F5F5F5");
+            SetBrush("SidebarSurfaceBrush", "#FFFFFF");
             SetBrush("CardSurfaceBrush", "#FFFFFF");
-            SetBrush("CardSubtleBrush", "#F9F9F9");
+            SetBrush("CardSubtleBrush", "#F7F7F7");
             SetBrush("ActionBtnBrush", "#E1E1E1");
-            SetBrush("PrimarySoftBtnBrush", "#EDF5FC");
-            SetBrush("TabInactiveBrush", "#E6E6E6");
+            SetBrush("PrimarySoftBtnBrush", "#E1E1E1");
+            SetBrush("TabInactiveBrush", "#F0F0F0");
+            SetBrush("SunkenBorderBrush", "#828790");
             SetBrush("GridLineBrush", "#E6E6E6");
             SetBrush("NavHoverBrush", "#E5F1FB");
             SetBrush("HairlineBorderBrush", "#C8C8C8");
@@ -197,7 +256,18 @@ public partial class MainWindow : Window, IScanConfirmationGate
         MessageBox.Show(this, msg, _vm.Ui.AboutTitle, MessageBoxButton.OK, MessageBoxImage.Information);
     }
 
-    private void OnNavSettingsClick(object sender, RoutedEventArgs e) => _vm.SelectedNavIndex = 5;
+    private void OnNavSettingsClick(object sender, RoutedEventArgs e) => _vm.SelectedNavIndex = 10;
+
+    private void OnClearRuntimeSearchClick(object sender, RoutedEventArgs e) => _vm.ClearRuntimeSearch();
+
+    private void OnRuntimeSearchKeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Key == Key.Escape)
+        {
+            _vm.ClearRuntimeSearch();
+            e.Handled = true;
+        }
+    }
 
     private async void OnFullScanClick(object sender, RoutedEventArgs e) => await _vm.RunScanAsync(ScanMode.Full);
     private async void OnTargetedScanClick(object sender, RoutedEventArgs e) => await _vm.RunScanAsync(ScanMode.Targeted);

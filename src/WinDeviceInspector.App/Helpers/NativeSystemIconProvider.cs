@@ -74,6 +74,19 @@ public static class NativeSystemIconProvider
     public static ImageSource? PrivilegeAdminIcon => GetStockIcon(77);
     public static ImageSource? PrivilegeUserIcon => GetStockIcon(96);
 
+    // Hardware & subsystem icons for AIDA64-style TreeView and Summary rows
+    public static ImageSource? CpuIcon => GetDeviceClassIcon("50127dc3-0f36-415e-a6cc-4cb3be910b65", "Processor");
+    public static ImageSource? GpuIcon => GetDeviceClassIcon("4d36e968-e325-11ce-bfc1-08002be10318", "Display");
+    public static ImageSource? DiskIcon => GetDeviceClassIcon("4d36e967-e325-11ce-bfc1-08002be10318", "Storage");
+    public static ImageSource? NetIcon => GetDeviceClassIcon("4d36e972-e325-11ce-bfc1-08002be10318", "Network");
+    public static ImageSource? AudioIcon => GetDeviceClassIcon("4d36e96c-e325-11ce-bfc1-08002be10318", "Audio");
+    public static ImageSource? UsbIcon => GetDeviceClassIcon("36fc9e60-c465-11cf-8056-444553540000", "USB");
+    public static ImageSource? BatteryIcon => GetDeviceClassIcon("72631e54-78a4-11d0-bcf7-00aa00b7b32a", "Battery");
+    public static ImageSource? SecurityIcon => GetDeviceClassIcon("d94ee5d8-d189-4994-83d2-f68d7d41b0e6", "Security");
+    public static ImageSource? SystemBoardIcon => GetDeviceClassIcon(GenericSystemClassGuid, "System");
+    public static ImageSource? RuntimeIcon => GetDllIcon("imageres.dll", 106) ?? GetStockIcon(12);
+    public static ImageSource? EventWarningIcon => GetStockIcon(78) ?? GetStockIcon(79);
+
     /// <summary>
     /// Extracts the classic 16x16 Windows Device Manager icon for a PnP setup class GUID via setupapi.dll:SetupDiLoadClassIcon.
     /// Falls back safely to category GUID mapping or generic System Device class icon.

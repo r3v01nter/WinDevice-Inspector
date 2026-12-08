@@ -1,15 +1,15 @@
 # WinDevice-Inspector v1.0.0 发布说明 | Release Notes (TASK-0005)
 
 ## 版本亮点
-- **纯正经典 Windows 实用工具界面 + 原生 System32 系统图标**：采用 WinRAR + Windows 设备管理器 + AIDA64 风格的四层紧凑结构（顶部 Menu 菜单栏 + `28px` 原版彩色系统图标 ToolBar 工具栏 + 6 选项卡 TabControl + 底部经典 StatusBar 权限盾牌/用户图标与进度条）；新增 `NativeSystemIconProvider` 只读调用本机 `setupapi.dll:SetupDiLoadClassIcon`、`shell32.dll:SHGetStockIconInfo` 与 `ExtractIconEx`（`imageres.dll` / `shell32.dll` / `ddores.dll`），设备清单每一行直接渲染与设备管理器一致的 `16×16` 彩色硬件图标；去除模块列表与诊断表中的 `[ChXX]` / `E0x` 冗余前缀，补全设备清单横向滚动、AIDA64 选中详情栏、搜索提示与双击/右键快捷操作。
+- **纯正经典 Windows 实用工具界面 + 原生 System32 系统图标**：采用 AIDA64 Extreme + WinRAR + Windows 设备管理器风格的四层分栏紧凑结构（顶部 Menu 菜单栏 + 扁平经典 ToolBar 工具栏 + 左侧 3 组 11 节点白色沉底 `TreeView` + 右侧 `#FFFFFF` 沉底高密度 `22px` 行高数据表与分栏属性面板 + 底部 `24px` StatusBar 权限图标与进度条）；新增 `NativeSystemIconProvider` 只读调用本机 `setupapi.dll:SetupDiLoadClassIcon`、`shell32.dll:SHGetStockIconInfo` 与 `ExtractIconEx`（`imageres.dll` / `shell32.dll` / `ddores.dll`），设备清单每一行直接渲染与设备管理器一致的 `16×16` 彩色硬件图标；右上角提供纯文本 `⇄ EN` / `⇄ 中文` 切换，报告文件名使用纯 ASCII `yyyy.MM.dd-HH.mm.ss` 格式。
 - **固定 15 章完整诊断能力**：新增 Ch12 电源管理 7 项核心 AC/DC 子设置 + 快速启动原生只读采集、Ch01 芯片组/蓝牙跨模块真实摘要、Ch10 VPN 失败事件自动联动。
 - **离线便携与隐私保护**：单文件 `win-x64` 绿色便携运行，零安装、零联网；支持 6 项脱敏策略自由组合与本地便携设置持久化（`.wdi_config/settings.json`）；原始 TXT 报告永不被覆盖；IPv6 自动脱敏维持安全门禁锁定。
 
 ## 构建与运行信息（Windows 11 本机发布实测）
 - **EXE 文件名**：`WinDeviceInspector.exe`（本地交付路径：`D:\[12]DevTools\Antigravity\WinDevice-Inspector\Release输出\WinDeviceInspector.exe`）
-- **文件大小**：`65,374,308` bytes
-- **SHA-256**：`7a5b699d81558730e7c3c49a45172e48e4f1df4bfa98e006703fc4eeff893ee3`
-- **构建时间**：`2026-12-08 00:07:16 +08:00`
+- **文件大小**：`65,385,019` bytes
+- **SHA-256**：`1D0019BA61C04D954415C057D4FB1E8C384C394AF0D79FC90267FAD1C4FBF310`
+- **构建时间**：`2026-12-08 19:46:08 +08:00`
 - **.NET SDK / Runtime**：`.NET SDK 10.0.404` / `.NET Runtime 10.0.15`（self-contained `win-x64` 单文件运行）
 - **发布命令**：`dotnet publish src/WinDeviceInspector.App/WinDeviceInspector.App.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=true -p:DebugType=none -p:DebugSymbols=false -p:NuGetAudit=false`
 

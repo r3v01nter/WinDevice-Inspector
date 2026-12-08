@@ -46,13 +46,26 @@ public sealed class UiLocalizer : INotifyPropertyChanged
         ? "当前界面语言：English（点击切换为简体中文）"
         : "当前界面语言：简体中文（点击切换为 English）";
 
-    // 6 Tab Headers
-    public string NavOverview => T("设备总览", "Device Overview");
-    public string NavDiagnostics => T("诊断中心", "Diagnostics");
-    public string NavDevices => T("设备清单", "Devices");
+    // Left AIDA64 Tree Sections
+    public string TreeComputerGroup => T("计算机", "Computer");
+    public string TreeDiagDevicesGroup => T("诊断与设备", "Diagnostics & Devices");
+    public string TreeReportsGroup => T("报告与维护", "Reports & Maintenance");
+    public string NavOverview => T("系统概述", "Summary");
+    public string NavMemory => T("内存模块", "Memory (DIMM)");
+    public string NavRuntimes => T("运行库与工具链", "Runtimes & Toolchains");
+    public string NavDiagnostics => T("诊断扫描中心", "Diagnostics");
+    public string NavDevices => T("PnP 设备管理器", "Device Manager");
+    public string NavStorage => T("存储与 SMART", "Storage & SMART");
+    public string NavNetwork => T("网络与连接", "Network & Links");
+    public string NavEvents => T("系统错误事件", "Event Logs");
     public string NavReports => T("报告中心", "Reports");
-    public string NavHistory => T("历史记录", "History");
-    public string NavSettings => T("设置", "Settings");
+    public string NavHistory => T("历史记录与对比", "History & Diff");
+    public string NavSettings => T("选项设置", "Preferences");
+
+    public string ColOverviewField => T("项目", "Field");
+    public string ColOverviewValue => T("描述 / 检测值", "Value");
+    public string CardRuntimes => T("运行库与工具链", "Runtimes & Toolchains");
+    public string RuntimesSearchPlaceholder => T("搜索运行库名称、版本、分类或日期...", "Search runtime name, version, category, or date...");
 
     // Tab 1: Device Overview (Compact Classic Layout)
     public string StatSuccessLabel => T("成功:", "Success:");

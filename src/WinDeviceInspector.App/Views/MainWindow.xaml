@@ -1,558 +1,706 @@
 <Window x:Class="WinDeviceInspector.App.Views.MainWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        xmlns:helpers="clr-namespace:WinDeviceInspector.App.Helpers"
+        xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+        xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+        mc:Ignorable="d"
         Title="{Binding Ui.WindowTitle}"
-        Height="700" Width="1120" MinHeight="640" MinWidth="980"
+        Width="1220"
+        Height="780"
+        MinWidth="960"
+        MinHeight="620"
         WindowStartupLocation="CenterScreen"
         Background="{DynamicResource AppCanvasBrush}"
         Foreground="{DynamicResource PrimaryTextBrush}"
-        FontFamily="{StaticResource AppFontFamily}"
-        FontSize="12">
+        FontFamily="{DynamicResource AppFontFamily}"
+        FontSize="12"
+        UseLayoutRounding="True"
+        SnapsToDevicePixels="True">
 
     <Window.Resources>
         <BooleanToVisibilityConverter x:Key="BoolToVis"/>
-        <helpers:BindingProxy x:Key="VmProxy" Data="{Binding}"/>
     </Window.Resources>
 
-    <DockPanel LastChildFill="True">
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+            <RowDefinition Height="Auto"/>
+        </Grid.RowDefinitions>
 
-        <!-- ==================== LAYER 1: CLASSIC MENU BAR (NATIVE 16x16 SYSTEM ICONS) ==================== -->
-        <Menu DockPanel.Dock="Top" Background="{DynamicResource SidebarSurfaceBrush}" Foreground="{DynamicResource PrimaryTextBrush}"
-              BorderBrush="{DynamicResource HairlineBorderBrush}" BorderThickness="0,0,0,1" Padding="4,1">
+        <!-- Layer 1: Classic Win32 Menu Bar -->
+        <Menu Grid.Row="0"
+              Background="{DynamicResource AppCanvasBrush}"
+              Foreground="{DynamicResource PrimaryTextBrush}"
+              BorderBrush="{DynamicResource HairlineBorderBrush}"
+              BorderThickness="0,0,0,1"
+              Padding="2,1"
+              FontSize="12">
             <MenuItem Header="{Binding Ui.MenuFile}">
-                <MenuItem Header="{Binding Ui.MenuFileOpenReports}" Click="OnOpenReportsFolderClick">
-                    <MenuItem.Icon>
-                        <Image Source="{x:Static helpers:NativeSystemIconProvider.OpenFolderIcon}" Style="{StaticResource NativeIcon16Style}"/>
-                    </MenuItem.Icon>
-                </MenuItem>
+                <MenuItem Header="{Binding Ui.MenuFileOpenReports}" Click="OnOpenReportsFolderClick"/>
                 <Separator/>
-                <MenuItem Header="{Binding Ui.MenuFileExit}" Click="OnExitClick">
-                    <MenuItem.Icon>
-                        <Image Source="{x:Static helpers:NativeSystemIconProvider.CancelIcon}" Style="{StaticResource NativeIcon16Style}"/>
-                    </MenuItem.Icon>
-                </MenuItem>
+                <MenuItem Header="{Binding Ui.MenuFileExit}" Click="OnExitClick"/>
             </MenuItem>
             <MenuItem Header="{Binding Ui.MenuScan}">
-                <MenuItem Header="{Binding Ui.TopFullScanBtn}" IsEnabled="{Binding CanStart}" Click="OnFullScanClick">
-                    <MenuItem.Icon>
-                        <Image Source="{x:Static helpers:NativeSystemIconProvider.FullScanIcon}" Style="{StaticResource NativeIcon16Style}"/>
-                    </MenuItem.Icon>
-                </MenuItem>
-                <MenuItem Header="{Binding Ui.DiagTargetedScanBtn}" IsEnabled="{Binding CanStart}" Click="OnTargetedScanClick">
-                    <MenuItem.Icon>
-                        <Image Source="{x:Static helpers:NativeSystemIconProvider.TargetedScanIcon}" Style="{StaticResource NativeIcon16Style}"/>
-                    </MenuItem.Icon>
-                </MenuItem>
-                <MenuItem Header="{Binding Ui.DiagCancelBtn}" IsEnabled="{Binding IsBusy}" Click="OnCancelClick">
-                    <MenuItem.Icon>
-                        <Image Source="{x:Static helpers:NativeSystemIconProvider.CancelIcon}" Style="{StaticResource NativeIcon16Style}"/>
-                    </MenuItem.Icon>
-                </MenuItem>
+                <MenuItem Header="{Binding Ui.TopFullScanBtn}" Click="OnFullScanClick" IsEnabled="{Binding CanStart}"/>
+                <MenuItem Header="{Binding Ui.DiagTargetedScanBtn}" Click="OnTargetedScanClick" IsEnabled="{Binding CanStart}"/>
+                <MenuItem Header="{Binding Ui.DiagCancelBtn}" Click="OnCancelClick" IsEnabled="{Binding IsBusy}"/>
             </MenuItem>
             <MenuItem Header="{Binding Ui.MenuTools}">
-                <MenuItem Header="{Binding Ui.DiagExportShareBtn}" IsEnabled="{Binding CanExportShareable}" Click="OnExportShareableClick">
-                    <MenuItem.Icon>
-                        <Image Source="{x:Static helpers:NativeSystemIconProvider.ExportShareableIcon}" Style="{StaticResource NativeIcon16Style}"/>
-                    </MenuItem.Icon>
-                </MenuItem>
-                <MenuItem Header="{Binding Ui.HistoryRefreshBtn}" Click="OnRefreshHistoryClick">
-                    <MenuItem.Icon>
-                        <Image Source="{x:Static helpers:NativeSystemIconProvider.RefreshIcon}" Style="{StaticResource NativeIcon16Style}"/>
-                    </MenuItem.Icon>
-                </MenuItem>
+                <MenuItem Header="{Binding Ui.DiagExportShareBtn}" Click="OnExportShareableClick" IsEnabled="{Binding CanExportShareable}"/>
+                <MenuItem Header="{Binding Ui.ToolRefreshHistoryBtn}" Click="OnRefreshHistoryClick"/>
+                <Separator/>
+                <MenuItem Header="{Binding Ui.NavSettings}" Click="OnNavSettingsClick"/>
             </MenuItem>
             <MenuItem Header="{Binding Ui.MenuHelp}">
-                <MenuItem Header="{Binding Ui.MenuHelpAbout}" Click="OnOpenAboutDialogClick">
-                    <MenuItem.Icon>
-                        <Image Source="{x:Static helpers:NativeSystemIconProvider.AboutInfoIcon}" Style="{StaticResource NativeIcon16Style}"/>
-                    </MenuItem.Icon>
-                </MenuItem>
+                <MenuItem Header="{Binding Ui.MenuHelpAbout}" Click="OnOpenAboutDialogClick"/>
             </MenuItem>
         </Menu>
 
-        <!-- ==================== LAYER 2: SINGLE-ROW COMPACT TOOLBAR (NATIVE 16x16 WIN32 ICONS) ==================== -->
-        <Border DockPanel.Dock="Top" Background="{DynamicResource SidebarSurfaceBrush}"
-                BorderBrush="{DynamicResource HairlineBorderBrush}" BorderThickness="0,0,0,1" Padding="6,4">
-            <DockPanel LastChildFill="True">
-                <!-- Right: Compact Zh/En Language Switch Button -->
-                <Button x:Name="LangSwitchButton" DockPanel.Dock="Right"
-                        Style="{StaticResource ClassicToolbarButtonStyle}"
-                        Content="{Binding Ui.LangSwitchBtnText}"
-                        FontWeight="SemiBold"
-                        AutomationProperties.Name="{Binding Ui.LangSwitchBtnText}"
-                        ToolTip="{Binding Ui.LangSwitchBtnTooltip}"
-                        Click="OnToggleUiLanguageClick" Margin="6,0,0,0"/>
+        <!-- Layer 2: Flat Win32 ToolBar (AIDA64 / WinRAR style) -->
+        <Border Grid.Row="1"
+                Background="{DynamicResource AppCanvasBrush}"
+                BorderBrush="{DynamicResource HairlineBorderBrush}"
+                BorderThickness="0,0,0,1"
+                Padding="4,2">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="Auto"/>
+                </Grid.ColumnDefinitions>
 
-                <!-- Left: Grouped Tool Actions (Unified 28px height, 16x16 native system icons) -->
-                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
                     <Button Style="{StaticResource ClassicToolbarPrimaryButtonStyle}"
+                            Click="OnFullScanClick"
+                            IsEnabled="{Binding CanStart}"
                             AutomationProperties.Name="{Binding Ui.TopFullScanBtn}"
-                            IsEnabled="{Binding CanStart}" Click="OnFullScanClick" Margin="0,0,4,0">
+                            Margin="0,0,2,0">
                         <StackPanel Orientation="Horizontal">
-                            <Image Source="{x:Static helpers:NativeSystemIconProvider.FullScanIcon}"
-                                   Style="{StaticResource NativeIcon16Style}" Margin="0,0,5,0"/>
+                            <Image Source="{Binding FullScanIcon}" Style="{StaticResource NativeIcon16Style}" Margin="0,0,5,0"/>
                             <TextBlock Text="{Binding Ui.TopFullScanBtn}" VerticalAlignment="Center"/>
                         </StackPanel>
                     </Button>
 
                     <Button Style="{StaticResource ClassicToolbarButtonStyle}"
+                            Click="OnTargetedScanClick"
+                            IsEnabled="{Binding CanStart}"
                             AutomationProperties.Name="{Binding Ui.DiagTargetedScanBtn}"
-                            IsEnabled="{Binding CanStart}" Click="OnTargetedScanClick" Margin="0,0,4,0">
+                            Margin="0,0,2,0">
                         <StackPanel Orientation="Horizontal">
-                            <Image Source="{x:Static helpers:NativeSystemIconProvider.TargetedScanIcon}"
-                                   Style="{StaticResource NativeIcon16Style}" Margin="0,0,5,0"/>
+                            <Image Source="{Binding TargetedScanIcon}" Style="{StaticResource NativeIcon16Style}" Margin="0,0,5,0"/>
                             <TextBlock Text="{Binding Ui.DiagTargetedScanBtn}" VerticalAlignment="Center"/>
                         </StackPanel>
                     </Button>
 
                     <Button Style="{StaticResource ClassicToolbarButtonStyle}"
-                            AutomationProperties.Name="{Binding Ui.ToolCancelShort}"
-                            IsEnabled="{Binding IsBusy}" Click="OnCancelClick">
+                            Click="OnCancelClick"
+                            IsEnabled="{Binding IsBusy}"
+                            AutomationProperties.Name="{Binding Ui.ToolCancelShort}">
                         <StackPanel Orientation="Horizontal">
-                            <Image Source="{x:Static helpers:NativeSystemIconProvider.CancelIcon}"
-                                   Style="{StaticResource NativeIcon16Style}" Margin="0,0,5,0"/>
+                            <Image Source="{Binding CancelIcon}" Style="{StaticResource NativeIcon16Style}" Margin="0,0,5,0"/>
                             <TextBlock Text="{Binding Ui.ToolCancelShort}" VerticalAlignment="Center"/>
                         </StackPanel>
                     </Button>
 
-                    <Border Width="1" Background="{DynamicResource HairlineBorderBrush}" Margin="6,4"/>
+                    <Rectangle Width="1" Height="18" Fill="{DynamicResource HairlineBorderBrush}" Margin="6,0"/>
 
                     <Button Style="{StaticResource ClassicToolbarButtonStyle}"
+                            Click="OnExportShareableClick"
+                            IsEnabled="{Binding CanExportShareable}"
                             AutomationProperties.Name="{Binding Ui.DiagExportShareBtn}"
-                            IsEnabled="{Binding CanExportShareable}" Click="OnExportShareableClick" Margin="0,0,4,0">
+                            Margin="0,0,2,0">
                         <StackPanel Orientation="Horizontal">
-                            <Image Source="{x:Static helpers:NativeSystemIconProvider.ExportShareableIcon}"
-                                   Style="{StaticResource NativeIcon16Style}" Margin="0,0,5,0"/>
+                            <Image Source="{Binding ExportShareableIcon}" Style="{StaticResource NativeIcon16Style}" Margin="0,0,5,0"/>
                             <TextBlock Text="{Binding Ui.DiagExportShareBtn}" VerticalAlignment="Center"/>
                         </StackPanel>
                     </Button>
 
                     <Button Style="{StaticResource ClassicToolbarButtonStyle}"
-                            AutomationProperties.Name="{Binding Ui.TopOpenReportsBtn}"
-                            Click="OnOpenReportsFolderClick">
+                            Click="OnOpenReportsFolderClick"
+                            AutomationProperties.Name="{Binding Ui.TopOpenReportsBtn}">
                         <StackPanel Orientation="Horizontal">
-                            <Image Source="{x:Static helpers:NativeSystemIconProvider.OpenFolderIcon}"
-                                   Style="{StaticResource NativeIcon16Style}" Margin="0,0,5,0"/>
+                            <Image Source="{Binding OpenFolderIcon}" Style="{StaticResource NativeIcon16Style}" Margin="0,0,5,0"/>
                             <TextBlock Text="{Binding Ui.TopOpenReportsBtn}" VerticalAlignment="Center"/>
                         </StackPanel>
                     </Button>
 
-                    <Border Width="1" Background="{DynamicResource HairlineBorderBrush}" Margin="6,4"/>
+                    <Rectangle Width="1" Height="18" Fill="{DynamicResource HairlineBorderBrush}" Margin="6,0"/>
 
                     <Button Style="{StaticResource ClassicToolbarButtonStyle}"
-                            AutomationProperties.Name="{Binding Ui.ToolRefreshHistoryBtn}"
-                            Click="OnRefreshHistoryClick">
+                            Click="OnRefreshHistoryClick"
+                            AutomationProperties.Name="{Binding Ui.ToolRefreshHistoryBtn}">
                         <StackPanel Orientation="Horizontal">
-                            <Image Source="{x:Static helpers:NativeSystemIconProvider.RefreshIcon}"
-                                   Style="{StaticResource NativeIcon16Style}" Margin="0,0,5,0"/>
+                            <Image Source="{Binding RefreshIcon}" Style="{StaticResource NativeIcon16Style}" Margin="0,0,5,0"/>
                             <TextBlock Text="{Binding Ui.ToolRefreshHistoryBtn}" VerticalAlignment="Center"/>
                         </StackPanel>
                     </Button>
                 </StackPanel>
-            </DockPanel>
+
+                <!-- Text-only Language Switch Button (no globe icon) -->
+                <Button x:Name="LangSwitchButton"
+                        Grid.Column="1"
+                        Style="{StaticResource ClassicToolbarButtonStyle}"
+                        Click="OnToggleUiLanguageClick"
+                        ToolTip="{Binding Ui.LangSwitchBtnTooltip}"
+                        Padding="8,2">
+                    <TextBlock Text="{Binding Ui.LangSwitchBtnText}"
+                               FontWeight="SemiBold"
+                               VerticalAlignment="Center"/>
+                </Button>
+            </Grid>
         </Border>
 
-        <!-- ==================== LAYER 4: CLASSIC BOTTOM STATUSBAR (NATIVE PRIVILEGE ICON) ==================== -->
-        <StatusBar DockPanel.Dock="Bottom" Height="26" Background="{DynamicResource SidebarSurfaceBrush}"
-                   Foreground="{DynamicResource PrimaryTextBrush}" BorderBrush="{DynamicResource HairlineBorderBrush}"
-                   BorderThickness="0,1,0,0" Padding="6,0">
-            <StatusBar.ItemsPanel>
-                <ItemsPanelTemplate>
-                    <Grid>
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="Auto"/>
-                            <ColumnDefinition Width="Auto"/>
-                            <ColumnDefinition Width="Auto"/>
-                            <ColumnDefinition Width="Auto"/>
-                            <ColumnDefinition Width="Auto"/>
-                            <ColumnDefinition Width="*"/>
-                            <ColumnDefinition Width="Auto"/>
-                            <ColumnDefinition Width="Auto" MaxWidth="290"/>
-                        </Grid.ColumnDefinitions>
-                    </Grid>
-                </ItemsPanelTemplate>
-            </StatusBar.ItemsPanel>
+        <!-- Layer 3: AIDA64 Split Tree + Content Workspace -->
+        <Grid Grid.Row="2" Margin="4">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="230" MinWidth="175" MaxWidth="360"/>
+                <ColumnDefinition Width="4"/>
+                <ColumnDefinition Width="*"/>
+            </Grid.ColumnDefinitions>
 
-            <StatusBarItem Grid.Column="0" Padding="2,0">
-                <StackPanel Orientation="Horizontal" ToolTip="{Binding ElevationBanner}">
-                    <Image Source="{Binding PrivilegeIcon, Mode=OneWay}" Style="{StaticResource NativeIcon16Style}" Margin="0,0,5,0"/>
-                    <TextBlock Text="{Binding PrivilegePillText}" FontWeight="SemiBold" Foreground="{DynamicResource AccentBrush}" VerticalAlignment="Center"/>
-                </StackPanel>
-            </StatusBarItem>
-
-            <StatusBarItem Grid.Column="1" Padding="0">
-                <Border Width="1" Height="14" Background="{DynamicResource HairlineBorderBrush}" Margin="7,0"/>
-            </StatusBarItem>
-
-            <StatusBarItem Grid.Column="2" Padding="0">
-                <ProgressBar Style="{StaticResource ClassicProgressBarStyle}" Width="140" Height="14"
-                             Minimum="0" Maximum="100" Value="{Binding ProgressPercent, Mode=OneWay}"/>
-            </StatusBarItem>
-
-            <StatusBarItem Grid.Column="3" Padding="4,0,0,0">
-                <TextBlock Text="{Binding ProgressPercent, StringFormat={}{0}%}" MinWidth="32" TextAlignment="Right" VerticalAlignment="Center"/>
-            </StatusBarItem>
-
-            <StatusBarItem Grid.Column="4" Padding="0">
-                <Border Width="1" Height="14" Background="{DynamicResource HairlineBorderBrush}" Margin="7,0"/>
-            </StatusBarItem>
-
-            <StatusBarItem Grid.Column="5" HorizontalContentAlignment="Stretch" Padding="0">
-                <TextBlock Text="{Binding StatusMessage}" TextTrimming="CharacterEllipsis"
-                           ToolTip="{Binding StatusMessage}" VerticalAlignment="Center"/>
-            </StatusBarItem>
-
-            <StatusBarItem Grid.Column="6" Padding="0">
-                <Border Width="1" Height="14" Background="{DynamicResource HairlineBorderBrush}" Margin="7,0"/>
-            </StatusBarItem>
-
-            <StatusBarItem Grid.Column="7" Padding="0,0,2,0" MouseDoubleClick="OnStatusPathDoubleClick" Cursor="Hand">
-                <TextBlock Text="{Binding LastSavedPath}" TextTrimming="CharacterEllipsis"
-                           ToolTip="{Binding LastSavedPath}" Foreground="{DynamicResource SecondaryTextBrush}" VerticalAlignment="Center"/>
-            </StatusBarItem>
-        </StatusBar>
-
-        <!-- ==================== LAYER 3: CLASSIC 6-TAB MAIN WORKSPACE (NATIVE 16x16 TAB ICONS) ==================== -->
-        <TabControl Margin="6" SelectedIndex="{Binding SelectedNavIndex, Mode=TwoWay}">
-
-            <!-- ==================== TAB 1: DEVICE OVERVIEW ==================== -->
-            <TabItem AutomationProperties.Name="{Binding Ui.NavOverview}">
-                <TabItem.Header>
-                    <StackPanel Orientation="Horizontal">
-                        <Image Source="{x:Static helpers:NativeSystemIconProvider.TabOverviewIcon}" Style="{StaticResource NativeIcon16Style}" Margin="0,0,5,0"/>
-                        <TextBlock Text="{Binding Ui.NavOverview}" VerticalAlignment="Center"/>
-                    </StackPanel>
-                </TabItem.Header>
-                <Grid Margin="2">
-                    <Grid.RowDefinitions>
-                        <RowDefinition Height="Auto"/>
-                        <RowDefinition Height="Auto"/>
-                        <RowDefinition Height="*"/>
-                    </Grid.RowDefinitions>
-
-                    <!-- Compact 1-Row 8-State Stat Strip -->
-                    <Border Grid.Row="0" Background="{DynamicResource CardSubtleBrush}" BorderBrush="{DynamicResource HairlineBorderBrush}"
-                            BorderThickness="1" CornerRadius="2" Padding="8,5" Margin="0,0,0,6">
-                        <DockPanel LastChildFill="True">
-                            <StackPanel DockPanel.Dock="Left" Orientation="Horizontal" VerticalAlignment="Center">
-                                <TextBlock Text="{Binding Ui.StatSuccessLabel}" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,0,3,0"/>
-                                <TextBlock Text="{Binding StatSuccessCount}" FontWeight="SemiBold" Foreground="{DynamicResource SuccessBrush}" Margin="0,0,12,0"/>
-                                <TextBlock Text="{Binding Ui.StatPartialLabel}" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,0,3,0"/>
-                                <TextBlock Text="{Binding StatPartialCount}" FontWeight="SemiBold" Foreground="{DynamicResource WarningBrush}" Margin="0,0,12,0"/>
-                                <TextBlock Text="{Binding Ui.StatIssueLabel}" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,0,3,0"/>
-                                <TextBlock Text="{Binding StatIssueCount}" FontWeight="SemiBold" Foreground="{DynamicResource DangerBrush}" Margin="0,0,12,0"/>
-                                <TextBlock Text="{Binding Ui.StatNotRunLabel}" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,0,3,0"/>
-                                <TextBlock Text="{Binding StatNotRunCount}" FontWeight="SemiBold" Margin="0,0,12,0"/>
-                                <Border Width="1" Height="12" Background="{DynamicResource HairlineBorderBrush}" Margin="0,0,12,0"/>
+            <!-- Left AIDA64 Navigation Tree -->
+            <TreeView x:Name="NavTreeView"
+                      Grid.Column="0"
+                      Style="{StaticResource ClassicTreeViewStyle}"
+                      SelectedItemChanged="OnTreeSelectedItemChanged">
+                <TreeViewItem Style="{StaticResource ClassicTreeViewItemStyle}" IsExpanded="True" AutomationProperties.Name="{Binding Ui.TreeComputerGroup}">
+                    <TreeViewItem.Header>
+                        <StackPanel Orientation="Horizontal">
+                            <Image Source="{Binding SystemBoardIcon}" Style="{StaticResource NativeIcon16Style}" Margin="0,0,6,0"/>
+                            <TextBlock Text="{Binding Ui.TreeComputerGroup}" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                        </StackPanel>
+                    </TreeViewItem.Header>
+                    <TreeViewItem x:Name="OverviewTreeItem"
+                                  Style="{StaticResource ClassicTreeViewItemStyle}"
+                                  Tag="0"
+                                  IsSelected="True"
+                                  AutomationProperties.Name="{Binding Ui.NavOverview}">
+                        <TreeViewItem.Header>
+                            <StackPanel Orientation="Horizontal">
+                                <Image Source="{Binding TabOverviewIcon}" Style="{StaticResource NativeIcon16Style}" Margin="0,0,6,0"/>
+                                <TextBlock Text="{Binding Ui.NavOverview}" VerticalAlignment="Center"/>
                             </StackPanel>
-                            <TextBlock Text="{Binding OverviewLastScanSummary}" Foreground="{DynamicResource SecondaryTextBrush}"
-                                       TextTrimming="CharacterEllipsis" ToolTip="{Binding OverviewLastScanSummary}" VerticalAlignment="Center"/>
-                        </DockPanel>
-                    </Border>
+                        </TreeViewItem.Header>
+                    </TreeViewItem>
+                    <TreeViewItem Style="{StaticResource ClassicTreeViewItemStyle}"
+                                  Tag="1"
+                                  AutomationProperties.Name="{Binding Ui.NavMemory}">
+                        <TreeViewItem.Header>
+                            <StackPanel Orientation="Horizontal">
+                                <Image Source="{Binding SystemBoardIcon}" Style="{StaticResource NativeIcon16Style}" Margin="0,0,6,0"/>
+                                <TextBlock Text="{Binding Ui.NavMemory}" VerticalAlignment="Center"/>
+                            </StackPanel>
+                        </TreeViewItem.Header>
+                    </TreeViewItem>
+                    <TreeViewItem Style="{StaticResource ClassicTreeViewItemStyle}"
+                                  Tag="2"
+                                  AutomationProperties.Name="{Binding Ui.NavRuntimes}">
+                        <TreeViewItem.Header>
+                            <StackPanel Orientation="Horizontal">
+                                <Image Source="{Binding RuntimeIcon}" Style="{StaticResource NativeIcon16Style}" Margin="0,0,6,0"/>
+                                <TextBlock Text="{Binding Ui.NavRuntimes}" VerticalAlignment="Center"/>
+                            </StackPanel>
+                        </TreeViewItem.Header>
+                    </TreeViewItem>
+                </TreeViewItem>
 
-                    <!-- Single concise gray hint before first scan -->
-                    <TextBlock Grid.Row="1" Text="{Binding Ui.OverviewEmptyHint}" Foreground="{DynamicResource SecondaryTextBrush}"
-                               Margin="2,0,2,6" TextWrapping="Wrap"
-                               Visibility="{Binding ShowOverviewEmptyState, Converter={StaticResource BoolToVis}}"/>
+                <TreeViewItem Style="{StaticResource ClassicTreeViewItemStyle}" IsExpanded="True" AutomationProperties.Name="{Binding Ui.TreeDiagDevicesGroup}">
+                    <TreeViewItem.Header>
+                        <StackPanel Orientation="Horizontal">
+                            <Image Source="{Binding TabDiagnosticsIcon}" Style="{StaticResource NativeIcon16Style}" Margin="0,0,6,0"/>
+                            <TextBlock Text="{Binding Ui.TreeDiagDevicesGroup}" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                        </StackPanel>
+                    </TreeViewItem.Header>
+                    <TreeViewItem x:Name="DiagTreeItem"
+                                  Style="{StaticResource ClassicTreeViewItemStyle}"
+                                  Tag="3"
+                                  AutomationProperties.Name="{Binding Ui.NavDiagnostics}">
+                        <TreeViewItem.Header>
+                            <StackPanel Orientation="Horizontal">
+                                <Image Source="{Binding TabDiagnosticsIcon}" Style="{StaticResource NativeIcon16Style}" Margin="0,0,6,0"/>
+                                <TextBlock Text="{Binding Ui.NavDiagnostics}" VerticalAlignment="Center"/>
+                            </StackPanel>
+                        </TreeViewItem.Header>
+                    </TreeViewItem>
+                    <TreeViewItem Style="{StaticResource ClassicTreeViewItemStyle}"
+                                  Tag="4"
+                                  AutomationProperties.Name="{Binding Ui.NavDevices}">
+                        <TreeViewItem.Header>
+                            <StackPanel Orientation="Horizontal">
+                                <Image Source="{Binding TabDevicesIcon}" Style="{StaticResource NativeIcon16Style}" Margin="0,0,6,0"/>
+                                <TextBlock Text="{Binding Ui.NavDevices}" VerticalAlignment="Center"/>
+                            </StackPanel>
+                        </TreeViewItem.Header>
+                    </TreeViewItem>
+                    <TreeViewItem Style="{StaticResource ClassicTreeViewItemStyle}"
+                                  Tag="5"
+                                  AutomationProperties.Name="{Binding Ui.NavStorage}">
+                        <TreeViewItem.Header>
+                            <StackPanel Orientation="Horizontal">
+                                <Image Source="{Binding DiskIcon}" Style="{StaticResource NativeIcon16Style}" Margin="0,0,6,0"/>
+                                <TextBlock Text="{Binding Ui.NavStorage}" VerticalAlignment="Center"/>
+                            </StackPanel>
+                        </TreeViewItem.Header>
+                    </TreeViewItem>
+                    <TreeViewItem Style="{StaticResource ClassicTreeViewItemStyle}"
+                                  Tag="6"
+                                  AutomationProperties.Name="{Binding Ui.NavNetwork}">
+                        <TreeViewItem.Header>
+                            <StackPanel Orientation="Horizontal">
+                                <Image Source="{Binding NetIcon}" Style="{StaticResource NativeIcon16Style}" Margin="0,0,6,0"/>
+                                <TextBlock Text="{Binding Ui.NavNetwork}" VerticalAlignment="Center"/>
+                            </StackPanel>
+                        </TreeViewItem.Header>
+                    </TreeViewItem>
+                    <TreeViewItem Style="{StaticResource ClassicTreeViewItemStyle}"
+                                  Tag="7"
+                                  AutomationProperties.Name="{Binding Ui.NavEvents}">
+                        <TreeViewItem.Header>
+                            <StackPanel Orientation="Horizontal">
+                                <Image Source="{Binding EventWarningIcon}" Style="{StaticResource NativeIcon16Style}" Margin="0,0,6,0"/>
+                                <TextBlock Text="{Binding Ui.NavEvents}" VerticalAlignment="Center"/>
+                            </StackPanel>
+                        </TreeViewItem.Header>
+                    </TreeViewItem>
+                </TreeViewItem>
 
-                    <!-- Compact 2-Column Hardware Key-Value GroupBox (fixed 130px label, selectable/wrapped value) -->
-                    <ScrollViewer Grid.Row="2" VerticalScrollBarVisibility="Auto">
-                        <GroupBox Header="{Binding Ui.OverviewGroupTitle}" Padding="8">
+                <TreeViewItem Style="{StaticResource ClassicTreeViewItemStyle}" IsExpanded="True" AutomationProperties.Name="{Binding Ui.TreeReportsGroup}">
+                    <TreeViewItem.Header>
+                        <StackPanel Orientation="Horizontal">
+                            <Image Source="{Binding TabReportsIcon}" Style="{StaticResource NativeIcon16Style}" Margin="0,0,6,0"/>
+                            <TextBlock Text="{Binding Ui.TreeReportsGroup}" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                        </StackPanel>
+                    </TreeViewItem.Header>
+                    <TreeViewItem Style="{StaticResource ClassicTreeViewItemStyle}"
+                                  Tag="8"
+                                  AutomationProperties.Name="{Binding Ui.NavReports}">
+                        <TreeViewItem.Header>
+                            <StackPanel Orientation="Horizontal">
+                                <Image Source="{Binding TabReportsIcon}" Style="{StaticResource NativeIcon16Style}" Margin="0,0,6,0"/>
+                                <TextBlock Text="{Binding Ui.NavReports}" VerticalAlignment="Center"/>
+                            </StackPanel>
+                        </TreeViewItem.Header>
+                    </TreeViewItem>
+                    <TreeViewItem Style="{StaticResource ClassicTreeViewItemStyle}"
+                                  Tag="9"
+                                  AutomationProperties.Name="{Binding Ui.NavHistory}">
+                        <TreeViewItem.Header>
+                            <StackPanel Orientation="Horizontal">
+                                <Image Source="{Binding TabHistoryIcon}" Style="{StaticResource NativeIcon16Style}" Margin="0,0,6,0"/>
+                                <TextBlock Text="{Binding Ui.NavHistory}" VerticalAlignment="Center"/>
+                            </StackPanel>
+                        </TreeViewItem.Header>
+                    </TreeViewItem>
+                    <TreeViewItem x:Name="SettingsTreeItem"
+                                  Style="{StaticResource ClassicTreeViewItemStyle}"
+                                  Tag="10"
+                                  AutomationProperties.Name="{Binding Ui.NavSettings}">
+                        <TreeViewItem.Header>
+                            <StackPanel Orientation="Horizontal">
+                                <Image Source="{Binding TabSettingsIcon}" Style="{StaticResource NativeIcon16Style}" Margin="0,0,6,0"/>
+                                <TextBlock Text="{Binding Ui.NavSettings}" VerticalAlignment="Center"/>
+                            </StackPanel>
+                        </TreeViewItem.Header>
+                    </TreeViewItem>
+                </TreeViewItem>
+            </TreeView>
+
+            <GridSplitter Grid.Column="1"
+                          Width="4"
+                          HorizontalAlignment="Stretch"
+                          Background="Transparent"
+                          ResizeBehavior="PreviousAndNext"/>
+
+            <!-- Right Sunken Content Pane -->
+            <Border Grid.Column="2"
+                    Background="{DynamicResource CardSurfaceBrush}"
+                    BorderBrush="{DynamicResource SunkenBorderBrush}"
+                    BorderThickness="1">
+                <Grid>
+                    <!-- 0: Overview (AIDA64 Computer Summary Table) -->
+                    <Grid Visibility="{Binding IsOverviewVisible, Converter={StaticResource BoolToVis}}">
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="*"/>
+                        </Grid.RowDefinitions>
+
+                        <Border Grid.Row="0" Style="{StaticResource ClassicSectionHeaderStyle}">
                             <Grid>
                                 <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="130"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                </Grid.ColumnDefinitions>
+                                <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
+                                    <Image Source="{Binding TabOverviewIcon}" Style="{StaticResource NativeIcon16Style}" Margin="0,0,6,0"/>
+                                    <TextBlock Text="{Binding Ui.NavOverview}" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                                </StackPanel>
+                                <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
+                                    <TextBlock Text="{Binding Ui.StatSuccessLabel}" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,0,3,0"/>
+                                    <TextBlock Text="{Binding StatSuccessCount}" Foreground="{DynamicResource SuccessBrush}" FontWeight="SemiBold" Margin="0,0,10,0"/>
+                                    <TextBlock Text="{Binding Ui.StatPartialLabel}" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,0,3,0"/>
+                                    <TextBlock Text="{Binding StatPartialCount}" Foreground="{DynamicResource WarningBrush}" FontWeight="SemiBold" Margin="0,0,10,0"/>
+                                    <TextBlock Text="{Binding Ui.StatIssueLabel}" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,0,3,0"/>
+                                    <TextBlock Text="{Binding StatIssueCount}" Foreground="{DynamicResource DangerBrush}" FontWeight="SemiBold" Margin="0,0,10,0"/>
+                                    <TextBlock Text="{Binding Ui.StatNotRunLabel}" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,0,3,0"/>
+                                    <TextBlock Text="{Binding StatNotRunCount}" FontWeight="SemiBold" Margin="0,0,10,0"/>
+                                    <TextBlock Text="{Binding OverviewLastScanSummary}" Foreground="{DynamicResource SecondaryTextBrush}"/>
+                                </StackPanel>
+                            </Grid>
+                        </Border>
+
+                        <Border Grid.Row="1"
+                                Visibility="{Binding ShowOverviewEmptyState, Converter={StaticResource BoolToVis}}"
+                                Background="#FFF4CE"
+                                BorderBrush="{DynamicResource HairlineBorderBrush}"
+                                BorderThickness="0,0,0,1"
+                                Padding="8,5">
+                            <TextBlock Text="{Binding Ui.OverviewEmptyHint}" Foreground="{DynamicResource WarningBrush}" TextWrapping="Wrap"/>
+                        </Border>
+
+                        <DataGrid Grid.Row="2"
+                                  Style="{StaticResource ClassicDataGridStyle}"
+                                  BorderThickness="0"
+                                  ItemsSource="{Binding OverviewRows}">
+                            <DataGrid.Columns>
+                                <DataGridTemplateColumn Width="28" CanUserResize="False">
+                                    <DataGridTemplateColumn.CellTemplate>
+                                        <DataTemplate>
+                                            <Image Source="{Binding Icon}" Style="{StaticResource NativeIcon16Style}" HorizontalAlignment="Center"/>
+                                        </DataTemplate>
+                                    </DataGridTemplateColumn.CellTemplate>
+                                </DataGridTemplateColumn>
+                                <DataGridTextColumn Header="{Binding DataContext.Ui.ColOverviewField, RelativeSource={RelativeSource AncestorType=Window}}"
+                                                    Binding="{Binding Field}"
+                                                    Width="210"
+                                                    ElementStyle="{StaticResource DataGridTextCellLeftStyle}"/>
+                                <DataGridTextColumn Header="{Binding DataContext.Ui.ColOverviewValue, RelativeSource={RelativeSource AncestorType=Window}}"
+                                                    Binding="{Binding Value}"
+                                                    Width="*"
+                                                    ElementStyle="{StaticResource DataGridTextCellLeftStyle}"/>
+                            </DataGrid.Columns>
+                        </DataGrid>
+                    </Grid>
+
+                    <!-- 1: Memory DIMM Table -->
+                    <Grid Visibility="{Binding IsMemoryVisible, Converter={StaticResource BoolToVis}}">
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="*"/>
+                        </Grid.RowDefinitions>
+                        <Border Grid.Row="0" Style="{StaticResource ClassicSectionHeaderStyle}">
+                            <StackPanel Orientation="Horizontal">
+                                <Image Source="{Binding SystemBoardIcon}" Style="{StaticResource NativeIcon16Style}" Margin="0,0,6,0"/>
+                                <TextBlock Text="{Binding Ui.NavMemory}" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                            </StackPanel>
+                        </Border>
+                        <DataGrid Grid.Row="1"
+                                  Style="{StaticResource ClassicDataGridStyle}"
+                                  BorderThickness="0"
+                                  ItemsSource="{Binding MemoryDimmRows}">
+                            <DataGrid.Columns>
+                                <DataGridTextColumn Header="Slot" Binding="{Binding Slot}" Width="140" ElementStyle="{StaticResource DataGridTextCellLeftStyle}"/>
+                                <DataGridTextColumn Header="Bank" Binding="{Binding Bank}" Width="120" ElementStyle="{StaticResource DataGridTextCellLeftStyle}"/>
+                                <DataGridTextColumn Header="Manufacturer" Binding="{Binding Manufacturer}" Width="160" ElementStyle="{StaticResource DataGridTextCellLeftStyle}"/>
+                                <DataGridTextColumn Header="Part Number" Binding="{Binding PartNumber}" Width="180" ElementStyle="{StaticResource DataGridTextCellLeftStyle}"/>
+                                <DataGridTextColumn Header="Capacity" Binding="{Binding Capacity}" Width="100" ElementStyle="{StaticResource DataGridTextCellRightStyle}"/>
+                                <DataGridTextColumn Header="Speed (MHz)" Binding="{Binding SpeedMHz}" Width="100" ElementStyle="{StaticResource DataGridTextCellRightStyle}"/>
+                                <DataGridTextColumn Header="Type" Binding="{Binding MemoryType}" Width="*" ElementStyle="{StaticResource DataGridTextCellLeftStyle}"/>
+                            </DataGrid.Columns>
+                        </DataGrid>
+                    </Grid>
+
+                    <!-- 2: Runtimes & Toolchains -->
+                    <Grid Visibility="{Binding IsRuntimesVisible, Converter={StaticResource BoolToVis}}">
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="*"/>
+                        </Grid.RowDefinitions>
+                        <Border Grid.Row="0" Style="{StaticResource ClassicSectionHeaderStyle}">
+                            <StackPanel Orientation="Horizontal">
+                                <Image Source="{Binding RuntimeIcon}" Style="{StaticResource NativeIcon16Style}" Margin="0,0,6,0"/>
+                                <TextBlock Text="{Binding Ui.NavRuntimes}" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                            </StackPanel>
+                        </Border>
+                        <Border Grid.Row="1"
+                                Background="{DynamicResource CardSubtleBrush}"
+                                BorderBrush="{DynamicResource HairlineBorderBrush}"
+                                BorderThickness="0,0,0,1"
+                                Padding="6,4">
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="320"/>
+                                    <ColumnDefinition Width="Auto"/>
                                     <ColumnDefinition Width="*"/>
                                 </Grid.ColumnDefinitions>
-                                <Grid.RowDefinitions>
-                                    <RowDefinition Height="Auto"/>
-                                    <RowDefinition Height="Auto"/>
-                                    <RowDefinition Height="Auto"/>
-                                    <RowDefinition Height="Auto"/>
-                                    <RowDefinition Height="Auto"/>
-                                    <RowDefinition Height="Auto"/>
-                                    <RowDefinition Height="Auto"/>
-                                    <RowDefinition Height="Auto"/>
-                                    <RowDefinition Height="Auto"/>
-                                    <RowDefinition Height="Auto"/>
-                                </Grid.RowDefinitions>
-
-                                <TextBlock Grid.Row="0" Grid.Column="0" Text="{Binding Ui.CardHostOs}" Foreground="{DynamicResource SecondaryTextBrush}" FontWeight="SemiBold" Margin="0,3" VerticalAlignment="Top"/>
-                                <TextBox   Grid.Row="0" Grid.Column="1" Text="{Binding OverviewHostOs, Mode=OneWay}" Style="{StaticResource SelectableValueTextStyle}" Margin="0,3"/>
-
-                                <TextBlock Grid.Row="1" Grid.Column="0" Text="{Binding Ui.CardCpu}" Foreground="{DynamicResource SecondaryTextBrush}" FontWeight="SemiBold" Margin="0,3" VerticalAlignment="Top"/>
-                                <TextBox   Grid.Row="1" Grid.Column="1" Text="{Binding OverviewCpu, Mode=OneWay}" Style="{StaticResource SelectableValueTextStyle}" Margin="0,3"/>
-
-                                <TextBlock Grid.Row="2" Grid.Column="0" Text="{Binding Ui.CardGpu}" Foreground="{DynamicResource SecondaryTextBrush}" FontWeight="SemiBold" Margin="0,3" VerticalAlignment="Top"/>
-                                <TextBox   Grid.Row="2" Grid.Column="1" Text="{Binding OverviewGpu, Mode=OneWay}" Style="{StaticResource SelectableValueTextStyle}" Margin="0,3"/>
-
-                                <TextBlock Grid.Row="3" Grid.Column="0" Text="{Binding Ui.CardMemory}" Foreground="{DynamicResource SecondaryTextBrush}" FontWeight="SemiBold" Margin="0,3" VerticalAlignment="Top"/>
-                                <TextBox   Grid.Row="3" Grid.Column="1" Text="{Binding OverviewMemory, Mode=OneWay}" Style="{StaticResource SelectableValueTextStyle}" Margin="0,3"/>
-
-                                <TextBlock Grid.Row="4" Grid.Column="0" Text="{Binding Ui.CardMotherboard}" Foreground="{DynamicResource SecondaryTextBrush}" FontWeight="SemiBold" Margin="0,3" VerticalAlignment="Top"/>
-                                <TextBox   Grid.Row="4" Grid.Column="1" Text="{Binding OverviewMotherboard, Mode=OneWay}" Style="{StaticResource SelectableValueTextStyle}" Margin="0,3"/>
-
-                                <TextBlock Grid.Row="5" Grid.Column="0" Text="{Binding Ui.CardStorage}" Foreground="{DynamicResource SecondaryTextBrush}" FontWeight="SemiBold" Margin="0,3" VerticalAlignment="Top"/>
-                                <TextBox   Grid.Row="5" Grid.Column="1" Text="{Binding OverviewStorage, Mode=OneWay}" Style="{StaticResource SelectableValueTextStyle}" Margin="0,3"/>
-
-                                <TextBlock Grid.Row="6" Grid.Column="0" Text="{Binding Ui.CardDisplayAudio}" Foreground="{DynamicResource SecondaryTextBrush}" FontWeight="SemiBold" Margin="0,3" VerticalAlignment="Top"/>
-                                <TextBox   Grid.Row="6" Grid.Column="1" Text="{Binding OverviewDisplayAudio, Mode=OneWay}" Style="{StaticResource SelectableValueTextStyle}" Margin="0,3"/>
-
-                                <TextBlock Grid.Row="7" Grid.Column="0" Text="{Binding Ui.CardChipsetBt}" Foreground="{DynamicResource SecondaryTextBrush}" FontWeight="SemiBold" Margin="0,3" VerticalAlignment="Top"/>
-                                <TextBox   Grid.Row="7" Grid.Column="1" Text="{Binding OverviewChipsetBt, Mode=OneWay}" Style="{StaticResource SelectableValueTextStyle}" Margin="0,3"/>
-
-                                <TextBlock Grid.Row="8" Grid.Column="0" Text="{Binding Ui.CardNetwork}" Foreground="{DynamicResource SecondaryTextBrush}" FontWeight="SemiBold" Margin="0,3" VerticalAlignment="Top"/>
-                                <TextBox   Grid.Row="8" Grid.Column="1" Text="{Binding OverviewNetwork, Mode=OneWay}" Style="{StaticResource SelectableValueTextStyle}" Margin="0,3"/>
-
-                                <TextBlock Grid.Row="9" Grid.Column="0" Text="{Binding Ui.CardPowerSecurity}" Foreground="{DynamicResource SecondaryTextBrush}" FontWeight="SemiBold" Margin="0,3" VerticalAlignment="Top"/>
-                                <TextBox   Grid.Row="9" Grid.Column="1" Text="{Binding OverviewPowerSecurity, Mode=OneWay}" Style="{StaticResource SelectableValueTextStyle}" Margin="0,3"/>
+                                <TextBox x:Name="RuntimeSearchTextBox"
+                                         Grid.Column="0"
+                                         Style="{StaticResource ClassicTextBoxStyle}"
+                                         Text="{Binding RuntimeSearchText, UpdateSourceTrigger=PropertyChanged}"
+                                         KeyDown="OnRuntimeSearchKeyDown"
+                                         ToolTip="{Binding Ui.RuntimesSearchPlaceholder}"/>
+                                <Button Grid.Column="1"
+                                        Style="{StaticResource ClassicMiniButtonStyle}"
+                                        Content="{Binding Ui.ClearSearchBtn}"
+                                        Click="OnClearRuntimeSearchClick"
+                                        IsEnabled="{Binding HasRuntimeSearchText}"
+                                        Margin="6,0,0,0"/>
+                                <TextBlock Grid.Column="2"
+                                           Text="{Binding RuntimeInventoryNote}"
+                                           Foreground="{DynamicResource SecondaryTextBrush}"
+                                           HorizontalAlignment="Right"
+                                           VerticalAlignment="Center"/>
                             </Grid>
-                        </GroupBox>
-                    </ScrollViewer>
-                </Grid>
-            </TabItem>
+                        </Border>
+                        <DataGrid Grid.Row="2"
+                                  Style="{StaticResource ClassicDataGridStyle}"
+                                  BorderThickness="0"
+                                  ItemsSource="{Binding FilteredRuntimes}">
+                            <DataGrid.Columns>
+                                <DataGridTextColumn Header="Category" Binding="{Binding Category}" Width="140" ElementStyle="{StaticResource DataGridTextCellLeftStyle}"/>
+                                <DataGridTextColumn Header="Name" Binding="{Binding Name}" Width="240" ElementStyle="{StaticResource DataGridTextCellLeftStyle}"/>
+                                <DataGridTextColumn Header="Version" Binding="{Binding Version}" Width="120" ElementStyle="{StaticResource DataGridTextCellLeftStyle}"/>
+                                <DataGridTextColumn Header="Arch" Binding="{Binding Architecture}" Width="75" ElementStyle="{StaticResource DataGridTextCellLeftStyle}"/>
+                                <DataGridTextColumn Header="Install / Update Date" Binding="{Binding InstallOrUpdateDate}" Width="130" ElementStyle="{StaticResource DataGridTextCellLeftStyle}"/>
+                                <DataGridTextColumn Header="Date Source" Binding="{Binding DateSource}" Width="150" ElementStyle="{StaticResource DataGridTextCellLeftStyle}"/>
+                                <DataGridTextColumn Header="Install Location" Binding="{Binding InstallLocation}" Width="240" ElementStyle="{StaticResource DataGridTextCellLeftStyle}"/>
+                                <DataGridTextColumn Header="Data Source" Binding="{Binding DataSource}" Width="170" ElementStyle="{StaticResource DataGridTextCellLeftStyle}"/>
+                            </DataGrid.Columns>
+                        </DataGrid>
+                    </Grid>
 
-            <!-- ==================== TAB 2: DIAGNOSTICS CENTER ==================== -->
-            <TabItem AutomationProperties.Name="{Binding Ui.NavDiagnostics}">
-                <TabItem.Header>
-                    <StackPanel Orientation="Horizontal">
-                        <Image Source="{x:Static helpers:NativeSystemIconProvider.TabDiagnosticsIcon}" Style="{StaticResource NativeIcon16Style}" Margin="0,0,5,0"/>
-                        <TextBlock Text="{Binding Ui.NavDiagnostics}" VerticalAlignment="Center"/>
-                    </StackPanel>
-                </TabItem.Header>
-                <Grid Margin="2">
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="275"/>
-                        <ColumnDefinition Width="6"/>
-                        <ColumnDefinition Width="*"/>
-                    </Grid.ColumnDefinitions>
+                    <!-- 3: Diagnostics Scan Center -->
+                    <Grid Visibility="{Binding IsDiagnosticsVisible, Converter={StaticResource BoolToVis}}">
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="*"/>
+                        </Grid.RowDefinitions>
 
-                    <!-- Left: Fixed 275px 15-Chapter Clean Module Scope (no [ChXX] brackets, no E0x prefixes) -->
-                    <GroupBox Grid.Column="0" Header="{Binding ModuleScopeHeaderText}" Padding="6">
-                        <DockPanel LastChildFill="True">
-                            <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="0,0,0,6">
-                                <Button Style="{StaticResource ClassicMiniButtonStyle}" AutomationProperties.Name="{Binding Ui.DiagSelectAllBtn}"
-                                        IsEnabled="{Binding CanStart}" Click="OnSelectAllModulesClick" Margin="0,0,6,0">
-                                    <StackPanel Orientation="Horizontal">
-                                        <Image Source="{x:Static helpers:NativeSystemIconProvider.SelectAllIcon}" Style="{StaticResource NativeIcon16Style}" Margin="0,0,5,0"/>
-                                        <TextBlock Text="{Binding Ui.DiagSelectAllBtn}" VerticalAlignment="Center"/>
-                                    </StackPanel>
-                                </Button>
-                                <Button Style="{StaticResource ClassicMiniButtonStyle}" AutomationProperties.Name="{Binding Ui.DiagClearAllBtn}"
-                                        IsEnabled="{Binding CanStart}" Click="OnClearAllModulesClick">
-                                    <StackPanel Orientation="Horizontal">
-                                        <Image Source="{x:Static helpers:NativeSystemIconProvider.ClearAllIcon}" Style="{StaticResource NativeIcon16Style}" Margin="0,0,5,0"/>
-                                        <TextBlock Text="{Binding Ui.DiagClearAllBtn}" VerticalAlignment="Center"/>
-                                    </StackPanel>
-                                </Button>
+                        <Border Grid.Row="0" Style="{StaticResource ClassicSectionHeaderStyle}">
+                            <StackPanel Orientation="Horizontal">
+                                <Image Source="{Binding TabDiagnosticsIcon}" Style="{StaticResource NativeIcon16Style}" Margin="0,0,6,0"/>
+                                <TextBlock Text="{Binding Ui.NavDiagnostics}" FontWeight="SemiBold" VerticalAlignment="Center"/>
                             </StackPanel>
+                        </Border>
 
-                            <ScrollViewer VerticalScrollBarVisibility="Auto">
-                                <ItemsControl ItemsSource="{Binding Modules}">
-                                    <ItemsControl.ItemTemplate>
-                                        <DataTemplate>
-                                            <CheckBox IsChecked="{Binding IsSelected}" ToolTip="{Binding TooltipText}"
-                                                      AutomationProperties.Name="{Binding DisplayLabel}" Margin="0,2.5">
-                                                <TextBlock Text="{Binding DisplayLabel}" TextTrimming="CharacterEllipsis"/>
-                                            </CheckBox>
-                                        </DataTemplate>
-                                    </ItemsControl.ItemTemplate>
-                                </ItemsControl>
-                            </ScrollViewer>
-                        </DockPanel>
-                    </GroupBox>
+                        <Grid Grid.Row="1">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="260" MinWidth="200" MaxWidth="360"/>
+                                <ColumnDefinition Width="4"/>
+                                <ColumnDefinition Width="*"/>
+                            </Grid.ColumnDefinitions>
 
-                    <!-- Right: Full Module 8-State Execution Details DataGrid + Compact Error/Detail Inspector -->
-                    <GroupBox Grid.Column="2" Header="{Binding Ui.ModuleStatusTableTitle}" Padding="6">
-                        <Grid>
-                            <Grid.RowDefinitions>
-                                <RowDefinition Height="*"/>
-                                <RowDefinition Height="Auto"/>
-                            </Grid.RowDefinitions>
-
-                            <DataGrid Grid.Row="0" Style="{StaticResource ClassicDataGridStyle}"
-                                      ItemsSource="{Binding ModuleStatusRows}"
-                                      SelectedItem="{Binding SelectedModuleRow}"
-                                      MouseDoubleClick="OnDiagnosticsRowDoubleClick">
-                                <DataGrid.ContextMenu>
-                                    <ContextMenu>
-                                        <MenuItem Header="{Binding Data.Ui.ViewDetailsMenu, Source={StaticResource VmProxy}}" Click="OnDiagnosticsViewDetailsClick"/>
-                                        <MenuItem Header="{Binding Data.Ui.CopyRowMenu, Source={StaticResource VmProxy}}" Click="OnDiagnosticsCopyRowClick"/>
-                                    </ContextMenu>
-                                </DataGrid.ContextMenu>
-                                <DataGrid.Columns>
-                                    <DataGridTextColumn Header="{Binding Data.Ui.ColChapter, Source={StaticResource VmProxy}}"
-                                                        Binding="{Binding ChapterLabel, Mode=OneWay}" Width="54" MinWidth="48"
-                                                        ElementStyle="{StaticResource DataGridTextCellLeftStyle}"/>
-                                    <DataGridTextColumn Header="{Binding Data.Ui.ColModuleName, Source={StaticResource VmProxy}}"
-                                                        Binding="{Binding ModuleName, Mode=OneWay}" Width="2*" MinWidth="190"
-                                                        ElementStyle="{StaticResource DataGridTextCellLeftStyle}"/>
-                                    <DataGridTextColumn Header="{Binding Data.Ui.ColStatus, Source={StaticResource VmProxy}}"
-                                                        Binding="{Binding StatusText, Mode=OneWay}" Width="135" MinWidth="105"
-                                                        ElementStyle="{StaticResource DataGridStatusCellStyle}"/>
-                                    <DataGridTextColumn Header="{Binding Data.Ui.ColDuration, Source={StaticResource VmProxy}}"
-                                                        Binding="{Binding DurationText, Mode=OneWay}" Width="72" MinWidth="62"
-                                                        ElementStyle="{StaticResource DataGridTextCellRightStyle}"/>
-                                    <DataGridTextColumn Header="{Binding Data.Ui.ColErrors, Source={StaticResource VmProxy}}"
-                                                        Binding="{Binding ErrorCount, Mode=OneWay}" Width="58" MinWidth="50"
-                                                        ElementStyle="{StaticResource DataGridTextCellRightStyle}"/>
-                                    <DataGridTextColumn Header="{Binding Data.Ui.ColSource, Source={StaticResource VmProxy}}"
-                                                        Binding="{Binding DataSource, Mode=OneWay}" Width="1.3*" MinWidth="140"
-                                                        ElementStyle="{StaticResource DataGridTextCellLeftStyle}"/>
-                                </DataGrid.Columns>
-                            </DataGrid>
-
-                            <Border Grid.Row="1" Background="{DynamicResource CardSubtleBrush}" BorderBrush="{DynamicResource HairlineBorderBrush}"
-                                    BorderThickness="1" CornerRadius="2" Padding="7,4" Margin="0,6,0,0">
-                                <DockPanel LastChildFill="True">
-                                    <Button DockPanel.Dock="Right" Style="{StaticResource ClassicMiniButtonStyle}"
-                                            Content="{Binding Ui.ViewDetailsMenu}"
-                                            IsEnabled="{Binding HasSelectedModuleRow}"
-                                            Click="OnDiagnosticsViewDetailsClick" Margin="6,0,0,0"/>
-                                    <TextBox Text="{Binding SelectedModuleDetailLine, Mode=OneWay}"
-                                             Style="{StaticResource SelectableValueTextStyle}"
-                                             Foreground="{DynamicResource SecondaryTextBrush}"
-                                             TextWrapping="NoWrap" VerticalAlignment="Center"/>
-                                </DockPanel>
-                            </Border>
-                        </Grid>
-                    </GroupBox>
-                </Grid>
-            </TabItem>
-
-            <!-- ==================== TAB 3: DEVICE INVENTORY (NATIVE DEVICE MANAGER ICONS + H-SCROLL + AIDA64 PROPERTIES) ==================== -->
-            <TabItem AutomationProperties.Name="{Binding Ui.NavDevices}">
-                <TabItem.Header>
-                    <StackPanel Orientation="Horizontal">
-                        <Image Source="{x:Static helpers:NativeSystemIconProvider.TabDevicesIcon}" Style="{StaticResource NativeIcon16Style}" Margin="0,0,5,0"/>
-                        <TextBlock Text="{Binding Ui.NavDevices}" VerticalAlignment="Center"/>
-                    </StackPanel>
-                </TabItem.Header>
-                <Grid Margin="2">
-                    <Grid.RowDefinitions>
-                        <RowDefinition Height="Auto"/>
-                        <RowDefinition Height="*"/>
-                        <RowDefinition Height="Auto"/>
-                    </Grid.RowDefinitions>
-
-                    <!-- Single-row search + clear + filter + count -->
-                    <DockPanel Grid.Row="0" Margin="0,0,0,6" LastChildFill="True">
-                        <TextBox DockPanel.Dock="Left" Style="{StaticResource ClassicTextBoxStyle}" Width="280" Height="26" Margin="0,0,4,0"
-                                 Tag="{Binding Ui.DevicesSearchPlaceholder}"
-                                 AutomationProperties.Name="{Binding Ui.DevicesSearchPlaceholder}"
-                                 Text="{Binding DeviceSearchText, UpdateSourceTrigger=PropertyChanged}"
-                                 KeyDown="OnDeviceSearchKeyDown"
-                                 ToolTip="{Binding Ui.DevicesSearchTooltip}"/>
-                        <Button DockPanel.Dock="Left" Style="{StaticResource ClassicMiniButtonStyle}" Height="26" Margin="0,0,6,0"
-                                Content="{Binding Ui.ClearSearchBtn}" Click="OnClearDeviceSearchClick"
-                                Visibility="{Binding HasDeviceSearchText, Converter={StaticResource BoolToVis}}"/>
-                        <ComboBox DockPanel.Dock="Left" Width="135" Height="26" VerticalContentAlignment="Center"
-                                  ItemsSource="{Binding DeviceFilterOptions}"
-                                  DisplayMemberPath="Display"
-                                  SelectedValuePath="Value"
-                                  SelectedValue="{Binding DeviceFilterMode}"/>
-                        <TextBlock Text="{Binding DeviceInventoryNote}" Foreground="{DynamicResource SecondaryTextBrush}"
-                                   VerticalAlignment="Center" Margin="10,0,0,0" TextTrimming="CharacterEllipsis"
-                                   ToolTip="{Binding DeviceInventoryNote}"/>
-                    </DockPanel>
-
-                    <!-- Main PnP Device Table with real 16x16 SetupAPI class icons and active horizontal scrolling -->
-                    <DataGrid x:Name="DevicesDataGrid" Grid.Row="1" Style="{StaticResource ClassicDataGridStyle}"
-                              ItemsSource="{Binding FilteredDevices}"
-                              SelectedItem="{Binding SelectedDeviceRow}"
-                              MouseDoubleClick="OnDeviceRowDoubleClick">
-                        <DataGrid.ContextMenu>
-                            <ContextMenu>
-                                <MenuItem Header="{Binding Data.Ui.CopyDeviceNameMenu, Source={StaticResource VmProxy}}" Click="OnCopyDeviceNameClick"/>
-                                <MenuItem Header="{Binding Data.Ui.CopyDeviceHardwareMenu, Source={StaticResource VmProxy}}" Click="OnCopyDeviceHardwareIdClick"/>
-                                <MenuItem Header="{Binding Data.Ui.CopyDeviceRowMenu, Source={StaticResource VmProxy}}" Click="OnCopyDeviceRowClick"/>
-                            </ContextMenu>
-                        </DataGrid.ContextMenu>
-                        <DataGrid.Columns>
-                            <DataGridTemplateColumn Header="{Binding Data.Ui.ColDevName, Source={StaticResource VmProxy}}"
-                                                    SortMemberPath="Name" Width="2.2*" MinWidth="360">
-                                <DataGridTemplateColumn.CellTemplate>
-                                    <DataTemplate>
-                                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="6,0">
-                                            <Image Source="{Binding ClassIcon, Mode=OneWay}" Style="{StaticResource NativeIcon16Style}" Margin="0,0,5,0"/>
-                                            <TextBlock Text="{Binding Name, Mode=OneWay}" VerticalAlignment="Center"
-                                                       TextTrimming="CharacterEllipsis" ToolTip="{Binding Name, Mode=OneWay}"/>
-                                        </StackPanel>
-                                    </DataTemplate>
-                                </DataGridTemplateColumn.CellTemplate>
-                            </DataGridTemplateColumn>
-                            <DataGridTextColumn Header="{Binding Data.Ui.ColDevCategory, Source={StaticResource VmProxy}}"
-                                                Binding="{Binding Category, Mode=OneWay}" Width="100" MinWidth="100"
-                                                ElementStyle="{StaticResource DataGridTextCellLeftStyle}"/>
-                            <DataGridTextColumn Header="{Binding Data.Ui.ColDevStatus, Source={StaticResource VmProxy}}"
-                                                Binding="{Binding StatusText, Mode=OneWay}" Width="95" MinWidth="95"
-                                                ElementStyle="{StaticResource DataGridStatusCellStyle}"/>
-                            <DataGridTextColumn Header="{Binding Data.Ui.ColDevManufacturer, Source={StaticResource VmProxy}}"
-                                                Binding="{Binding Manufacturer, Mode=OneWay}" Width="160" MinWidth="160"
-                                                ElementStyle="{StaticResource DataGridTextCellLeftStyle}"/>
-                            <DataGridTextColumn Header="{Binding Data.Ui.ColDevDriver, Source={StaticResource VmProxy}}"
-                                                Binding="{Binding DriverSummary, Mode=OneWay}" Width="1.5*" MinWidth="320"
-                                                ElementStyle="{StaticResource DataGridTextCellLeftStyle}"/>
-                            <DataGridTextColumn Header="{Binding Data.Ui.ColDevErrorCode, Source={StaticResource VmProxy}}"
-                                                Binding="{Binding ErrorCodeText, Mode=OneWay}" Width="64" MinWidth="64"
-                                                ElementStyle="{StaticResource DataGridTextCellLeftStyle}"/>
-                            <DataGridTextColumn Header="{Binding Data.Ui.ColDevSource, Source={StaticResource VmProxy}}"
-                                                Binding="{Binding DataSource, Mode=OneWay}" Width="110" MinWidth="110"
-                                                ElementStyle="{StaticResource DataGridTextCellLeftStyle}"/>
-                        </DataGrid.Columns>
-                    </DataGrid>
-
-                    <!-- Compact AIDA64-style Bottom Selected Device Properties Inspector -->
-                    <GroupBox Grid.Row="2" Header="{Binding Ui.DevPropTitle}" Padding="7,4" Margin="0,6,0,0">
-                        <Grid>
-                            <TextBlock Text="{Binding Ui.DevPropEmptyHint}" Foreground="{DynamicResource SecondaryTextBrush}"
-                                       TextTrimming="CharacterEllipsis" Margin="0,2"
-                                       Visibility="{Binding ShowSelectedDeviceEmptyHint, Converter={StaticResource BoolToVis}}"/>
-
-                            <Grid Visibility="{Binding HasSelectedDevice, Converter={StaticResource BoolToVis}}">
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="96"/>
-                                    <ColumnDefinition Width="1.15*"/>
-                                    <ColumnDefinition Width="86"/>
-                                    <ColumnDefinition Width="1*"/>
-                                </Grid.ColumnDefinitions>
+                            <!-- Left Module Checklist -->
+                            <Grid Grid.Column="0">
                                 <Grid.RowDefinitions>
                                     <RowDefinition Height="Auto"/>
+                                    <RowDefinition Height="*"/>
+                                </Grid.RowDefinitions>
+                                <Border Grid.Row="0"
+                                        Background="{DynamicResource CardSubtleBrush}"
+                                        BorderBrush="{DynamicResource HairlineBorderBrush}"
+                                        BorderThickness="0,0,0,1"
+                                        Padding="6,4">
+                                    <Grid>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*"/>
+                                            <ColumnDefinition Width="Auto"/>
+                                        </Grid.ColumnDefinitions>
+                                        <TextBlock Grid.Column="0" Text="{Binding ModuleScopeHeaderText}" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                                        <StackPanel Grid.Column="1" Orientation="Horizontal">
+                                            <Button Style="{StaticResource ClassicMiniButtonStyle}" Content="{Binding Ui.DiagSelectAllBtn}" Click="OnSelectAllModulesClick" Margin="0,0,4,0"/>
+                                            <Button Style="{StaticResource ClassicMiniButtonStyle}" Content="{Binding Ui.DiagClearAllBtn}" Click="OnClearAllModulesClick"/>
+                                        </StackPanel>
+                                    </Grid>
+                                </Border>
+                                <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" Padding="6,4">
+                                    <ItemsControl ItemsSource="{Binding Modules}">
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate>
+                                                <CheckBox IsChecked="{Binding IsSelected, Mode=TwoWay}"
+                                                          Content="{Binding DisplayName}"
+                                                          Margin="0,2"
+                                                          FontSize="12"/>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                </ScrollViewer>
+                            </Grid>
+
+                            <GridSplitter Grid.Column="1" Width="4" HorizontalAlignment="Stretch" Background="{DynamicResource AppCanvasBrush}"/>
+
+                            <!-- Right Execution Grid + Selected Detail Bar -->
+                            <Grid Grid.Column="2">
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="*"/>
                                     <RowDefinition Height="Auto"/>
                                 </Grid.RowDefinitions>
 
-                                <TextBlock Grid.Row="0" Grid.Column="0" Text="{Binding Ui.DevPropInstanceId}" Foreground="{DynamicResource SecondaryTextBrush}" FontWeight="SemiBold" Margin="0,2,6,2"/>
-                                <TextBox   Grid.Row="0" Grid.Column="1" Text="{Binding SelectedDeviceRow.DeviceInstanceId, Mode=OneWay}" Style="{StaticResource SelectableValueTextStyle}" TextWrapping="NoWrap" Margin="0,2,12,2"/>
+                                <DataGrid x:Name="ModuleStatusDataGrid"
+                                          Grid.Row="0"
+                                          Style="{StaticResource ClassicDataGridStyle}"
+                                          BorderThickness="1,0,0,0"
+                                          ItemsSource="{Binding ModuleStatusRows}"
+                                          SelectedItem="{Binding SelectedModuleRow, Mode=TwoWay}"
+                                          MouseDoubleClick="OnDiagnosticsRowDoubleClick">
+                                    <DataGrid.ContextMenu>
+                                        <ContextMenu>
+                                            <MenuItem Header="{Binding Ui.ViewDetailsMenu}" Click="OnDiagnosticsViewDetailsClick"/>
+                                            <MenuItem Header="{Binding Ui.CopyRowMenu}" Click="OnDiagnosticsCopyRowClick"/>
+                                        </ContextMenu>
+                                    </DataGrid.ContextMenu>
+                                    <DataGrid.Columns>
+                                        <DataGridTextColumn Header="{Binding DataContext.Ui.ColChapter, RelativeSource={RelativeSource AncestorType=Window}}"
+                                                            Binding="{Binding ChapterLabel}" Width="62" ElementStyle="{StaticResource DataGridTextCellLeftStyle}"/>
+                                        <DataGridTextColumn Header="{Binding DataContext.Ui.ColModuleName, RelativeSource={RelativeSource AncestorType=Window}}"
+                                                            Binding="{Binding ModuleName}" Width="240" ElementStyle="{StaticResource DataGridTextCellLeftStyle}"/>
+                                        <DataGridTextColumn Header="{Binding DataContext.Ui.ColStatus, RelativeSource={RelativeSource AncestorType=Window}}"
+                                                            Binding="{Binding StatusText}" Width="90" ElementStyle="{StaticResource DataGridStatusCellStyle}"/>
+                                        <DataGridTextColumn Header="{Binding DataContext.Ui.ColDuration, RelativeSource={RelativeSource AncestorType=Window}}"
+                                                            Binding="{Binding DurationText}" Width="78" ElementStyle="{StaticResource DataGridTextCellRightStyle}"/>
+                                        <DataGridTextColumn Header="{Binding DataContext.Ui.ColErrors, RelativeSource={RelativeSource AncestorType=Window}}"
+                                                            Binding="{Binding ErrorCount}" Width="64" ElementStyle="{StaticResource DataGridTextCellRightStyle}"/>
+                                        <DataGridTextColumn Header="{Binding DataContext.Ui.ColSource, RelativeSource={RelativeSource AncestorType=Window}}"
+                                                            Binding="{Binding DataSource}" Width="*" ElementStyle="{StaticResource DataGridTextCellLeftStyle}"/>
+                                    </DataGrid.Columns>
+                                </DataGrid>
 
-                                <TextBlock Grid.Row="0" Grid.Column="2" Text="{Binding Ui.DevPropDriverDetail}" Foreground="{DynamicResource SecondaryTextBrush}" FontWeight="SemiBold" Margin="0,2,6,2"/>
-                                <TextBox   Grid.Row="0" Grid.Column="3" Text="{Binding SelectedDeviceRow.DriverDetailSummary, Mode=OneWay}" Style="{StaticResource SelectableValueTextStyle}" TextWrapping="NoWrap" Margin="0,2"/>
-
-                                <TextBlock Grid.Row="1" Grid.Column="0" Text="{Binding Ui.DevPropHardwareId}" Foreground="{DynamicResource SecondaryTextBrush}" FontWeight="SemiBold" Margin="0,2,6,2"/>
-                                <TextBox   Grid.Row="1" Grid.Column="1" Text="{Binding SelectedDeviceRow.HardwareIdSummary, Mode=OneWay}" Style="{StaticResource SelectableValueTextStyle}" TextWrapping="NoWrap" Margin="0,2,12,2"/>
-
-                                <TextBlock Grid.Row="1" Grid.Column="2" Text="{Binding Ui.DevPropClassService}" Foreground="{DynamicResource SecondaryTextBrush}" FontWeight="SemiBold" Margin="0,2,6,2"/>
-                                <TextBox   Grid.Row="1" Grid.Column="3" Text="{Binding SelectedDeviceRow.ClassAndServiceSummary, Mode=OneWay}" Style="{StaticResource SelectableValueTextStyle}" TextWrapping="NoWrap" Margin="0,2"/>
+                                <Border Grid.Row="1"
+                                        Background="{DynamicResource CardSubtleBrush}"
+                                        BorderBrush="{DynamicResource HairlineBorderBrush}"
+                                        BorderThickness="1,1,0,0"
+                                        Padding="8,5">
+                                    <Grid>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*"/>
+                                            <ColumnDefinition Width="Auto"/>
+                                        </Grid.ColumnDefinitions>
+                                        <TextBlock Grid.Column="0"
+                                                   Text="{Binding SelectedModuleDetailLine}"
+                                                   TextTrimming="CharacterEllipsis"
+                                                   VerticalAlignment="Center"/>
+                                        <Button Grid.Column="1"
+                                                Style="{StaticResource ClassicMiniButtonStyle}"
+                                                Content="{Binding Ui.ViewDetailsMenu}"
+                                                Click="OnDiagnosticsViewDetailsClick"
+                                                IsEnabled="{Binding HasSelectedModuleRow}"
+                                                Margin="8,0,0,0"/>
+                                    </Grid>
+                                </Border>
                             </Grid>
                         </Grid>
-                    </GroupBox>
-                </Grid>
-            </TabItem>
+                    </Grid>
 
-            <!-- ==================== TAB 4: REPORT CENTER ==================== -->
-            <TabItem AutomationProperties.Name="{Binding Ui.NavReports}">
-                <TabItem.Header>
-                    <StackPanel Orientation="Horizontal">
-                        <Image Source="{x:Static helpers:NativeSystemIconProvider.TabReportsIcon}" Style="{StaticResource NativeIcon16Style}" Margin="0,0,5,0"/>
-                        <TextBlock Text="{Binding Ui.NavReports}" VerticalAlignment="Center"/>
-                    </StackPanel>
-                </TabItem.Header>
-                <ScrollViewer Margin="2" VerticalScrollBarVisibility="Auto">
-                    <StackPanel>
-                        <GroupBox Header="{Binding Ui.RawReportCardTitle}" Padding="8" Margin="0,0,0,8">
-                            <StackPanel>
-                                <Grid Margin="0,0,0,8">
+                    <!-- 4: PnP Device Manager -->
+                    <Grid Visibility="{Binding IsDevicesVisible, Converter={StaticResource BoolToVis}}">
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="*"/>
+                            <RowDefinition Height="4"/>
+                            <RowDefinition Height="130"/>
+                        </Grid.RowDefinitions>
+
+                        <Border Grid.Row="0" Style="{StaticResource ClassicSectionHeaderStyle}">
+                            <StackPanel Orientation="Horizontal">
+                                <Image Source="{Binding TabDevicesIcon}" Style="{StaticResource NativeIcon16Style}" Margin="0,0,6,0"/>
+                                <TextBlock Text="{Binding Ui.NavDevices}" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                            </StackPanel>
+                        </Border>
+
+                        <Border Grid.Row="1"
+                                Background="{DynamicResource CardSubtleBrush}"
+                                BorderBrush="{DynamicResource HairlineBorderBrush}"
+                                BorderThickness="0,0,0,1"
+                                Padding="6,4">
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="280"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                    <ColumnDefinition Width="150"/>
+                                    <ColumnDefinition Width="*"/>
+                                </Grid.ColumnDefinitions>
+                                <TextBox x:Name="DeviceSearchTextBox"
+                                         Grid.Column="0"
+                                         Style="{StaticResource ClassicTextBoxStyle}"
+                                         Text="{Binding DeviceSearchText, UpdateSourceTrigger=PropertyChanged}"
+                                         KeyDown="OnDeviceSearchKeyDown"
+                                         ToolTip="{Binding Ui.DevicesSearchTooltip}"/>
+                                <Button Grid.Column="1"
+                                        Style="{StaticResource ClassicMiniButtonStyle}"
+                                        Content="{Binding Ui.ClearSearchBtn}"
+                                        Click="OnClearDeviceSearchClick"
+                                        IsEnabled="{Binding HasDeviceSearchText}"
+                                        Margin="6,0"/>
+                                <ComboBox Grid.Column="2"
+                                          ItemsSource="{Binding DeviceFilterOptions}"
+                                          SelectedItem="{Binding DeviceFilterMode, Mode=TwoWay}"
+                                          Height="22"
+                                          FontSize="12"/>
+                                <TextBlock Grid.Column="3"
+                                           Text="{Binding DeviceInventoryNote}"
+                                           Foreground="{DynamicResource SecondaryTextBrush}"
+                                           HorizontalAlignment="Right"
+                                           VerticalAlignment="Center"/>
+                            </Grid>
+                        </Border>
+
+                        <DataGrid x:Name="DevicesDataGrid"
+                                  Grid.Row="2"
+                                  Style="{StaticResource ClassicDataGridStyle}"
+                                  BorderThickness="0"
+                                  ItemsSource="{Binding FilteredDevices}"
+                                  SelectedItem="{Binding SelectedDeviceRow, Mode=TwoWay}"
+                                  MouseDoubleClick="OnDeviceRowDoubleClick">
+                            <DataGrid.ContextMenu>
+                                <ContextMenu>
+                                    <MenuItem Header="{Binding Ui.CopyDeviceNameMenu}" Click="OnCopyDeviceNameClick"/>
+                                    <MenuItem Header="{Binding Ui.CopyDeviceHardwareMenu}" Click="OnCopyDeviceHardwareIdClick"/>
+                                    <MenuItem Header="{Binding Ui.CopyDeviceRowMenu}" Click="OnCopyDeviceRowClick"/>
+                                </ContextMenu>
+                            </DataGrid.ContextMenu>
+                            <DataGrid.Columns>
+                                <DataGridTemplateColumn Width="26" CanUserResize="False">
+                                    <DataGridTemplateColumn.CellTemplate>
+                                        <DataTemplate>
+                                            <Image Source="{Binding ClassIcon}" Style="{StaticResource NativeIcon16Style}" HorizontalAlignment="Center"/>
+                                        </DataTemplate>
+                                    </DataGridTemplateColumn.CellTemplate>
+                                </DataGridTemplateColumn>
+                                <DataGridTextColumn Header="{Binding DataContext.Ui.ColDevName, RelativeSource={RelativeSource AncestorType=Window}}"
+                                                    Binding="{Binding Name}" Width="240" ElementStyle="{StaticResource DataGridTextCellLeftStyle}"/>
+                                <DataGridTextColumn Header="{Binding DataContext.Ui.ColDevCategory, RelativeSource={RelativeSource AncestorType=Window}}"
+                                                    Binding="{Binding Category}" Width="130" ElementStyle="{StaticResource DataGridTextCellLeftStyle}"/>
+                                <DataGridTextColumn Header="{Binding DataContext.Ui.ColDevStatus, RelativeSource={RelativeSource AncestorType=Window}}"
+                                                    Binding="{Binding StatusText}" Width="90" ElementStyle="{StaticResource DataGridStatusCellStyle}"/>
+                                <DataGridTextColumn Header="{Binding DataContext.Ui.ColDevManufacturer, RelativeSource={RelativeSource AncestorType=Window}}"
+                                                    Binding="{Binding Manufacturer}" Width="160" ElementStyle="{StaticResource DataGridTextCellLeftStyle}"/>
+                                <DataGridTextColumn Header="{Binding DataContext.Ui.ColDevDriver, RelativeSource={RelativeSource AncestorType=Window}}"
+                                                    Binding="{Binding DriverSummary}" Width="220" ElementStyle="{StaticResource DataGridTextCellLeftStyle}"/>
+                                <DataGridTextColumn Header="{Binding DataContext.Ui.ColDevErrorCode, RelativeSource={RelativeSource AncestorType=Window}}"
+                                                    Binding="{Binding ErrorCodeText}" Width="90" ElementStyle="{StaticResource DataGridTextCellRightStyle}"/>
+                                <DataGridTextColumn Header="{Binding DataContext.Ui.ColDevSource, RelativeSource={RelativeSource AncestorType=Window}}"
+                                                    Binding="{Binding DataSource}" Width="180" ElementStyle="{StaticResource DataGridTextCellLeftStyle}"/>
+                            </DataGrid.Columns>
+                        </DataGrid>
+
+                        <GridSplitter Grid.Row="3" Height="4" HorizontalAlignment="Stretch" Background="{DynamicResource AppCanvasBrush}"/>
+
+                        <Border Grid.Row="4"
+                                Background="{DynamicResource CardSubtleBrush}"
+                                BorderBrush="{DynamicResource HairlineBorderBrush}"
+                                BorderThickness="0,1,0,0"
+                                Padding="8,6">
+                            <Grid>
+                                <TextBlock Text="{Binding Ui.DevPropEmptyHint}"
+                                           Foreground="{DynamicResource SecondaryTextBrush}"
+                                           Visibility="{Binding ShowSelectedDeviceEmptyHint, Converter={StaticResource BoolToVis}}"/>
+                                <Grid Visibility="{Binding HasSelectedDevice, Converter={StaticResource BoolToVis}}">
                                     <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="115"/>
+                                        <ColumnDefinition Width="150"/>
                                         <ColumnDefinition Width="*"/>
                                     </Grid.ColumnDefinitions>
                                     <Grid.RowDefinitions>
@@ -561,273 +709,372 @@
                                         <RowDefinition Height="Auto"/>
                                         <RowDefinition Height="Auto"/>
                                     </Grid.RowDefinitions>
-
-                                    <TextBlock Grid.Row="0" Grid.Column="0" Text="{Binding Ui.LabelFileName}" Foreground="{DynamicResource SecondaryTextBrush}" FontWeight="SemiBold" Margin="0,2"/>
-                                    <TextBox   Grid.Row="0" Grid.Column="1" Text="{Binding LastRawFileName, Mode=OneWay}" Style="{StaticResource SelectableValueTextStyle}" Foreground="{DynamicResource AccentBrush}" FontWeight="SemiBold" Margin="0,2"/>
-
-                                    <TextBlock Grid.Row="1" Grid.Column="0" Text="{Binding Ui.LabelSummary}" Foreground="{DynamicResource SecondaryTextBrush}" FontWeight="SemiBold" Margin="0,2"/>
-                                    <TextBox   Grid.Row="1" Grid.Column="1" Text="{Binding LastRawMeta, Mode=OneWay}" Style="{StaticResource SelectableValueTextStyle}" Margin="0,2"/>
-
-                                    <TextBlock Grid.Row="2" Grid.Column="0" Text="{Binding Ui.LabelSha256}" Foreground="{DynamicResource SecondaryTextBrush}" FontWeight="SemiBold" Margin="0,2"/>
-                                    <TextBox   Grid.Row="2" Grid.Column="1" Text="{Binding LastRawSha256Short, Mode=OneWay}" Style="{StaticResource SelectableValueTextStyle}" Margin="0,2"/>
-
-                                    <TextBlock Grid.Row="3" Grid.Column="0" Text="{Binding Ui.LabelSavedPath}" Foreground="{DynamicResource SecondaryTextBrush}" FontWeight="SemiBold" Margin="0,2"/>
-                                    <TextBox   Grid.Row="3" Grid.Column="1" Text="{Binding LastSavedPath, Mode=OneWay}" Style="{StaticResource SelectableValueTextStyle}" Margin="0,2"/>
+                                    <TextBlock Grid.Row="0" Grid.Column="0" Text="{Binding Ui.DevPropInstanceId}" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,2"/>
+                                    <TextBox Grid.Row="0" Grid.Column="1" Style="{StaticResource SelectableValueTextStyle}" Text="{Binding SelectedDeviceRow.DeviceInstanceId, Mode=OneWay}" Margin="0,2"/>
+                                    <TextBlock Grid.Row="1" Grid.Column="0" Text="{Binding Ui.DevPropHardwareId}" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,2"/>
+                                    <TextBox Grid.Row="1" Grid.Column="1" Style="{StaticResource SelectableValueTextStyle}" Text="{Binding SelectedDeviceRow.HardwareIdSummary, Mode=OneWay}" Margin="0,2"/>
+                                    <TextBlock Grid.Row="2" Grid.Column="0" Text="{Binding Ui.DevPropDriverDetail}" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,2"/>
+                                    <TextBox Grid.Row="2" Grid.Column="1" Style="{StaticResource SelectableValueTextStyle}" Text="{Binding SelectedDeviceRow.DriverDetailSummary, Mode=OneWay}" Margin="0,2"/>
+                                    <TextBlock Grid.Row="3" Grid.Column="0" Text="{Binding Ui.DevPropClassService}" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,2"/>
+                                    <TextBox Grid.Row="3" Grid.Column="1" Style="{StaticResource SelectableValueTextStyle}" Text="{Binding SelectedDeviceRow.ClassAndServiceSummary, Mode=OneWay}" Margin="0,2"/>
                                 </Grid>
+                            </Grid>
+                        </Border>
+                    </Grid>
 
-                                <StackPanel Orientation="Horizontal">
-                                    <Button Style="{StaticResource ClassicPrimaryActionButtonStyle}" AutomationProperties.Name="{Binding Ui.OpenRawBtn}"
-                                            IsEnabled="{Binding CanOpenLastRaw}" Click="OnOpenLastRawClick" Margin="0,0,6,0">
-                                        <StackPanel Orientation="Horizontal">
-                                            <Image Source="{x:Static helpers:NativeSystemIconProvider.OpenTxtIcon}" Style="{StaticResource NativeIcon16Style}" Margin="0,0,5,0"/>
-                                            <TextBlock Text="{Binding Ui.OpenRawBtn}" VerticalAlignment="Center"/>
-                                        </StackPanel>
-                                    </Button>
-                                    <Button Style="{StaticResource ClassicActionButtonStyle}" AutomationProperties.Name="{Binding Ui.OpenReportsFolderBtn}"
-                                            Click="OnOpenReportsFolderClick">
-                                        <StackPanel Orientation="Horizontal">
-                                            <Image Source="{x:Static helpers:NativeSystemIconProvider.OpenFolderIcon}" Style="{StaticResource NativeIcon16Style}" Margin="0,0,5,0"/>
-                                            <TextBlock Text="{Binding Ui.OpenReportsFolderBtn}" VerticalAlignment="Center"/>
-                                        </StackPanel>
-                                    </Button>
-                                </StackPanel>
+                    <!-- 5: Storage & Disks -->
+                    <Grid Visibility="{Binding IsStorageVisible, Converter={StaticResource BoolToVis}}">
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="*"/>
+                        </Grid.RowDefinitions>
+                        <Border Grid.Row="0" Style="{StaticResource ClassicSectionHeaderStyle}">
+                            <StackPanel Orientation="Horizontal">
+                                <Image Source="{Binding DiskIcon}" Style="{StaticResource NativeIcon16Style}" Margin="0,0,6,0"/>
+                                <TextBlock Text="{Binding Ui.NavStorage}" FontWeight="SemiBold" VerticalAlignment="Center"/>
                             </StackPanel>
-                        </GroupBox>
+                        </Border>
+                        <DataGrid Grid.Row="1"
+                                  Style="{StaticResource ClassicDataGridStyle}"
+                                  BorderThickness="0"
+                                  ItemsSource="{Binding StorageDiskRows}">
+                            <DataGrid.Columns>
+                                <DataGridTextColumn Header="Disk" Binding="{Binding Disk}" Width="140" ElementStyle="{StaticResource DataGridTextCellLeftStyle}"/>
+                                <DataGridTextColumn Header="Model" Binding="{Binding Model}" Width="240" ElementStyle="{StaticResource DataGridTextCellLeftStyle}"/>
+                                <DataGridTextColumn Header="Bus" Binding="{Binding Bus}" Width="80" ElementStyle="{StaticResource DataGridTextCellLeftStyle}"/>
+                                <DataGridTextColumn Header="Media" Binding="{Binding Media}" Width="80" ElementStyle="{StaticResource DataGridTextCellLeftStyle}"/>
+                                <DataGridTextColumn Header="Size" Binding="{Binding Size}" Width="90" ElementStyle="{StaticResource DataGridTextCellRightStyle}"/>
+                                <DataGridTextColumn Header="Health" Binding="{Binding Health}" Width="100" ElementStyle="{StaticResource DataGridTextCellLeftStyle}"/>
+                                <DataGridTextColumn Header="Temp (C)" Binding="{Binding TempC}" Width="80" ElementStyle="{StaticResource DataGridTextCellRightStyle}"/>
+                                <DataGridTextColumn Header="Wear (%)" Binding="{Binding WearPct}" Width="80" ElementStyle="{StaticResource DataGridTextCellRightStyle}"/>
+                                <DataGridTextColumn Header="PowerOn Hrs" Binding="{Binding PowerOnHours}" Width="100" ElementStyle="{StaticResource DataGridTextCellRightStyle}"/>
+                                <DataGridTextColumn Header="Partition" Binding="{Binding PartitionStyle}" Width="*" ElementStyle="{StaticResource DataGridTextCellLeftStyle}"/>
+                            </DataGrid.Columns>
+                        </DataGrid>
+                    </Grid>
 
-                        <GroupBox Header="{Binding Ui.ShareableCardTitle}" Padding="8">
+                    <!-- 6: Network & Adapters -->
+                    <Grid Visibility="{Binding IsNetworkVisible, Converter={StaticResource BoolToVis}}">
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="*"/>
+                        </Grid.RowDefinitions>
+                        <Border Grid.Row="0" Style="{StaticResource ClassicSectionHeaderStyle}">
+                            <StackPanel Orientation="Horizontal">
+                                <Image Source="{Binding NetIcon}" Style="{StaticResource NativeIcon16Style}" Margin="0,0,6,0"/>
+                                <TextBlock Text="{Binding Ui.NavNetwork}" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                            </StackPanel>
+                        </Border>
+                        <DataGrid Grid.Row="1"
+                                  Style="{StaticResource ClassicDataGridStyle}"
+                                  BorderThickness="0"
+                                  ItemsSource="{Binding NetworkAdapterRows}">
+                            <DataGrid.Columns>
+                                <DataGridTextColumn Header="Name" Binding="{Binding Name}" Width="220" ElementStyle="{StaticResource DataGridTextCellLeftStyle}"/>
+                                <DataGridTextColumn Header="Status" Binding="{Binding Status}" Width="80" ElementStyle="{StaticResource DataGridTextCellLeftStyle}"/>
+                                <DataGridTextColumn Header="Type" Binding="{Binding InterfaceType}" Width="130" ElementStyle="{StaticResource DataGridTextCellLeftStyle}"/>
+                                <DataGridTextColumn Header="MAC" Binding="{Binding Mac}" Width="140" ElementStyle="{StaticResource DataGridTextCellLeftStyle}"/>
+                                <DataGridTextColumn Header="IPv4" Binding="{Binding Ipv4}" Width="170" ElementStyle="{StaticResource DataGridTextCellLeftStyle}"/>
+                                <DataGridTextColumn Header="Gateway" Binding="{Binding Gateway}" Width="130" ElementStyle="{StaticResource DataGridTextCellLeftStyle}"/>
+                                <DataGridTextColumn Header="DNS" Binding="{Binding Dns}" Width="200" ElementStyle="{StaticResource DataGridTextCellLeftStyle}"/>
+                            </DataGrid.Columns>
+                        </DataGrid>
+                    </Grid>
+
+                    <!-- 7: Event & Error Logs -->
+                    <Grid Visibility="{Binding IsEventsVisible, Converter={StaticResource BoolToVis}}">
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="*"/>
+                        </Grid.RowDefinitions>
+                        <Border Grid.Row="0" Style="{StaticResource ClassicSectionHeaderStyle}">
+                            <StackPanel Orientation="Horizontal">
+                                <Image Source="{Binding EventWarningIcon}" Style="{StaticResource NativeIcon16Style}" Margin="0,0,6,0"/>
+                                <TextBlock Text="{Binding Ui.NavEvents}" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                            </StackPanel>
+                        </Border>
+                        <DataGrid Grid.Row="1"
+                                  Style="{StaticResource ClassicDataGridStyle}"
+                                  BorderThickness="0"
+                                  ItemsSource="{Binding EventLogRows}">
+                            <DataGrid.Columns>
+                                <DataGridTextColumn Header="Topic" Binding="{Binding Topic}" Width="110" ElementStyle="{StaticResource DataGridTextCellLeftStyle}"/>
+                                <DataGridTextColumn Header="Time (UTC)" Binding="{Binding TimeUtc}" Width="155" ElementStyle="{StaticResource DataGridTextCellLeftStyle}"/>
+                                <DataGridTextColumn Header="Level" Binding="{Binding Level}" Width="90" ElementStyle="{StaticResource DataGridTextCellLeftStyle}"/>
+                                <DataGridTextColumn Header="Provider" Binding="{Binding Provider}" Width="170" ElementStyle="{StaticResource DataGridTextCellLeftStyle}"/>
+                                <DataGridTextColumn Header="Event ID" Binding="{Binding EventId}" Width="75" ElementStyle="{StaticResource DataGridTextCellRightStyle}"/>
+                                <DataGridTextColumn Header="Message" Binding="{Binding Message}" Width="420" ElementStyle="{StaticResource DataGridTextCellLeftStyle}"/>
+                            </DataGrid.Columns>
+                        </DataGrid>
+                    </Grid>
+
+                    <!-- 8: Report Output Center -->
+                    <Grid Visibility="{Binding IsReportsVisible, Converter={StaticResource BoolToVis}}">
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="*"/>
+                        </Grid.RowDefinitions>
+                        <Border Grid.Row="0" Style="{StaticResource ClassicSectionHeaderStyle}">
+                            <StackPanel Orientation="Horizontal">
+                                <Image Source="{Binding TabReportsIcon}" Style="{StaticResource NativeIcon16Style}" Margin="0,0,6,0"/>
+                                <TextBlock Text="{Binding Ui.NavReports}" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                            </StackPanel>
+                        </Border>
+                        <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" Padding="12">
                             <StackPanel>
-                                <Border Background="{DynamicResource WarningSoftBrush}" BorderBrush="{DynamicResource WarningBrush}"
-                                        BorderThickness="1" CornerRadius="2" Padding="8,4" Margin="0,0,0,8">
-                                    <TextBlock Text="{Binding Ipv6GateNotice}" Foreground="{DynamicResource WarningBrush}" FontWeight="SemiBold" TextWrapping="Wrap"/>
+                                <TextBlock Text="{Binding Ui.RawReportCardTitle}" FontWeight="SemiBold" Margin="0,0,0,6"/>
+                                <Border BorderBrush="{DynamicResource HairlineBorderBrush}" BorderThickness="1" Background="{DynamicResource CardSubtleBrush}" Padding="10" Margin="0,0,0,12">
+                                    <Grid>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="120"/>
+                                            <ColumnDefinition Width="*"/>
+                                        </Grid.ColumnDefinitions>
+                                        <Grid.RowDefinitions>
+                                            <RowDefinition Height="Auto"/>
+                                            <RowDefinition Height="Auto"/>
+                                            <RowDefinition Height="Auto"/>
+                                            <RowDefinition Height="Auto"/>
+                                            <RowDefinition Height="Auto"/>
+                                        </Grid.RowDefinitions>
+                                        <TextBlock Grid.Row="0" Grid.Column="0" Text="{Binding Ui.LabelFileName}" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,3"/>
+                                        <TextBox Grid.Row="0" Grid.Column="1" Style="{StaticResource SelectableValueTextStyle}" Text="{Binding LastRawFileName, Mode=OneWay}" Margin="0,3"/>
+                                        <TextBlock Grid.Row="1" Grid.Column="0" Text="{Binding Ui.LabelSummary}" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,3"/>
+                                        <TextBox Grid.Row="1" Grid.Column="1" Style="{StaticResource SelectableValueTextStyle}" Text="{Binding LastRawMeta, Mode=OneWay}" Margin="0,3"/>
+                                        <TextBlock Grid.Row="2" Grid.Column="0" Text="{Binding Ui.LabelSha256}" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,3"/>
+                                        <TextBox Grid.Row="2" Grid.Column="1" Style="{StaticResource SelectableValueTextStyle}" Text="{Binding LastRawSha256Short, Mode=OneWay}" Margin="0,3"/>
+                                        <TextBlock Grid.Row="3" Grid.Column="0" Text="{Binding Ui.LabelSavedPath}" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,3"/>
+                                        <TextBox Grid.Row="3" Grid.Column="1" Style="{StaticResource SelectableValueTextStyle}" Text="{Binding LastSavedPath, Mode=OneWay}" Margin="0,3"/>
+                                        <StackPanel Grid.Row="4" Grid.Column="1" Orientation="Horizontal" Margin="0,8,0,0">
+                                            <Button Style="{StaticResource ClassicActionButtonStyle}" Content="{Binding Ui.OpenRawBtn}" Click="OnOpenLastRawClick" IsEnabled="{Binding CanOpenLastRaw}" Margin="0,0,8,0"/>
+                                            <Button Style="{StaticResource ClassicActionButtonStyle}" Content="{Binding Ui.OpenReportsFolderBtn}" Click="OnOpenReportsFolderClick"/>
+                                        </StackPanel>
+                                    </Grid>
                                 </Border>
 
-                                <Grid Margin="0,0,0,8">
-                                    <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="115"/>
-                                        <ColumnDefinition Width="*"/>
-                                    </Grid.ColumnDefinitions>
-                                    <Grid.RowDefinitions>
-                                        <RowDefinition Height="Auto"/>
-                                        <RowDefinition Height="Auto"/>
-                                    </Grid.RowDefinitions>
-                                    <TextBlock Grid.Row="0" Grid.Column="0" Text="{Binding Ui.LabelSummary}" Foreground="{DynamicResource SecondaryTextBrush}" FontWeight="SemiBold" Margin="0,2"/>
-                                    <TextBox   Grid.Row="0" Grid.Column="1" Text="{Binding LastShareableMeta, Mode=OneWay}" Style="{StaticResource SelectableValueTextStyle}" Margin="0,2"/>
-                                    <TextBlock Grid.Row="1" Grid.Column="0" Text="{Binding Ui.LabelSavedPath}" Foreground="{DynamicResource SecondaryTextBrush}" FontWeight="SemiBold" Margin="0,2"/>
-                                    <TextBox   Grid.Row="1" Grid.Column="1" Text="{Binding LastShareablePath, Mode=OneWay}" Style="{StaticResource SelectableValueTextStyle}" Margin="0,2"/>
-                                </Grid>
-
-                                <StackPanel Orientation="Horizontal">
-                                    <Button Style="{StaticResource ClassicPrimaryActionButtonStyle}" AutomationProperties.Name="{Binding Ui.ExportShareableBtn}"
-                                            IsEnabled="{Binding CanExportShareable}" Click="OnExportShareableClick" Margin="0,0,6,0">
-                                        <StackPanel Orientation="Horizontal">
-                                            <Image Source="{x:Static helpers:NativeSystemIconProvider.ExportShareableIcon}" Style="{StaticResource NativeIcon16Style}" Margin="0,0,5,0"/>
-                                            <TextBlock Text="{Binding Ui.ExportShareableBtn}" VerticalAlignment="Center"/>
+                                <TextBlock Text="{Binding Ui.ShareableCardTitle}" FontWeight="SemiBold" Margin="0,0,0,6"/>
+                                <Border BorderBrush="{DynamicResource HairlineBorderBrush}" BorderThickness="1" Background="{DynamicResource CardSubtleBrush}" Padding="10">
+                                    <Grid>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="120"/>
+                                            <ColumnDefinition Width="*"/>
+                                        </Grid.ColumnDefinitions>
+                                        <Grid.RowDefinitions>
+                                            <RowDefinition Height="Auto"/>
+                                            <RowDefinition Height="Auto"/>
+                                            <RowDefinition Height="Auto"/>
+                                            <RowDefinition Height="Auto"/>
+                                        </Grid.RowDefinitions>
+                                        <TextBlock Grid.Row="0" Grid.Column="0" Text="{Binding Ui.LabelSavedPath}" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,3"/>
+                                        <TextBox Grid.Row="0" Grid.Column="1" Style="{StaticResource SelectableValueTextStyle}" Text="{Binding LastShareablePath, Mode=OneWay}" Margin="0,3"/>
+                                        <TextBlock Grid.Row="1" Grid.Column="0" Text="{Binding Ui.LabelSummary}" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,3"/>
+                                        <TextBox Grid.Row="1" Grid.Column="1" Style="{StaticResource SelectableValueTextStyle}" Text="{Binding LastShareableMeta, Mode=OneWay}" Margin="0,3"/>
+                                        <TextBlock Grid.Row="2" Grid.Column="1" Text="{Binding Ipv6GateNotice}" Foreground="{DynamicResource SecondaryTextBrush}" TextWrapping="Wrap" Margin="0,4"/>
+                                        <StackPanel Grid.Row="3" Grid.Column="1" Orientation="Horizontal" Margin="0,8,0,0">
+                                            <Button Style="{StaticResource ClassicPrimaryActionButtonStyle}" Content="{Binding Ui.ExportShareableBtn}" Click="OnExportShareableClick" IsEnabled="{Binding CanExportShareable}" Margin="0,0,8,0"/>
+                                            <Button Style="{StaticResource ClassicActionButtonStyle}" Content="{Binding Ui.OpenShareableBtn}" Click="OnOpenLastShareableClick" IsEnabled="{Binding CanOpenLastShareable}" Margin="0,0,8,0"/>
+                                            <Button Style="{StaticResource ClassicActionButtonStyle}" Content="{Binding Ui.AdjustRedactionBtn}" Click="OnNavSettingsClick"/>
                                         </StackPanel>
-                                    </Button>
-                                    <Button Style="{StaticResource ClassicActionButtonStyle}" AutomationProperties.Name="{Binding Ui.OpenShareableBtn}"
-                                            IsEnabled="{Binding CanOpenLastShareable}" Click="OnOpenLastShareableClick" Margin="0,0,6,0">
-                                        <StackPanel Orientation="Horizontal">
-                                            <Image Source="{x:Static helpers:NativeSystemIconProvider.OpenTxtIcon}" Style="{StaticResource NativeIcon16Style}" Margin="0,0,5,0"/>
-                                            <TextBlock Text="{Binding Ui.OpenShareableBtn}" VerticalAlignment="Center"/>
-                                        </StackPanel>
-                                    </Button>
-                                    <Button Style="{StaticResource ClassicActionButtonStyle}" AutomationProperties.Name="{Binding Ui.AdjustRedactionBtn}"
-                                            Click="OnNavSettingsClick">
-                                        <StackPanel Orientation="Horizontal">
-                                            <Image Source="{x:Static helpers:NativeSystemIconProvider.SettingsAdjustIcon}" Style="{StaticResource NativeIcon16Style}" Margin="0,0,5,0"/>
-                                            <TextBlock Text="{Binding Ui.AdjustRedactionBtn}" VerticalAlignment="Center"/>
-                                        </StackPanel>
-                                    </Button>
-                                </StackPanel>
+                                    </Grid>
+                                </Border>
                             </StackPanel>
-                        </GroupBox>
-                    </StackPanel>
-                </ScrollViewer>
-            </TabItem>
+                        </ScrollViewer>
+                    </Grid>
 
-            <!-- ==================== TAB 5: HISTORY ==================== -->
-            <TabItem AutomationProperties.Name="{Binding Ui.NavHistory}">
-                <TabItem.Header>
-                    <StackPanel Orientation="Horizontal">
-                        <Image Source="{x:Static helpers:NativeSystemIconProvider.TabHistoryIcon}" Style="{StaticResource NativeIcon16Style}" Margin="0,0,5,0"/>
-                        <TextBlock Text="{Binding Ui.NavHistory}" VerticalAlignment="Center"/>
-                    </StackPanel>
-                </TabItem.Header>
-                <Grid Margin="2">
-                    <Grid.RowDefinitions>
-                        <RowDefinition Height="Auto"/>
-                        <RowDefinition Height="*"/>
-                        <RowDefinition Height="Auto"/>
-                    </Grid.RowDefinitions>
+                    <!-- 9: History & Comparison -->
+                    <Grid Visibility="{Binding IsHistoryVisible, Converter={StaticResource BoolToVis}}">
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="*"/>
+                        </Grid.RowDefinitions>
 
-                    <StackPanel Grid.Row="0" Orientation="Horizontal" Margin="0,0,0,6">
-                        <TextBox Style="{StaticResource ClassicTextBoxStyle}" Width="260" Height="26" Margin="0,0,4,0"
-                                 Tag="{Binding Ui.HistorySearchPlaceholder}"
-                                 AutomationProperties.Name="{Binding Ui.HistorySearchPlaceholder}"
-                                 KeyDown="OnHistorySearchKeyDown"
-                                 Text="{Binding HistoryFilter, UpdateSourceTrigger=PropertyChanged}"/>
-                        <Button Style="{StaticResource ClassicMiniButtonStyle}" Height="26" Margin="0,0,6,0"
-                                Content="{Binding Ui.ClearSearchBtn}" Click="OnClearHistorySearchClick"
-                                Visibility="{Binding HasHistoryFilter, Converter={StaticResource BoolToVis}}"/>
-                        <Button Style="{StaticResource ClassicActionButtonStyle}" AutomationProperties.Name="{Binding Ui.HistoryRefreshBtn}"
-                                Click="OnRefreshHistoryClick" Margin="0,0,6,0">
+                        <Border Grid.Row="0" Style="{StaticResource ClassicSectionHeaderStyle}">
                             <StackPanel Orientation="Horizontal">
-                                <Image Source="{x:Static helpers:NativeSystemIconProvider.RefreshIcon}" Style="{StaticResource NativeIcon16Style}" Margin="0,0,5,0"/>
-                                <TextBlock Text="{Binding Ui.HistoryRefreshBtn}" VerticalAlignment="Center"/>
+                                <Image Source="{Binding TabHistoryIcon}" Style="{StaticResource NativeIcon16Style}" Margin="0,0,6,0"/>
+                                <TextBlock Text="{Binding Ui.NavHistory}" FontWeight="SemiBold" VerticalAlignment="Center"/>
                             </StackPanel>
-                        </Button>
-                        <Button Style="{StaticResource ClassicPrimaryActionButtonStyle}" AutomationProperties.Name="{Binding Ui.HistoryOpenBtn}"
-                                IsEnabled="{Binding HasSelectedHistoryEntry}"
-                                Click="OnOpenHistoryClick" Margin="0,0,6,0">
-                            <StackPanel Orientation="Horizontal">
-                                <Image Source="{x:Static helpers:NativeSystemIconProvider.OpenTxtIcon}" Style="{StaticResource NativeIcon16Style}" Margin="0,0,5,0"/>
-                                <TextBlock Text="{Binding Ui.HistoryOpenBtn}" VerticalAlignment="Center"/>
-                            </StackPanel>
-                        </Button>
-                        <Button Style="{StaticResource ClassicActionButtonStyle}" AutomationProperties.Name="{Binding Ui.HistoryCompareBtn}"
-                                IsEnabled="{Binding CanCompareHistory}"
-                                Click="OnCompareHistoryClick" Margin="0,0,6,0">
-                            <StackPanel Orientation="Horizontal">
-                                <Image Source="{x:Static helpers:NativeSystemIconProvider.TabDiagnosticsIcon}" Style="{StaticResource NativeIcon16Style}" Margin="0,0,5,0"/>
-                                <TextBlock Text="{Binding Ui.HistoryCompareBtn}" VerticalAlignment="Center"/>
-                            </StackPanel>
-                        </Button>
-                        <Button Style="{StaticResource ClassicActionButtonStyle}" AutomationProperties.Name="{Binding Ui.HistoryDeleteBtn}"
-                                IsEnabled="{Binding CanDeleteHistory}"
-                                Foreground="{DynamicResource DangerBrush}" Click="OnDeleteHistoryClick">
-                            <StackPanel Orientation="Horizontal">
-                                <Image Source="{x:Static helpers:NativeSystemIconProvider.DeleteIcon}" Style="{StaticResource NativeIcon16Style}" Margin="0,0,5,0"/>
-                                <TextBlock Text="{Binding Ui.HistoryDeleteBtn}" VerticalAlignment="Center"/>
-                            </StackPanel>
-                        </Button>
-                    </StackPanel>
+                        </Border>
 
-                    <DataGrid x:Name="HistoryDataGrid" Grid.Row="1" Style="{StaticResource ClassicDataGridStyle}"
-                              SelectionMode="Extended"
-                              ItemsSource="{Binding HistoryEntries}"
-                              SelectedItem="{Binding SelectedHistoryEntry}"
-                              MouseDoubleClick="OnHistoryRowDoubleClick">
-                        <DataGrid.ContextMenu>
-                            <ContextMenu>
-                                <MenuItem Header="{Binding Data.Ui.HistoryOpenBtn, Source={StaticResource VmProxy}}" Click="OnOpenHistoryClick"/>
-                                <MenuItem Header="{Binding Data.Ui.HistoryCompareBtn, Source={StaticResource VmProxy}}" Click="OnCompareHistoryClick"/>
-                                <MenuItem Header="{Binding Data.Ui.LocateFileMenu, Source={StaticResource VmProxy}}" Click="OnLocateHistoryFileClick"/>
-                                <Separator/>
-                                <MenuItem Header="{Binding Data.Ui.HistoryDeleteBtn, Source={StaticResource VmProxy}}" Click="OnDeleteHistoryClick"/>
-                            </ContextMenu>
-                        </DataGrid.ContextMenu>
-                        <DataGrid.Columns>
-                            <DataGridTextColumn Header="{Binding Data.Ui.ColHistFileName, Source={StaticResource VmProxy}}"
-                                                Binding="{Binding FileName, Mode=OneWay}" Width="2.5*" MinWidth="240"
-                                                ElementStyle="{StaticResource DataGridTextCellLeftStyle}"/>
-                            <DataGridTextColumn Header="{Binding Data.Ui.ColHistMode, Source={StaticResource VmProxy}}"
-                                                Binding="{Binding ScanModeText, Mode=OneWay}" Width="86" MinWidth="75"
-                                                ElementStyle="{StaticResource DataGridTextCellLeftStyle}"/>
-                            <DataGridTextColumn Header="{Binding Data.Ui.ColHistPrivilege, Source={StaticResource VmProxy}}"
-                                                Binding="{Binding PrivilegeText, Mode=OneWay}" Width="105" MinWidth="90"
-                                                ElementStyle="{StaticResource DataGridTextCellLeftStyle}"/>
-                            <DataGridCheckBoxColumn Header="{Binding Data.Ui.ColHistShareable, Source={StaticResource VmProxy}}"
-                                                    Binding="{Binding IsShareableCopy, Mode=OneWay}" Width="72" MinWidth="64"/>
-                            <DataGridTextColumn Header="{Binding Data.Ui.ColHistBytes, Source={StaticResource VmProxy}}"
-                                                Binding="{Binding ByteLength, Mode=OneWay}" Width="92" MinWidth="78"
-                                                ElementStyle="{StaticResource DataGridTextCellRightStyle}"/>
-                            <DataGridTextColumn Header="{Binding Data.Ui.ColHistCreatedUtc, Source={StaticResource VmProxy}}"
-                                                Binding="{Binding CreatedAtUtc, Mode=OneWay}" Width="155" MinWidth="135"
-                                                ElementStyle="{StaticResource DataGridTextCellLeftStyle}"/>
-                        </DataGrid.Columns>
-                    </DataGrid>
-
-                    <TextBlock Grid.Row="2" Text="{Binding HistoryStatusNote}" Foreground="{DynamicResource SecondaryTextBrush}"
-                               Margin="2,5,0,0" TextTrimming="CharacterEllipsis" ToolTip="{Binding HistoryStatusNote}"/>
-                </Grid>
-            </TabItem>
-
-            <!-- ==================== TAB 6: SETTINGS ==================== -->
-            <TabItem AutomationProperties.Name="{Binding Ui.NavSettings}">
-                <TabItem.Header>
-                    <StackPanel Orientation="Horizontal">
-                        <Image Source="{x:Static helpers:NativeSystemIconProvider.TabSettingsIcon}" Style="{StaticResource NativeIcon16Style}" Margin="0,0,5,0"/>
-                        <TextBlock Text="{Binding Ui.NavSettings}" VerticalAlignment="Center"/>
-                    </StackPanel>
-                </TabItem.Header>
-                <ScrollViewer Margin="2" VerticalScrollBarVisibility="Auto">
-                    <StackPanel>
-                        <GroupBox Header="{Binding Ui.SettingsAppearanceTitle}" Padding="8" Margin="0,0,0,6">
-                            <StackPanel>
-                                <WrapPanel>
-                                    <StackPanel Orientation="Horizontal" Margin="0,2,20,2">
-                                        <TextBlock Text="{Binding Ui.SettingsUiLangLabel}" VerticalAlignment="Center" Margin="0,0,6,0" Foreground="{DynamicResource SecondaryTextBrush}"/>
-                                        <ComboBox Width="155" Height="26" ItemsSource="{Binding UiLanguageOptions}"
-                                                  DisplayMemberPath="Display" SelectedValuePath="Value" SelectedValue="{Binding UiLanguage}"/>
-                                    </StackPanel>
-                                    <StackPanel Orientation="Horizontal" Margin="0,2,20,2">
-                                        <TextBlock Text="{Binding Ui.SettingsThemeLabel}" VerticalAlignment="Center" Margin="0,0,6,0" Foreground="{DynamicResource SecondaryTextBrush}"/>
-                                        <ComboBox Width="165" Height="26" ItemsSource="{Binding ThemeOptions}"
-                                                  DisplayMemberPath="Display" SelectedValuePath="Value" SelectedValue="{Binding ThemeMode}"/>
-                                    </StackPanel>
-                                    <StackPanel Orientation="Horizontal" Margin="0,2,0,2">
-                                        <TextBlock Text="{Binding Ui.SettingsReportLangLabel}" VerticalAlignment="Center" Margin="0,0,6,0" Foreground="{DynamicResource SecondaryTextBrush}"/>
-                                        <ComboBox Width="185" Height="26" ItemsSource="{Binding ReportLanguageOptions}"
-                                                  DisplayMemberPath="Display" SelectedValuePath="Value" SelectedValue="{Binding Language}"/>
-                                    </StackPanel>
-                                </WrapPanel>
-                                <CheckBox Content="{Binding Ui.ChkAutoElevateStartup}" IsChecked="{Binding AutoElevateOnStartup}" Margin="0,6,0,0"/>
-                            </StackPanel>
-                        </GroupBox>
-
-                        <GroupBox Header="{Binding Ui.SettingsRedactionTitle}" Padding="8" Margin="0,0,0,6">
-                            <StackPanel>
-                                <UniformGrid Columns="2" Margin="0,0,0,6">
-                                    <CheckBox Content="{Binding Ui.ChkRedactHostname}" IsChecked="{Binding RedactHostname}" Margin="0,3"/>
-                                    <CheckBox Content="{Binding Ui.ChkRedactPaths}" IsChecked="{Binding RedactUsernameAndPaths}" Margin="0,3"/>
-                                    <CheckBox Content="{Binding Ui.ChkRedactSerials}" IsChecked="{Binding RedactSerialNumbers}" Margin="0,3"/>
-                                    <CheckBox Content="{Binding Ui.ChkRedactMac}" IsChecked="{Binding RedactMacAddresses}" Margin="0,3"/>
-                                    <CheckBox Content="{Binding Ui.ChkRedactIpv4}" IsChecked="{Binding RedactIpv4Addresses}" Margin="0,3"/>
-                                    <CheckBox Content="{Binding Ui.ChkRedactPnp}" IsChecked="{Binding RedactPnpUniqueInstances}" Margin="0,3"/>
-                                </UniformGrid>
-                                <CheckBox Content="{Binding Ui.ChkIpv6Locked}" IsChecked="False" IsEnabled="False"
-                                          Foreground="{DynamicResource WarningBrush}" Margin="0,0,0,8"/>
-                                <StackPanel Orientation="Horizontal">
-                                    <Button Style="{StaticResource ClassicPrimaryActionButtonStyle}" AutomationProperties.Name="{Binding Ui.SaveSettingsBtn}"
-                                            Click="OnSaveSettingsClick">
-                                        <StackPanel Orientation="Horizontal">
-                                            <Image Source="{x:Static helpers:NativeSystemIconProvider.SaveIcon}" Style="{StaticResource NativeIcon16Style}" Margin="0,0,5,0"/>
-                                            <TextBlock Text="{Binding Ui.SaveSettingsBtn}" VerticalAlignment="Center"/>
-                                        </StackPanel>
-                                    </Button>
-                                    <TextBlock Text="{Binding SettingsStatusNote}" VerticalAlignment="Center" Margin="10,0,0,0"
-                                               Foreground="{DynamicResource SuccessBrush}" TextTrimming="CharacterEllipsis"
-                                               ToolTip="{Binding SettingsStatusNote}"/>
-                                </StackPanel>
-                            </StackPanel>
-                        </GroupBox>
-
-                        <GroupBox Header="{Binding Ui.SettingsPathsTitle}" Padding="8">
+                        <Border Grid.Row="1"
+                                Background="{DynamicResource CardSubtleBrush}"
+                                BorderBrush="{DynamicResource HairlineBorderBrush}"
+                                BorderThickness="0,0,0,1"
+                                Padding="6,4">
                             <Grid>
                                 <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="120"/>
+                                    <ColumnDefinition Width="240"/>
+                                    <ColumnDefinition Width="Auto"/>
                                     <ColumnDefinition Width="*"/>
                                 </Grid.ColumnDefinitions>
-                                <Grid.RowDefinitions>
-                                    <RowDefinition Height="Auto"/>
-                                    <RowDefinition Height="Auto"/>
-                                    <RowDefinition Height="Auto"/>
-                                </Grid.RowDefinitions>
-
-                                <TextBlock Grid.Row="0" Grid.Column="0" Text="{Binding Ui.LabelPortableRoot}" Foreground="{DynamicResource SecondaryTextBrush}" FontWeight="SemiBold" Margin="0,2"/>
-                                <TextBox   Grid.Row="0" Grid.Column="1" Text="{Binding PortableRootDisplay, Mode=OneWay}" Style="{StaticResource SelectableValueTextStyle}" Margin="0,2"/>
-
-                                <TextBlock Grid.Row="1" Grid.Column="0" Text="{Binding Ui.LabelReportsDir}" Foreground="{DynamicResource SecondaryTextBrush}" FontWeight="SemiBold" Margin="0,2"/>
-                                <TextBox   Grid.Row="1" Grid.Column="1" Text="{Binding ReportsDirDisplay, Mode=OneWay}" Style="{StaticResource SelectableValueTextStyle}" Margin="0,2"/>
-
-                                <TextBlock Grid.Row="2" Grid.Column="0" Text="{Binding Ui.LabelSettingsFile}" Foreground="{DynamicResource SecondaryTextBrush}" FontWeight="SemiBold" Margin="0,2"/>
-                                <TextBox   Grid.Row="2" Grid.Column="1" Text="{Binding SettingsPathDisplay, Mode=OneWay}" Style="{StaticResource SelectableValueTextStyle}" Margin="0,2"/>
+                                <TextBox x:Name="HistorySearchTextBox"
+                                         Grid.Column="0"
+                                         Style="{StaticResource ClassicTextBoxStyle}"
+                                         Text="{Binding HistoryFilter, UpdateSourceTrigger=PropertyChanged}"
+                                         KeyDown="OnHistorySearchKeyDown"
+                                         ToolTip="{Binding Ui.HistorySearchPlaceholder}"/>
+                                <StackPanel Grid.Column="1" Orientation="Horizontal" Margin="6,0,0,0">
+                                    <Button Style="{StaticResource ClassicMiniButtonStyle}" Content="{Binding Ui.ClearSearchBtn}" Click="OnClearHistorySearchClick" IsEnabled="{Binding HasHistoryFilter}" Margin="0,0,4,0"/>
+                                    <Button Style="{StaticResource ClassicMiniButtonStyle}" Content="{Binding Ui.HistoryRefreshBtn}" Click="OnRefreshHistoryClick" Margin="0,0,4,0"/>
+                                    <Button Style="{StaticResource ClassicMiniButtonStyle}" Content="{Binding Ui.HistoryOpenBtn}" Click="OnOpenHistoryClick" IsEnabled="{Binding HasSelectedHistoryEntry}" Margin="0,0,4,0"/>
+                                    <Button Style="{StaticResource ClassicMiniButtonStyle}" Content="{Binding Ui.HistoryCompareBtn}" Click="OnCompareHistoryClick" IsEnabled="{Binding CanCompareHistory}" Margin="0,0,4,0"/>
+                                    <Button Style="{StaticResource ClassicMiniButtonStyle}" Content="{Binding Ui.HistoryDeleteBtn}" Click="OnDeleteHistoryClick" IsEnabled="{Binding CanDeleteHistory}"/>
+                                </StackPanel>
+                                <TextBlock Grid.Column="2" Text="{Binding HistoryStatusNote}" Foreground="{DynamicResource SecondaryTextBrush}" HorizontalAlignment="Right" VerticalAlignment="Center"/>
                             </Grid>
-                        </GroupBox>
-                    </StackPanel>
-                </ScrollViewer>
-            </TabItem>
+                        </Border>
 
-        </TabControl>
-    </DockPanel>
+                        <DataGrid x:Name="HistoryDataGrid"
+                                  Grid.Row="2"
+                                  Style="{StaticResource ClassicDataGridStyle}"
+                                  BorderThickness="0"
+                                  ItemsSource="{Binding HistoryEntries}"
+                                  SelectedItem="{Binding SelectedHistoryEntry, Mode=TwoWay}"
+                                  MouseDoubleClick="OnHistoryRowDoubleClick">
+                            <DataGrid.ContextMenu>
+                                <ContextMenu>
+                                    <MenuItem Header="{Binding Ui.HistoryOpenBtn}" Click="OnOpenHistoryClick"/>
+                                    <MenuItem Header="{Binding Ui.LocateFileMenu}" Click="OnLocateHistoryFileClick"/>
+                                    <MenuItem Header="{Binding Ui.HistoryCompareBtn}" Click="OnCompareHistoryClick"/>
+                                    <Separator/>
+                                    <MenuItem Header="{Binding Ui.HistoryDeleteBtn}" Click="OnDeleteHistoryClick"/>
+                                </ContextMenu>
+                            </DataGrid.ContextMenu>
+                            <DataGrid.Columns>
+                                <DataGridTextColumn Header="{Binding DataContext.Ui.ColHistFileName, RelativeSource={RelativeSource AncestorType=Window}}" Binding="{Binding FileName}" Width="280" ElementStyle="{StaticResource DataGridTextCellLeftStyle}"/>
+                                <DataGridTextColumn Header="{Binding DataContext.Ui.ColHistMode, RelativeSource={RelativeSource AncestorType=Window}}" Binding="{Binding ScanModeText}" Width="110" ElementStyle="{StaticResource DataGridTextCellLeftStyle}"/>
+                                <DataGridTextColumn Header="{Binding DataContext.Ui.ColHistPrivilege, RelativeSource={RelativeSource AncestorType=Window}}" Binding="{Binding PrivilegeText}" Width="100" ElementStyle="{StaticResource DataGridTextCellLeftStyle}"/>
+                                <DataGridTextColumn Header="{Binding DataContext.Ui.ColHistShareable, RelativeSource={RelativeSource AncestorType=Window}}" Binding="{Binding IsShareableCopy}" Width="80" ElementStyle="{StaticResource DataGridTextCellLeftStyle}"/>
+                                <DataGridTextColumn Header="{Binding DataContext.Ui.ColHistBytes, RelativeSource={RelativeSource AncestorType=Window}}" Binding="{Binding ByteLength}" Width="90" ElementStyle="{StaticResource DataGridTextCellRightStyle}"/>
+                                <DataGridTextColumn Header="{Binding DataContext.Ui.ColHistCreatedUtc, RelativeSource={RelativeSource AncestorType=Window}}" Binding="{Binding CreatedAtUtc, StringFormat=yyyy-MM-dd HH:mm:ss}" Width="*" ElementStyle="{StaticResource DataGridTextCellLeftStyle}"/>
+                            </DataGrid.Columns>
+                        </DataGrid>
+                    </Grid>
+
+                    <!-- 10: Options & Settings -->
+                    <Grid Visibility="{Binding IsSettingsVisible, Converter={StaticResource BoolToVis}}">
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="*"/>
+                        </Grid.RowDefinitions>
+                        <Border Grid.Row="0" Style="{StaticResource ClassicSectionHeaderStyle}">
+                            <StackPanel Orientation="Horizontal">
+                                <Image Source="{Binding TabSettingsIcon}" Style="{StaticResource NativeIcon16Style}" Margin="0,0,6,0"/>
+                                <TextBlock Text="{Binding Ui.NavSettings}" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                            </StackPanel>
+                        </Border>
+                        <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" Padding="12">
+                            <StackPanel MaxWidth="680" HorizontalAlignment="Left">
+                                <TextBlock Text="{Binding Ui.SettingsAppearanceTitle}" FontWeight="SemiBold" Margin="0,0,0,6"/>
+                                <Border BorderBrush="{DynamicResource HairlineBorderBrush}" BorderThickness="1" Background="{DynamicResource CardSubtleBrush}" Padding="10" Margin="0,0,0,12">
+                                    <Grid>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="170"/>
+                                            <ColumnDefinition Width="*"/>
+                                        </Grid.ColumnDefinitions>
+                                        <Grid.RowDefinitions>
+                                            <RowDefinition Height="Auto"/>
+                                            <RowDefinition Height="Auto"/>
+                                            <RowDefinition Height="Auto"/>
+                                            <RowDefinition Height="Auto"/>
+                                        </Grid.RowDefinitions>
+                                        <TextBlock Grid.Row="0" Grid.Column="0" Text="{Binding Ui.SettingsUiLangLabel}" VerticalAlignment="Center" Margin="0,4"/>
+                                        <ComboBox Grid.Row="0" Grid.Column="1" ItemsSource="{Binding UiLanguageOptions}" SelectedItem="{Binding UiLanguage, Mode=TwoWay}" Height="23" Margin="0,4"/>
+                                        <TextBlock Grid.Row="1" Grid.Column="0" Text="{Binding Ui.SettingsThemeLabel}" VerticalAlignment="Center" Margin="0,4"/>
+                                        <ComboBox Grid.Row="1" Grid.Column="1" ItemsSource="{Binding ThemeModeOptions}" SelectedItem="{Binding ThemeMode, Mode=TwoWay}" Height="23" Margin="0,4"/>
+                                        <TextBlock Grid.Row="2" Grid.Column="0" Text="{Binding Ui.SettingsReportLangLabel}" VerticalAlignment="Center" Margin="0,4"/>
+                                        <ComboBox Grid.Row="2" Grid.Column="1" ItemsSource="{Binding LanguageOptions}" SelectedItem="{Binding Language, Mode=TwoWay}" Height="23" Margin="0,4"/>
+                                        <CheckBox Grid.Row="3" Grid.Column="0" Grid.ColumnSpan="2" IsChecked="{Binding AutoElevateOnStartup, Mode=TwoWay}" Content="{Binding Ui.ChkAutoElevateStartup}" Margin="0,8,0,2"/>
+                                    </Grid>
+                                </Border>
+
+                                <TextBlock Text="{Binding Ui.SettingsRedactionTitle}" FontWeight="SemiBold" Margin="0,0,0,6"/>
+                                <Border BorderBrush="{DynamicResource HairlineBorderBrush}" BorderThickness="1" Background="{DynamicResource CardSubtleBrush}" Padding="10" Margin="0,0,0,12">
+                                    <StackPanel>
+                                        <CheckBox IsChecked="{Binding RedactHostname, Mode=TwoWay}" Content="{Binding Ui.ChkRedactHostname}" Margin="0,3"/>
+                                        <CheckBox IsChecked="{Binding RedactPaths, Mode=TwoWay}" Content="{Binding Ui.ChkRedactPaths}" Margin="0,3"/>
+                                        <CheckBox IsChecked="{Binding RedactSerials, Mode=TwoWay}" Content="{Binding Ui.ChkRedactSerials}" Margin="0,3"/>
+                                        <CheckBox IsChecked="{Binding RedactMac, Mode=TwoWay}" Content="{Binding Ui.ChkRedactMac}" Margin="0,3"/>
+                                        <CheckBox IsChecked="{Binding RedactIpv4, Mode=TwoWay}" Content="{Binding Ui.ChkRedactIpv4}" Margin="0,3"/>
+                                        <CheckBox IsChecked="{Binding RedactPnp, Mode=TwoWay}" Content="{Binding Ui.ChkRedactPnp}" Margin="0,3"/>
+                                        <CheckBox IsChecked="True" IsEnabled="False" Content="{Binding Ui.ChkIpv6Locked}" Margin="0,3"/>
+                                    </StackPanel>
+                                </Border>
+
+                                <StackPanel Orientation="Horizontal" Margin="0,0,0,12">
+                                    <Button Style="{StaticResource ClassicPrimaryActionButtonStyle}" Content="{Binding Ui.SaveSettingsBtn}" Click="OnSaveSettingsClick" Margin="0,0,10,0"/>
+                                    <TextBlock Text="{Binding SettingsStatusNote}" Foreground="{DynamicResource SecondaryTextBrush}" VerticalAlignment="Center"/>
+                                </StackPanel>
+
+                                <TextBlock Text="{Binding Ui.SettingsPathsTitle}" FontWeight="SemiBold" Margin="0,0,0,6"/>
+                                <Border BorderBrush="{DynamicResource HairlineBorderBrush}" BorderThickness="1" Background="{DynamicResource CardSubtleBrush}" Padding="10">
+                                    <Grid>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="150"/>
+                                            <ColumnDefinition Width="*"/>
+                                        </Grid.ColumnDefinitions>
+                                        <Grid.RowDefinitions>
+                                            <RowDefinition Height="Auto"/>
+                                            <RowDefinition Height="Auto"/>
+                                            <RowDefinition Height="Auto"/>
+                                        </Grid.RowDefinitions>
+                                        <TextBlock Grid.Row="0" Grid.Column="0" Text="{Binding Ui.LabelPortableRoot}" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,2"/>
+                                        <TextBox Grid.Row="0" Grid.Column="1" Style="{StaticResource SelectableValueTextStyle}" Text="{Binding PortableRootDisplay, Mode=OneWay}" Margin="0,2"/>
+                                        <TextBlock Grid.Row="1" Grid.Column="0" Text="{Binding Ui.LabelReportsDir}" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,2"/>
+                                        <TextBox Grid.Row="1" Grid.Column="1" Style="{StaticResource SelectableValueTextStyle}" Text="{Binding ReportsDirDisplay, Mode=OneWay}" Margin="0,2"/>
+                                        <TextBlock Grid.Row="2" Grid.Column="0" Text="{Binding Ui.LabelSettingsFile}" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,2"/>
+                                        <TextBox Grid.Row="2" Grid.Column="1" Style="{StaticResource SelectableValueTextStyle}" Text="{Binding SettingsPathDisplay, Mode=OneWay}" Margin="0,2"/>
+                                    </Grid>
+                                </Border>
+                            </StackPanel>
+                        </ScrollViewer>
+                    </Grid>
+                </Grid>
+            </Border>
+        </Grid>
+
+        <!-- Layer 4: Classic Win32 StatusBar -->
+        <Border Grid.Row="3"
+                Background="{DynamicResource AppCanvasBrush}"
+                BorderBrush="{DynamicResource HairlineBorderBrush}"
+                BorderThickness="0,1,0,0"
+                Height="24"
+                Padding="6,0">
+            <Grid VerticalAlignment="Center">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="Auto"/>
+                </Grid.ColumnDefinitions>
+
+                <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
+                    <Image Source="{Binding PrivilegeIcon}" Style="{StaticResource NativeIcon16Style}" Margin="0,0,5,0"/>
+                    <TextBlock Text="{Binding PrivilegePillText}" Foreground="{DynamicResource AccentBrush}" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                </StackPanel>
+
+                <Rectangle Grid.Column="1" Width="1" Height="14" Fill="{DynamicResource HairlineBorderBrush}" Margin="8,0"/>
+
+                <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
+                    <ProgressBar Style="{StaticResource ClassicProgressBarStyle}" Value="{Binding ProgressPercent, Mode=OneWay}" Maximum="100" Width="110" Margin="0,0,6,0"/>
+                    <TextBlock Text="{Binding ProgressPercent, StringFormat={}{0}%}" Width="34" VerticalAlignment="Center"/>
+                    <Rectangle Width="1" Height="14" Fill="{DynamicResource HairlineBorderBrush}" Margin="6,0"/>
+                </StackPanel>
+
+                <Grid Grid.Column="3" VerticalAlignment="Center" MouseLeftButtonDown="OnStatusPathDoubleClick">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto"/>
+                        <ColumnDefinition Width="*"/>
+                    </Grid.ColumnDefinitions>
+                    <TextBlock Grid.Column="0" Text="{Binding StatusMessage}" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                    <TextBlock Grid.Column="1" Text="{Binding LastSavedPath}" Foreground="{DynamicResource SecondaryTextBrush}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
+                </Grid>
+
+                <StackPanel Grid.Column="4" Orientation="Horizontal" VerticalAlignment="Center">
+                    <Rectangle Width="1" Height="14" Fill="{DynamicResource HairlineBorderBrush}" Margin="8,0"/>
+                    <TextBlock Text="{Binding PortableRootDisplay}" Foreground="{DynamicResource SecondaryTextBrush}" MaxWidth="280" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
+                </StackPanel>
+            </Grid>
+        </Border>
+    </Grid>
 </Window>

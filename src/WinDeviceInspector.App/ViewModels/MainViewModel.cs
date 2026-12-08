@@ -89,6 +89,59 @@ public sealed class LocalizedOption<T> : INotifyPropertyChanged
     public event PropertyChangedEventHandler? PropertyChanged;
 }
 
+public sealed record OverviewSummaryRow(
+    ImageSource? Icon,
+    string Field,
+    string Value);
+
+public sealed record MemoryDimmRow(
+    string Slot,
+    string Bank,
+    string Manufacturer,
+    string PartNumber,
+    string Capacity,
+    string SpeedMHz,
+    string MemoryType);
+
+public sealed record RuntimeGridRow(
+    string Category,
+    string Name,
+    string Version,
+    string Architecture,
+    string InstallOrUpdateDate,
+    string DateSource,
+    string InstallLocation,
+    string DataSource);
+
+public sealed record StorageDiskRow(
+    string Disk,
+    string Model,
+    string Bus,
+    string Media,
+    string Size,
+    string Health,
+    string TempC,
+    string WearPct,
+    string PowerOnHours,
+    string PartitionStyle);
+
+public sealed record NetworkAdapterRow(
+    string Name,
+    string Status,
+    string InterfaceType,
+    string Mac,
+    string Ipv4,
+    string Gateway,
+    string Dns);
+
+public sealed record EventLogRow(
+    string Topic,
+    string TimeUtc,
+    string Level,
+    string Provider,
+    string EventId,
+    string Message);
+
 public sealed record ModuleStatusRow(
     string ChapterLabel,
     string ModuleName,
@@ -134,9 +187,12 @@ public sealed class MainViewModel : INotifyPropertyChanged
     private readonly Action<bool> _applyThemeCallback;
 
     private readonly List<DeviceInventoryRow> _allDevices = [];
+    private readonly List<RuntimeGridRow> _allRuntimes = [];
 
     private CancellationTokenSource? _cts;
     private int _selectedNavIndex;
+    private string _runtimeSearchText = string.Empty;
+    private string _runtimeInventoryNote = string.Empty;
     private bool _isBusy;
     private int _progressPercent;
     private string _currentModuleLabel = string.Empty;
@@ -232,6 +288,12 @@ public sealed class MainViewModel : INotifyPropertyChanged
         ModuleStatusRows = new ObservableCollection<ModuleStatusRow>();
         FilteredDevices = new ObservableCollection<DeviceInventoryRow>();
         HistoryEntries = new ObservableCollection<ScanHistoryEntry>();
+        OverviewRows = new ObservableCollection<OverviewSummaryRow>();
+        MemoryDimmRows = new ObservableCollection<MemoryDimmRow>();
+        FilteredRuntimes = new ObservableCollection<RuntimeGridRow>();
+        StorageDiskRows = new ObservableCollection<StorageDiskRow>();
+        NetworkAdapterRows = new ObservableCollection<NetworkAdapterRow>();
+        EventLogRows = new ObservableCollection<EventLogRow>();
 
         DeviceFilterOptions =
         [
@@ -286,6 +348,12 @@ public sealed class MainViewModel : INotifyPropertyChanged
     public ObservableCollection<ModuleStatusRow> ModuleStatusRows { get; }
     public ObservableCollection<DeviceInventoryRow> FilteredDevices { get; }
     public ObservableCollection<ScanHistoryEntry> HistoryEntries { get; }
+    public ObservableCollection<OverviewSummaryRow> OverviewRows { get; }
+    public ObservableCollection<MemoryDimmRow> MemoryDimmRows { get; }
+    public ObservableCollection<RuntimeGridRow> FilteredRuntimes { get; }
+    public ObservableCollection<StorageDiskRow> StorageDiskRows { get; }
+    public ObservableCollection<NetworkAdapterRow> NetworkAdapterRows { get; }
+    public ObservableCollection<EventLogRow> EventLogRows { get; }
 
     public LocalizedOption<string>[] DeviceFilterOptions { get; }
     public LocalizedOption<string>[] UiLanguageOptions { get; }
@@ -341,7 +409,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
             $"Privilege: {_privilege} ({_elevationResult.Status}) · Reports: {_paths.ReportsDirectory}")
     };
 
-    // Navigation state (0..5)
+    // Navigation state (0..10 for AIDA64 TreeView sections)
     public int SelectedNavIndex
     {
         get => _selectedNavIndex;
@@ -351,22 +419,30 @@ public sealed class MainViewModel : INotifyPropertyChanged
             _selectedNavIndex = value;
             OnPropertyChanged();
             OnPropertyChanged(nameof(IsOverviewVisible));
+            OnPropertyChanged(nameof(IsMemoryVisible));
+            OnPropertyChanged(nameof(IsRuntimesVisible));
             OnPropertyChanged(nameof(IsDiagnosticsVisible));
             OnPropertyChanged(nameof(IsDevicesVisible));
+            OnPropertyChanged(nameof(IsStorageVisible));
+            OnPropertyChanged(nameof(IsNetworkVisible));
+            OnPropertyChanged(nameof(IsEventsVisible));
             OnPropertyChanged(nameof(IsReportsVisible));
             OnPropertyChanged(nameof(IsHistoryVisible));
             OnPropertyChanged(nameof(IsSettingsVisible));
-            OnPropertyChanged(nameof(IsAboutVisible));
         }
     }
 
     public bool IsOverviewVisible => _selectedNavIndex == 0;
-    public bool IsDiagnosticsVisible => _selectedNavIndex == 1;
-    public bool IsDevicesVisible => _selectedNavIndex == 2;
-    public bool IsReportsVisible => _selectedNavIndex == 3;
-    public bool IsHistoryVisible => _selectedNavIndex == 4;
-    public bool IsSettingsVisible => _selectedNavIndex == 5;
-    public bool IsAboutVisible => _selectedNavIndex == 6;
+    public bool IsMemoryVisible => _selectedNavIndex == 1;
+    public bool IsRuntimesVisible => _selectedNavIndex == 2;
+    public bool IsDiagnosticsVisible => _selectedNavIndex == 3;
+    public bool IsDevicesVisible => _selectedNavIndex == 4;
+    public bool IsStorageVisible => _selectedNavIndex == 5;
+    public bool IsNetworkVisible => _selectedNavIndex == 6;
+    public bool IsEventsVisible => _selectedNavIndex == 7;
+    public bool IsReportsVisible => _selectedNavIndex == 8;
+    public bool IsHistoryVisible => _selectedNavIndex == 9;
+    public bool IsSettingsVisible => _selectedNavIndex == 10;
 
     public bool IsBusy
     {
@@ -416,6 +492,23 @@ public sealed class MainViewModel : INotifyPropertyChanged
 
     public bool HasHistoryFilter => !string.IsNullOrEmpty(_historyFilter);
     public void ClearHistorySearch() => HistoryFilter = string.Empty;
+
+    public string RuntimeSearchText
+    {
+        get => _runtimeSearchText;
+        set
+        {
+            if (_runtimeSearchText == value) return;
+            _runtimeSearchText = value;
+            OnPropertyChanged();
+            OnPropertyChanged(nameof(HasRuntimeSearchText));
+            ApplyRuntimeFilter();
+        }
+    }
+
+    public bool HasRuntimeSearchText => !string.IsNullOrEmpty(_runtimeSearchText);
+    public void ClearRuntimeSearch() => RuntimeSearchText = string.Empty;
+    public string RuntimeInventoryNote { get => _runtimeInventoryNote; private set { if (_runtimeInventoryNote != value) { _runtimeInventoryNote = value; OnPropertyChanged(); } } }
 
     public string DeviceSearchText
     {
@@ -617,6 +710,29 @@ public sealed class MainViewModel : INotifyPropertyChanged
         OverviewLastScanSummary = T(
             "首次启动尚未执行扫描。本工具严格只读，不会在启动时自动扫描。",
             "No scan run yet. This tool is strictly read-only and never scans automatically on startup.");
+        RuntimeInventoryNote = T("请先执行扫描以查看已安装的运行库及安装/更新日期。", "Run a scan to inspect installed runtimes and install/update dates.");
+        RebuildOverviewRows(runtimeCount: 0);
+    }
+
+    private void RebuildOverviewRows(int runtimeCount)
+    {
+        OverviewRows.Clear();
+        OverviewRows.Add(new OverviewSummaryRow(NativeSystemIconProvider.TabOverviewIcon, Ui.CardHostOs, OverviewHostOs));
+        OverviewRows.Add(new OverviewSummaryRow(NativeSystemIconProvider.CpuIcon, Ui.CardCpu, OverviewCpu));
+        OverviewRows.Add(new OverviewSummaryRow(NativeSystemIconProvider.GpuIcon, Ui.CardGpu, OverviewGpu));
+        OverviewRows.Add(new OverviewSummaryRow(NativeSystemIconProvider.SystemBoardIcon, Ui.CardMemory, OverviewMemory));
+        OverviewRows.Add(new OverviewSummaryRow(NativeSystemIconProvider.SystemBoardIcon, Ui.CardMotherboard, OverviewMotherboard));
+        OverviewRows.Add(new OverviewSummaryRow(NativeSystemIconProvider.DiskIcon, Ui.CardStorage, OverviewStorage));
+        OverviewRows.Add(new OverviewSummaryRow(NativeSystemIconProvider.AudioIcon, Ui.CardDisplayAudio, OverviewDisplayAudio));
+        OverviewRows.Add(new OverviewSummaryRow(NativeSystemIconProvider.UsbIcon, Ui.CardChipsetBt, OverviewChipsetBt));
+        OverviewRows.Add(new OverviewSummaryRow(NativeSystemIconProvider.NetIcon, Ui.CardNetwork, OverviewNetwork));
+        OverviewRows.Add(new OverviewSummaryRow(NativeSystemIconProvider.SecurityIcon, Ui.CardPowerSecurity, OverviewPowerSecurity));
+        OverviewRows.Add(new OverviewSummaryRow(
+            NativeSystemIconProvider.RuntimeIcon,
+            Ui.CardRuntimes,
+            HasScanSnapshot
+                ? T($"已检出 {runtimeCount} 项 (VC++ / .NET / WebView2 / DirectX / Toolchain)", $"{runtimeCount} detected (VC++ / .NET / WebView2 / DirectX / Toolchain)")
+                : "-"));
     }
 
     private void LoadPersistedSettings()
@@ -724,12 +840,12 @@ public sealed class MainViewModel : INotifyPropertyChanged
             if (selected.Count == 0)
             {
                 StatusMessage = T("请至少选择一个专项模块。", "Please select at least one module.");
-                SelectedNavIndex = 1;
+                SelectedNavIndex = 3;
                 return;
             }
         }
 
-        SelectedNavIndex = 1; // Switch to Diagnostics Center for live progress
+        SelectedNavIndex = 3; // Switch to Diagnostics Center for live progress
         IsBusy = true;
         ProgressPercent = 0;
         CurrentModuleLabel = T("等待确认并初始化采集器...", "Waiting for confirmation...");
@@ -925,6 +1041,98 @@ public sealed class MainViewModel : INotifyPropertyChanged
             $"最近扫描：{snap.EndedAtLocal:yyyy-MM-dd HH:mm:ss} · 模式：{snap.ScanMode} · 耗时：{snap.DurationMs} ms · 成功 {StatSuccessCount} / 部分 {StatPartialCount} / 受限或异常 {StatIssueCount} / 未执行 {StatNotRunCount}",
             $"Latest Scan: {snap.EndedAtLocal:yyyy-MM-dd HH:mm:ss} · Mode: {snap.ScanMode} · Duration: {snap.DurationMs} ms · Success {StatSuccessCount} / Partial {StatPartialCount} / Issues {StatIssueCount} / NotRun {StatNotRunCount}");
 
+        var winSys = snap.ModuleResults.Select(r => r.ParsedData).OfType<WindowsSystemSnapshotDto>().FirstOrDefault();
+        var events = snap.ModuleResults.Select(r => r.ParsedData).OfType<TargetedEventsSnapshotDto>().FirstOrDefault();
+
+        RebuildOverviewRows(winSys?.RuntimesAndEnvironments.Length ?? 0);
+
+        MemoryDimmRows.Clear();
+        if (basic is not null)
+        {
+            foreach (var m in basic.MemoryModules)
+            {
+                MemoryDimmRows.Add(new MemoryDimmRow(
+                    Slot: m.DeviceLocator ?? "-",
+                    Bank: m.BankLabel ?? "-",
+                    Manufacturer: m.Manufacturer ?? "-",
+                    PartNumber: m.PartNumber ?? "-",
+                    Capacity: m.CapacityBytes is ulong b ? $"{b / (1024.0 * 1024 * 1024):F1} GB" : "-",
+                    SpeedMHz: (m.ConfiguredClockSpeedMhz ?? m.SpeedMhz)?.ToString() ?? "-",
+                    MemoryType: m.MemoryTypeLabel ?? "-"));
+            }
+        }
+
+        _allRuntimes.Clear();
+        if (winSys is not null)
+        {
+            foreach (var rt in winSys.RuntimesAndEnvironments)
+            {
+                _allRuntimes.Add(new RuntimeGridRow(
+                    Category: rt.Category,
+                    Name: rt.Name,
+                    Version: rt.Version ?? "-",
+                    Architecture: rt.Architecture ?? "-",
+                    InstallOrUpdateDate: rt.InstallOrUpdateDate ?? "-",
+                    DateSource: rt.DateSource ?? "-",
+                    InstallLocation: rt.InstallLocation ?? "-",
+                    DataSource: rt.DataSource));
+            }
+        }
+        ApplyRuntimeFilter();
+
+        StorageDiskRows.Clear();
+        if (storage is not null)
+        {
+            foreach (var d in storage.PhysicalDisks)
+            {
+                StorageDiskRows.Add(new StorageDiskRow(
+                    Disk: d.DiskNumber?.ToString() ?? "-",
+                    Model: d.Model ?? d.FriendlyName ?? "-",
+                    Bus: d.BusType ?? "-",
+                    Media: d.MediaType ?? "-",
+                    Size: d.SizeBytes is ulong b ? $"{b / (1024.0 * 1024 * 1024):F1} GB" : "-",
+                    Health: d.Smart.DeviceReportedHealthStatus ?? d.DeviceReportedHealth ?? "-",
+                    TempC: d.Smart.TemperatureCelsiusDeviceReported?.ToString() ?? "-",
+                    WearPct: d.Smart.WearPercentDeviceReported?.ToString() ?? "-",
+                    PowerOnHours: d.Smart.PowerOnHours?.ToString() ?? "-",
+                    PartitionStyle: d.PartitionStyle ?? "-"));
+            }
+        }
+
+        NetworkAdapterRows.Clear();
+        if (net is not null)
+        {
+            foreach (var a in net.Adapters)
+            {
+                NetworkAdapterRows.Add(new NetworkAdapterRow(
+                    Name: a.Name ?? a.Description ?? "-",
+                    Status: a.OperationalStatus ?? "-",
+                    InterfaceType: a.InterfaceType ?? "-",
+                    Mac: a.MacAddress ?? "-",
+                    Ipv4: a.Ipv4Addresses.IsEmpty ? "-" : string.Join(", ", a.Ipv4Addresses),
+                    Gateway: a.Gateways.IsEmpty ? "-" : string.Join(", ", a.Gateways),
+                    Dns: a.DnsServers.IsEmpty ? "-" : string.Join(", ", a.DnsServers)));
+            }
+        }
+
+        EventLogRows.Clear();
+        if (events is not null)
+        {
+            foreach (var t in events.Topics)
+            {
+                foreach (var ev in t.Events)
+                {
+                    EventLogRows.Add(new EventLogRow(
+                        Topic: IsEnglishUi ? t.TopicNameEn : t.TopicNameZh,
+                        TimeUtc: ev.TimeCreatedUtc?.ToString("yyyy-MM-dd HH:mm:ss") ?? "-",
+                        Level: ev.LevelName ?? "-",
+                        Provider: ev.ProviderName ?? "-",
+                        EventId: ev.EventId?.ToString() ?? "-",
+                        Message: ev.MessageRaw ?? "-"));
+                }
+            }
+        }
+
         ModuleStatusRows.Clear();
         foreach (var m in snap.ModuleResults.OrderBy(x => x.ChapterNumber).ThenBy(x => x.ModuleId, StringComparer.Ordinal))
         {
@@ -1082,6 +1290,36 @@ public sealed class MainViewModel : INotifyPropertyChanged
         }
 
         return string.Join(Environment.NewLine, lines);
+    }
+
+    private void ApplyRuntimeFilter()
+    {
+        FilteredRuntimes.Clear();
+        if (_allRuntimes.Count == 0)
+        {
+            RuntimeInventoryNote = HasScanSnapshot
+                ? T("未检出运行库记录。", "No runtime entries detected.")
+                : T("请先执行扫描以查看已安装的运行库及安装/更新日期。", "Run a scan to inspect installed runtimes and install/update dates.");
+            return;
+        }
+
+        var q = _runtimeSearchText?.Trim() ?? string.Empty;
+        foreach (var item in _allRuntimes)
+        {
+            if (!string.IsNullOrEmpty(q) &&
+                !item.Category.Contains(q, StringComparison.OrdinalIgnoreCase) &&
+                !item.Name.Contains(q, StringComparison.OrdinalIgnoreCase) &&
+                !item.Version.Contains(q, StringComparison.OrdinalIgnoreCase) &&
+                !item.InstallOrUpdateDate.Contains(q, StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
+            }
+            FilteredRuntimes.Add(item);
+        }
+
+        RuntimeInventoryNote = T(
+            $"显示 {FilteredRuntimes.Count} / {_allRuntimes.Count} 项运行库与工具链（含安装/更新日期）",
+            $"Showing {FilteredRuntimes.Count} / {_allRuntimes.Count} runtimes & toolchains (with install/update dates)");
     }
 
     private void ApplyDeviceFilter()
