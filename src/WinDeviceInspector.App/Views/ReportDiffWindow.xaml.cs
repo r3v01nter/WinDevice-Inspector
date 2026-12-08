@@ -1,6 +1,6 @@
 using System.IO;
-using System.Text;
 using System.Windows;
+using WinDeviceInspector.Persistence;
 
 namespace WinDeviceInspector.App.Views;
 
@@ -11,7 +11,7 @@ public partial class ReportDiffWindow : Window
     private readonly List<ReportDiffLine> _allRows = [];
     private readonly bool _isEnglish;
 
-    public ReportDiffWindow(string olderPath, string newerPath, bool isEnglish)
+    public ReportDiffWindow(string olderPath, string newerPath, bool isEnglish, string? allowedRoot = null)
     {
         InitializeComponent();
         _isEnglish = isEnglish;
@@ -25,39 +25,23 @@ public partial class ReportDiffWindow : Window
         var newName = Path.GetFileName(newerPath);
         FilesHeaderText.Text = $"{oldName}  →  {newName}";
 
-        var oldLines = File.ReadAllLines(olderPath, Encoding.UTF8);
-        var newLines = File.ReadAllLines(newerPath, Encoding.UTF8);
+        var (oldLines, oldErr) = ReportDiffEngine.SafeLoadLines(olderPath, allowedRoot, isEnglish);
+        var (newLines, newErr) = ReportDiffEngine.SafeLoadLines(newerPath, allowedRoot, isEnglish);
 
-        var oldSet = new HashSet<string>(oldLines, StringComparer.Ordinal);
-        var newSet = new HashSet<string>(newLines, StringComparer.Ordinal);
+        if (oldErr is not null || newErr is not null)
+        {
+            DiffSummaryText.Text = oldErr ?? newErr!;
+            ApplyFilter();
+            return;
+        }
 
-        int removedCount = 0, addedCount = 0;
-        foreach (var line in oldLines)
-        {
-            if (string.IsNullOrWhiteSpace(line)) continue;
-            if (!newSet.Contains(line))
-            {
-                _allRows.Add(new ReportDiffLine("-", "Removed", line));
-                removedCount++;
-            }
-        }
-        foreach (var line in newLines)
-        {
-            if (string.IsNullOrWhiteSpace(line)) continue;
-            if (!oldSet.Contains(line))
-            {
-                _allRows.Add(new ReportDiffLine("+", "Added", line));
-                addedCount++;
-            }
-            else
-            {
-                _allRows.Add(new ReportDiffLine("=", "Same", line));
-            }
-        }
+        var diff = ReportDiffEngine.ComputeLineDiff(oldLines, newLines);
+        foreach (var r in diff.Rows)
+            _allRows.Add(new ReportDiffLine(r.Marker, r.Kind, r.LineText));
 
         DiffSummaryText.Text = isEnglish
-            ? $"Added: +{addedCount} lines  |  Removed: -{removedCount} lines  |  Unchanged: {newLines.Length - addedCount}"
-            : $"新增：+{addedCount} 行  |  移除：-{removedCount} 行";
+            ? $"Added: +{diff.AddedCount} lines  |  Removed: -{diff.RemovedCount} lines  |  Unchanged: {diff.UnchangedCount}"
+            : $"新增：+{diff.AddedCount} 行  |  移除：-{diff.RemovedCount} 行  |  未变：{diff.UnchangedCount} 行";
 
         ApplyFilter();
     }

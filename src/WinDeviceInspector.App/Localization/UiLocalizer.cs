@@ -186,8 +186,8 @@ public sealed class UiLocalizer : INotifyPropertyChanged
     // About Dialog (Help Menu -> About)
     public string AboutTitle => T("关于 WinDevice-Inspector", "About WinDevice-Inspector");
     public string AboutPrinciple1 => T(
-        "• 绝对只读：绝不修改系统设置、注册表、驱动或电源计划，绝不自动修复系统。",
-        "• Strictly Read-Only: Never modifies system settings, Registry, drivers, or power plans, and performs no auto-repairs.");
+        "• 系统采集只读：不修改 Windows 系统设置；软件会根据用户操作写入自身报告、分享副本、历史索引和配置文件。",
+        "• Read-Only System Collection: Never modifies Windows system settings; writes only its own reports, shareable copies, history index, and settings per user action.");
     public string AboutPrinciple2 => T(
         "• 离线便携优先：支持任意目录或 U 盘直接运行，零外部依赖，绝不联网上传任何设备数据。",
         "• Offline Portable First: Runs directly from any folder or USB drive with zero external runtime or telemetry.");

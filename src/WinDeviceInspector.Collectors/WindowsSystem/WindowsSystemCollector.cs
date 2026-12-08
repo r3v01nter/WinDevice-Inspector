@@ -106,7 +106,9 @@ public sealed class NativeWindowsSystemQueryClient : IWindowsSystemQueryClient
         policies.Add(ReadPolicy("CrashDumpEnabled", @"SYSTEM\CurrentControlSet\Control\CrashControl", "CrashDumpEnabled"));
         policies.Add(ReadPolicy("HiberbootEnabled (FastStartup)", @"SYSTEM\CurrentControlSet\Control\Session Manager\Power", "HiberbootEnabled"));
 
-        var runtimes = RuntimeEnvironmentScanner.Scan(ct);
+        var runtimeOutcome = RuntimeEnvironmentScanner.Scan(ct);
+        errors.AddRange(runtimeOutcome.Errors);
+        var runtimes = runtimeOutcome.Items;
 
         var dto = new WindowsSystemSnapshotDto
         {
@@ -122,10 +124,10 @@ public sealed class NativeWindowsSystemQueryClient : IWindowsSystemQueryClient
             KeyServices = services.ToImmutableArray(),
             Policies = policies.ToImmutableArray(),
             RuntimesAndEnvironments = runtimes,
-            StartupItems = SystemHealthAndStartupProbe.QueryStartupItems(),
-            NonMicrosoftAutoServices = SystemHealthAndStartupProbe.QueryNonMicrosoftAutoServices(),
-            PendingReboot = SystemHealthAndStartupProbe.QueryPendingReboot(),
-            PathConflicts = SystemHealthAndStartupProbe.QueryPathConflicts(),
+            StartupItems = SystemHealthAndStartupProbe.QueryStartupItems(errors, ct),
+            NonMicrosoftAutoServices = SystemHealthAndStartupProbe.QueryNonMicrosoftAutoServices(errors, ct),
+            PendingReboot = SystemHealthAndStartupProbe.QueryPendingReboot(errors),
+            PathConflicts = SystemHealthAndStartupProbe.QueryPathConflicts(Environment.GetEnvironmentVariable("PATH"), errors, ct),
             EnvFlags = SystemHealthAndStartupProbe.QueryEnvFlags()
         };
 

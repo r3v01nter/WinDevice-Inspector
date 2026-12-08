@@ -2,23 +2,30 @@ using System.Collections.Immutable;
 using System.Diagnostics;
 using System.Globalization;
 using Microsoft.Win32;
+using WinDeviceInspector.Core.Classification;
 using WinDeviceInspector.Core.Models;
 
 namespace WinDeviceInspector.Collectors.WindowsSystem;
 
+public sealed record RuntimeScanOutcome(
+    ImmutableArray<RuntimeEnvironmentItem> Items,
+    CollectionItemStatus Status,
+    ImmutableArray<CollectionErrorDetail> Errors);
+
 /// <summary>
 /// Pure read-only scanner for installed Windows runtimes, frameworks, and AI/dev toolchains
 /// (VC++ Redistributables, .NET Runtime/SDK/Framework, WebView2, Windows App Runtime,
-/// DirectX/Vulkan/OpenCL, Python/Node/Git/Java) with install/update dates.
+/// DirectX/Vulkan/OpenCL, Python/Node/Git/Java) with install/reference dates and error diagnostics.
 /// Never spawns external processes or writes to disk/registry.
 /// </summary>
-internal static class RuntimeEnvironmentScanner
+public static class RuntimeEnvironmentScanner
 {
     private const string UninstallSubKey = @"SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall";
 
-    public static ImmutableArray<RuntimeEnvironmentItem> Scan(CancellationToken ct)
+    public static RuntimeScanOutcome Scan(CancellationToken ct)
     {
         var results = new List<RuntimeEnvironmentItem>();
+        var errors = new List<CollectionErrorDetail>();
         var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
         void AddUnique(RuntimeEnvironmentItem item)
@@ -29,28 +36,54 @@ internal static class RuntimeEnvironmentScanner
         }
 
         // 1. Uninstall Registry (64-bit HKLM, 32-bit HKLM, HKCU)
-        ScanUninstallHive(RegistryHive.LocalMachine, RegistryView.Registry64, "HKLM64", AddUnique, ct);
-        ScanUninstallHive(RegistryHive.LocalMachine, RegistryView.Registry32, "HKLM32", AddUnique, ct);
-        ScanUninstallHive(RegistryHive.CurrentUser, RegistryView.Default, "HKCU", AddUnique, ct);
+        ScanUninstallHive(RegistryHive.LocalMachine, RegistryView.Registry64, "HKLM64", AddUnique, errors, ct);
+        ScanUninstallHive(RegistryHive.LocalMachine, RegistryView.Registry32, "HKLM32", AddUnique, errors, ct);
+        ScanUninstallHive(RegistryHive.CurrentUser, RegistryView.Default, "HKCU", AddUnique, errors, ct);
 
-        // 2. .NET Shared Runtimes & SDKs on disk (catches silent Windows Update / winget patch bumps)
-        ScanDotNetDirectory(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "x64", AddUnique, ct);
-        ScanDotNetDirectory(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86), "x86", AddUnique, ct);
+        // 2. .NET Shared Runtimes & SDKs on disk
+        ScanDotNetDirectory(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "x64", AddUnique, errors, ct);
+        ScanDotNetDirectory(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86), "x86", AddUnique, errors, ct);
 
         // 3. .NET Framework 4.x Release key
-        ScanDotNetFramework4(AddUnique);
+        ScanDotNetFramework4(AddUnique, errors);
 
         // 4. Graphics & Compute Runtimes (DirectX, Vulkan, OpenCL)
-        ScanGraphicsAndCompute(AddUnique);
+        ScanGraphicsAndCompute(AddUnique, errors);
 
         // 5. Common AI Agent / Dev CLI Tools on PATH (pure FileVersionInfo, zero child processes)
-        ScanPathToolchains(AddUnique, ct);
+        ScanPathToolchains(Environment.GetEnvironmentVariable("PATH"), AddUnique, errors, ct);
 
-        return results
+        var sorted = results
             .OrderBy(r => r.Category, StringComparer.OrdinalIgnoreCase)
             .ThenBy(r => r.Name, StringComparer.OrdinalIgnoreCase)
             .ThenByDescending(r => r.Version, StringComparer.OrdinalIgnoreCase)
             .ToImmutableArray();
+
+        var status = errors.Count == 0
+            ? (sorted.IsEmpty ? CollectionItemStatus.NotFound : CollectionItemStatus.Success)
+            : (sorted.IsEmpty ? DetermineAllFailedStatus(errors) : CollectionItemStatus.Partial);
+
+        return new RuntimeScanOutcome(sorted, status, errors.ToImmutableArray());
+    }
+
+    private static CollectionItemStatus DetermineAllFailedStatus(List<CollectionErrorDetail> errors)
+    {
+        if (errors.Any(e => string.Equals(e.ErrorCode, "PermissionDenied", StringComparison.OrdinalIgnoreCase)))
+            return CollectionItemStatus.PermissionDenied;
+        return CollectionItemStatus.Failed;
+    }
+
+    private static void RecordError(List<CollectionErrorDetail> errors, string source, Exception ex)
+    {
+        var classified = NativeErrorClassifier.ClassifyException(NativeApiNamespace.Win32, ex);
+        errors.Add(new CollectionErrorDetail
+        {
+            DataSource = source,
+            ErrorCode = classified == CollectionItemStatus.PermissionDenied ? "PermissionDenied" : $"HResult_0x{ex.HResult:X8}",
+            RawErrorMessage = ex.Message,
+            ExceptionType = ex.GetType().FullName,
+            HResult = ex.HResult
+        });
     }
 
     private static void ScanUninstallHive(
@@ -58,6 +91,7 @@ internal static class RuntimeEnvironmentScanner
         RegistryView view,
         string hiveTag,
         Action<RuntimeEnvironmentItem> add,
+        List<CollectionErrorDetail> errors,
         CancellationToken ct)
     {
         try
@@ -84,7 +118,7 @@ internal static class RuntimeEnvironmentScanner
                     var rawDate = sub.GetValue("InstallDate")?.ToString()?.Trim();
                     var installLoc = sub.GetValue("InstallLocation")?.ToString()?.Trim();
 
-                    var (normDate, dateSource) = ResolveDate(rawDate, installLoc, null);
+                    var (normDate, dateSource) = ResolveDate(rawDate, installLoc, null, errors);
                     var arch = InferArch(name, hiveTag);
 
                     add(new RuntimeEnvironmentItem
@@ -100,11 +134,11 @@ internal static class RuntimeEnvironmentScanner
                     });
                 }
                 catch (OperationCanceledException) { throw; }
-                catch { /* unreadable subkey */ }
+                catch (Exception ex) { RecordError(errors, $"Registry:{hiveTag}\\Uninstall\\{subName}", ex); }
             }
         }
         catch (OperationCanceledException) { throw; }
-        catch { /* hive unavailable */ }
+        catch (Exception ex) { RecordError(errors, $"Registry:{hiveTag}\\Uninstall", ex); }
     }
 
     private static string? ClassifyRuntimeName(string name)
@@ -143,7 +177,7 @@ internal static class RuntimeEnvironmentScanner
         return null;
     }
 
-    private static void ScanDotNetDirectory(string? programFiles, string arch, Action<RuntimeEnvironmentItem> add, CancellationToken ct)
+    public static void ScanDotNetDirectory(string? programFiles, string arch, Action<RuntimeEnvironmentItem> add, List<CollectionErrorDetail> errors, CancellationToken ct)
     {
         if (string.IsNullOrWhiteSpace(programFiles)) return;
         var dotnetRoot = Path.Combine(programFiles, "dotnet");
@@ -161,7 +195,7 @@ internal static class RuntimeEnvironmentScanner
                     ct.ThrowIfCancellationRequested();
                     var ver = Path.GetFileName(verDir);
                     if (string.IsNullOrWhiteSpace(ver)) continue;
-                    var (d, ds) = ResolveDate(null, verDir, null);
+                    var (d, ds) = ResolveDate(null, verDir, null, errors);
                     add(new RuntimeEnvironmentItem
                     {
                         Category = "DotNet",
@@ -176,7 +210,7 @@ internal static class RuntimeEnvironmentScanner
                 }
             }
             catch (OperationCanceledException) { throw; }
-            catch { }
+            catch (Exception ex) { RecordError(errors, $"FileSystem:{packDir}", ex); }
         }
 
         var sdkRoot = Path.Combine(dotnetRoot, "sdk");
@@ -189,7 +223,7 @@ internal static class RuntimeEnvironmentScanner
                     ct.ThrowIfCancellationRequested();
                     var ver = Path.GetFileName(verDir);
                     if (string.IsNullOrWhiteSpace(ver)) continue;
-                    var (d, ds) = ResolveDate(null, verDir, null);
+                    var (d, ds) = ResolveDate(null, verDir, null, errors);
                     add(new RuntimeEnvironmentItem
                     {
                         Category = "DotNet",
@@ -204,11 +238,11 @@ internal static class RuntimeEnvironmentScanner
                 }
             }
             catch (OperationCanceledException) { throw; }
-            catch { }
+            catch (Exception ex) { RecordError(errors, $"FileSystem:{sdkRoot}", ex); }
         }
     }
 
-    private static void ScanDotNetFramework4(Action<RuntimeEnvironmentItem> add)
+    private static void ScanDotNetFramework4(Action<RuntimeEnvironmentItem> add, List<CollectionErrorDetail> errors)
     {
         try
         {
@@ -241,10 +275,10 @@ internal static class RuntimeEnvironmentScanner
                 DataSource = "Registry:NDP\\v4\\Full"
             });
         }
-        catch { }
+        catch (Exception ex) { RecordError(errors, @"Registry:HKLM\SOFTWARE\Microsoft\NET Framework Setup\NDP\v4\Full", ex); }
     }
 
-    private static void ScanGraphicsAndCompute(Action<RuntimeEnvironmentItem> add)
+    private static void ScanGraphicsAndCompute(Action<RuntimeEnvironmentItem> add, List<CollectionErrorDetail> errors)
     {
         try
         {
@@ -264,21 +298,21 @@ internal static class RuntimeEnvironmentScanner
                 });
             }
         }
-        catch { }
+        catch (Exception ex) { RecordError(errors, @"Registry:SOFTWARE\Microsoft\DirectX", ex); }
 
-        ProbeSystemDll("GraphicsRuntime", "Vulkan Loader (vulkan-1.dll)", "vulkan-1.dll", add);
-        ProbeSystemDll("GraphicsRuntime", "OpenCL ICD (OpenCL.dll)", "OpenCL.dll", add);
+        ProbeSystemDll("GraphicsRuntime", "Vulkan Loader (vulkan-1.dll)", "vulkan-1.dll", add, errors);
+        ProbeSystemDll("GraphicsRuntime", "OpenCL ICD (OpenCL.dll)", "OpenCL.dll", add, errors);
     }
 
-    private static void ProbeSystemDll(string category, string displayName, string fileName, Action<RuntimeEnvironmentItem> add)
+    private static void ProbeSystemDll(string category, string displayName, string fileName, Action<RuntimeEnvironmentItem> add, List<CollectionErrorDetail> errors)
     {
+        var path = Path.Combine(Environment.SystemDirectory, fileName);
         try
         {
-            var path = Path.Combine(Environment.SystemDirectory, fileName);
             if (!File.Exists(path)) return;
             var fvi = FileVersionInfo.GetVersionInfo(path);
             var ver = !string.IsNullOrWhiteSpace(fvi.ProductVersion) ? fvi.ProductVersion.Trim() : fvi.FileVersion?.Trim();
-            var (d, ds) = ResolveDate(null, null, path);
+            var (d, ds) = ResolveDate(null, null, path, errors);
             add(new RuntimeEnvironmentItem
             {
                 Category = category,
@@ -291,12 +325,11 @@ internal static class RuntimeEnvironmentScanner
                 DataSource = "FileSystem:System32"
             });
         }
-        catch { }
+        catch (Exception ex) { RecordError(errors, $"System32:{path}", ex); }
     }
 
-    private static void ScanPathToolchains(Action<RuntimeEnvironmentItem> add, CancellationToken ct)
+    public static void ScanPathToolchains(string? pathEnv, Action<RuntimeEnvironmentItem> add, List<CollectionErrorDetail> errors, CancellationToken ct)
     {
-        var pathEnv = Environment.GetEnvironmentVariable("PATH");
         if (string.IsNullOrWhiteSpace(pathEnv)) return;
 
         string[] targets = ["python.exe", "node.exe", "git.exe", "pwsh.exe"];
@@ -305,20 +338,28 @@ internal static class RuntimeEnvironmentScanner
         foreach (var dir in pathEnv.Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
         {
             ct.ThrowIfCancellationRequested();
-            if (!Directory.Exists(dir)) continue;
+            try
+            {
+                if (!Directory.Exists(dir)) continue;
+            }
+            catch (Exception ex)
+            {
+                RecordError(errors, $"PATH:{dir}", ex);
+                continue;
+            }
 
             foreach (var exe in targets)
             {
+                ct.ThrowIfCancellationRequested();
                 if (foundTargets.Contains(exe)) continue;
                 var candidate = Path.Combine(dir, exe);
-                if (!File.Exists(candidate)) continue;
-
-                foundTargets.Add(exe);
                 try
                 {
+                    if (!File.Exists(candidate)) continue;
+                    foundTargets.Add(exe);
                     var fvi = FileVersionInfo.GetVersionInfo(candidate);
                     var ver = !string.IsNullOrWhiteSpace(fvi.ProductVersion) ? fvi.ProductVersion.Trim() : fvi.FileVersion?.Trim();
-                    var (d, ds) = ResolveDate(null, null, candidate);
+                    var (d, ds) = ResolveDate(null, null, candidate, errors);
                     var friendly = Path.GetFileNameWithoutExtension(exe) switch
                     {
                         "python" => "Python CLI (PATH)",
@@ -339,12 +380,13 @@ internal static class RuntimeEnvironmentScanner
                         DataSource = "PATH:FileVersionInfo"
                     });
                 }
-                catch { }
+                catch (OperationCanceledException) { throw; }
+                catch (Exception ex) { RecordError(errors, $"PATH:{candidate}", ex); }
             }
         }
     }
 
-    private static (string? Date, string? Source) ResolveDate(string? regInstallDate, string? dirPath, string? filePath)
+    public static (string? Date, string? Source) ResolveDate(string? regInstallDate, string? dirPath, string? filePath, List<CollectionErrorDetail>? errors = null)
     {
         if (!string.IsNullOrWhiteSpace(regInstallDate))
         {
@@ -357,11 +399,15 @@ internal static class RuntimeEnvironmentScanner
         try
         {
             if (!string.IsNullOrWhiteSpace(filePath) && File.Exists(filePath))
-                return (File.GetLastWriteTime(filePath).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture), "FileTimestamp");
+                return (File.GetLastWriteTime(filePath).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture), "FileLastWriteTime (Reference)");
             if (!string.IsNullOrWhiteSpace(dirPath) && Directory.Exists(dirPath))
-                return (Directory.GetLastWriteTime(dirPath).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture), "DirectoryTimestamp");
+                return (Directory.GetLastWriteTime(dirPath).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture), "DirLastWriteTime (Reference)");
         }
-        catch { }
+        catch (Exception ex)
+        {
+            if (errors is not null)
+                RecordError(errors, $"Timestamp:{filePath ?? dirPath}", ex);
+        }
 
         return (null, null);
     }

@@ -339,7 +339,7 @@ public partial class MainWindow : Window, IScanConfirmationGate
             return;
         }
 
-        var win = new ReportDiffWindow(pathA, pathB, _vm.IsEnglishUi) { Owner = this };
+        var win = new ReportDiffWindow(pathA, pathB, _vm.IsEnglishUi, _vm.PortableRootDisplay) { Owner = this };
         win.ShowDialog();
     }
 

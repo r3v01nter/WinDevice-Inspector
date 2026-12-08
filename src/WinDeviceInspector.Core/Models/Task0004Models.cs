@@ -308,6 +308,7 @@ public sealed record PendingRebootStatus
     public bool IsRebootPending { get; init; }
     public ImmutableArray<string> Signals { get; init; } = ImmutableArray<string>.Empty;
     public int PendingFileRenameCount { get; init; }
+    public CollectionItemStatus Status { get; init; } = CollectionItemStatus.Success;
     public required string DataSource { get; init; }
 }
 
@@ -442,6 +443,9 @@ public sealed record TargetedEventsSnapshotDto
     public ImmutableArray<EventTopicQueryResult> Topics { get; init; } = ImmutableArray<EventTopicQueryResult>.Empty;
     public ImmutableArray<MinidumpSummaryItem> Minidumps { get; init; } = ImmutableArray<MinidumpSummaryItem>.Empty;
     public ImmutableArray<WerCrashSummaryItem> WerCrashes { get; init; } = ImmutableArray<WerCrashSummaryItem>.Empty;
+    public CollectionItemStatus MinidumpQueryStatus { get; init; } = CollectionItemStatus.Success;
+    public CollectionItemStatus WerQueryStatus { get; init; } = CollectionItemStatus.Success;
+    public string? CrashProbeNote { get; init; }
 }
 
 // ===================== Privacy Redaction & Local History =====================

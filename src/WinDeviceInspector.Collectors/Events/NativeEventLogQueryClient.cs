@@ -153,6 +153,17 @@ public sealed class NativeEventLogQueryClient : IEventLogQueryClient
             ? CollectionItemStatus.Success
             : (okTopics > 0 ? CollectionItemStatus.Partial : (deniedTopics > 0 ? CollectionItemStatus.PermissionDenied : CollectionItemStatus.Failed));
 
+        var mdOutcome = CrashAndDumpProbe.QueryMinidumps(ct: ct);
+        var werOutcome = CrashAndDumpProbe.QueryWerCrashes(ct: ct);
+        errors.AddRange(mdOutcome.Errors);
+        errors.AddRange(werOutcome.Errors);
+        if (errors.Count > 0 && overall == CollectionItemStatus.Success)
+            overall = CollectionItemStatus.Partial;
+
+        var notes = new List<string>();
+        if (!string.IsNullOrWhiteSpace(mdOutcome.Note)) notes.Add(mdOutcome.Note);
+        if (!string.IsNullOrWhiteSpace(werOutcome.Note)) notes.Add(werOutcome.Note);
+
         return new EventLogQueryOutcome(
             overall,
             new TargetedEventsSnapshotDto
@@ -160,8 +171,11 @@ public sealed class NativeEventLogQueryClient : IEventLogQueryClient
                 LookbackDays = lookbackDays,
                 MaxPerTopic = limit,
                 Topics = topics.ToImmutableArray(),
-                Minidumps = CrashAndDumpProbe.QueryMinidumps(),
-                WerCrashes = CrashAndDumpProbe.QueryWerCrashes()
+                Minidumps = mdOutcome.Items,
+                WerCrashes = werOutcome.Items,
+                MinidumpQueryStatus = mdOutcome.Status,
+                WerQueryStatus = werOutcome.Status,
+                CrashProbeNote = notes.Count > 0 ? string.Join(" | ", notes) : null
             },
             errors.ToImmutableArray());
     }

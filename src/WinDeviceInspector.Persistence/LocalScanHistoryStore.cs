@@ -1,7 +1,9 @@
 using System.Collections.Immutable;
+using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using Microsoft.Win32.SafeHandles;
 using WinDeviceInspector.Core.Interfaces;
 using WinDeviceInspector.Core.Models;
 
@@ -58,10 +60,12 @@ public sealed class LocalScanHistoryStore : ILocalScanHistoryStore
                 .ToList();
             bool removed = remaining.Count != loaded.Entries.Length;
 
-            if (deleteTxtFile && File.Exists(fullTarget))
+            if (deleteTxtFile)
             {
-                File.Delete(fullTarget);
-                removed = true;
+                if (TryDeleteFileInsideRoot(paths.PortableRoot, relativeReportPath))
+                    removed = true;
+                else if (File.Exists(fullTarget))
+                    return false; // 安全策略拒绝删除
             }
 
             WriteIndexAtomic(paths, remaining);
@@ -128,12 +132,14 @@ public sealed class LocalScanHistoryStore : ILocalScanHistoryStore
         if (!Directory.Exists(paths.ReportsDirectory))
             return list;
 
-        foreach (var file in Directory.EnumerateFiles(paths.ReportsDirectory, "*.txt", SearchOption.AllDirectories))
+        foreach (var file in EnumerateFilesSafely(paths.PortableRoot, paths.ReportsDirectory, "*.txt", ct))
         {
             ct.ThrowIfCancellationRequested();
             try
             {
-                var bytes = File.ReadAllBytes(file);
+                var relPath = Path.GetRelativePath(paths.PortableRoot, file);
+                if (!TryReadAllBytesInsideRoot(paths.PortableRoot, relPath, out var bytes, out _))
+                    continue;
                 var sha = Convert.ToHexString(SHA256.HashData(bytes)).ToLowerInvariant();
                 var text = bytes.Length >= 3 && bytes[0] == 0xEF && bytes[1] == 0xBB && bytes[2] == 0xBF
                     ? Encoding.UTF8.GetString(bytes, 3, Math.Min(bytes.Length - 3, 2048))
@@ -194,9 +200,275 @@ public sealed class LocalScanHistoryStore : ILocalScanHistoryStore
 
     public static string? ResolveSafePathInsideRoot(string rootDir, string relativePath)
     {
-        if (Path.IsPathRooted(relativePath)) return null;
-        var fullRoot = Path.GetFullPath(rootDir).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar) + Path.DirectorySeparatorChar;
-        var combined = Path.GetFullPath(Path.Combine(rootDir, relativePath));
-        return combined.StartsWith(fullRoot, StringComparison.OrdinalIgnoreCase) ? combined : null;
+        if (string.IsNullOrWhiteSpace(rootDir) || string.IsNullOrWhiteSpace(relativePath))
+            return null;
+        if (Path.IsPathRooted(relativePath))
+            return null;
+
+        try
+        {
+            var fullRoot = Path.GetFullPath(rootDir).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+            var rootPrefix = fullRoot + Path.DirectorySeparatorChar;
+            var combined = Path.GetFullPath(Path.Combine(fullRoot, relativePath));
+            if (!combined.StartsWith(rootPrefix, StringComparison.OrdinalIgnoreCase))
+                return null;
+
+            // 1. Check every path segment strictly inside rootDir for ReparsePoint (Junction / Symlink)
+            var relNormalized = combined[rootPrefix.Length..];
+            var segments = relNormalized.Split(Path.DirectorySeparatorChar, StringSplitOptions.RemoveEmptyEntries);
+            var cursor = fullRoot;
+            foreach (var seg in segments)
+            {
+                cursor = Path.Combine(cursor, seg);
+                if (File.Exists(cursor) || Directory.Exists(cursor))
+                {
+                    var attrs = File.GetAttributes(cursor);
+                    if ((attrs & FileAttributes.ReparsePoint) != 0)
+                        return null;
+                }
+            }
+
+            // 2. Verify final real path via Win32 handle (GetFinalPathNameByHandleW) when target or parent exists
+            var finalRoot = TryGetFinalPathForDirectory(fullRoot);
+            if (finalRoot is null)
+                return null;
+            var finalRootPrefix = finalRoot.TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
+
+            if (File.Exists(combined))
+            {
+                using var handle = OpenReadHandleNoFollow(combined, isDirectory: false);
+                if (handle is null || handle.IsInvalid) return null;
+                if (IsHandleReparsePoint(handle)) return null;
+                var finalFile = TryGetFinalPath(handle);
+                if (finalFile is null || !finalFile.StartsWith(finalRootPrefix, StringComparison.OrdinalIgnoreCase))
+                    return null;
+            }
+            else if (Path.GetDirectoryName(combined) is { } parentDir && Directory.Exists(parentDir))
+            {
+                var finalParent = TryGetFinalPathForDirectory(parentDir);
+                if (finalParent is null) return null;
+                var finalParentNorm = finalParent.TrimEnd(Path.DirectorySeparatorChar);
+                if (!string.Equals(finalParentNorm, finalRoot.TrimEnd(Path.DirectorySeparatorChar), StringComparison.OrdinalIgnoreCase) &&
+                    !finalParentNorm.StartsWith(finalRootPrefix, StringComparison.OrdinalIgnoreCase))
+                    return null;
+            }
+
+            return combined;
+        }
+        catch
+        {
+            return null;
+        }
     }
+
+    public static bool TryReadAllBytesInsideRoot(string rootDir, string relativePath, out byte[] bytes, out string? failureReason)
+    {
+        bytes = Array.Empty<byte>();
+        failureReason = null;
+
+        var safePath = ResolveSafePathInsideRoot(rootDir, relativePath);
+        if (safePath is null)
+        {
+            failureReason = "Path rejected by root/reparse-point safety policy.";
+            return false;
+        }
+
+        try
+        {
+            var finalRoot = TryGetFinalPathForDirectory(Path.GetFullPath(rootDir));
+            if (finalRoot is null)
+            {
+                failureReason = "Root directory cannot be resolved.";
+                return false;
+            }
+            var finalRootPrefix = finalRoot.TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
+
+            // Open handle directly and verify handle's final path + reparse tag before reading (TOCTOU-safe)
+            using var handle = OpenReadHandleNoFollow(safePath, isDirectory: false);
+            if (handle is null || handle.IsInvalid)
+            {
+                failureReason = "File not found or access denied.";
+                return false;
+            }
+            if (IsHandleReparsePoint(handle))
+            {
+                failureReason = "Target is a reparse point / symlink.";
+                return false;
+            }
+            var finalFile = TryGetFinalPath(handle);
+            if (finalFile is null || !finalFile.StartsWith(finalRootPrefix, StringComparison.OrdinalIgnoreCase))
+            {
+                failureReason = "Resolved final path escapes allowed root.";
+                return false;
+            }
+
+            using var fs = new FileStream(handle, FileAccess.Read, bufferSize: 4096, isAsync: false);
+            using var ms = new MemoryStream();
+            fs.CopyTo(ms);
+            bytes = ms.ToArray();
+            return true;
+        }
+        catch (Exception ex)
+        {
+            failureReason = ex.Message;
+            return false;
+        }
+    }
+
+    public static bool TryDeleteFileInsideRoot(string rootDir, string relativePath)
+    {
+        var safePath = ResolveSafePathInsideRoot(rootDir, relativePath);
+        if (safePath is null || !File.Exists(safePath))
+            return false;
+
+        try
+        {
+            var finalRoot = TryGetFinalPathForDirectory(Path.GetFullPath(rootDir));
+            if (finalRoot is null) return false;
+            var finalRootPrefix = finalRoot.TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
+
+            // Open with DELETE access + FILE_FLAG_OPEN_REPARSE_POINT to check & delete atomically without following links
+            using var handle = CreateFileW(
+                safePath,
+                0x00010000 | 0x00000080, // DELETE | FILE_READ_ATTRIBUTES
+                0, // exclusive
+                IntPtr.Zero,
+                3, // OPEN_EXISTING
+                0x00200000, // FILE_FLAG_OPEN_REPARSE_POINT
+                IntPtr.Zero);
+
+            if (handle.IsInvalid) return false;
+            if (IsHandleReparsePoint(handle)) return false;
+
+            var finalFile = TryGetFinalPath(handle);
+            if (finalFile is null || !finalFile.StartsWith(finalRootPrefix, StringComparison.OrdinalIgnoreCase))
+                return false;
+
+            var disp = new FILE_DISPOSITION_INFO { DeleteFile = true };
+            return SetFileInformationByHandle(handle, 4 /* FileDispositionInfo */, ref disp, (uint)Marshal.SizeOf<FILE_DISPOSITION_INFO>());
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    private static IEnumerable<string> EnumerateFilesSafely(string portableRoot, string dir, string pattern, CancellationToken ct)
+    {
+        if (!Directory.Exists(dir)) yield break;
+        if ((File.GetAttributes(dir) & FileAttributes.ReparsePoint) != 0) yield break;
+
+        IEnumerable<string> files;
+        try { files = Directory.EnumerateFiles(dir, pattern, SearchOption.TopDirectoryOnly); }
+        catch { yield break; }
+
+        foreach (var f in files)
+        {
+            ct.ThrowIfCancellationRequested();
+            if ((File.GetAttributes(f) & FileAttributes.ReparsePoint) != 0) continue;
+            var rel = Path.GetRelativePath(portableRoot, f);
+            if (ResolveSafePathInsideRoot(portableRoot, rel) is not null)
+                yield return f;
+        }
+
+        IEnumerable<string> subDirs;
+        try { subDirs = Directory.EnumerateDirectories(dir, "*", SearchOption.TopDirectoryOnly); }
+        catch { yield break; }
+
+        foreach (var sd in subDirs)
+        {
+            ct.ThrowIfCancellationRequested();
+            if ((File.GetAttributes(sd) & FileAttributes.ReparsePoint) != 0) continue;
+            foreach (var child in EnumerateFilesSafely(portableRoot, sd, pattern, ct))
+                yield return child;
+        }
+    }
+
+    private static SafeFileHandle? OpenReadHandleNoFollow(string path, bool isDirectory)
+    {
+        uint flags = isDirectory ? 0x02000000u : 0x00200000u; // FILE_FLAG_BACKUP_SEMANTICS : FILE_FLAG_OPEN_REPARSE_POINT
+        if (isDirectory) flags |= 0x00200000u;
+        var handle = CreateFileW(
+            path,
+            0x80000000 | 0x00000080, // GENERIC_READ | FILE_READ_ATTRIBUTES (read-only)
+            0x00000001 | 0x00000002 | 0x00000004,
+            IntPtr.Zero,
+            3, // OPEN_EXISTING
+            flags,
+            IntPtr.Zero);
+        return handle.IsInvalid ? null : handle;
+    }
+
+    private static bool IsHandleReparsePoint(SafeFileHandle handle)
+    {
+        if (GetFileInformationByHandleEx(handle, 9 /* FileAttributeTagInfo */, out FILE_ATTRIBUTE_TAG_INFO info, (uint)Marshal.SizeOf<FILE_ATTRIBUTE_TAG_INFO>()))
+            return (info.FileAttributes & (uint)FileAttributes.ReparsePoint) != 0;
+        return true; // fail closed
+    }
+
+    private static string? TryGetFinalPathForDirectory(string dir)
+    {
+        if (!Directory.Exists(dir)) return null;
+        using var handle = CreateFileW(
+            dir,
+            0x00000080, // FILE_READ_ATTRIBUTES
+            0x00000001 | 0x00000002 | 0x00000004,
+            IntPtr.Zero,
+            3,
+            0x02000000, // FILE_FLAG_BACKUP_SEMANTICS
+            IntPtr.Zero);
+        return handle.IsInvalid ? null : TryGetFinalPath(handle);
+    }
+
+    private static string? TryGetFinalPath(SafeFileHandle handle)
+    {
+        var sb = new StringBuilder(512);
+        var len = GetFinalPathNameByHandleW(handle, sb, (uint)sb.Capacity, 0);
+        if (len == 0) return null;
+        if (len >= sb.Capacity)
+        {
+            sb.EnsureCapacity((int)len + 1);
+            len = GetFinalPathNameByHandleW(handle, sb, (uint)sb.Capacity, 0);
+            if (len == 0) return null;
+        }
+        var raw = sb.ToString();
+        if (raw.StartsWith(@"\\?\UNC\", StringComparison.OrdinalIgnoreCase))
+            return @"\\" + raw[8..];
+        if (raw.StartsWith(@"\\?\", StringComparison.OrdinalIgnoreCase))
+            return raw[4..];
+        return raw;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct FILE_ATTRIBUTE_TAG_INFO
+    {
+        public uint FileAttributes;
+        public uint ReparseTag;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct FILE_DISPOSITION_INFO
+    {
+        [MarshalAs(UnmanagedType.U1)]
+        public bool DeleteFile;
+    }
+
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+    private static extern SafeFileHandle CreateFileW(
+        string lpFileName, uint dwDesiredAccess, uint dwShareMode, IntPtr lpSecurityAttributes,
+        uint dwCreationDisposition, uint dwFlagsAndAttributes, IntPtr hTemplateFile);
+
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+    private static extern uint GetFinalPathNameByHandleW(
+        SafeFileHandle hFile, [Out] StringBuilder lpszFilePath, uint cchFilePath, uint dwFlags);
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool GetFileInformationByHandleEx(
+        SafeFileHandle hFile, int FileInformationClass, out FILE_ATTRIBUTE_TAG_INFO lpFileInformation, uint dwBufferSize);
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool SetFileInformationByHandle(
+        SafeFileHandle hFile, int FileInformationClass, ref FILE_DISPOSITION_INFO lpFileInformation, uint dwBufferSize);
 }

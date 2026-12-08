@@ -2,11 +2,12 @@ using System.Collections.Immutable;
 using System.Management;
 using System.Text.RegularExpressions;
 using Microsoft.Win32;
+using WinDeviceInspector.Core.Classification;
 using WinDeviceInspector.Core.Models;
 
 namespace WinDeviceInspector.Collectors.WindowsSystem;
 
-internal static class SystemHealthAndStartupProbe
+public static class SystemHealthAndStartupProbe
 {
     private static readonly string[] WatchedTools =
     [
@@ -20,20 +21,20 @@ internal static class SystemHealthAndStartupProbe
         "HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY", "NO_PROXY"
     ];
 
-    public static ImmutableArray<StartupEntryItem> QueryStartupItems()
+    public static ImmutableArray<StartupEntryItem> QueryStartupItems(List<CollectionErrorDetail> errors, CancellationToken ct = default)
     {
         var list = new List<StartupEntryItem>();
-        ReadRunKey(Registry.LocalMachine, @"SOFTWARE\Microsoft\Windows\CurrentVersion\Run", "HKLM-Run", list);
-        ReadRunKey(Registry.LocalMachine, @"SOFTWARE\Microsoft\Windows\CurrentVersion\RunOnce", "HKLM-RunOnce", list);
-        ReadRunKey(Registry.LocalMachine, @"SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Run", "HKLM-Run(x86)", list);
-        ReadRunKey(Registry.CurrentUser, @"SOFTWARE\Microsoft\Windows\CurrentVersion\Run", "HKCU-Run", list);
-        ReadRunKey(Registry.CurrentUser, @"SOFTWARE\Microsoft\Windows\CurrentVersion\RunOnce", "HKCU-RunOnce", list);
-        ReadStartupFolder(Environment.GetFolderPath(Environment.SpecialFolder.Startup), "UserStartupFolder", list);
-        ReadStartupFolder(Environment.GetFolderPath(Environment.SpecialFolder.CommonStartup), "CommonStartupFolder", list);
+        ReadRunKey(Registry.LocalMachine, @"SOFTWARE\Microsoft\Windows\CurrentVersion\Run", "HKLM-Run", list, errors, ct);
+        ReadRunKey(Registry.LocalMachine, @"SOFTWARE\Microsoft\Windows\CurrentVersion\RunOnce", "HKLM-RunOnce", list, errors, ct);
+        ReadRunKey(Registry.LocalMachine, @"SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Run", "HKLM-Run(x86)", list, errors, ct);
+        ReadRunKey(Registry.CurrentUser, @"SOFTWARE\Microsoft\Windows\CurrentVersion\Run", "HKCU-Run", list, errors, ct);
+        ReadRunKey(Registry.CurrentUser, @"SOFTWARE\Microsoft\Windows\CurrentVersion\RunOnce", "HKCU-RunOnce", list, errors, ct);
+        ReadStartupFolder(Environment.GetFolderPath(Environment.SpecialFolder.Startup), "UserStartupFolder", list, errors, ct);
+        ReadStartupFolder(Environment.GetFolderPath(Environment.SpecialFolder.CommonStartup), "CommonStartupFolder", list, errors, ct);
         return list.Take(80).ToImmutableArray();
     }
 
-    private static void ReadRunKey(RegistryKey root, string subKey, string scope, List<StartupEntryItem> list)
+    private static void ReadRunKey(RegistryKey root, string subKey, string scope, List<StartupEntryItem> list, List<CollectionErrorDetail> errors, CancellationToken ct)
     {
         try
         {
@@ -41,6 +42,7 @@ internal static class SystemHealthAndStartupProbe
             if (key is null) return;
             foreach (var name in key.GetValueNames())
             {
+                ct.ThrowIfCancellationRequested();
                 if (string.IsNullOrWhiteSpace(name)) continue;
                 var cmd = key.GetValue(name)?.ToString()?.Trim() ?? string.Empty;
                 if (string.IsNullOrWhiteSpace(cmd)) continue;
@@ -54,16 +56,18 @@ internal static class SystemHealthAndStartupProbe
                 });
             }
         }
-        catch { /* ignore restricted subkeys */ }
+        catch (OperationCanceledException) { throw; }
+        catch (Exception ex) { RecordError(errors, $"Registry:{root.Name}\\{subKey}", ex); }
     }
 
-    private static void ReadStartupFolder(string folder, string scope, List<StartupEntryItem> list)
+    private static void ReadStartupFolder(string folder, string scope, List<StartupEntryItem> list, List<CollectionErrorDetail> errors, CancellationToken ct)
     {
+        if (string.IsNullOrWhiteSpace(folder) || !Directory.Exists(folder)) return;
         try
         {
-            if (string.IsNullOrWhiteSpace(folder) || !Directory.Exists(folder)) return;
             foreach (var file in Directory.EnumerateFiles(folder))
             {
+                ct.ThrowIfCancellationRequested();
                 var name = Path.GetFileName(file);
                 if (string.Equals(name, "desktop.ini", StringComparison.OrdinalIgnoreCase)) continue;
                 list.Add(new StartupEntryItem
@@ -76,10 +80,11 @@ internal static class SystemHealthAndStartupProbe
                 });
             }
         }
-        catch { /* ignore restricted startup folder */ }
+        catch (OperationCanceledException) { throw; }
+        catch (Exception ex) { RecordError(errors, $"StartupFolder:{folder}", ex); }
     }
 
-    public static ImmutableArray<NonMicrosoftServiceItem> QueryNonMicrosoftAutoServices()
+    public static ImmutableArray<NonMicrosoftServiceItem> QueryNonMicrosoftAutoServices(List<CollectionErrorDetail> errors, CancellationToken ct = default)
     {
         var list = new List<NonMicrosoftServiceItem>();
         try
@@ -90,6 +95,7 @@ internal static class SystemHealthAndStartupProbe
             using var results = searcher.Get();
             foreach (ManagementObject obj in results)
             {
+                ct.ThrowIfCancellationRequested();
                 var bin = obj["PathName"]?.ToString()?.Trim();
                 if (!string.IsNullOrWhiteSpace(bin) &&
                     (bin.Contains(@"\Windows\system32\", StringComparison.OrdinalIgnoreCase) ||
@@ -116,28 +122,41 @@ internal static class SystemHealthAndStartupProbe
                 if (list.Count >= 60) break;
             }
         }
-        catch { /* non-fatal */ }
+        catch (OperationCanceledException) { throw; }
+        catch (Exception ex) { RecordError(errors, @"CIMv2:Win32_Service(Auto)", ex); }
         return list.ToImmutableArray();
     }
 
-    public static PendingRebootStatus QueryPendingReboot()
+    public static PendingRebootStatus QueryPendingReboot(List<CollectionErrorDetail> errors)
     {
         var signals = new List<string>();
         int renameCount = 0;
+        int failedProbes = 0;
+        bool permissionDenied = false;
 
         try
         {
             using var cbs = Registry.LocalMachine.OpenSubKey(@"SOFTWARE\Microsoft\Windows\CurrentVersion\Component Based Servicing\RebootPending", false);
             if (cbs is not null) signals.Add("CBS:RebootPending");
         }
-        catch { }
+        catch (Exception ex)
+        {
+            failedProbes++;
+            if (NativeErrorClassifier.ClassifyException(NativeApiNamespace.Win32, ex) == CollectionItemStatus.PermissionDenied) permissionDenied = true;
+            RecordError(errors, @"Registry:HKLM\...\CBS\RebootPending", ex);
+        }
 
         try
         {
             using var wu = Registry.LocalMachine.OpenSubKey(@"SOFTWARE\Microsoft\Windows\CurrentVersion\WindowsUpdate\Auto Update\RebootRequired", false);
             if (wu is not null) signals.Add("WindowsUpdate:RebootRequired");
         }
-        catch { }
+        catch (Exception ex)
+        {
+            failedProbes++;
+            if (NativeErrorClassifier.ClassifyException(NativeApiNamespace.Win32, ex) == CollectionItemStatus.PermissionDenied) permissionDenied = true;
+            RecordError(errors, @"Registry:HKLM\...\WindowsUpdate\RebootRequired", ex);
+        }
 
         try
         {
@@ -148,54 +167,70 @@ internal static class SystemHealthAndStartupProbe
                 signals.Add($"SessionManager:PendingFileRenameOperations({renames.Length})");
             }
         }
-        catch { }
+        catch (Exception ex)
+        {
+            failedProbes++;
+            if (NativeErrorClassifier.ClassifyException(NativeApiNamespace.Win32, ex) == CollectionItemStatus.PermissionDenied) permissionDenied = true;
+            RecordError(errors, @"Registry:HKLM\...\Session Manager\PendingFileRenameOperations", ex);
+        }
+
+        var status = failedProbes == 0
+            ? CollectionItemStatus.Success
+            : (failedProbes == 3
+                ? (permissionDenied ? CollectionItemStatus.PermissionDenied : CollectionItemStatus.Failed)
+                : CollectionItemStatus.Partial);
 
         return new PendingRebootStatus
         {
             IsRebootPending = signals.Count > 0,
             Signals = signals.ToImmutableArray(),
             PendingFileRenameCount = renameCount,
+            Status = status,
             DataSource = "Registry(CBS/WU/SessionManager)"
         };
     }
 
-    public static ImmutableArray<PathConflictItem> QueryPathConflicts()
+    public static ImmutableArray<PathConflictItem> QueryPathConflicts(string? rawPath, List<CollectionErrorDetail> errors, CancellationToken ct = default)
     {
         var results = new List<PathConflictItem>();
-        try
+        if (string.IsNullOrWhiteSpace(rawPath)) return ImmutableArray<PathConflictItem>.Empty;
+
+        var dirs = rawPath.Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .Where(d => !string.IsNullOrWhiteSpace(d))
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToArray();
+
+        foreach (var tool in WatchedTools)
         {
-            var rawPath = Environment.GetEnvironmentVariable("PATH") ?? string.Empty;
-            var dirs = rawPath.Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
-                .Where(d => !string.IsNullOrWhiteSpace(d))
-                .Distinct(StringComparer.OrdinalIgnoreCase)
-                .ToArray();
-
-            foreach (var tool in WatchedTools)
+            ct.ThrowIfCancellationRequested();
+            var found = new List<string>();
+            foreach (var dir in dirs)
             {
-                var found = new List<string>();
-                foreach (var dir in dirs)
+                ct.ThrowIfCancellationRequested();
+                try
                 {
-                    try
-                    {
-                        var candidate = Path.Combine(dir, tool);
-                        if (File.Exists(candidate))
-                            found.Add(candidate);
-                    }
-                    catch { /* invalid path segment */ }
+                    var candidate = Path.Combine(dir, tool);
+                    if (File.Exists(candidate))
+                        found.Add(candidate);
                 }
-
-                if (found.Count > 1)
+                catch (OperationCanceledException) { throw; }
+                catch (Exception ex)
                 {
-                    results.Add(new PathConflictItem
-                    {
-                        ToolName = tool,
-                        EffectivePath = found[0],
-                        ShadowedPaths = found.Skip(1).ToImmutableArray()
-                    });
+                    RecordError(errors, $"PATH:{dir}\\{tool}", ex);
                 }
             }
+
+            if (found.Count > 1)
+            {
+                results.Add(new PathConflictItem
+                {
+                    ToolName = tool,
+                    EffectivePath = found[0],
+                    ShadowedPaths = found.Skip(1).ToImmutableArray()
+                });
+            }
         }
-        catch { /* non-fatal */ }
+
         return results.ToImmutableArray();
     }
 
@@ -215,5 +250,18 @@ internal static class SystemHealthAndStartupProbe
             });
         }
         return list.ToImmutableArray();
+    }
+
+    private static void RecordError(List<CollectionErrorDetail> errors, string source, Exception ex)
+    {
+        var classified = NativeErrorClassifier.ClassifyException(NativeApiNamespace.Win32, ex);
+        errors.Add(new CollectionErrorDetail
+        {
+            DataSource = source,
+            ErrorCode = classified == CollectionItemStatus.PermissionDenied ? "PermissionDenied" : $"HResult_0x{ex.HResult:X8}",
+            RawErrorMessage = ex.Message,
+            ExceptionType = ex.GetType().FullName,
+            HResult = ex.HResult
+        });
     }
 }

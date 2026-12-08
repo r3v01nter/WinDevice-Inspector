@@ -607,7 +607,7 @@ public sealed class Task0004RedactionPolicyAndHistoryTests
         Assert.Contains("PCIe Gen4 x8 (Max Gen4 x16) [Downgraded]", text);
         Assert.Contains("Dirty=DIRTY", text);
         Assert.Contains("(25.0%)", text);
-        Assert.Contains("[Pending Reboot] RebootPending=", text);
+        Assert.Contains("[Pending Reboot] Status=", text);
         Assert.Contains("CBS:RebootPending", text);
         Assert.Contains("[Startup] [HKCU-Run] MyApp", text);
         Assert.Contains("[AutoService] FooSvc (Foo Service)", text);

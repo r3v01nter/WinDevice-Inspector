@@ -1141,11 +1141,17 @@ public sealed class MainViewModel : INotifyPropertyChanged
         {
             if (winSys.PendingReboot is { } pr)
             {
+                var prName = pr.IsRebootPending
+                    ? "Reboot Pending"
+                    : (pr.Status == CollectionItemStatus.Success ? "No Pending Reboot" : "Reboot Check Incomplete");
+                var prStatus = pr.Status != CollectionItemStatus.Success
+                    ? pr.Status.ToString()
+                    : (pr.IsRebootPending ? "ActionNeeded" : "Clean");
                 SystemHealthRows.Add(new SystemHealthRow(
                     Category: "Pending Reboot",
-                    Name: pr.IsRebootPending ? "Reboot Pending" : "No Pending Reboot",
-                    Status: pr.IsRebootPending ? "ActionNeeded" : "Clean",
-                    Detail: pr.Signals.IsEmpty ? "None" : string.Join(", ", pr.Signals),
+                    Name: prName,
+                    Status: prStatus,
+                    Detail: pr.Signals.IsEmpty ? (pr.Status == CollectionItemStatus.Success ? "None" : "Registry probe incomplete") : string.Join(", ", pr.Signals),
                     Source: pr.DataSource));
             }
             foreach (var pc in winSys.PathConflicts)
@@ -1181,7 +1187,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
                     Category: "3rd-Party Auto Service",
                     Name: $"{svc.ServiceName} ({svc.DisplayName})",
                     Status: svc.State ?? "-",
-                    Detail: $"Exit={svc.ExitCode?.ToString() ?? "0"} | {svc.BinaryPath}",
+                    Detail: $"Exit={svc.ExitCode?.ToString() ?? T("未知/未提供", "Unknown/NotProvided")} | {svc.BinaryPath}",
                     Source: svc.DataSource));
             }
         }
@@ -1201,6 +1207,15 @@ public sealed class MainViewModel : INotifyPropertyChanged
 
         if (events is not null)
         {
+            if (events.Minidumps.IsEmpty && events.MinidumpQueryStatus != CollectionItemStatus.Success)
+            {
+                SystemHealthRows.Add(new SystemHealthRow(
+                    Category: "BSOD Minidump",
+                    Name: "Minidump Probe",
+                    Status: events.MinidumpQueryStatus.ToString(),
+                    Detail: events.CrashProbeNote ?? "Directory absent or inaccessible",
+                    Source: "Filesystem"));
+            }
             foreach (var md in events.Minidumps)
             {
                 var dumpMsg = $"Size={md.SizeBytes} B | Path={md.FullPath}";

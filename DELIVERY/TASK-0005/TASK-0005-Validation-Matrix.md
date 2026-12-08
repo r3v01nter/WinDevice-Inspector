@@ -1,19 +1,17 @@
 # TASK-0005 验收矩阵 | Validation Matrix
 
-> 说明：本矩阵已由 Antigravity 在 Windows 11 本机（`HOST-a7548c74`, Build `26300.9974`, `StandardUser`）完成构建、全量测试与实机验证后回填真实证据；受 Windows 安全桌面隔离限制的 UAC 交互项仍严格保留 `NOT VERIFIED`。
+> 说明：本矩阵已由 Antigravity 在 Windows 11 本机（`DESKTOP-H8FIMHM`, OS Build `26300`, `X64`）完成 R2 整改、全量编译、85 项单元测试与实机验证后回填；受 Windows 安全桌面与凭证限制的 UAC 人工交互项及在线 Release 上传保留 `NOT VERIFIED`。
 
 | 编号 | 验收项目 | 目标通过条件 | 当前状态 | 证据来源 / 备注 |
 | :--- | :--- | :--- | :--- | :--- |
-| V-01 | 固定 15 章功能完整性 | Ch01–Ch15 采集器与报告章节全部就绪、来源清晰 | `PASS` | 实机全量扫描完成 13/13 模块（11 Success + 2 Partial），TXT 检出全部 `[01]`~`[15]` 章节 |
-| V-02 | Ch12 电源原生只读采集 | 7 项 AC/DC 子设置 + 快速启动注册表状态、单位与 8 态映射正确 | `PASS` | Synthetic 3 项单测通过；Win11 实机 `8/8` 项（含 `Fast Startup (HiberbootEnabled=0)`）均 `Success` |
-| V-03 | 跨模块事实联动 | Ch01 芯片组/蓝牙摘要 + Ch10 VPN 失败关联，零额外系统调用 | `PASS` | `ScanEngine` 联动单测及 Ch10 VPN 失败渲染单测通过；Win11 实机 Ch01 采得 `AMD SMBus (1 total)` 与 `Bluetooth=5/5 present`，Ch10 输出 `[VPN Failures]` |
-| V-04 | 扫描引擎与 8 态模型 | 全量/专项/取消/超时/异常隔离/权限降级与 8 态诚实标注 | `PASS` | `dotnet test` 75/75 全通过；实机 `storage_disks` 与 `windows_security` 在 StandardUser 下如实 `Partial`/`PermissionDenied` |
-| V-05 | 经典实用型 6-Tab UI 与原生系统图标 | Menu+ToolBar+6 TabControl+StatusBar 四层结构、System32/SetupAPI 图标、横向滚动、无 `[]`/`E0x` 与中英切换 | `PASS` | `NativeSystemIconProvider` 24/24 图标 + PnP 类图标 `NonNull=True`；`WinDeviceInspector.exe` 实机 `Tabs=6 TabClip=0`、模块前缀清理 `Bad=0`、设备表 `Horz=True(87.3%)`、退出 `ExitCode=0` |
-| V-06 | TXT 报告规范 | 15 章中英双语、UTF-8 BOM、纯 CRLF、对象 ID 稳定 | `PASS` | 实机生成 `165,867` B TXT：`HasBom=True`, `PureCrlf=True`, `Chapters=15/15`, `PrivilegeStandard=True` |
-| V-07 | 隐私脱敏与原始报告保护 | 6 项开关独立与组合有效、原始报告 SHA-256 不变、IPv6 硬门禁锁定 | `PASS` | Synthetic 5 项单测通过；实机导出 `166,419` B 分享副本，原 SHA-256 不变、`LeaksHost=False`、`LeaksUser=False`、IPv6=`DISABLED` |
-| V-08 | 本地历史与路径安全 | 索引缺失重建、损坏隔离重建、删除确认、路径穿越拦截 | `PASS` | Synthetic 3 项单测通过；实机损坏 `.wdi_history/index.json` 自动隔离 `corrupt_index_*.json` 并重建 `2` 条记录 |
-| V-09 | 便携设置持久化 | `.wdi_config/settings.json` 读写、损坏回退、IPv6 强制 false | `PASS` | Synthetic 3 项单测通过；实机验证 `SoftDark` 与 `UiLanguage=EnUs` 写入重启自动加载，`AllowIpv6AutoRedaction=false` |
-| V-10 | 自动化测试全量通过 | Release 构建 0 Warn/Err，全量 xUnit（预期 ≥74 项）0 Failed | `PASS` | `dotnet build -c Release -p:NuGetAudit=false` `0 Warn / 0 Err`；`dotnet test --no-build` `Total=75, Passed=75, Failed=0, Skipped=0` |
-| V-11 | Release 单文件便携版 | `win-x64` 单文件 EXE 构建成功并独立启动退出正常 | `PASS` | `WinDeviceInspector.exe` = `65,358,480` B，SHA-256 `8f45ef7a71492e17562d6586eaaa0df1eea2166afa8fe1009639b2a3f452c0a3`，实机启动退出 `ExitCode=0` |
-| V-12 | UAC 同意与拒绝真实交互 | 管理员同意路径 & UAC 拒绝降级路径真实人工交互验证 | `NOT VERIFIED` | 受非提权会话与 Windows 安全桌面隔离限制未自动化点选；需人工按 `TASK-0005-Manual-Acceptance-Guide.md` 点击“是/否”验收 |
-| V-13 | Git 卫生与分支隔离 | 仅提交源码与文档、无 EXE/隐私、不触碰 `main` 与 `StageE` | `PASS` | 专用分支 `delivery/TASK-0005-Final-Completion` 仅暂存 `src/`、`tests/`、`DELIVERY/TASK-0005/`，零 `.exe/bin/obj/报告`，`main` 与 `StageE` 未改动，将执行非强制推送 |
+| V-01 | 固定 15 章与新增采集完整性 | Ch01–Ch15 采集器（含 PCIe 链路、Dirty Bit、启动项/服务、待重启、PATH 冲突、Minidump/WER）就绪 | `PASS` | 实机全量扫描 13/13 模块，TXT 检出 `[01]`~`[15]` 章节及新增子节 |
+| V-02 | B-01 Junction/Symlink 与 TOCTOU 防护 | `PortableRoot` 外链接不可读取、删除、重建或 Diff，根目录内正常 | `PASS` | `Task0005R2SecurityAndDiffTests.HistoryStore_Blocks_Real_NtfsJunction_Escape_For_Read_Delete_And_Rebuild` 实测真实 NTFS Junction 拦截通过 |
+| V-03 | M-01 / M-01B / m-02 错误证据与参考日期 | 无空 catch 吞错、取消传播、失败与 NotFound 区分、文件/目录日期标为参考、未知 ExitCode 不伪造 0 | `PASS` | `Task0005R2ProbeDiagnosticsTests`（4 项）+ `RuntimeEnvironmentScanner` + `SystemHealthAndStartupProbe` + `CrashAndDumpProbe` |
+| V-04 | m-01 ReportDiff 序列与重复行 | 保留行序与重复次数（LCS），读取异常优雅提示 | `PASS` | `Task0005R2SecurityAndDiffTests` 2 项测试覆盖重复行、行序交换、BOM/坏字节及缺失文件提示 |
+| V-05 | AIDA64 分栏桌面 UI 与功能绑定 | 15 项树节点、纯文本菜单/工具栏、`BindingProxy` 表头、13 项无前缀复选框、专项扫描引导、启动与系统健康表 | `PASS` | `live-win11-verification.log`：`TREE_ITEMS=15`, `OVERVIEW_HEADERS=[项目, 描述 / 检测值]`, `TARGETED_PREP_NO_MODAL=True`, `DIAG_CHECKBOXES=13`, `SYSTEM_HEALTH_GRID_ROWS=29` |
+| V-06 | TXT 报告规范与脱敏隔离 | 15 章双语、UTF-8 BOM + CRLF、脱敏副本独立生成、原文件 SHA-256 不变、IPv6 硬门禁关闭 | `PASS` | 实机导出 `191,574` B 原始报告与 `192,642` B 脱敏副本，原 SHA-256 不变，`CH08_FALSE_ERR=False` |
+| V-07 | Release 构建与全量测试 | Release 构建 0 Warn/Err；全量 xUnit 0 Failed / 0 Skipped | `PASS` | `build-release.log` `0 Warn / 0 Err`；`test-release.log` + `test-results/*.trx` `Total=85, Passed=85, Failed=0, Skipped=0`（Core `7`, ReportingAndPersistence `35`, Collectors `43`） |
+| V-08 | Release 单文件便携版 | `win-x64` 自包含单文件 EXE 构建并实机启动退出正常 | `PASS` | `WinDeviceInspector.exe` = `65,409,634` B，SHA-256 `5FAB58F5C1E13B45B8B09CEF27170E0FFB868FC397E1ABD36DBC46B73511EE32`，实机 `ExitCode=0` |
+| V-09 | UAC 同意与拒绝真实交互 | 管理员同意提权 & UAC 拒绝降级路径真实人工点击验收 | `NOT VERIFIED` | 受 Windows 安全桌面隔离限制未自动化点选；需按 `TASK-0005-Manual-Acceptance-Guide.md` 人工验收 |
+| V-10 | GitHub Release 在线资产上传 | 最终 EXE 上传为可下载 Release Asset | `NOT VERIFIED` | 本机 `gh auth status` keyring token 失效，需重新授权后由 `gh release create/upload` 上传 `WinDeviceInspector.exe` |
+| V-11 | Git 卫生与分支隔离 | 仅提交源码、测试与文档/日志，不触碰 `main` 与 `StageE` | `PASS` | 仅在 `delivery/TASK-0005-Final-Completion` 提交并 fast-forward 推送 |

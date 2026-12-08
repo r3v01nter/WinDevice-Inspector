@@ -50,8 +50,12 @@ public sealed class NativeCfgMgr32Client : ICfgMgr32Client
 
         try
         {
-            if (CM_Locate_DevNodeW(out var devInst, deviceInstanceId, CM_LOCATE_DEVNODE_NORMAL) != CR_SUCCESS)
+            var crLoc = CM_Locate_DevNodeW(out var devInst, deviceInstanceId, CM_LOCATE_DEVNODE_NORMAL);
+            if (crLoc != CR_SUCCESS)
+            {
+                if (crLoc == 0x00000033 /* CR_ACCESS_DENIED */) return "PCIe Link: PermissionDenied";
                 return null;
+            }
 
             var curSpeed = TryGetUInt32Property(devInst, DEVPKEY_PciDevice_CurrentLinkSpeed);
             var maxSpeed = TryGetUInt32Property(devInst, DEVPKEY_PciDevice_MaxLinkSpeed);
@@ -80,9 +84,13 @@ public sealed class NativeCfgMgr32Client : ICfgMgr32Client
                              (curWidth.HasValue && maxWidth.HasValue && curWidth.Value < maxWidth.Value);
             return $"PCIe {curText}{maxText}{(downgraded ? " [Downgraded]" : string.Empty)}";
         }
-        catch
+        catch (UnauthorizedAccessException)
         {
-            return null;
+            return "PCIe Link: PermissionDenied";
+        }
+        catch (Exception ex)
+        {
+            return $"PCIe Link: QueryFailed ({ex.GetType().Name})";
         }
     }
 

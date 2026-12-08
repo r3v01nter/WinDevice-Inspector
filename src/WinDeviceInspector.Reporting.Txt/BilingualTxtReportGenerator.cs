@@ -330,13 +330,13 @@ public sealed class BilingualTxtReportGenerator : ITxtReportGenerator
             foreach (var rt in winSys.RuntimesAndEnvironments)
                 Line($"      [Runtime] [{rt.Category}] {rt.Name} | Ver={Val(rt.Version)} | Arch={Val(rt.Architecture)} | Date={Val(rt.InstallOrUpdateDate)} ({Val(rt.DateSource)}) | Path={Val(rt.InstallLocation)} | Source={rt.DataSource}");
             if (winSys.PendingReboot is not null)
-                Line($"  [Pending Reboot] RebootPending={BoolText(winSys.PendingReboot.IsRebootPending)} | Signals={(winSys.PendingReboot.Signals.IsEmpty ? "None" : string.Join(", ", winSys.PendingReboot.Signals))} | PendingFileRenames={winSys.PendingReboot.PendingFileRenameCount}");
+                Line($"  [Pending Reboot] Status={FormatStatus(winSys.PendingReboot.Status)} | RebootPending={BoolText(winSys.PendingReboot.IsRebootPending)} | Signals={(winSys.PendingReboot.Signals.IsEmpty ? "None" : string.Join(", ", winSys.PendingReboot.Signals))} | PendingFileRenames={winSys.PendingReboot.PendingFileRenameCount}");
             Line($"  [Startup Items] Count={winSys.StartupItems.Length}");
             foreach (var st in winSys.StartupItems)
                 Line($"      [Startup] [{st.Scope}] {st.Name} | Cmd={st.Command} | Loc={st.Location}");
             Line($"  [Non-Microsoft Auto Services] Count={winSys.NonMicrosoftAutoServices.Length}");
             foreach (var svc in winSys.NonMicrosoftAutoServices)
-                Line($"      [AutoService] {svc.ServiceName} ({svc.DisplayName}) | State={Val(svc.State)} ExitCode={svc.ExitCode?.ToString() ?? "0"} | Bin={Val(svc.BinaryPath)}");
+                Line($"      [AutoService] {svc.ServiceName} ({svc.DisplayName}) | State={Val(svc.State)} ExitCode={svc.ExitCode?.ToString() ?? "Unknown"} | Bin={Val(svc.BinaryPath)}");
             Line($"  [PATH Tool Conflicts] Count={winSys.PathConflicts.Length}");
             foreach (var pc in winSys.PathConflicts)
                 Line($"      [PathConflict] {pc.ToolName} | Effective={pc.EffectivePath} | Shadowed={string.Join(" ; ", pc.ShadowedPaths)}");
@@ -393,10 +393,10 @@ public sealed class BilingualTxtReportGenerator : ITxtReportGenerator
                     WriteMultiline("      Message: ", ev.MessageRaw);
                 }
             }
-            Line($"  [BSOD Minidumps] Count={evts.Minidumps.Length}");
+            Line($"  [BSOD Minidumps] Status={FormatStatus(evts.MinidumpQueryStatus)} | Count={evts.Minidumps.Length}");
             foreach (var md in evts.Minidumps)
                 Line($"      [Dump] {md.FileName} | SizeBytes={md.SizeBytes} | LastWriteUtc={md.LastWriteUtc:O} | Path={md.FullPath}");
-            Line($"  [WER Recent Crashes] Count={evts.WerCrashes.Length}");
+            Line($"  [WER Recent Crashes] Status={FormatStatus(evts.WerQueryStatus)} | Count={evts.WerCrashes.Length}");
             foreach (var wc in evts.WerCrashes)
                 Line($"      [WER] {wc.ReportName} | App={Val(wc.AppName)} | Exception={Val(wc.ExceptionCode)} | FaultModule={Val(wc.FaultModule)} | TimeUtc={wc.EventTimeUtc:O}");
         }
