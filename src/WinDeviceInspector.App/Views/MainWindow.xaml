@@ -31,7 +31,7 @@
             <RowDefinition Height="Auto"/>
         </Grid.RowDefinitions>
 
-        <!-- Layer 1: Classic Win32 Menu Bar -->
+        <!-- Layer 1: Classic Win32 Menu Bar (pure text, no empty icon gutter) -->
         <Menu Grid.Row="0"
               Background="{DynamicResource AppCanvasBrush}"
               Foreground="{DynamicResource PrimaryTextBrush}"
@@ -39,6 +39,10 @@
               BorderThickness="0,0,0,1"
               Padding="2,1"
               FontSize="12">
+            <Menu.Resources>
+                <Style TargetType="MenuItem" BasedOn="{StaticResource ClassicMenuItemStyle}"/>
+                <Style TargetType="Separator" BasedOn="{StaticResource ClassicMenuSeparatorStyle}"/>
+            </Menu.Resources>
             <MenuItem Header="{Binding Ui.MenuFile}">
                 <MenuItem Header="{Binding Ui.MenuFileOpenReports}" Click="OnOpenReportsFolderClick"/>
                 <Separator/>
@@ -503,7 +507,8 @@
                                         <ItemsControl.ItemTemplate>
                                             <DataTemplate>
                                                 <CheckBox IsChecked="{Binding IsSelected, Mode=TwoWay}"
-                                                          Content="{Binding DisplayName}"
+                                                          Content="{Binding DisplayLabel}"
+                                                          ToolTip="{Binding TooltipText}"
                                                           Margin="0,2"
                                                           FontSize="12"/>
                                             </DataTemplate>
@@ -619,7 +624,9 @@
                                         Margin="6,0"/>
                                 <ComboBox Grid.Column="2"
                                           ItemsSource="{Binding DeviceFilterOptions}"
-                                          SelectedItem="{Binding DeviceFilterMode, Mode=TwoWay}"
+                                          DisplayMemberPath="Display"
+                                          SelectedValuePath="Value"
+                                          SelectedValue="{Binding DeviceFilterMode, Mode=TwoWay}"
                                           Height="22"
                                           FontSize="12"/>
                                 <TextBlock Grid.Column="3"
@@ -960,11 +967,11 @@
                                             <RowDefinition Height="Auto"/>
                                         </Grid.RowDefinitions>
                                         <TextBlock Grid.Row="0" Grid.Column="0" Text="{Binding Ui.SettingsUiLangLabel}" VerticalAlignment="Center" Margin="0,4"/>
-                                        <ComboBox Grid.Row="0" Grid.Column="1" ItemsSource="{Binding UiLanguageOptions}" SelectedItem="{Binding UiLanguage, Mode=TwoWay}" Height="23" Margin="0,4"/>
+                                        <ComboBox Grid.Row="0" Grid.Column="1" ItemsSource="{Binding UiLanguageOptions}" DisplayMemberPath="Display" SelectedValuePath="Value" SelectedValue="{Binding UiLanguage, Mode=TwoWay}" Height="23" Margin="0,4"/>
                                         <TextBlock Grid.Row="1" Grid.Column="0" Text="{Binding Ui.SettingsThemeLabel}" VerticalAlignment="Center" Margin="0,4"/>
-                                        <ComboBox Grid.Row="1" Grid.Column="1" ItemsSource="{Binding ThemeModeOptions}" SelectedItem="{Binding ThemeMode, Mode=TwoWay}" Height="23" Margin="0,4"/>
+                                        <ComboBox Grid.Row="1" Grid.Column="1" ItemsSource="{Binding ThemeOptions}" DisplayMemberPath="Display" SelectedValuePath="Value" SelectedValue="{Binding ThemeMode, Mode=TwoWay}" Height="23" Margin="0,4"/>
                                         <TextBlock Grid.Row="2" Grid.Column="0" Text="{Binding Ui.SettingsReportLangLabel}" VerticalAlignment="Center" Margin="0,4"/>
-                                        <ComboBox Grid.Row="2" Grid.Column="1" ItemsSource="{Binding LanguageOptions}" SelectedItem="{Binding Language, Mode=TwoWay}" Height="23" Margin="0,4"/>
+                                        <ComboBox Grid.Row="2" Grid.Column="1" ItemsSource="{Binding ReportLanguageOptions}" DisplayMemberPath="Display" SelectedValuePath="Value" SelectedValue="{Binding Language, Mode=TwoWay}" Height="23" Margin="0,4"/>
                                         <CheckBox Grid.Row="3" Grid.Column="0" Grid.ColumnSpan="2" IsChecked="{Binding AutoElevateOnStartup, Mode=TwoWay}" Content="{Binding Ui.ChkAutoElevateStartup}" Margin="0,8,0,2"/>
                                     </Grid>
                                 </Border>
@@ -973,11 +980,11 @@
                                 <Border BorderBrush="{DynamicResource HairlineBorderBrush}" BorderThickness="1" Background="{DynamicResource CardSubtleBrush}" Padding="10" Margin="0,0,0,12">
                                     <StackPanel>
                                         <CheckBox IsChecked="{Binding RedactHostname, Mode=TwoWay}" Content="{Binding Ui.ChkRedactHostname}" Margin="0,3"/>
-                                        <CheckBox IsChecked="{Binding RedactPaths, Mode=TwoWay}" Content="{Binding Ui.ChkRedactPaths}" Margin="0,3"/>
-                                        <CheckBox IsChecked="{Binding RedactSerials, Mode=TwoWay}" Content="{Binding Ui.ChkRedactSerials}" Margin="0,3"/>
-                                        <CheckBox IsChecked="{Binding RedactMac, Mode=TwoWay}" Content="{Binding Ui.ChkRedactMac}" Margin="0,3"/>
-                                        <CheckBox IsChecked="{Binding RedactIpv4, Mode=TwoWay}" Content="{Binding Ui.ChkRedactIpv4}" Margin="0,3"/>
-                                        <CheckBox IsChecked="{Binding RedactPnp, Mode=TwoWay}" Content="{Binding Ui.ChkRedactPnp}" Margin="0,3"/>
+                                        <CheckBox IsChecked="{Binding RedactUsernameAndPaths, Mode=TwoWay}" Content="{Binding Ui.ChkRedactPaths}" Margin="0,3"/>
+                                        <CheckBox IsChecked="{Binding RedactSerialNumbers, Mode=TwoWay}" Content="{Binding Ui.ChkRedactSerials}" Margin="0,3"/>
+                                        <CheckBox IsChecked="{Binding RedactMacAddresses, Mode=TwoWay}" Content="{Binding Ui.ChkRedactMac}" Margin="0,3"/>
+                                        <CheckBox IsChecked="{Binding RedactIpv4Addresses, Mode=TwoWay}" Content="{Binding Ui.ChkRedactIpv4}" Margin="0,3"/>
+                                        <CheckBox IsChecked="{Binding RedactPnpUniqueInstances, Mode=TwoWay}" Content="{Binding Ui.ChkRedactPnp}" Margin="0,3"/>
                                         <CheckBox IsChecked="True" IsEnabled="False" Content="{Binding Ui.ChkIpv6Locked}" Margin="0,3"/>
                                     </StackPanel>
                                 </Border>

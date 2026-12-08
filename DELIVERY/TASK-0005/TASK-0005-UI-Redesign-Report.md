@@ -27,5 +27,5 @@
 
 ## 3. Win11 实机构建、单元测试与 UIAutomation 验证结果
 - 离线 `Release` 构建 `0` 警告 `0` 错误；全量 xUnit **77 / 77 通过**（`Core: 20` + `Collectors: 26` + `ReportingAndPersistence: 31`，`0 Failed / 0 Skipped`）。
-- 发布单文件自包含产物 `WinDeviceInspector.exe`（`65,384,273` bytes，SHA-256 `8AA6BD5ADEC9F083A0E98FD33EAA421C526D079C2FA49AAC1DF4E12463BB4A6D`）。
-- Windows 11 实机 UIAutomation 全量校验通过：`TREE_ITEMS=14`（3 组 + 11 节点）、`OVERVIEW_HEADERS=[项目, 描述 / 检测值]`（`BindingProxy` 修复全表列标题）、`TARGETED_PREP_NO_MODAL=True`（未处于诊断中心时点击「专项扫描」先引导勾选而不误弹窗）、`DIAG_ROWS=13`（`BadE0xInTable=0`）、`DEV_SCROLL Horz=True`、`DEV_INSPECTOR_INSTANCES=2`、`DEV_FILTER`（`214 -> 31 USB -> 214`）、`RUNTIMES_COUNT=70`、`CH08_FALSE_ERR=False`、`OVERVIEW_GPU='AMD Radeon RX 6750 XT（另有 2 个虚拟显示适配器）'`、纯 ASCII 报告文件名 `DESKTOP-H8FIMHM FullScan YYYY.MM.DD-HH.mm.ss.txt` 与脱敏副本导出（原文件 SHA-256 不变）、`EN` 树状节点实时切换及正常退出（`ExitCode=0`）。
+- 发布单文件自包含产物 `WinDeviceInspector.exe`（`65,384,859` bytes，SHA-256 `010998060C02ADCCB8AF919217FB97FC2C31ED8FAC9B0E565949A22FE5D1E61B`）。
+- Windows 11 实机 UIAutomation 全量校验通过：`TREE_ITEMS=14`（3 组 + 11 节点）、`OVERVIEW_HEADERS=[项目, 描述 / 检测值]`（`BindingProxy` 修复全表列标题）、`TARGETED_PREP_NO_MODAL=True`（未处于诊断中心时点击「专项扫描」先引导勾选而不误弹窗）、`DIAG_CHECKBOXES=13 (BadPrefix=0)`、`DIAG_ROWS=13`（`BadE0xInTable=0`）、`DEV_SCROLL Horz=True`、`DEV_INSPECTOR_INSTANCES=2`、`DEV_FILTER`（`214 -> 31 USB -> 214`）、`RUNTIMES_COUNT=70`、`CH08_FALSE_ERR=False`、`OVERVIEW_GPU='AMD Radeon RX 6750 XT（另有 2 个虚拟显示适配器）'`、纯 ASCII 报告文件名 `DESKTOP-H8FIMHM FullScan YYYY.MM.DD-HH.mm.ss.txt` 与脱敏副本导出（原文件 SHA-256 不变）、`EN` 树状节点实时切换及正常退出（`ExitCode=0`）。
