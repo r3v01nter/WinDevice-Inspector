@@ -148,6 +148,7 @@ public sealed record StorageVolumeInfo
     public ulong? SizeRemainingBytes { get; init; }
     public string? VolumeMountState { get; init; }
     public string? FileSystemAccessState { get; init; }
+    public bool? IsDirty { get; init; }
     public string? HealthStatus { get; init; }
 }
 
@@ -282,6 +283,48 @@ public sealed record RuntimeEnvironmentItem
     public required string DataSource { get; init; }
 }
 
+public sealed record StartupEntryItem
+{
+    public required string Scope { get; init; }
+    public required string Name { get; init; }
+    public required string Command { get; init; }
+    public required string Location { get; init; }
+    public required string DataSource { get; init; }
+}
+
+public sealed record NonMicrosoftServiceItem
+{
+    public required string ServiceName { get; init; }
+    public required string DisplayName { get; init; }
+    public string? State { get; init; }
+    public string? StartMode { get; init; }
+    public uint? ExitCode { get; init; }
+    public string? BinaryPath { get; init; }
+    public required string DataSource { get; init; }
+}
+
+public sealed record PendingRebootStatus
+{
+    public bool IsRebootPending { get; init; }
+    public ImmutableArray<string> Signals { get; init; } = ImmutableArray<string>.Empty;
+    public int PendingFileRenameCount { get; init; }
+    public required string DataSource { get; init; }
+}
+
+public sealed record PathConflictItem
+{
+    public required string ToolName { get; init; }
+    public required string EffectivePath { get; init; }
+    public ImmutableArray<string> ShadowedPaths { get; init; } = ImmutableArray<string>.Empty;
+}
+
+public sealed record EnvVariableFlagItem
+{
+    public required string Name { get; init; }
+    public required string Status { get; init; }
+    public string? ValuePreview { get; init; }
+}
+
 public sealed record WindowsSystemSnapshotDto
 {
     public string? CultureName { get; init; }
@@ -296,6 +339,11 @@ public sealed record WindowsSystemSnapshotDto
     public ImmutableArray<KeyServiceStatusInfo> KeyServices { get; init; } = ImmutableArray<KeyServiceStatusInfo>.Empty;
     public ImmutableArray<DiagnosticPolicyItem> Policies { get; init; } = ImmutableArray<DiagnosticPolicyItem>.Empty;
     public ImmutableArray<RuntimeEnvironmentItem> RuntimesAndEnvironments { get; init; } = ImmutableArray<RuntimeEnvironmentItem>.Empty;
+    public ImmutableArray<StartupEntryItem> StartupItems { get; init; } = ImmutableArray<StartupEntryItem>.Empty;
+    public ImmutableArray<NonMicrosoftServiceItem> NonMicrosoftAutoServices { get; init; } = ImmutableArray<NonMicrosoftServiceItem>.Empty;
+    public PendingRebootStatus? PendingReboot { get; init; }
+    public ImmutableArray<PathConflictItem> PathConflicts { get; init; } = ImmutableArray<PathConflictItem>.Empty;
+    public ImmutableArray<EnvVariableFlagItem> EnvFlags { get; init; } = ImmutableArray<EnvVariableFlagItem>.Empty;
 }
 
 // ===================== Ch12 Power Settings Extension =====================
@@ -370,11 +418,30 @@ public sealed record EventTopicQueryResult
     public ImmutableArray<DiagnosticEventRecord> Events { get; init; } = ImmutableArray<DiagnosticEventRecord>.Empty;
 }
 
+public sealed record MinidumpSummaryItem
+{
+    public required string FileName { get; init; }
+    public required string FullPath { get; init; }
+    public long SizeBytes { get; init; }
+    public DateTimeOffset LastWriteUtc { get; init; }
+}
+
+public sealed record WerCrashSummaryItem
+{
+    public required string ReportName { get; init; }
+    public string? AppName { get; init; }
+    public string? ExceptionCode { get; init; }
+    public string? FaultModule { get; init; }
+    public DateTimeOffset? EventTimeUtc { get; init; }
+}
+
 public sealed record TargetedEventsSnapshotDto
 {
     public int LookbackDays { get; init; } = 7;
     public int MaxPerTopic { get; init; } = 25;
     public ImmutableArray<EventTopicQueryResult> Topics { get; init; } = ImmutableArray<EventTopicQueryResult>.Empty;
+    public ImmutableArray<MinidumpSummaryItem> Minidumps { get; init; } = ImmutableArray<MinidumpSummaryItem>.Empty;
+    public ImmutableArray<WerCrashSummaryItem> WerCrashes { get; init; } = ImmutableArray<WerCrashSummaryItem>.Empty;
 }
 
 // ===================== Privacy Redaction & Local History =====================

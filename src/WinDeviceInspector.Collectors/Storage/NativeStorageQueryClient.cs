@@ -218,6 +218,7 @@ public sealed class NativeStorageQueryClient : IStorageQueryClient
                     SizeRemainingBytes = TryUlong(obj["SizeRemaining"]),
                     VolumeMountState = dl is not null ? "MountedWithDriveLetter" : "MountedNoDriveLetter",
                     FileSystemAccessState = string.IsNullOrWhiteSpace(fsType) ? "RawOrUnrecognized" : "RecognizedFileSystem",
+                    IsDirty = TryQueryVolumeDirtyBit(dl),
                     HealthStatus = MapHealth(TryInt(obj["HealthStatus"]))
                 });
             }
@@ -353,4 +354,60 @@ public sealed class NativeStorageQueryClient : IStorageQueryClient
         }
         return v?.ToString() ?? "Unknown";
     }
+
+    private static bool? TryQueryVolumeDirtyBit(string? driveLetter)
+    {
+        if (string.IsNullOrWhiteSpace(driveLetter) || driveLetter.Length < 2 || !char.IsLetter(driveLetter[0]))
+            return null;
+
+        try
+        {
+            var volumePath = $"\\\\.\\{char.ToUpperInvariant(driveLetter[0])}:";
+            using var handle = CreateFileW(
+                volumePath,
+                0x00000080, // FILE_READ_ATTRIBUTES (read-only metadata)
+                0x00000001 | 0x00000002 | 0x00000004, // FILE_SHARE_READ | WRITE | DELETE
+                IntPtr.Zero,
+                3, // OPEN_EXISTING
+                0,
+                IntPtr.Zero);
+
+            if (handle.IsInvalid) return null;
+
+            uint flags = 0;
+            uint bytesReturned = 0;
+            const uint FSCTL_IS_VOLUME_DIRTY = 0x00090078;
+            if (DeviceIoControl(handle, FSCTL_IS_VOLUME_DIRTY, IntPtr.Zero, 0, out flags, 4, out bytesReturned, IntPtr.Zero) &&
+                bytesReturned >= 4)
+            {
+                return (flags & 0x00000001) != 0; // VOLUME_IS_DIRTY
+            }
+            return null;
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+    [System.Runtime.InteropServices.DllImport("kernel32.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode, SetLastError = true)]
+    private static extern Microsoft.Win32.SafeHandles.SafeFileHandle CreateFileW(
+        string lpFileName,
+        uint dwDesiredAccess,
+        uint dwShareMode,
+        IntPtr lpSecurityAttributes,
+        uint dwCreationDisposition,
+        uint dwFlagsAndAttributes,
+        IntPtr hTemplateFile);
+
+    [System.Runtime.InteropServices.DllImport("kernel32.dll", SetLastError = true)]
+    private static extern bool DeviceIoControl(
+        Microsoft.Win32.SafeHandles.SafeFileHandle hDevice,
+        uint dwIoControlCode,
+        IntPtr lpInBuffer,
+        uint nInBufferSize,
+        out uint lpOutBuffer,
+        uint nOutBufferSize,
+        out uint lpBytesReturned,
+        IntPtr lpOverlapped);
 }

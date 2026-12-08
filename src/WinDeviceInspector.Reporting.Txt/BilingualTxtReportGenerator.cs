@@ -162,7 +162,7 @@ public sealed class BilingualTxtReportGenerator : ITxtReportGenerator
                 var a = gpu.Adapters[i];
                 var oid = reg?.FindByIdentity("GPU", $"gpu:{a.PnpDeviceId ?? a.Name ?? i.ToString()}") ?? $"GPU-{i + 1:D2}";
                 Line($"  [{oid}] {Val(a.Name)} | Type={a.AdapterTypeClassification} | Manufacturer={Val(a.Manufacturer)}");
-                Line($"      PCI: VID={Val(a.PciVendorId)} PID={Val(a.PciDeviceId)} Subsys={Val(a.SubsystemId)} Rev={Val(a.RevisionId)} | PnP={Val(a.PnpDeviceId)}");
+                Line($"      PCI: VID={Val(a.PciVendorId)} PID={Val(a.PciDeviceId)} Subsys={Val(a.SubsystemId)} Rev={Val(a.RevisionId)}{(string.IsNullOrWhiteSpace(a.PcieLinkSummary) ? string.Empty : $" | {a.PcieLinkSummary}")} | PnP={Val(a.PnpDeviceId)}");
                 Line($"      Driver: Provider={Val(a.DriverProvider)} Ver={Val(a.DriverVersion)} Date={Val(a.DriverDateRaw)} INF={Val(a.InfName)} | Status={Val(a.DeviceStatusRaw)} ProblemCode={a.ProblemCode?.ToString() ?? "None"}");
             }
         }
@@ -200,7 +200,7 @@ public sealed class BilingualTxtReportGenerator : ITxtReportGenerator
             foreach (var d in pnp.Devices)
             {
                 var devId = reg?.FindByIdentity("DEV", d.DeviceInstanceId ?? d.Name ?? "") ?? "DEV-????";
-                Line($"  [{devId}] {Val(d.Name)} | Category={d.Category} | Class={Val(d.ClassName)} | Present={BoolText(d.IsPresent)} Disabled={d.IsDisabled} ProblemCode={d.ProblemCode?.ToString() ?? "None"}");
+                Line($"  [{devId}] {Val(d.Name)} | Category={d.Category} | Class={Val(d.ClassName)} | Present={BoolText(d.IsPresent)} Disabled={d.IsDisabled} ProblemCode={d.ProblemCode?.ToString() ?? "None"}{(string.IsNullOrWhiteSpace(d.PcieLinkSummary) ? string.Empty : $" | {d.PcieLinkSummary}")}");
                 Line($"      InstanceId={Val(d.DeviceInstanceId)} | Parent={Val(d.ParentDeviceInstanceId)} | Service={Val(d.Service)}");
             }
         }
@@ -247,7 +247,13 @@ public sealed class BilingualTxtReportGenerator : ITxtReportGenerator
             foreach (var p in storage.Partitions)
                 Line($"  [DISK-P] Disk #{p.DiskNumber} Part #{p.PartitionNumber} | Drive={Val(p.DriveLetter)} | Type={Val(p.PartitionTypeLabel)} | SizeBytes={p.SizeBytes?.ToString() ?? Val(null)} | Hidden={BoolText(p.IsHidden)} Boot={BoolText(p.IsBoot)} System={BoolText(p.IsSystem)}");
             foreach (var v in storage.Volumes)
-                Line($"  [DISK-V] Drive={Val(v.DriveLetter)} Label={Val(v.FileSystemLabel)} FS={Val(v.FileSystemType)} | Mount={Val(v.VolumeMountState)} Access={Val(v.FileSystemAccessState)} Health={Val(v.HealthStatus)} Size={v.SizeBytes?.ToString() ?? Val(null)} Free={v.SizeRemainingBytes?.ToString() ?? Val(null)}");
+            {
+                var freePct = (v.SizeBytes is > 0 && v.SizeRemainingBytes.HasValue)
+                    ? $"{Math.Round(100.0 * v.SizeRemainingBytes.Value / v.SizeBytes.Value, 1):F1}%"
+                    : "N/A";
+                var dirtyText = v.IsDirty.HasValue ? (v.IsDirty.Value ? "DIRTY" : "Clean") : "Unknown";
+                Line($"  [DISK-V] Drive={Val(v.DriveLetter)} Label={Val(v.FileSystemLabel)} FS={Val(v.FileSystemType)} | Mount={Val(v.VolumeMountState)} Access={Val(v.FileSystemAccessState)} Health={Val(v.HealthStatus)} Dirty={dirtyText} | Size={v.SizeBytes?.ToString() ?? Val(null)} Free={v.SizeRemainingBytes?.ToString() ?? Val(null)} ({freePct})");
+            }
             foreach (var b in storage.BitLockerVolumes)
                 Line($"  [BitLocker] Drive={Val(b.DriveLetterOrPath)} | QueryStatus={FormatStatus(b.QueryStatus)} | Protection={Val(b.ProtectionStatus)} Conversion={Val(b.ConversionStatus)} Lock={Val(b.LockStatus)} | {Val(b.Note)}");
             foreach (var note in storage.UnallocatedSpaceNotes)
@@ -323,6 +329,20 @@ public sealed class BilingualTxtReportGenerator : ITxtReportGenerator
             Line($"  [Runtimes & Environments] {L("已检出运行库与工具链数", "DetectedCount")}={winSys.RuntimesAndEnvironments.Length}");
             foreach (var rt in winSys.RuntimesAndEnvironments)
                 Line($"      [Runtime] [{rt.Category}] {rt.Name} | Ver={Val(rt.Version)} | Arch={Val(rt.Architecture)} | Date={Val(rt.InstallOrUpdateDate)} ({Val(rt.DateSource)}) | Path={Val(rt.InstallLocation)} | Source={rt.DataSource}");
+            if (winSys.PendingReboot is not null)
+                Line($"  [Pending Reboot] RebootPending={BoolText(winSys.PendingReboot.IsRebootPending)} | Signals={(winSys.PendingReboot.Signals.IsEmpty ? "None" : string.Join(", ", winSys.PendingReboot.Signals))} | PendingFileRenames={winSys.PendingReboot.PendingFileRenameCount}");
+            Line($"  [Startup Items] Count={winSys.StartupItems.Length}");
+            foreach (var st in winSys.StartupItems)
+                Line($"      [Startup] [{st.Scope}] {st.Name} | Cmd={st.Command} | Loc={st.Location}");
+            Line($"  [Non-Microsoft Auto Services] Count={winSys.NonMicrosoftAutoServices.Length}");
+            foreach (var svc in winSys.NonMicrosoftAutoServices)
+                Line($"      [AutoService] {svc.ServiceName} ({svc.DisplayName}) | State={Val(svc.State)} ExitCode={svc.ExitCode?.ToString() ?? "0"} | Bin={Val(svc.BinaryPath)}");
+            Line($"  [PATH Tool Conflicts] Count={winSys.PathConflicts.Length}");
+            foreach (var pc in winSys.PathConflicts)
+                Line($"      [PathConflict] {pc.ToolName} | Effective={pc.EffectivePath} | Shadowed={string.Join(" ; ", pc.ShadowedPaths)}");
+            Line($"  [Dev & Proxy Env Flags] Count={winSys.EnvFlags.Length}");
+            foreach (var ef in winSys.EnvFlags)
+                Line($"      [Env] {ef.Name} = {Val(ef.ValuePreview)}");
         }
         Line();
 
@@ -373,6 +393,12 @@ public sealed class BilingualTxtReportGenerator : ITxtReportGenerator
                     WriteMultiline("      Message: ", ev.MessageRaw);
                 }
             }
+            Line($"  [BSOD Minidumps] Count={evts.Minidumps.Length}");
+            foreach (var md in evts.Minidumps)
+                Line($"      [Dump] {md.FileName} | SizeBytes={md.SizeBytes} | LastWriteUtc={md.LastWriteUtc:O} | Path={md.FullPath}");
+            Line($"  [WER Recent Crashes] Count={evts.WerCrashes.Length}");
+            foreach (var wc in evts.WerCrashes)
+                Line($"      [WER] {wc.ReportName} | App={Val(wc.AppName)} | Exception={Val(wc.ExceptionCode)} | FaultModule={Val(wc.FaultModule)} | TimeUtc={wc.EventTimeUtc:O}");
         }
         Line();
 

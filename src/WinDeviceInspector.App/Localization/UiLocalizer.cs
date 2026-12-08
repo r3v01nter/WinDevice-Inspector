@@ -58,6 +58,7 @@ public sealed class UiLocalizer : INotifyPropertyChanged
     public string NavStorage => T("存储与 SMART", "Storage & SMART");
     public string NavNetwork => T("网络与连接", "Network & Links");
     public string NavEvents => T("系统错误事件", "Event Logs");
+    public string NavSystemHealth => T("启动与系统健康", "Startup & Health");
     public string NavReports => T("报告中心", "Reports");
     public string NavHistory => T("历史记录与对比", "History & Diff");
     public string NavSettings => T("选项设置", "Preferences");

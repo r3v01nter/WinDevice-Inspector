@@ -142,6 +142,13 @@ public sealed record EventLogRow(
     string EventId,
     string Message);
 
+public sealed record SystemHealthRow(
+    string Category,
+    string Name,
+    string Status,
+    string Detail,
+    string Source);
+
 public sealed record ModuleStatusRow(
     string ChapterLabel,
     string ModuleName,
@@ -294,6 +301,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
         StorageDiskRows = new ObservableCollection<StorageDiskRow>();
         NetworkAdapterRows = new ObservableCollection<NetworkAdapterRow>();
         EventLogRows = new ObservableCollection<EventLogRow>();
+        SystemHealthRows = new ObservableCollection<SystemHealthRow>();
 
         DeviceFilterOptions =
         [
@@ -354,6 +362,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
     public ObservableCollection<StorageDiskRow> StorageDiskRows { get; }
     public ObservableCollection<NetworkAdapterRow> NetworkAdapterRows { get; }
     public ObservableCollection<EventLogRow> EventLogRows { get; }
+    public ObservableCollection<SystemHealthRow> SystemHealthRows { get; }
 
     public LocalizedOption<string>[] DeviceFilterOptions { get; }
     public LocalizedOption<string>[] UiLanguageOptions { get; }
@@ -429,6 +438,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
             OnPropertyChanged(nameof(IsReportsVisible));
             OnPropertyChanged(nameof(IsHistoryVisible));
             OnPropertyChanged(nameof(IsSettingsVisible));
+            OnPropertyChanged(nameof(IsSystemHealthVisible));
         }
     }
 
@@ -443,6 +453,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
     public bool IsReportsVisible => _selectedNavIndex == 8;
     public bool IsHistoryVisible => _selectedNavIndex == 9;
     public bool IsSettingsVisible => _selectedNavIndex == 10;
+    public bool IsSystemHealthVisible => _selectedNavIndex == 11;
 
     public bool IsBusy
     {
@@ -1124,8 +1135,106 @@ public sealed class MainViewModel : INotifyPropertyChanged
         }
 
         EventLogRows.Clear();
+        SystemHealthRows.Clear();
+
+        if (winSys is not null)
+        {
+            if (winSys.PendingReboot is { } pr)
+            {
+                SystemHealthRows.Add(new SystemHealthRow(
+                    Category: "Pending Reboot",
+                    Name: pr.IsRebootPending ? "Reboot Pending" : "No Pending Reboot",
+                    Status: pr.IsRebootPending ? "ActionNeeded" : "Clean",
+                    Detail: pr.Signals.IsEmpty ? "None" : string.Join(", ", pr.Signals),
+                    Source: pr.DataSource));
+            }
+            foreach (var pc in winSys.PathConflicts)
+            {
+                SystemHealthRows.Add(new SystemHealthRow(
+                    Category: "PATH Conflict",
+                    Name: pc.ToolName,
+                    Status: "Shadowed",
+                    Detail: $"Effective={pc.EffectivePath} | Shadowed={string.Join("; ", pc.ShadowedPaths)}",
+                    Source: "PATH"));
+            }
+            foreach (var ef in winSys.EnvFlags)
+            {
+                SystemHealthRows.Add(new SystemHealthRow(
+                    Category: "Env Flag",
+                    Name: ef.Name,
+                    Status: ef.Status,
+                    Detail: ef.ValuePreview ?? "-",
+                    Source: "Environment"));
+            }
+            foreach (var st in winSys.StartupItems)
+            {
+                SystemHealthRows.Add(new SystemHealthRow(
+                    Category: $"Startup ({st.Scope})",
+                    Name: st.Name,
+                    Status: "Enabled",
+                    Detail: st.Command,
+                    Source: st.DataSource));
+            }
+            foreach (var svc in winSys.NonMicrosoftAutoServices)
+            {
+                SystemHealthRows.Add(new SystemHealthRow(
+                    Category: "3rd-Party Auto Service",
+                    Name: $"{svc.ServiceName} ({svc.DisplayName})",
+                    Status: svc.State ?? "-",
+                    Detail: $"Exit={svc.ExitCode?.ToString() ?? "0"} | {svc.BinaryPath}",
+                    Source: svc.DataSource));
+            }
+        }
+
+        if (gpu is not null)
+        {
+            foreach (var g in gpu.Adapters.Where(a => !string.IsNullOrWhiteSpace(a.PcieLinkSummary)))
+            {
+                SystemHealthRows.Add(new SystemHealthRow(
+                    Category: "PCIe Link",
+                    Name: g.Name ?? "GPU",
+                    Status: g.PcieLinkSummary!.Contains("Downgraded", StringComparison.OrdinalIgnoreCase) ? "Downgraded" : "Nominal",
+                    Detail: g.PcieLinkSummary!,
+                    Source: "CfgMgr32"));
+            }
+        }
+
         if (events is not null)
         {
+            foreach (var md in events.Minidumps)
+            {
+                var dumpMsg = $"Size={md.SizeBytes} B | Path={md.FullPath}";
+                EventLogRows.Add(new EventLogRow(
+                    Topic: "BSOD Minidump",
+                    TimeUtc: md.LastWriteUtc.ToString("yyyy-MM-dd HH:mm:ss"),
+                    Level: "CrashDump",
+                    Provider: md.FileName,
+                    EventId: "-",
+                    Message: dumpMsg));
+                SystemHealthRows.Add(new SystemHealthRow(
+                    Category: "BSOD Minidump",
+                    Name: md.FileName,
+                    Status: "Found",
+                    Detail: $"{md.LastWriteUtc:yyyy-MM-dd HH:mm:ss} UTC | {dumpMsg}",
+                    Source: "Filesystem"));
+            }
+            foreach (var wc in events.WerCrashes)
+            {
+                var werMsg = $"App={wc.AppName ?? "-"} | Exception={wc.ExceptionCode ?? "-"} | Module={wc.FaultModule ?? "-"}";
+                EventLogRows.Add(new EventLogRow(
+                    Topic: "WER Crash",
+                    TimeUtc: wc.EventTimeUtc?.ToString("yyyy-MM-dd HH:mm:ss") ?? "-",
+                    Level: "AppCrash",
+                    Provider: wc.AppName ?? wc.ReportName,
+                    EventId: wc.ExceptionCode ?? "-",
+                    Message: werMsg));
+                SystemHealthRows.Add(new SystemHealthRow(
+                    Category: "WER Crash",
+                    Name: wc.AppName ?? wc.ReportName,
+                    Status: wc.ExceptionCode ?? "Recorded",
+                    Detail: werMsg,
+                    Source: "WER ReportArchive"));
+            }
             foreach (var t in events.Topics)
             {
                 foreach (var ev in t.Events)

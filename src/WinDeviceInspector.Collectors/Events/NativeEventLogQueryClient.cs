@@ -155,7 +155,14 @@ public sealed class NativeEventLogQueryClient : IEventLogQueryClient
 
         return new EventLogQueryOutcome(
             overall,
-            new TargetedEventsSnapshotDto { LookbackDays = lookbackDays, MaxPerTopic = limit, Topics = topics.ToImmutableArray() },
+            new TargetedEventsSnapshotDto
+            {
+                LookbackDays = lookbackDays,
+                MaxPerTopic = limit,
+                Topics = topics.ToImmutableArray(),
+                Minidumps = CrashAndDumpProbe.QueryMinidumps(),
+                WerCrashes = CrashAndDumpProbe.QueryWerCrashes()
+            },
             errors.ToImmutableArray());
     }
 

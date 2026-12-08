@@ -159,7 +159,8 @@ public sealed class PnpDevicesAndDriversCollector : IDiagnosticCollectorModule
                 IsPresent = isPresent,
                 IsDisabled = isDisabled,
                 IsStarted = isStarted,
-                Category = category
+                Category = category,
+                PcieLinkSummary = _cfgMgr.GetPcieLinkSummary(devId)
             });
         }
 

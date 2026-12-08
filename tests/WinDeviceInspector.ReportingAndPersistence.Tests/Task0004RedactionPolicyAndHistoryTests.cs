@@ -539,4 +539,85 @@ public sealed class Task0004RedactionPolicyAndHistoryTests
             if (Directory.Exists(root)) Directory.Delete(root, recursive: true);
         }
     }
+
+    [Fact]
+    public void BilingualReport_Renders_PcieLink_VolumeDirty_Startup_PendingReboot_PathConflicts_And_CrashDumps()
+    {
+        var gen = new BilingualTxtReportGenerator();
+        var baseSnap = BuildRichSnapshot();
+        var enriched = baseSnap with
+        {
+            ModuleResults = ImmutableArray.Create(
+                new ModuleExecutionResult
+                {
+                    ModuleId = "gpu_info", ChapterNumber = 3, DisplayNameZh = "显卡", DisplayNameEn = "GPU",
+                    Status = CollectionItemStatus.Success, DataSource = "CIMv2", StartedAtUtc = DateTimeOffset.UtcNow, EndedAtUtc = DateTimeOffset.UtcNow,
+                    Privilege = ExecutionPrivilegeLevel.Administrator,
+                    ParsedData = new GpuSnapshotDto
+                    {
+                        PhysicalAdapterCount = 1,
+                        Adapters = ImmutableArray.Create(new GpuAdapterInfo
+                        {
+                            Name = "Test GPU", PcieLinkSummary = "PCIe Gen4 x8 (Max Gen4 x16) [Downgraded]"
+                        })
+                    }
+                },
+                new ModuleExecutionResult
+                {
+                    ModuleId = "storage_disks", ChapterNumber = 8, DisplayNameZh = "存储", DisplayNameEn = "Storage",
+                    Status = CollectionItemStatus.Success, DataSource = "WMI", StartedAtUtc = DateTimeOffset.UtcNow, EndedAtUtc = DateTimeOffset.UtcNow,
+                    Privilege = ExecutionPrivilegeLevel.Administrator,
+                    ParsedData = new StorageSnapshotDto
+                    {
+                        Volumes = ImmutableArray.Create(new StorageVolumeInfo
+                        {
+                            DriveLetter = "C:", FileSystemType = "NTFS", SizeBytes = 1000, SizeRemainingBytes = 250, IsDirty = true, HealthStatus = "Healthy"
+                        })
+                    }
+                },
+                new ModuleExecutionResult
+                {
+                    ModuleId = "windows_settings", ChapterNumber = 11, DisplayNameZh = "Windows 系统", DisplayNameEn = "Windows System",
+                    Status = CollectionItemStatus.Success, DataSource = "Registry", StartedAtUtc = DateTimeOffset.UtcNow, EndedAtUtc = DateTimeOffset.UtcNow,
+                    Privilege = ExecutionPrivilegeLevel.Administrator,
+                    ParsedData = new WindowsSystemSnapshotDto
+                    {
+                        PendingReboot = new PendingRebootStatus { IsRebootPending = true, Signals = ImmutableArray.Create("CBS:RebootPending"), PendingFileRenameCount = 2, DataSource = "Registry" },
+                        StartupItems = ImmutableArray.Create(new StartupEntryItem { Scope = "HKCU-Run", Name = "MyApp", Command = @"C:\Users\Alice\AppData\Local\MyApp.exe", Location = @"HKEY_CURRENT_USER\Run", DataSource = "Registry" }),
+                        NonMicrosoftAutoServices = ImmutableArray.Create(new NonMicrosoftServiceItem { ServiceName = "FooSvc", DisplayName = "Foo Service", State = "Running", ExitCode = 0, BinaryPath = @"C:\Program Files\Foo\foo.exe", DataSource = "CIMv2" }),
+                        PathConflicts = ImmutableArray.Create(new PathConflictItem { ToolName = "python.exe", EffectivePath = @"C:\Python312\python.exe", ShadowedPaths = ImmutableArray.Create(@"C:\Users\Alice\AppData\Local\Microsoft\WindowsApps\python.exe") }),
+                        EnvFlags = ImmutableArray.Create(new EnvVariableFlagItem { Name = "HTTP_PROXY", Status = "Set", ValuePreview = "http://127.0.0.1:7890" })
+                    }
+                },
+                new ModuleExecutionResult
+                {
+                    ModuleId = "system_events", ChapterNumber = 14, DisplayNameZh = "事件", DisplayNameEn = "Events",
+                    Status = CollectionItemStatus.Success, DataSource = "wevtapi", StartedAtUtc = DateTimeOffset.UtcNow, EndedAtUtc = DateTimeOffset.UtcNow,
+                    Privilege = ExecutionPrivilegeLevel.Administrator,
+                    ParsedData = new TargetedEventsSnapshotDto
+                    {
+                        Minidumps = ImmutableArray.Create(new MinidumpSummaryItem { FileName = "120826-12345-01.dmp", FullPath = @"C:\Windows\Minidump\120826-12345-01.dmp", SizeBytes = 1048576, LastWriteUtc = DateTimeOffset.UtcNow }),
+                        WerCrashes = ImmutableArray.Create(new WerCrashSummaryItem { ReportName = "AppCrash_game.exe_123", AppName = "game.exe", ExceptionCode = "c0000005", FaultModule = "nvgpucomp64.dll", EventTimeUtc = DateTimeOffset.UtcNow })
+                    }
+                })
+        };
+
+        var rawBytes = gen.GenerateUtf8BomCrlfBytes(enriched, ReportLanguage.BilingualZhEn);
+        var text = DecodeUtf8Bom(rawBytes);
+        Assert.Contains("PCIe Gen4 x8 (Max Gen4 x16) [Downgraded]", text);
+        Assert.Contains("Dirty=DIRTY", text);
+        Assert.Contains("(25.0%)", text);
+        Assert.Contains("[Pending Reboot] RebootPending=", text);
+        Assert.Contains("CBS:RebootPending", text);
+        Assert.Contains("[Startup] [HKCU-Run] MyApp", text);
+        Assert.Contains("[AutoService] FooSvc (Foo Service)", text);
+        Assert.Contains("[PathConflict] python.exe", text);
+        Assert.Contains("[Env] HTTP_PROXY = http://127.0.0.1:7890", text);
+        Assert.Contains("[Dump] 120826-12345-01.dmp", text);
+        Assert.Contains("[WER] AppCrash_game.exe_123 | App=game.exe | Exception=c0000005 | FaultModule=nvgpucomp64.dll", text);
+
+        var redacted = new ReportRedactionService().CreateShareableRedactedCopy(rawBytes, enriched, new RedactionPolicy());
+        var redactedText = DecodeUtf8Bom(redacted.RedactedUtf8BomCrlfBytes);
+        Assert.DoesNotContain(@"C:\Users\Alice\", redactedText, StringComparison.OrdinalIgnoreCase);
+    }
 }

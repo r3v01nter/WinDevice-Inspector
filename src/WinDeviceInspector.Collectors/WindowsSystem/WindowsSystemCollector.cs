@@ -121,7 +121,12 @@ public sealed class NativeWindowsSystemQueryClient : IWindowsSystemQueryClient
             RecentHotfixes = hotfixes.ToImmutableArray(),
             KeyServices = services.ToImmutableArray(),
             Policies = policies.ToImmutableArray(),
-            RuntimesAndEnvironments = runtimes
+            RuntimesAndEnvironments = runtimes,
+            StartupItems = SystemHealthAndStartupProbe.QueryStartupItems(),
+            NonMicrosoftAutoServices = SystemHealthAndStartupProbe.QueryNonMicrosoftAutoServices(),
+            PendingReboot = SystemHealthAndStartupProbe.QueryPendingReboot(),
+            PathConflicts = SystemHealthAndStartupProbe.QueryPathConflicts(),
+            EnvFlags = SystemHealthAndStartupProbe.QueryEnvFlags()
         };
 
         var overall = errors.Count == 0 ? CollectionItemStatus.Success : CollectionItemStatus.Partial;

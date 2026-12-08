@@ -26,6 +26,7 @@ public sealed record GpuAdapterInfo
     public int? ProblemCode { get; init; }
     public bool IsVirtualAdapter { get; init; }
     public string AdapterTypeClassification { get; init; } = "Unknown";
+    public string? PcieLinkSummary { get; init; }
     public string DataSource { get; init; } = "CIMv2";
 }
 
@@ -62,6 +63,7 @@ public sealed record PnpDeviceRecord
     public bool IsDisabled { get; init; }
     public bool IsStarted { get; init; }
     public string Category { get; init; } = "Other";
+    public string? PcieLinkSummary { get; init; }
     public string? CollectionFailureReason { get; init; }
 }
 

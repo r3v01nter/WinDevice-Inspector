@@ -142,6 +142,7 @@ public sealed partial class GpuInfoCollector : IDiagnosticCollectorModule
                 ProblemCode = probCode,
                 IsVirtualAdapter = isVirtual,
                 AdapterTypeClassification = isVirtual ? "VirtualDisplayAdapter" : (!string.IsNullOrWhiteSpace(ven) ? "PciHardwareAdapter" : "HardwareOrOtherAdapter"),
+                PcieLinkSummary = isVirtual ? null : _cfgMgr.GetPcieLinkSummary(pnpId),
                 DataSource = "CIMv2 (Win32_VideoController, Win32_PnPSignedDriver) + CfgMgr32"
             });
 

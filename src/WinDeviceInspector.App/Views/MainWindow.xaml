@@ -189,6 +189,16 @@
                             </StackPanel>
                         </TreeViewItem.Header>
                     </TreeViewItem>
+                    <TreeViewItem Style="{StaticResource ClassicTreeViewItemStyle}"
+                                  Tag="11"
+                                  AutomationProperties.Name="{Binding Ui.NavSystemHealth}">
+                        <TreeViewItem.Header>
+                            <StackPanel Orientation="Horizontal">
+                                <Image Source="{x:Static helpers:NativeSystemIconProvider.SystemBoardIcon}" Style="{StaticResource NativeIcon16Style}" Margin="0,0,6,0"/>
+                                <TextBlock Text="{Binding Ui.NavSystemHealth}" VerticalAlignment="Center"/>
+                            </StackPanel>
+                        </TreeViewItem.Header>
+                    </TreeViewItem>
                 </TreeViewItem>
 
                 <TreeViewItem Style="{StaticResource ClassicTreeViewItemStyle}" IsExpanded="True" AutomationProperties.Name="{Binding Ui.TreeDiagDevicesGroup}">
@@ -1016,6 +1026,31 @@
                                 </Border>
                             </StackPanel>
                         </ScrollViewer>
+                    </Grid>
+                    <!-- 11: Startup, Reboot, PATH Conflicts & System Health -->
+                    <Grid Visibility="{Binding IsSystemHealthVisible, Converter={StaticResource BoolToVis}}">
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="*"/>
+                        </Grid.RowDefinitions>
+                        <Border Grid.Row="0" Style="{StaticResource ClassicSectionHeaderStyle}">
+                            <StackPanel Orientation="Horizontal">
+                                <Image Source="{x:Static helpers:NativeSystemIconProvider.SystemBoardIcon}" Style="{StaticResource NativeIcon16Style}" Margin="0,0,6,0"/>
+                                <TextBlock Text="{Binding Ui.NavSystemHealth}" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                            </StackPanel>
+                        </Border>
+                        <DataGrid Grid.Row="1"
+                                  Style="{StaticResource ClassicDataGridStyle}"
+                                  BorderThickness="0"
+                                  ItemsSource="{Binding SystemHealthRows}">
+                            <DataGrid.Columns>
+                                <DataGridTextColumn Header="Category" Binding="{Binding Category}" Width="165" ElementStyle="{StaticResource DataGridTextCellLeftStyle}"/>
+                                <DataGridTextColumn Header="Name" Binding="{Binding Name}" Width="210" ElementStyle="{StaticResource DataGridTextCellLeftStyle}"/>
+                                <DataGridTextColumn Header="Status" Binding="{Binding Status}" Width="105" ElementStyle="{StaticResource DataGridStatusCellStyle}"/>
+                                <DataGridTextColumn Header="Detail" Binding="{Binding Detail}" Width="420" ElementStyle="{StaticResource DataGridTextCellLeftStyle}"/>
+                                <DataGridTextColumn Header="Source" Binding="{Binding Source}" Width="150" ElementStyle="{StaticResource DataGridTextCellLeftStyle}"/>
+                            </DataGrid.Columns>
+                        </DataGrid>
                     </Grid>
                 </Grid>
             </Border>
