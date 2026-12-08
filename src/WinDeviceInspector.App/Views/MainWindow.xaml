@@ -3,6 +3,7 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
         xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+        xmlns:helpers="clr-namespace:WinDeviceInspector.App.Helpers"
         mc:Ignorable="d"
         Title="{Binding Ui.WindowTitle}"
         Width="1220"
@@ -19,6 +20,7 @@
 
     <Window.Resources>
         <BooleanToVisibilityConverter x:Key="BoolToVis"/>
+        <helpers:BindingProxy x:Key="VmProxy" Data="{Binding}"/>
     </Window.Resources>
 
     <Grid>
@@ -74,67 +76,49 @@
                     <Button Style="{StaticResource ClassicToolbarPrimaryButtonStyle}"
                             Click="OnFullScanClick"
                             IsEnabled="{Binding CanStart}"
+                            Content="{Binding Ui.TopFullScanBtn}"
                             AutomationProperties.Name="{Binding Ui.TopFullScanBtn}"
-                            Margin="0,0,2,0">
-                        <StackPanel Orientation="Horizontal">
-                            <Image Source="{Binding FullScanIcon}" Style="{StaticResource NativeIcon16Style}" Margin="0,0,5,0"/>
-                            <TextBlock Text="{Binding Ui.TopFullScanBtn}" VerticalAlignment="Center"/>
-                        </StackPanel>
-                    </Button>
+                            Padding="10,3"
+                            Margin="0,0,2,0"/>
 
                     <Button Style="{StaticResource ClassicToolbarButtonStyle}"
                             Click="OnTargetedScanClick"
                             IsEnabled="{Binding CanStart}"
+                            Content="{Binding Ui.DiagTargetedScanBtn}"
                             AutomationProperties.Name="{Binding Ui.DiagTargetedScanBtn}"
-                            Margin="0,0,2,0">
-                        <StackPanel Orientation="Horizontal">
-                            <Image Source="{Binding TargetedScanIcon}" Style="{StaticResource NativeIcon16Style}" Margin="0,0,5,0"/>
-                            <TextBlock Text="{Binding Ui.DiagTargetedScanBtn}" VerticalAlignment="Center"/>
-                        </StackPanel>
-                    </Button>
+                            Padding="10,3"
+                            Margin="0,0,2,0"/>
 
                     <Button Style="{StaticResource ClassicToolbarButtonStyle}"
                             Click="OnCancelClick"
                             IsEnabled="{Binding IsBusy}"
-                            AutomationProperties.Name="{Binding Ui.ToolCancelShort}">
-                        <StackPanel Orientation="Horizontal">
-                            <Image Source="{Binding CancelIcon}" Style="{StaticResource NativeIcon16Style}" Margin="0,0,5,0"/>
-                            <TextBlock Text="{Binding Ui.ToolCancelShort}" VerticalAlignment="Center"/>
-                        </StackPanel>
-                    </Button>
+                            Content="{Binding Ui.ToolCancelShort}"
+                            AutomationProperties.Name="{Binding Ui.ToolCancelShort}"
+                            Padding="10,3"/>
 
-                    <Rectangle Width="1" Height="18" Fill="{DynamicResource HairlineBorderBrush}" Margin="6,0"/>
+                    <Rectangle Width="1" Height="16" Fill="{DynamicResource HairlineBorderBrush}" Margin="5,0"/>
 
                     <Button Style="{StaticResource ClassicToolbarButtonStyle}"
                             Click="OnExportShareableClick"
                             IsEnabled="{Binding CanExportShareable}"
+                            Content="{Binding Ui.DiagExportShareBtn}"
                             AutomationProperties.Name="{Binding Ui.DiagExportShareBtn}"
-                            Margin="0,0,2,0">
-                        <StackPanel Orientation="Horizontal">
-                            <Image Source="{Binding ExportShareableIcon}" Style="{StaticResource NativeIcon16Style}" Margin="0,0,5,0"/>
-                            <TextBlock Text="{Binding Ui.DiagExportShareBtn}" VerticalAlignment="Center"/>
-                        </StackPanel>
-                    </Button>
+                            Padding="10,3"
+                            Margin="0,0,2,0"/>
 
                     <Button Style="{StaticResource ClassicToolbarButtonStyle}"
                             Click="OnOpenReportsFolderClick"
-                            AutomationProperties.Name="{Binding Ui.TopOpenReportsBtn}">
-                        <StackPanel Orientation="Horizontal">
-                            <Image Source="{Binding OpenFolderIcon}" Style="{StaticResource NativeIcon16Style}" Margin="0,0,5,0"/>
-                            <TextBlock Text="{Binding Ui.TopOpenReportsBtn}" VerticalAlignment="Center"/>
-                        </StackPanel>
-                    </Button>
+                            Content="{Binding Ui.TopOpenReportsBtn}"
+                            AutomationProperties.Name="{Binding Ui.TopOpenReportsBtn}"
+                            Padding="10,3"/>
 
-                    <Rectangle Width="1" Height="18" Fill="{DynamicResource HairlineBorderBrush}" Margin="6,0"/>
+                    <Rectangle Width="1" Height="16" Fill="{DynamicResource HairlineBorderBrush}" Margin="5,0"/>
 
                     <Button Style="{StaticResource ClassicToolbarButtonStyle}"
                             Click="OnRefreshHistoryClick"
-                            AutomationProperties.Name="{Binding Ui.ToolRefreshHistoryBtn}">
-                        <StackPanel Orientation="Horizontal">
-                            <Image Source="{Binding RefreshIcon}" Style="{StaticResource NativeIcon16Style}" Margin="0,0,5,0"/>
-                            <TextBlock Text="{Binding Ui.ToolRefreshHistoryBtn}" VerticalAlignment="Center"/>
-                        </StackPanel>
-                    </Button>
+                            Content="{Binding Ui.ToolRefreshHistoryBtn}"
+                            AutomationProperties.Name="{Binding Ui.ToolRefreshHistoryBtn}"
+                            Padding="10,3"/>
                 </StackPanel>
 
                 <!-- Text-only Language Switch Button (no globe icon) -->
@@ -143,11 +127,9 @@
                         Style="{StaticResource ClassicToolbarButtonStyle}"
                         Click="OnToggleUiLanguageClick"
                         ToolTip="{Binding Ui.LangSwitchBtnTooltip}"
-                        Padding="8,2">
-                    <TextBlock Text="{Binding Ui.LangSwitchBtnText}"
-                               FontWeight="SemiBold"
-                               VerticalAlignment="Center"/>
-                </Button>
+                        Content="{Binding Ui.LangSwitchBtnText}"
+                        FontWeight="SemiBold"
+                        Padding="10,3"/>
             </Grid>
         </Border>
 
@@ -167,7 +149,7 @@
                 <TreeViewItem Style="{StaticResource ClassicTreeViewItemStyle}" IsExpanded="True" AutomationProperties.Name="{Binding Ui.TreeComputerGroup}">
                     <TreeViewItem.Header>
                         <StackPanel Orientation="Horizontal">
-                            <Image Source="{Binding SystemBoardIcon}" Style="{StaticResource NativeIcon16Style}" Margin="0,0,6,0"/>
+                            <Image Source="{x:Static helpers:NativeSystemIconProvider.SystemBoardIcon}" Style="{StaticResource NativeIcon16Style}" Margin="0,0,6,0"/>
                             <TextBlock Text="{Binding Ui.TreeComputerGroup}" FontWeight="SemiBold" VerticalAlignment="Center"/>
                         </StackPanel>
                     </TreeViewItem.Header>
@@ -178,7 +160,7 @@
                                   AutomationProperties.Name="{Binding Ui.NavOverview}">
                         <TreeViewItem.Header>
                             <StackPanel Orientation="Horizontal">
-                                <Image Source="{Binding TabOverviewIcon}" Style="{StaticResource NativeIcon16Style}" Margin="0,0,6,0"/>
+                                <Image Source="{x:Static helpers:NativeSystemIconProvider.TabOverviewIcon}" Style="{StaticResource NativeIcon16Style}" Margin="0,0,6,0"/>
                                 <TextBlock Text="{Binding Ui.NavOverview}" VerticalAlignment="Center"/>
                             </StackPanel>
                         </TreeViewItem.Header>
@@ -188,7 +170,7 @@
                                   AutomationProperties.Name="{Binding Ui.NavMemory}">
                         <TreeViewItem.Header>
                             <StackPanel Orientation="Horizontal">
-                                <Image Source="{Binding SystemBoardIcon}" Style="{StaticResource NativeIcon16Style}" Margin="0,0,6,0"/>
+                                <Image Source="{x:Static helpers:NativeSystemIconProvider.SystemBoardIcon}" Style="{StaticResource NativeIcon16Style}" Margin="0,0,6,0"/>
                                 <TextBlock Text="{Binding Ui.NavMemory}" VerticalAlignment="Center"/>
                             </StackPanel>
                         </TreeViewItem.Header>
@@ -198,7 +180,7 @@
                                   AutomationProperties.Name="{Binding Ui.NavRuntimes}">
                         <TreeViewItem.Header>
                             <StackPanel Orientation="Horizontal">
-                                <Image Source="{Binding RuntimeIcon}" Style="{StaticResource NativeIcon16Style}" Margin="0,0,6,0"/>
+                                <Image Source="{x:Static helpers:NativeSystemIconProvider.RuntimeIcon}" Style="{StaticResource NativeIcon16Style}" Margin="0,0,6,0"/>
                                 <TextBlock Text="{Binding Ui.NavRuntimes}" VerticalAlignment="Center"/>
                             </StackPanel>
                         </TreeViewItem.Header>
@@ -208,7 +190,7 @@
                 <TreeViewItem Style="{StaticResource ClassicTreeViewItemStyle}" IsExpanded="True" AutomationProperties.Name="{Binding Ui.TreeDiagDevicesGroup}">
                     <TreeViewItem.Header>
                         <StackPanel Orientation="Horizontal">
-                            <Image Source="{Binding TabDiagnosticsIcon}" Style="{StaticResource NativeIcon16Style}" Margin="0,0,6,0"/>
+                            <Image Source="{x:Static helpers:NativeSystemIconProvider.TabDiagnosticsIcon}" Style="{StaticResource NativeIcon16Style}" Margin="0,0,6,0"/>
                             <TextBlock Text="{Binding Ui.TreeDiagDevicesGroup}" FontWeight="SemiBold" VerticalAlignment="Center"/>
                         </StackPanel>
                     </TreeViewItem.Header>
@@ -218,7 +200,7 @@
                                   AutomationProperties.Name="{Binding Ui.NavDiagnostics}">
                         <TreeViewItem.Header>
                             <StackPanel Orientation="Horizontal">
-                                <Image Source="{Binding TabDiagnosticsIcon}" Style="{StaticResource NativeIcon16Style}" Margin="0,0,6,0"/>
+                                <Image Source="{x:Static helpers:NativeSystemIconProvider.TabDiagnosticsIcon}" Style="{StaticResource NativeIcon16Style}" Margin="0,0,6,0"/>
                                 <TextBlock Text="{Binding Ui.NavDiagnostics}" VerticalAlignment="Center"/>
                             </StackPanel>
                         </TreeViewItem.Header>
@@ -228,7 +210,7 @@
                                   AutomationProperties.Name="{Binding Ui.NavDevices}">
                         <TreeViewItem.Header>
                             <StackPanel Orientation="Horizontal">
-                                <Image Source="{Binding TabDevicesIcon}" Style="{StaticResource NativeIcon16Style}" Margin="0,0,6,0"/>
+                                <Image Source="{x:Static helpers:NativeSystemIconProvider.TabDevicesIcon}" Style="{StaticResource NativeIcon16Style}" Margin="0,0,6,0"/>
                                 <TextBlock Text="{Binding Ui.NavDevices}" VerticalAlignment="Center"/>
                             </StackPanel>
                         </TreeViewItem.Header>
@@ -238,7 +220,7 @@
                                   AutomationProperties.Name="{Binding Ui.NavStorage}">
                         <TreeViewItem.Header>
                             <StackPanel Orientation="Horizontal">
-                                <Image Source="{Binding DiskIcon}" Style="{StaticResource NativeIcon16Style}" Margin="0,0,6,0"/>
+                                <Image Source="{x:Static helpers:NativeSystemIconProvider.DiskIcon}" Style="{StaticResource NativeIcon16Style}" Margin="0,0,6,0"/>
                                 <TextBlock Text="{Binding Ui.NavStorage}" VerticalAlignment="Center"/>
                             </StackPanel>
                         </TreeViewItem.Header>
@@ -248,7 +230,7 @@
                                   AutomationProperties.Name="{Binding Ui.NavNetwork}">
                         <TreeViewItem.Header>
                             <StackPanel Orientation="Horizontal">
-                                <Image Source="{Binding NetIcon}" Style="{StaticResource NativeIcon16Style}" Margin="0,0,6,0"/>
+                                <Image Source="{x:Static helpers:NativeSystemIconProvider.NetIcon}" Style="{StaticResource NativeIcon16Style}" Margin="0,0,6,0"/>
                                 <TextBlock Text="{Binding Ui.NavNetwork}" VerticalAlignment="Center"/>
                             </StackPanel>
                         </TreeViewItem.Header>
@@ -258,7 +240,7 @@
                                   AutomationProperties.Name="{Binding Ui.NavEvents}">
                         <TreeViewItem.Header>
                             <StackPanel Orientation="Horizontal">
-                                <Image Source="{Binding EventWarningIcon}" Style="{StaticResource NativeIcon16Style}" Margin="0,0,6,0"/>
+                                <Image Source="{x:Static helpers:NativeSystemIconProvider.EventWarningIcon}" Style="{StaticResource NativeIcon16Style}" Margin="0,0,6,0"/>
                                 <TextBlock Text="{Binding Ui.NavEvents}" VerticalAlignment="Center"/>
                             </StackPanel>
                         </TreeViewItem.Header>
@@ -268,7 +250,7 @@
                 <TreeViewItem Style="{StaticResource ClassicTreeViewItemStyle}" IsExpanded="True" AutomationProperties.Name="{Binding Ui.TreeReportsGroup}">
                     <TreeViewItem.Header>
                         <StackPanel Orientation="Horizontal">
-                            <Image Source="{Binding TabReportsIcon}" Style="{StaticResource NativeIcon16Style}" Margin="0,0,6,0"/>
+                            <Image Source="{x:Static helpers:NativeSystemIconProvider.TabReportsIcon}" Style="{StaticResource NativeIcon16Style}" Margin="0,0,6,0"/>
                             <TextBlock Text="{Binding Ui.TreeReportsGroup}" FontWeight="SemiBold" VerticalAlignment="Center"/>
                         </StackPanel>
                     </TreeViewItem.Header>
@@ -277,7 +259,7 @@
                                   AutomationProperties.Name="{Binding Ui.NavReports}">
                         <TreeViewItem.Header>
                             <StackPanel Orientation="Horizontal">
-                                <Image Source="{Binding TabReportsIcon}" Style="{StaticResource NativeIcon16Style}" Margin="0,0,6,0"/>
+                                <Image Source="{x:Static helpers:NativeSystemIconProvider.TabReportsIcon}" Style="{StaticResource NativeIcon16Style}" Margin="0,0,6,0"/>
                                 <TextBlock Text="{Binding Ui.NavReports}" VerticalAlignment="Center"/>
                             </StackPanel>
                         </TreeViewItem.Header>
@@ -287,7 +269,7 @@
                                   AutomationProperties.Name="{Binding Ui.NavHistory}">
                         <TreeViewItem.Header>
                             <StackPanel Orientation="Horizontal">
-                                <Image Source="{Binding TabHistoryIcon}" Style="{StaticResource NativeIcon16Style}" Margin="0,0,6,0"/>
+                                <Image Source="{x:Static helpers:NativeSystemIconProvider.TabHistoryIcon}" Style="{StaticResource NativeIcon16Style}" Margin="0,0,6,0"/>
                                 <TextBlock Text="{Binding Ui.NavHistory}" VerticalAlignment="Center"/>
                             </StackPanel>
                         </TreeViewItem.Header>
@@ -298,7 +280,7 @@
                                   AutomationProperties.Name="{Binding Ui.NavSettings}">
                         <TreeViewItem.Header>
                             <StackPanel Orientation="Horizontal">
-                                <Image Source="{Binding TabSettingsIcon}" Style="{StaticResource NativeIcon16Style}" Margin="0,0,6,0"/>
+                                <Image Source="{x:Static helpers:NativeSystemIconProvider.TabSettingsIcon}" Style="{StaticResource NativeIcon16Style}" Margin="0,0,6,0"/>
                                 <TextBlock Text="{Binding Ui.NavSettings}" VerticalAlignment="Center"/>
                             </StackPanel>
                         </TreeViewItem.Header>
@@ -334,7 +316,7 @@
                                     <ColumnDefinition Width="Auto"/>
                                 </Grid.ColumnDefinitions>
                                 <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
-                                    <Image Source="{Binding TabOverviewIcon}" Style="{StaticResource NativeIcon16Style}" Margin="0,0,6,0"/>
+                                    <Image Source="{x:Static helpers:NativeSystemIconProvider.TabOverviewIcon}" Style="{StaticResource NativeIcon16Style}" Margin="0,0,6,0"/>
                                     <TextBlock Text="{Binding Ui.NavOverview}" FontWeight="SemiBold" VerticalAlignment="Center"/>
                                 </StackPanel>
                                 <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
@@ -372,11 +354,11 @@
                                         </DataTemplate>
                                     </DataGridTemplateColumn.CellTemplate>
                                 </DataGridTemplateColumn>
-                                <DataGridTextColumn Header="{Binding DataContext.Ui.ColOverviewField, RelativeSource={RelativeSource AncestorType=Window}}"
+                                <DataGridTextColumn Header="{Binding Data.Ui.ColOverviewField, Source={StaticResource VmProxy}}"
                                                     Binding="{Binding Field}"
                                                     Width="210"
                                                     ElementStyle="{StaticResource DataGridTextCellLeftStyle}"/>
-                                <DataGridTextColumn Header="{Binding DataContext.Ui.ColOverviewValue, RelativeSource={RelativeSource AncestorType=Window}}"
+                                <DataGridTextColumn Header="{Binding Data.Ui.ColOverviewValue, Source={StaticResource VmProxy}}"
                                                     Binding="{Binding Value}"
                                                     Width="*"
                                                     ElementStyle="{StaticResource DataGridTextCellLeftStyle}"/>
@@ -392,7 +374,7 @@
                         </Grid.RowDefinitions>
                         <Border Grid.Row="0" Style="{StaticResource ClassicSectionHeaderStyle}">
                             <StackPanel Orientation="Horizontal">
-                                <Image Source="{Binding SystemBoardIcon}" Style="{StaticResource NativeIcon16Style}" Margin="0,0,6,0"/>
+                                <Image Source="{x:Static helpers:NativeSystemIconProvider.SystemBoardIcon}" Style="{StaticResource NativeIcon16Style}" Margin="0,0,6,0"/>
                                 <TextBlock Text="{Binding Ui.NavMemory}" FontWeight="SemiBold" VerticalAlignment="Center"/>
                             </StackPanel>
                         </Border>
@@ -421,7 +403,7 @@
                         </Grid.RowDefinitions>
                         <Border Grid.Row="0" Style="{StaticResource ClassicSectionHeaderStyle}">
                             <StackPanel Orientation="Horizontal">
-                                <Image Source="{Binding RuntimeIcon}" Style="{StaticResource NativeIcon16Style}" Margin="0,0,6,0"/>
+                                <Image Source="{x:Static helpers:NativeSystemIconProvider.RuntimeIcon}" Style="{StaticResource NativeIcon16Style}" Margin="0,0,6,0"/>
                                 <TextBlock Text="{Binding Ui.NavRuntimes}" FontWeight="SemiBold" VerticalAlignment="Center"/>
                             </StackPanel>
                         </Border>
@@ -481,7 +463,7 @@
 
                         <Border Grid.Row="0" Style="{StaticResource ClassicSectionHeaderStyle}">
                             <StackPanel Orientation="Horizontal">
-                                <Image Source="{Binding TabDiagnosticsIcon}" Style="{StaticResource NativeIcon16Style}" Margin="0,0,6,0"/>
+                                <Image Source="{x:Static helpers:NativeSystemIconProvider.TabDiagnosticsIcon}" Style="{StaticResource NativeIcon16Style}" Margin="0,0,6,0"/>
                                 <TextBlock Text="{Binding Ui.NavDiagnostics}" FontWeight="SemiBold" VerticalAlignment="Center"/>
                             </StackPanel>
                         </Border>
@@ -553,17 +535,17 @@
                                         </ContextMenu>
                                     </DataGrid.ContextMenu>
                                     <DataGrid.Columns>
-                                        <DataGridTextColumn Header="{Binding DataContext.Ui.ColChapter, RelativeSource={RelativeSource AncestorType=Window}}"
+                                        <DataGridTextColumn Header="{Binding Data.Ui.ColChapter, Source={StaticResource VmProxy}}"
                                                             Binding="{Binding ChapterLabel}" Width="62" ElementStyle="{StaticResource DataGridTextCellLeftStyle}"/>
-                                        <DataGridTextColumn Header="{Binding DataContext.Ui.ColModuleName, RelativeSource={RelativeSource AncestorType=Window}}"
+                                        <DataGridTextColumn Header="{Binding Data.Ui.ColModuleName, Source={StaticResource VmProxy}}"
                                                             Binding="{Binding ModuleName}" Width="240" ElementStyle="{StaticResource DataGridTextCellLeftStyle}"/>
-                                        <DataGridTextColumn Header="{Binding DataContext.Ui.ColStatus, RelativeSource={RelativeSource AncestorType=Window}}"
+                                        <DataGridTextColumn Header="{Binding Data.Ui.ColStatus, Source={StaticResource VmProxy}}"
                                                             Binding="{Binding StatusText}" Width="90" ElementStyle="{StaticResource DataGridStatusCellStyle}"/>
-                                        <DataGridTextColumn Header="{Binding DataContext.Ui.ColDuration, RelativeSource={RelativeSource AncestorType=Window}}"
+                                        <DataGridTextColumn Header="{Binding Data.Ui.ColDuration, Source={StaticResource VmProxy}}"
                                                             Binding="{Binding DurationText}" Width="78" ElementStyle="{StaticResource DataGridTextCellRightStyle}"/>
-                                        <DataGridTextColumn Header="{Binding DataContext.Ui.ColErrors, RelativeSource={RelativeSource AncestorType=Window}}"
+                                        <DataGridTextColumn Header="{Binding Data.Ui.ColErrors, Source={StaticResource VmProxy}}"
                                                             Binding="{Binding ErrorCount}" Width="64" ElementStyle="{StaticResource DataGridTextCellRightStyle}"/>
-                                        <DataGridTextColumn Header="{Binding DataContext.Ui.ColSource, RelativeSource={RelativeSource AncestorType=Window}}"
+                                        <DataGridTextColumn Header="{Binding Data.Ui.ColSource, Source={StaticResource VmProxy}}"
                                                             Binding="{Binding DataSource}" Width="*" ElementStyle="{StaticResource DataGridTextCellLeftStyle}"/>
                                     </DataGrid.Columns>
                                 </DataGrid>
@@ -606,7 +588,7 @@
 
                         <Border Grid.Row="0" Style="{StaticResource ClassicSectionHeaderStyle}">
                             <StackPanel Orientation="Horizontal">
-                                <Image Source="{Binding TabDevicesIcon}" Style="{StaticResource NativeIcon16Style}" Margin="0,0,6,0"/>
+                                <Image Source="{x:Static helpers:NativeSystemIconProvider.TabDevicesIcon}" Style="{StaticResource NativeIcon16Style}" Margin="0,0,6,0"/>
                                 <TextBlock Text="{Binding Ui.NavDevices}" FontWeight="SemiBold" VerticalAlignment="Center"/>
                             </StackPanel>
                         </Border>
@@ -670,19 +652,19 @@
                                         </DataTemplate>
                                     </DataGridTemplateColumn.CellTemplate>
                                 </DataGridTemplateColumn>
-                                <DataGridTextColumn Header="{Binding DataContext.Ui.ColDevName, RelativeSource={RelativeSource AncestorType=Window}}"
+                                <DataGridTextColumn Header="{Binding Data.Ui.ColDevName, Source={StaticResource VmProxy}}"
                                                     Binding="{Binding Name}" Width="240" ElementStyle="{StaticResource DataGridTextCellLeftStyle}"/>
-                                <DataGridTextColumn Header="{Binding DataContext.Ui.ColDevCategory, RelativeSource={RelativeSource AncestorType=Window}}"
+                                <DataGridTextColumn Header="{Binding Data.Ui.ColDevCategory, Source={StaticResource VmProxy}}"
                                                     Binding="{Binding Category}" Width="130" ElementStyle="{StaticResource DataGridTextCellLeftStyle}"/>
-                                <DataGridTextColumn Header="{Binding DataContext.Ui.ColDevStatus, RelativeSource={RelativeSource AncestorType=Window}}"
+                                <DataGridTextColumn Header="{Binding Data.Ui.ColDevStatus, Source={StaticResource VmProxy}}"
                                                     Binding="{Binding StatusText}" Width="90" ElementStyle="{StaticResource DataGridStatusCellStyle}"/>
-                                <DataGridTextColumn Header="{Binding DataContext.Ui.ColDevManufacturer, RelativeSource={RelativeSource AncestorType=Window}}"
+                                <DataGridTextColumn Header="{Binding Data.Ui.ColDevManufacturer, Source={StaticResource VmProxy}}"
                                                     Binding="{Binding Manufacturer}" Width="160" ElementStyle="{StaticResource DataGridTextCellLeftStyle}"/>
-                                <DataGridTextColumn Header="{Binding DataContext.Ui.ColDevDriver, RelativeSource={RelativeSource AncestorType=Window}}"
+                                <DataGridTextColumn Header="{Binding Data.Ui.ColDevDriver, Source={StaticResource VmProxy}}"
                                                     Binding="{Binding DriverSummary}" Width="220" ElementStyle="{StaticResource DataGridTextCellLeftStyle}"/>
-                                <DataGridTextColumn Header="{Binding DataContext.Ui.ColDevErrorCode, RelativeSource={RelativeSource AncestorType=Window}}"
+                                <DataGridTextColumn Header="{Binding Data.Ui.ColDevErrorCode, Source={StaticResource VmProxy}}"
                                                     Binding="{Binding ErrorCodeText}" Width="90" ElementStyle="{StaticResource DataGridTextCellRightStyle}"/>
-                                <DataGridTextColumn Header="{Binding DataContext.Ui.ColDevSource, RelativeSource={RelativeSource AncestorType=Window}}"
+                                <DataGridTextColumn Header="{Binding Data.Ui.ColDevSource, Source={StaticResource VmProxy}}"
                                                     Binding="{Binding DataSource}" Width="180" ElementStyle="{StaticResource DataGridTextCellLeftStyle}"/>
                             </DataGrid.Columns>
                         </DataGrid>
@@ -730,7 +712,7 @@
                         </Grid.RowDefinitions>
                         <Border Grid.Row="0" Style="{StaticResource ClassicSectionHeaderStyle}">
                             <StackPanel Orientation="Horizontal">
-                                <Image Source="{Binding DiskIcon}" Style="{StaticResource NativeIcon16Style}" Margin="0,0,6,0"/>
+                                <Image Source="{x:Static helpers:NativeSystemIconProvider.DiskIcon}" Style="{StaticResource NativeIcon16Style}" Margin="0,0,6,0"/>
                                 <TextBlock Text="{Binding Ui.NavStorage}" FontWeight="SemiBold" VerticalAlignment="Center"/>
                             </StackPanel>
                         </Border>
@@ -761,7 +743,7 @@
                         </Grid.RowDefinitions>
                         <Border Grid.Row="0" Style="{StaticResource ClassicSectionHeaderStyle}">
                             <StackPanel Orientation="Horizontal">
-                                <Image Source="{Binding NetIcon}" Style="{StaticResource NativeIcon16Style}" Margin="0,0,6,0"/>
+                                <Image Source="{x:Static helpers:NativeSystemIconProvider.NetIcon}" Style="{StaticResource NativeIcon16Style}" Margin="0,0,6,0"/>
                                 <TextBlock Text="{Binding Ui.NavNetwork}" FontWeight="SemiBold" VerticalAlignment="Center"/>
                             </StackPanel>
                         </Border>
@@ -789,7 +771,7 @@
                         </Grid.RowDefinitions>
                         <Border Grid.Row="0" Style="{StaticResource ClassicSectionHeaderStyle}">
                             <StackPanel Orientation="Horizontal">
-                                <Image Source="{Binding EventWarningIcon}" Style="{StaticResource NativeIcon16Style}" Margin="0,0,6,0"/>
+                                <Image Source="{x:Static helpers:NativeSystemIconProvider.EventWarningIcon}" Style="{StaticResource NativeIcon16Style}" Margin="0,0,6,0"/>
                                 <TextBlock Text="{Binding Ui.NavEvents}" FontWeight="SemiBold" VerticalAlignment="Center"/>
                             </StackPanel>
                         </Border>
@@ -816,7 +798,7 @@
                         </Grid.RowDefinitions>
                         <Border Grid.Row="0" Style="{StaticResource ClassicSectionHeaderStyle}">
                             <StackPanel Orientation="Horizontal">
-                                <Image Source="{Binding TabReportsIcon}" Style="{StaticResource NativeIcon16Style}" Margin="0,0,6,0"/>
+                                <Image Source="{x:Static helpers:NativeSystemIconProvider.TabReportsIcon}" Style="{StaticResource NativeIcon16Style}" Margin="0,0,6,0"/>
                                 <TextBlock Text="{Binding Ui.NavReports}" FontWeight="SemiBold" VerticalAlignment="Center"/>
                             </StackPanel>
                         </Border>
@@ -890,7 +872,7 @@
 
                         <Border Grid.Row="0" Style="{StaticResource ClassicSectionHeaderStyle}">
                             <StackPanel Orientation="Horizontal">
-                                <Image Source="{Binding TabHistoryIcon}" Style="{StaticResource NativeIcon16Style}" Margin="0,0,6,0"/>
+                                <Image Source="{x:Static helpers:NativeSystemIconProvider.TabHistoryIcon}" Style="{StaticResource NativeIcon16Style}" Margin="0,0,6,0"/>
                                 <TextBlock Text="{Binding Ui.NavHistory}" FontWeight="SemiBold" VerticalAlignment="Center"/>
                             </StackPanel>
                         </Border>
@@ -940,12 +922,12 @@
                                 </ContextMenu>
                             </DataGrid.ContextMenu>
                             <DataGrid.Columns>
-                                <DataGridTextColumn Header="{Binding DataContext.Ui.ColHistFileName, RelativeSource={RelativeSource AncestorType=Window}}" Binding="{Binding FileName}" Width="280" ElementStyle="{StaticResource DataGridTextCellLeftStyle}"/>
-                                <DataGridTextColumn Header="{Binding DataContext.Ui.ColHistMode, RelativeSource={RelativeSource AncestorType=Window}}" Binding="{Binding ScanModeText}" Width="110" ElementStyle="{StaticResource DataGridTextCellLeftStyle}"/>
-                                <DataGridTextColumn Header="{Binding DataContext.Ui.ColHistPrivilege, RelativeSource={RelativeSource AncestorType=Window}}" Binding="{Binding PrivilegeText}" Width="100" ElementStyle="{StaticResource DataGridTextCellLeftStyle}"/>
-                                <DataGridTextColumn Header="{Binding DataContext.Ui.ColHistShareable, RelativeSource={RelativeSource AncestorType=Window}}" Binding="{Binding IsShareableCopy}" Width="80" ElementStyle="{StaticResource DataGridTextCellLeftStyle}"/>
-                                <DataGridTextColumn Header="{Binding DataContext.Ui.ColHistBytes, RelativeSource={RelativeSource AncestorType=Window}}" Binding="{Binding ByteLength}" Width="90" ElementStyle="{StaticResource DataGridTextCellRightStyle}"/>
-                                <DataGridTextColumn Header="{Binding DataContext.Ui.ColHistCreatedUtc, RelativeSource={RelativeSource AncestorType=Window}}" Binding="{Binding CreatedAtUtc, StringFormat=yyyy-MM-dd HH:mm:ss}" Width="*" ElementStyle="{StaticResource DataGridTextCellLeftStyle}"/>
+                                <DataGridTextColumn Header="{Binding Data.Ui.ColHistFileName, Source={StaticResource VmProxy}}" Binding="{Binding FileName}" Width="280" ElementStyle="{StaticResource DataGridTextCellLeftStyle}"/>
+                                <DataGridTextColumn Header="{Binding Data.Ui.ColHistMode, Source={StaticResource VmProxy}}" Binding="{Binding ScanModeText}" Width="110" ElementStyle="{StaticResource DataGridTextCellLeftStyle}"/>
+                                <DataGridTextColumn Header="{Binding Data.Ui.ColHistPrivilege, Source={StaticResource VmProxy}}" Binding="{Binding PrivilegeText}" Width="100" ElementStyle="{StaticResource DataGridTextCellLeftStyle}"/>
+                                <DataGridTextColumn Header="{Binding Data.Ui.ColHistShareable, Source={StaticResource VmProxy}}" Binding="{Binding IsShareableCopy}" Width="80" ElementStyle="{StaticResource DataGridTextCellLeftStyle}"/>
+                                <DataGridTextColumn Header="{Binding Data.Ui.ColHistBytes, Source={StaticResource VmProxy}}" Binding="{Binding ByteLength}" Width="90" ElementStyle="{StaticResource DataGridTextCellRightStyle}"/>
+                                <DataGridTextColumn Header="{Binding Data.Ui.ColHistCreatedUtc, Source={StaticResource VmProxy}}" Binding="{Binding CreatedAtUtc, StringFormat=yyyy-MM-dd HH:mm:ss}" Width="*" ElementStyle="{StaticResource DataGridTextCellLeftStyle}"/>
                             </DataGrid.Columns>
                         </DataGrid>
                     </Grid>
@@ -958,7 +940,7 @@
                         </Grid.RowDefinitions>
                         <Border Grid.Row="0" Style="{StaticResource ClassicSectionHeaderStyle}">
                             <StackPanel Orientation="Horizontal">
-                                <Image Source="{Binding TabSettingsIcon}" Style="{StaticResource NativeIcon16Style}" Margin="0,0,6,0"/>
+                                <Image Source="{x:Static helpers:NativeSystemIconProvider.TabSettingsIcon}" Style="{StaticResource NativeIcon16Style}" Margin="0,0,6,0"/>
                                 <TextBlock Text="{Binding Ui.NavSettings}" FontWeight="SemiBold" VerticalAlignment="Center"/>
                             </StackPanel>
                         </Border>

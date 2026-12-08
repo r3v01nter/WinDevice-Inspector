@@ -830,6 +830,14 @@ public sealed class MainViewModel : INotifyPropertyChanged
         ErrorMessage = _elevationResult.ErrorMessage
     };
 
+    public void PrepareTargetedScanScope()
+    {
+        SelectedNavIndex = 3;
+        StatusMessage = T(
+            "请在左侧勾选需要专项扫描的模块，然后点击工具栏「专项扫描」开始。",
+            "Select modules on the left, then click 'Targeted Scan' to start.");
+    }
+
     public async Task RunScanAsync(ScanMode mode)
     {
         if (IsBusy) return;

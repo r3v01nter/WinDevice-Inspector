@@ -270,7 +270,15 @@ public partial class MainWindow : Window, IScanConfirmationGate
     }
 
     private async void OnFullScanClick(object sender, RoutedEventArgs e) => await _vm.RunScanAsync(ScanMode.Full);
-    private async void OnTargetedScanClick(object sender, RoutedEventArgs e) => await _vm.RunScanAsync(ScanMode.Targeted);
+    private async void OnTargetedScanClick(object sender, RoutedEventArgs e)
+    {
+        if (_vm.SelectedNavIndex != 3)
+        {
+            _vm.PrepareTargetedScanScope();
+            return;
+        }
+        await _vm.RunScanAsync(ScanMode.Targeted);
+    }
     private void OnCancelClick(object sender, RoutedEventArgs e) => _vm.CancelScan();
     private async void OnExportShareableClick(object sender, RoutedEventArgs e) => await _vm.ExportShareableCopyAsync();
     private void OnOpenReportsFolderClick(object sender, RoutedEventArgs e) => _vm.OpenReportsFolder();
