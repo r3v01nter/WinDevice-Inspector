@@ -1,8 +1,8 @@
 === ELEVATED SYMLINK VERIFICATION ===
-Timestamp: 2026-12-09 21:28:57 +08:00
+Timestamp: 2026-12-09 23:01:00 +08:00
 IsAdministrator: True
-mklink /D ExitCode=0 Output=为 C:\Users\<USER_SHORT>\AppData\Local\Temp\wdi_elev_sym_02e71c70\link_dir <<===>> C:\Users\<USER_SHORT>\AppData\Local\Temp\wdi_elev_sym_02e71c70\tgt_dir 创建的符号链接
-mklink file ExitCode=0 Output=为 C:\Users\<USER_SHORT>\AppData\Local\Temp\wdi_elev_sym_02e71c70\link_file.txt <<===>> C:\Users\<USER_SHORT>\AppData\Local\Temp\wdi_elev_sym_02e71c70\tgt_file.txt 创建的符号链接
+mklink /D ExitCode=0 Output=为 C:\Users\<USER_SHORT>\AppData\Local\Temp\wdi_elev_sym_d394b24f\link_dir <<===>> C:\Users\<USER_SHORT>\AppData\Local\Temp\wdi_elev_sym_d394b24f\tgt_dir 创建的符号链接
+mklink file ExitCode=0 Output=为 C:\Users\<USER_SHORT>\AppData\Local\Temp\wdi_elev_sym_d394b24f\link_file.txt <<===>> C:\Users\<USER_SHORT>\AppData\Local\Temp\wdi_elev_sym_d394b24f\tgt_file.txt 创建的符号链接
 dotnet test ExitCode=0
 D:\[12]DevTools\Antigravity\GitHub浠撳簱鎿嶄綔\WinDevice-Inspector\tests\WinDeviceInspector.ReportingAndPersistence.Tests\bin\Release\net10.0\WinDeviceInspector.ReportingAndPersistence.Tests.dll (.NETCoreApp,Version=v10.0)鐨勬祴璇曡繍琛?
 鎬诲叡 1 涓祴璇曟枃浠朵笌鎸囧畾妯″紡鐩稿尮閰嶃€?

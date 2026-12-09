@@ -1,4 +1,4 @@
-# TASK-0005 全量功能补全与工程实现报告 (R4)
+# TASK-0005 全量功能补全与工程实现报告 (R5)
 
 ## 1. 增量集成与功能补全总览
 本次在 `TASK-0004` 首版（13 个采集器、固定 15 章双语 TXT、8 态模型、独立 Persistence 层）基础上，完成了全部既定功能与 R2–R4 安全闭环：
@@ -16,5 +16,5 @@
 
 ## 2. 本机构建与实机运行状态（R4 实测）
 - **验证环境（脱敏）**：`<HOST>` ｜ Windows 11（OS Build `26300`, `X64`）｜ `.NET SDK 10.0.404` / Runtime `10.0.15`。
-- **Windows 11 Release 构建与测试**：`0` Errors / `0` Warnings（`logs/build-release.log`），全量 xUnit **91 / 91 通过**（`Core: 7` + `ReportingAndPersistence: 41` + `Collectors: 43`，`0 Failed / 0 Skipped`，见 `logs/test-release.log` 与 `logs/test-results/task0005-r4_*.trx`）。
-- **单文件便携 EXE 发布与实机运行**：产出 `WinDeviceInspector.exe`（`65,413,192` bytes，SHA-256 `78B2A2C95E50A75C7849FB699F2F251E1F52994707399CF3A4EB2C836CE21F88`），已更新至 GitHub Pre-release `v1.0.0-task0005-r4`；UAC 用户同意交互与拒绝（`1223`）维持 `NOT VERIFIED`（静默策略下管理员重启动 `PASS`）。
+- **Windows 11 Release 构建与测试**：`0` Errors / `0` Warnings（`logs/build-release.log`），全量 xUnit **95 / 95 通过**（`Core: 7` + `ReportingAndPersistence: 45` + `Collectors: 43`，`0 Failed / 0 Skipped`，见 `logs/test-release.log`、`logs/directory-move-security.log` 与 `logs/test-results/task0005-r5_*.trx`）。
+- **单文件便携 EXE 发布与实机运行**：产出 `WinDeviceInspector.exe`（`65,416,422` bytes，SHA-256 `FDB32FB42AB4FAD42B0FAC25A8C3CCAE35C89940E06FC18D3E98E93C8296FED4`），已发布至 GitHub Pre-release `v1.0.0-task0005-r5-rc`；UAC 用户同意交互与拒绝（`1223`）维持 `NOT VERIFIED`（静默策略下管理员重启动 `PASS`）。

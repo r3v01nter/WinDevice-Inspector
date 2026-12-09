@@ -5,6 +5,9 @@
     <AssemblyName>WinDeviceInspector.Persistence</AssemblyName>
   </PropertyGroup>
   <ItemGroup>
+    <InternalsVisibleTo Include="WinDeviceInspector.ReportingAndPersistence.Tests" />
+  </ItemGroup>
+  <ItemGroup>
     <ProjectReference Include="..\WinDeviceInspector.Core\WinDeviceInspector.Core.csproj" />
   </ItemGroup>
 </Project>

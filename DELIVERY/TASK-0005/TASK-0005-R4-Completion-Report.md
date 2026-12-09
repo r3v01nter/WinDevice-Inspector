@@ -1,6 +1,6 @@
-# TASK-0005-R4 完成报告 | Completion Report (R4 最终补丁闭环)
+# TASK-0005-R4 完成报告 | Completion Report (R4 历史记录)
 
-> 状态：**R4 句柄级 TOCTOU 闭环补丁与文档一致性修正已完成，等待独立审计（未合并 `main`，未宣布正式稳定版）**。
+> 历史记录说明：本文件保留 R4 补丁轮（基线 `0864bd35ee9678fa003a5cfa7ea23d403c8eb048`、`91/91` 测试、`v1.0.0-task0005-r4-patch`）的历史归档；当前最新闭环状态请以 `TASK-0005-R5-Completion-Report.md` 与 `v1.0.0-task0005-r5-rc` 为准。
 
 ## 1. 基线、代码提交与最终证据提交说明
 - **工作分支**：`delivery/TASK-0005-Final-Completion`
