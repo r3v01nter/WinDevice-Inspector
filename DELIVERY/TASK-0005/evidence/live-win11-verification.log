@@ -1,4 +1,4 @@
-EXE_STARTED=True PID=9960 Title='WinDevice-Inspector · 离线便携只读设备诊断工具' Bounds=1830x1170
+EXE_STARTED=True PID=21540 Title='WinDevice-Inspector · 离线便携只读设备诊断工具' Bounds=1830x1170
 TREE_ITEMS Count=15 Names=[计算机, 系统概述, 内存模块, 运行库与工具链, 启动与系统健康, 诊断与设备, 诊断扫描中心, PnP 设备管理器, 存储与 SMART, 网络与连接, 系统错误事件, 报告与维护, 报告中心, 历史记录与对比, 选项设置]
 OVERVIEW_HEADERS=[项目, 描述 / 检测值]
 TARGETED_PREP_NO_MODAL=True
@@ -12,5 +12,5 @@ SYSTEM_HEALTH_GRID_ROWS=29
 EN_TREE_ITEMS=[Computer, Summary, Memory (DIMM), Runtimes & Toolchains, Startup & Health, Diagnostics & Devices, Diagnostics, Device Manager, Storage & SMART, Network & Links, Event Logs, Reports & Maintenance, Reports, History & Diff, Preferences]
 OVERVIEW_GPU='AMD Radeon RX 6750 XT（另有 2 个虚拟显示适配器）'
 RUNTIMES_COUNT=70 CH08_FALSE_ERR=False
-REPORTS RawName='<HOST> FullScan 2026.12.09-20.39.17.txt' RawBytes=192819 ShareName='SHAREABLE_<HOST> FullScan 2026.12.09-20.39.17.txt' ShareBytes=193396 RawUnchanged=True
+REPORTS RawName='<HOST> FullScan 2026.12.09-21.31.09.txt' RawBytes=193203 ShareName='SHAREABLE_<HOST> FullScan 2026.12.09-21.31.09.txt' ShareBytes=193780 RawUnchanged=True
 CLOSED=True ExitCode=0

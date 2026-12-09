@@ -220,7 +220,7 @@ public sealed class Task0005R4SecurityTests
             var paths = new PortablePathInfo { PortableRoot = root, ReportsDirectory = reports, SourceDescription = "Test" };
 
             var loaded = await store.LoadHistoryAsync(paths, CancellationToken.None);
-            Assert.False(loaded.SecurityRejected);
+            Assert.False(loaded.SecurityRejected, loaded.Note ?? "SecurityRejected=true");
             Assert.Single(loaded.Entries);
 
             var deleted = await store.DeleteHistoryEntryAsync(paths, Path.Combine("Reports", Path.GetFileName(rpt)), deleteTxtFile: true, CancellationToken.None);
@@ -230,6 +230,160 @@ public sealed class Task0005R4SecurityTests
         finally
         {
             try { if (Directory.Exists(root)) Directory.Delete(root, recursive: true); } catch { }
+        }
+    }
+
+    private static void SafeUnlinkJunction(string path)
+    {
+        try
+        {
+            if (Directory.Exists(path) && (File.GetAttributes(path) & FileAttributes.ReparsePoint) != 0)
+                Directory.Delete(path, recursive: false);
+        }
+        catch { }
+    }
+
+    [Fact]
+    public async Task ConcurrentRace_ParentDirectory_Swap_During_AtomicWrite_Never_Touches_ExternalSentinel()
+    {
+        var baseDir = Path.Combine(Path.GetTempPath(), "wdi_r4_race_dir_" + Guid.NewGuid().ToString("N"));
+        var root = Path.Combine(baseDir, "PortableRoot");
+        var outside = Path.Combine(baseDir, "Outside");
+        var outsideSentinel = Path.Combine(outside, "index.json");
+        var historyDir = Path.Combine(root, ".wdi_history");
+        Directory.CreateDirectory(root);
+        Directory.CreateDirectory(outside);
+        const string sentinelText = "EXTERNAL_SENTINEL_RACE_DIR_DO_NOT_TOUCH";
+        await File.WriteAllTextAsync(outsideSentinel, sentinelText, Encoding.UTF8);
+        var beforeLen = new FileInfo(outsideSentinel).Length;
+        var beforeSha = Sha256Hex(outsideSentinel);
+
+        try
+        {
+            using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(3));
+            var payload = Encoding.UTF8.GetBytes("{\"entries\":[],\"race\":\"parent\"}");
+
+            var racer = Task.Run(() =>
+            {
+                while (!cts.IsCancellationRequested)
+                {
+                    try
+                    {
+                        if (Directory.Exists(historyDir))
+                        {
+                            var attrs = File.GetAttributes(historyDir);
+                            if ((attrs & FileAttributes.ReparsePoint) != 0)
+                                SafeUnlinkJunction(historyDir);
+                            else
+                                Directory.Delete(historyDir, recursive: true);
+                        }
+                        TryCreateJunction(historyDir, outside);
+                        Thread.Sleep(2);
+                        SafeUnlinkJunction(historyDir);
+                    }
+                    catch { }
+                }
+            });
+
+            for (int i = 0; i < 40; i++)
+            {
+                var tmpRel = Path.Combine(".wdi_history", $".race_tmp_{i}_{Guid.NewGuid():N}.json");
+                LocalScanHistoryStore.TryWriteAllBytesAtomicallyInsideRoot(
+                    root,
+                    Path.Combine(".wdi_history", "index.json"),
+                    tmpRel,
+                    payload,
+                    out _);
+                await Task.Delay(1);
+            }
+
+            cts.Cancel();
+            await racer;
+
+            Assert.True(File.Exists(outsideSentinel));
+            Assert.Equal(beforeLen, new FileInfo(outsideSentinel).Length);
+            Assert.Equal(sentinelText, await File.ReadAllTextAsync(outsideSentinel, Encoding.UTF8));
+            Assert.Equal(beforeSha, Sha256Hex(outsideSentinel));
+        }
+        finally
+        {
+            SafeUnlinkJunction(historyDir);
+            try { if (Directory.Exists(root)) Directory.Delete(root, recursive: true); } catch { }
+            try { if (Directory.Exists(outside)) Directory.Delete(outside, recursive: true); } catch { }
+            try { if (Directory.Exists(baseDir)) Directory.Delete(baseDir, recursive: true); } catch { }
+        }
+    }
+
+    [Fact]
+    public async Task ConcurrentRace_TempFile_And_TargetFile_Swap_Never_Touches_ExternalSentinel()
+    {
+        var baseDir = Path.Combine(Path.GetTempPath(), "wdi_r4_race_file_" + Guid.NewGuid().ToString("N"));
+        var root = Path.Combine(baseDir, "PortableRoot");
+        var outside = Path.Combine(baseDir, "Outside");
+        var outsideSentinel = Path.Combine(outside, "index.json");
+        var historyDir = Path.Combine(root, ".wdi_history");
+        var targetPath = Path.Combine(historyDir, "index.json");
+        var tempPath = Path.Combine(historyDir, ".race_fixed.tmp.json");
+        Directory.CreateDirectory(historyDir);
+        Directory.CreateDirectory(outside);
+        const string sentinelText = "EXTERNAL_SENTINEL_RACE_FILE_DO_NOT_TOUCH";
+        await File.WriteAllTextAsync(outsideSentinel, sentinelText, Encoding.UTF8);
+        var beforeLen = new FileInfo(outsideSentinel).Length;
+        var beforeSha = Sha256Hex(outsideSentinel);
+
+        try
+        {
+            using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(3));
+            var payload = Encoding.UTF8.GetBytes("{\"entries\":[],\"race\":\"file\"}");
+
+            var racer = Task.Run(() =>
+            {
+                while (!cts.IsCancellationRequested)
+                {
+                    try
+                    {
+                        SafeUnlinkJunction(tempPath);
+                        if (File.Exists(tempPath)) File.Delete(tempPath);
+                        TryCreateJunction(tempPath, outside);
+
+                        SafeUnlinkJunction(targetPath);
+                        if (File.Exists(targetPath)) File.Delete(targetPath);
+                        TryCreateJunction(targetPath, outside);
+
+                        Thread.Sleep(2);
+                        SafeUnlinkJunction(tempPath);
+                        SafeUnlinkJunction(targetPath);
+                    }
+                    catch { }
+                }
+            });
+
+            for (int i = 0; i < 40; i++)
+            {
+                LocalScanHistoryStore.TryWriteAllBytesAtomicallyInsideRoot(
+                    root,
+                    Path.Combine(".wdi_history", "index.json"),
+                    Path.Combine(".wdi_history", ".race_fixed.tmp.json"),
+                    payload,
+                    out _);
+                await Task.Delay(1);
+            }
+
+            cts.Cancel();
+            await racer;
+
+            Assert.True(File.Exists(outsideSentinel));
+            Assert.Equal(beforeLen, new FileInfo(outsideSentinel).Length);
+            Assert.Equal(sentinelText, await File.ReadAllTextAsync(outsideSentinel, Encoding.UTF8));
+            Assert.Equal(beforeSha, Sha256Hex(outsideSentinel));
+        }
+        finally
+        {
+            SafeUnlinkJunction(tempPath);
+            SafeUnlinkJunction(targetPath);
+            try { if (Directory.Exists(root)) Directory.Delete(root, recursive: true); } catch { }
+            try { if (Directory.Exists(outside)) Directory.Delete(outside, recursive: true); } catch { }
+            try { if (Directory.Exists(baseDir)) Directory.Delete(baseDir, recursive: true); } catch { }
         }
     }
 }

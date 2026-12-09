@@ -1,131 +1,15 @@
-Timestamp: 2026-12-09 20:37:55 +08:00
-OS: Microsoft Windows NT 10.0.26300.0 | Arch: X64 | SDK: 10.0.404
-CMD: dotnet test WinDeviceInspector.sln -c Release --no-build --logger trx
 D:\[12]DevTools\Antigravity\GitHub仓库操作\WinDevice-Inspector\tests\WinDeviceInspector.Collectors.Tests\bin\Release\net10.0-windows\WinDeviceInspector.Collectors.Tests.dll (.NETCoreApp,Version=v10.0)的测试运行
 D:\[12]DevTools\Antigravity\GitHub仓库操作\WinDevice-Inspector\tests\WinDeviceInspector.Core.Tests\bin\Release\net10.0\WinDeviceInspector.Core.Tests.dll (.NETCoreApp,Version=v10.0)的测试运行
 D:\[12]DevTools\Antigravity\GitHub仓库操作\WinDevice-Inspector\tests\WinDeviceInspector.ReportingAndPersistence.Tests\bin\Release\net10.0\WinDeviceInspector.ReportingAndPersistence.Tests.dll (.NETCoreApp,Version=v10.0)的测试运行
 总共 1 个测试文件与指定模式相匹配。
 总共 1 个测试文件与指定模式相匹配。
 总共 1 个测试文件与指定模式相匹配。
-[xUnit.net 00:00:00.00] xUnit.net VSTest Adapter v3.0.2+dd36e86129 (64-bit .NET 10.0.15)
-[xUnit.net 00:00:00.00] xUnit.net VSTest Adapter v3.0.2+dd36e86129 (64-bit .NET 10.0.15)
-[xUnit.net 00:00:00.00] xUnit.net VSTest Adapter v3.0.2+dd36e86129 (64-bit .NET 10.0.15)
-[xUnit.net 00:00:00.29]   Discovering: WinDeviceInspector.Core.Tests
-[xUnit.net 00:00:00.32]   Discovered:  WinDeviceInspector.Core.Tests
-[xUnit.net 00:00:00.33]   Starting:    WinDeviceInspector.Core.Tests
-[xUnit.net 00:00:00.29]   Discovering: WinDeviceInspector.ReportingAndPersistence.Tests
-[xUnit.net 00:00:00.31]   Discovered:  WinDeviceInspector.ReportingAndPersistence.Tests
-[xUnit.net 00:00:00.50]   Finished:    WinDeviceInspector.Core.Tests
-[xUnit.net 00:00:00.33]   Starting:    WinDeviceInspector.ReportingAndPersistence.Tests
-[xUnit.net 00:00:00.43]   Discovering: WinDeviceInspector.Collectors.Tests
-[xUnit.net 00:00:00.46]   Discovered:  WinDeviceInspector.Collectors.Tests
-[xUnit.net 00:00:00.48]   Starting:    WinDeviceInspector.Collectors.Tests
-  已通过 WinDeviceInspector.Core.Tests.Task0004CoreContractTests.ElevationAttemptSummary_PreservesUacDeclinedMetadata [71 ms]
-  已通过 WinDeviceInspector.Core.Tests.ErrorAndRawEvidenceTests.RawEvidenceField_Distinguishes_Null_EmptyString_ZeroBytes_And_Unavailable [75 ms]
-  已通过 WinDeviceInspector.Core.Tests.Task0004CoreContractTests.ObjectIdRegistry_EnforcesOfficialThirteenPrefixes_AndSupportsCrossRefs [7 ms]
-  已通过 WinDeviceInspector.Core.Tests.Task0004CoreContractTests.CollectionItemStatus_HasExactlyEightOfficialStates [3 ms]
-  已通过 WinDeviceInspector.Core.Tests.Task0004CoreContractTests.InMemorySafeLogger_ScrubsPathsMacIpv4Ipv6AndSerials [29 ms]
-  已通过 WinDeviceInspector.Core.Tests.ErrorAndRawEvidenceTests.ScanEngine_Cancel_Gate_Executes_Zero_Modules_And_Marks_Unimplemented_NotExecuted [70 ms]
-  已通过 WinDeviceInspector.Core.Tests.ErrorAndRawEvidenceTests.Tbs_ErrorCodes_Map_Strictly_Per_Microsoft_Learn [< 1 ms]
-结果文件: D:\[12]DevTools\Antigravity\GitHub仓库操作\WinDevice-Inspector\DELIVERY\TASK-0005\logs\test-results\<USER>_<HOST>_2026-12-09_20_38_06_net10.0.trx
+结果文件: D:\[12]DevTools\Antigravity\GitHub仓库操作\WinDevice-Inspector\DELIVERY\TASK-0005\logs\test-results\<USER>_<HOST>_2026-12-09_21_29_40_net10.0.trx
 
-测试运行成功。
-测试总数: 7
-     通过数: 7
-总时间: 1.7404 秒
-  已通过 WinDeviceInspector.Collectors.Tests.StageECollectorsTests.ScanEngine_Single_StageE_Module_Failure_Does_Not_Block_Remaining_Modules [135 ms]
-  已通过 WinDeviceInspector.Collectors.Tests.Task0004FullCollectorsTests.ScanEngine_PropagatesUacDeclinedSummary_DeduplicatesModules_AndRunsBoundedConcurrency [135 ms]
-  已通过 WinDeviceInspector.Collectors.Tests.Task0004EdgeAndEnrichmentTests.ScanEngine_EnrichesCh01ChipsetAndBluetooth_AndCh10RecentVpnFailures [141 ms]
-  已通过 WinDeviceInspector.Collectors.Tests.Task0004EdgeAndEnrichmentTests.TargetedEventsCollector_PropagatesNotFound_WhenNoEventsMatched [< 1 ms]
-  已通过 WinDeviceInspector.Collectors.Tests.Task0004FullCollectorsTests.ScanEngine_RejectsEmptyTargetedScope [< 1 ms]
-  已通过 WinDeviceInspector.Collectors.Tests.Task0004FullCollectorsTests.AllNewCollectors_ReturnExpectedOfficialChapterNumbers_AndData [77 ms]
-  已通过 WinDeviceInspector.Collectors.Tests.Task0004EdgeAndEnrichmentTests.NativePowerClient_PopulatesAll8PowerSubSettings_WhenActiveSchemeAndProbesSucceed [78 ms]
-  已通过 WinDeviceInspector.Collectors.Tests.StageECollectorsTests.E06_PowerCollector_Desktop_Without_Battery_Returns_Success_With_NotPresent [81 ms]
-  已通过 WinDeviceInspector.Collectors.Tests.StageEAuditRegressionTests.E06_Power_Native_Api_Failures_Record_Win32_Errors_And_Never_Pretend_Success [224 ms]
-  已通过 WinDeviceInspector.Collectors.Tests.Task0005R2ProbeDiagnosticsTests.SystemHealthAndStartupProbe_Detects_PathConflicts_And_PendingReboot_Status [225 ms]
-  已通过 WinDeviceInspector.Collectors.Tests.Task0004EdgeAndEnrichmentTests.NativePowerClient_MapsWin32ErrorsAndPartialAcDc_Honestly [2 ms]
-  已通过 WinDeviceInspector.Collectors.Tests.Task0004EdgeAndEnrichmentTests.WindowsSystemCollector_PropagatesPartialStatus [< 1 ms]
-  已通过 WinDeviceInspector.Collectors.Tests.Task0004EdgeAndEnrichmentTests.DriverInventoryCollector_ReturnsPermissionDenied_WhenCimThrowsUnauthorizedAccess [< 1 ms]
-  已通过 WinDeviceInspector.Collectors.Tests.StageECollectorsTests.E04_AudioCollector_Separates_Controllers_And_Endpoints_And_Handles_CoreAudio_Error [6 ms]
-  已通过 WinDeviceInspector.Collectors.Tests.Task0004EdgeAndEnrichmentTests.NativePowerClient_Marks7SchemeSettingsUnavailable_WhenActiveSchemeFails_WhileKeepingFastStartup [2 ms]
-  已通过 WinDeviceInspector.Collectors.Tests.Task0004EdgeAndEnrichmentTests.StorageAndDiskCollector_PropagatesPermissionDeniedAndErrors [1 ms]
-  已通过 WinDeviceInspector.Collectors.Tests.StageEAuditRegressionTests.E01_Gpu_Secondary_Driver_Timeout_Records_Detached_ExecutionState_Not_Completed [9 ms]
-  已通过 WinDeviceInspector.Collectors.Tests.Task0004EdgeAndEnrichmentTests.DriverInventoryCollector_ReturnsNotFound_WhenCimReturnsZeroRows [< 1 ms]
-  已通过 WinDeviceInspector.Collectors.Tests.StageECollectorsTests.E01_GpuCollector_Distinguishes_Physical_And_Virtual_Adapters_And_Parses_Pci_Ids [5 ms]
-  已通过 WinDeviceInspector.Collectors.Tests.Task0004EdgeAndEnrichmentTests.WindowsSecurityCollector_PropagatesPermissionDeniedStatus [2 ms]
-  已通过 WinDeviceInspector.Collectors.Tests.StageEAuditRegressionTests.E05_Usb_Single_Query_Timeout_Records_Detached_State_And_Preserves_Other_Nodes [6 ms]
-  已通过 WinDeviceInspector.Collectors.Tests.StageECollectorsTests.E05_UsbTopologyCollector_Builds_Roles_And_Records_Unknown_Parent_Honestly [5 ms]
-  已通过 WinDeviceInspector.Collectors.Tests.StageECollectorsTests.E03_DisplayCollector_Handles_Missing_Edid_Without_Marking_As_Fault [2 ms]
-  已通过 WinDeviceInspector.Collectors.Tests.Task0005R2ProbeDiagnosticsTests.CrashAndDumpProbe_Distinguishes_NotFound_From_Success_And_Parses_Dumps_And_Wer [20 ms]
-  已通过 WinDeviceInspector.Collectors.Tests.Task0005R2ProbeDiagnosticsTests.RuntimeEnvironmentScanner_ResolveDate_Distinguishes_Registry_FileRef_And_DirRef [1 ms]
-  已通过 WinDeviceInspector.Collectors.Tests.StageECollectorsTests.E02_PnpCollector_Separates_Disabled_Present_NonPresent_And_Problem_Devices [5 ms]
-  已通过 WinDeviceInspector.Collectors.Tests.Task0004EdgeAndEnrichmentTests.ScanEngine_PreservesPrePopulatedChipsetAndBluetooth_AndReportsNoneDetectedWhenAbsent [12 ms]
-  已通过 WinDeviceInspector.Collectors.Tests.BasicCollectorStubTests.Partial_AccessDenied_Returns_PartialSuccess_And_Preserves_RawError [240 ms]
-  已通过 WinDeviceInspector.Collectors.Tests.StageECollectorsTests.E01_GpuCollector_AccessDenied_Returns_AccessDenied_And_Preserves_Raw_Error [< 1 ms]
-  已通过 WinDeviceInspector.Collectors.Tests.Task0004EdgeAndEnrichmentTests.NetworkAndConnectionsCollector_PropagatesFailedStatusAndErrors [< 1 ms]
-  已通过 WinDeviceInspector.Collectors.Tests.Task0005R2ProbeDiagnosticsTests.RuntimeEnvironmentScanner_Propagates_Cancellation_And_Captures_Errors [13 ms]
-  已通过 WinDeviceInspector.Collectors.Tests.StageEAuditRegressionTests.E03_Display_WmiMonitorConnectionParams_Failure_Records_Error_And_Detached_State [22 ms]
-  已通过 WinDeviceInspector.Collectors.Tests.StageEAuditRegressionTests.E04_Audio_Partial_Endpoint_Failure_Returns_PartialSuccess_And_Preserves_Good_Endpoints [2 ms]
-  已通过 WinDeviceInspector.ReportingAndPersistence.Tests.Task0005R2SecurityAndDiffTests.ReportDiffEngine_Handles_Identical_SingleDiff_Duplicates_Reordering_And_LongEmptyLines [301 ms]
-  已通过 WinDeviceInspector.ReportingAndPersistence.Tests.TxtAndPortableStoreTests.Cancelled_Write_Cleans_Up_Residual_Temp_Files [306 ms]
-  已通过 WinDeviceInspector.ReportingAndPersistence.Tests.Task0004ReportPrivacyHistoryTests.Bilingual15ChapterReport_HasUtf8BomPureCrlf_All15Chapters_UacDecline_AndMultilineEvents [337 ms]
-  已通过 WinDeviceInspector.ReportingAndPersistence.Tests.TxtAndPortableStoreTests.Same_Second_Consecutive_Reports_Have_Unique_Filenames_And_Never_Overwrite_Original [51 ms]
-  已通过 WinDeviceInspector.ReportingAndPersistence.Tests.TxtAndPortableStoreTests.ZhCn_Report_Has_Utf8Bom_PureCrlf_Unified_Chinese_Labels_And_Preserves_Raw_English_Evidence [1 ms]
-  已通过 WinDeviceInspector.ReportingAndPersistence.Tests.Task0004RedactionPolicyAndHistoryTests.BilingualReport_Renders_PcieLink_VolumeDirty_Startup_PendingReboot_PathConflicts_And_CrashDumps [373 ms]
-  已通过 WinDeviceInspector.ReportingAndPersistence.Tests.Task0004RedactionPolicyAndHistoryTests.RedactionPolicy_ToggleOffSerialPathAndPnp_PreservesExactValues [1 ms]
-  已通过 WinDeviceInspector.ReportingAndPersistence.Tests.Task0004RedactionPolicyAndHistoryTests.RedactionPolicy_DefaultAllEnabled_RedactsAll6Categories_AndPreservesRawSha256AndIpv6Gate [3 ms]
-  已通过 WinDeviceInspector.ReportingAndPersistence.Tests.TxtAndPortableStoreTests.Primary_Write_IOException_Preserves_FailureReason_Triggers_Fallback_And_Cleans_Temp_Files [24 ms]
-  已通过 WinDeviceInspector.ReportingAndPersistence.Tests.TxtAndPortableStoreTests.Different_ScanModes_At_Same_Timestamp_And_Same_ScanId_Produce_Distinct_Filenames [< 1 ms]
-  已通过 WinDeviceInspector.ReportingAndPersistence.Tests.TxtAndPortableStoreTests.Exact_Filename_Collision_Generates_New_Unique_File_And_Never_Overwrites_Existing_Report [10 ms]
-  已通过 WinDeviceInspector.ReportingAndPersistence.Tests.TxtAndPortableStoreTests.EnUs_Report_Has_Unified_English_Labels_And_No_Chinese_Label_Leakage [2 ms]
-  已通过 WinDeviceInspector.ReportingAndPersistence.Tests.Task0004ReportPrivacyHistoryTests.LocalScanHistoryStore_QuarantinesCorruptIndex_RebuildsFromTxt_AndBlocksPathTraversal [78 ms]
-  已通过 WinDeviceInspector.ReportingAndPersistence.Tests.Task0004RedactionPolicyAndHistoryTests.LocalScanHistoryStore_RebuildsFromTxt_WhenIndexIsMissing [38 ms]
-  已通过 WinDeviceInspector.ReportingAndPersistence.Tests.Task0004ReportPrivacyHistoryTests.ReportRedactionService_PreservesRawBytes_RedactsNonIpv6_AndHardGatesIpv6Off [2 ms]
-  已通过 WinDeviceInspector.ReportingAndPersistence.Tests.Task0005R2SecurityAndDiffTests.HistoryStore_Blocks_Real_NtfsJunction_Escape_For_Read_Delete_And_Rebuild [111 ms]
-  已通过 WinDeviceInspector.ReportingAndPersistence.Tests.Task0004RedactionPolicyAndHistoryTests.BilingualReport_RendersCh01ChipsetBluetoothAndCh12PowerSubSettings [1 ms]
-  已通过 WinDeviceInspector.ReportingAndPersistence.Tests.Task0004RedactionPolicyAndHistoryTests.BilingualReport_SupportsZhCnAndEnUsModesAndFilenames [< 1 ms]
-  已通过 WinDeviceInspector.ReportingAndPersistence.Tests.TxtAndPortableStoreTests.Five_Consecutive_Saves_With_Identical_Name_Preserve_All_Files_Without_Overwrite [25 ms]
-  已通过 WinDeviceInspector.ReportingAndPersistence.Tests.TxtAndPortableStoreTests.TargetedScan_ZhCn_And_EnUs_Preserve_Raw_Evidence_And_Consistent_Labels_Including_MatchedCountZero [1 ms]
-  已通过 WinDeviceInspector.ReportingAndPersistence.Tests.Task0005R2SecurityAndDiffTests.ReportDiffEngine_SafeLoadLines_Handles_Utf8Bom_InvalidBytes_And_MissingFiles [19 ms]
-  已通过 WinDeviceInspector.ReportingAndPersistence.Tests.TxtAndPortableStoreTests.StageE_Full_Report_ZhCn_And_EnUs_Localize_All_Program_Labels_And_Preserve_Raw_Evidence [4 ms]
-  已通过 WinDeviceInspector.ReportingAndPersistence.Tests.TxtAndPortableStoreTests.PortablePathResolver_Prefers_Explicit_PortableRoot_Over_CurrentDirectory [< 1 ms]
-  已通过 WinDeviceInspector.ReportingAndPersistence.Tests.Task0004RedactionPolicyAndHistoryTests.LocalScanHistoryStore_QuarantinesCorruptIndex_AndDeletesEntryWithTxt [40 ms]
-  已通过 WinDeviceInspector.ReportingAndPersistence.Tests.Task0005R4SecurityTests.AtomicTemp_And_CorruptBackup_And_PrefixSimilarPath_AreBlocked [463 ms]
-  已通过 WinDeviceInspector.ReportingAndPersistence.Tests.Task0004RedactionPolicyAndHistoryTests.BilingualReport_RendersCh10RecentVpnFailures_WithTimeProviderEventIdAndMessage [2 ms]
-  已通过 WinDeviceInspector.ReportingAndPersistence.Tests.Task0004RedactionPolicyAndHistoryTests.RedactionPolicy_AllOptionalTogglesOff_StillPrependsGateBannerAndLeavesRawUntouched [< 1 ms]
-  已通过 WinDeviceInspector.ReportingAndPersistence.Tests.Task0004RedactionPolicyAndHistoryTests.LocalScanHistoryStore_RejectsPathTraversalOnDelete [2 ms]
-  已通过 WinDeviceInspector.ReportingAndPersistence.Tests.Task0004RedactionPolicyAndHistoryTests.RedactionPolicy_ToggleOffIpv4AndMac_KeepsIpv4AndMac [< 1 ms]
-  已通过 WinDeviceInspector.ReportingAndPersistence.Tests.Task0004RedactionPolicyAndHistoryTests.UserSettingsStore_SanitizesUnknownThemeToLight [11 ms]
-  已通过 WinDeviceInspector.ReportingAndPersistence.Tests.Task0004RedactionPolicyAndHistoryTests.UserSettingsStore_SavesAndLoads_AutoElevateOnStartup [11 ms]
-  已通过 WinDeviceInspector.ReportingAndPersistence.Tests.Task0004RedactionPolicyAndHistoryTests.RedactionPolicy_ToggleOffHostname_KeepsHostnameWhileRedactingOthers [1 ms]
-  已通过 WinDeviceInspector.ReportingAndPersistence.Tests.Task0004RedactionPolicyAndHistoryTests.UserSettingsStore_SavesLoadsAndHardLocksIpv6False [4 ms]
-  已通过 WinDeviceInspector.ReportingAndPersistence.Tests.Task0004RedactionPolicyAndHistoryTests.BilingualReport_RendersCh11RuntimesAndEnvironments_WithVersionAndInstallDate [1 ms]
-  已通过 WinDeviceInspector.ReportingAndPersistence.Tests.Task0004RedactionPolicyAndHistoryTests.InMemorySafeLogger_ScrubsPathsMacIpv4SerialAndIpv6LikeTokens [13 ms]
-  已通过 WinDeviceInspector.ReportingAndPersistence.Tests.Task0004RedactionPolicyAndHistoryTests.UserSettingsStore_FallsBackToDefaults_WhenConfigFileIsCorrupt [2 ms]
-  已通过 WinDeviceInspector.ReportingAndPersistence.Tests.Task0005R4SecurityTests.HistoryDir_NtfsJunction_Escape_IsRejected_And_ExternalSentinel_Unchanged [63 ms]
-[xUnit.net 00:00:00.93]   Finished:    WinDeviceInspector.ReportingAndPersistence.Tests
-  已通过 WinDeviceInspector.ReportingAndPersistence.Tests.Task0005R4SecurityTests.HistoryDir_And_IndexFile_Symlink_Escape_AreRejected_WhenSymlinkSupported [12 ms]
-  已通过 WinDeviceInspector.ReportingAndPersistence.Tests.Task0005R4SecurityTests.Valid_InRoot_History_Lifecycle_Works_EndToEnd [26 ms]
-结果文件: D:\[12]DevTools\Antigravity\GitHub仓库操作\WinDevice-Inspector\DELIVERY\TASK-0005\logs\test-results\<USER>_<HOST>_2026-12-09_20_38_06_net10.0[1].trx
+已通过! - 失败:     0，通过:     7，已跳过:     0，总计:     7，持续时间: 76 ms - WinDeviceInspector.Core.Tests.dll (net10.0)
+结果文件: D:\[12]DevTools\Antigravity\GitHub仓库操作\WinDevice-Inspector\DELIVERY\TASK-0005\logs\test-results\<USER>_<HOST>_2026-12-09_21_29_41_net10.0.trx
 
-测试运行成功。
-测试总数: 39
-     通过数: 39
-总时间: 2.1563 秒
-  已通过 WinDeviceInspector.Collectors.Tests.StageEAuditRegressionTests.E02_Pnp_Secondary_Driver_Timeout_Records_Detached_ExecutionState_Not_Completed [1 ms]
-  已通过 WinDeviceInspector.Collectors.Tests.StageEAuditRegressionTests.E04_Audio_CoreAudio_HResult_Failure_Records_HResult_And_Does_Not_Claim_Success [< 1 ms]
-  已通过 WinDeviceInspector.Collectors.Tests.StageEAuditRegressionTests.E02_Pnp_UnknownStatus_Is_Not_Counted_As_NotStarted_And_Disabled_Is_Not_HardwareFault [< 1 ms]
-  已通过 WinDeviceInspector.Collectors.Tests.StageEAuditRegressionTests.E06_Power_BatteryCycleCount_Query_Failure_Records_Error_And_PartialSuccess [17 ms]
-  已通过 WinDeviceInspector.Collectors.Tests.StageEAuditRegressionTests.E06_Power_Unknown_BatteryFlag_255_Is_Never_Converted_To_NotPresent [14 ms]
-  已通过 WinDeviceInspector.Collectors.Tests.ScanEngineTimeoutAndCancellationTests.Blocking_Collector_Times_Out_Honestly_Off_Caller_Thread_And_Subsequent_Module_Still_Runs [351 ms]
-  已通过 WinDeviceInspector.Collectors.Tests.ScanEngineTimeoutAndCancellationTests.BasicCollector_Records_Cim_Timeout_Honestly_With_Detached_State [3 ms]
-  已通过 WinDeviceInspector.Collectors.Tests.ScanEngineTimeoutAndCancellationTests.User_Cancel_During_Cooperative_Collector_Reports_CooperativelyCancelled [124 ms]
-  已通过 WinDeviceInspector.Collectors.Tests.ScanEngineTimeoutAndCancellationTests.User_Cancel_During_Blocking_Collector_Does_Not_Pretend_Worker_Stopped [185 ms]
-[xUnit.net 00:00:01.30]   Finished:    WinDeviceInspector.Collectors.Tests
-  已通过 WinDeviceInspector.Collectors.Tests.ScanEngineTimeoutAndCancellationTests.Cooperative_Timeout_Records_Failed_And_CooperativelyStoppedAfterTimeout_Then_Continues [122 ms]
-结果文件: D:\[12]DevTools\Antigravity\GitHub仓库操作\WinDevice-Inspector\DELIVERY\TASK-0005\logs\test-results\<USER>_<HOST>_2026-12-09_20_38_06_net10.0[2].trx
+已通过! - 失败:     0，通过:    43，已跳过:     0，总计:    43，持续时间: 751 ms - WinDeviceInspector.Collectors.Tests.dll (net10.0)
+结果文件: D:\[12]DevTools\Antigravity\GitHub仓库操作\WinDevice-Inspector\DELIVERY\TASK-0005\logs\test-results\<USER>_<HOST>_2026-12-09_21_29_41_net10.0[1].trx
 
-测试运行成功。
-测试总数: 43
-     通过数: 43
-总时间: 2.5495 秒
+已通过! - 失败:     0，通过:    41，已跳过:     0，总计:    41，持续时间: 1 s - WinDeviceInspector.ReportingAndPersistence.Tests.dll (net10.0)

@@ -1,56 +1,56 @@
 <?xml version="1.0" encoding="utf-8"?>
-<TestRun id="9721bfd9-70c0-43ae-84e3-53595a52761f" name="<USER>@<HOST> 2026-12-09 20:38:06" runUser="<HOST>\<USER>" xmlns="http://microsoft.com/schemas/VisualStudio/TeamTest/2010">
-  <Times creation="2026-12-09T20:38:06.6250676+08:00" queuing="2026-12-09T20:38:06.6250678+08:00" start="2026-12-09T20:38:04.8669561+08:00" finish="2026-12-09T20:38:06.6294000+08:00" />
-  <TestSettings name="default" id="cf6f4381-14c9-4075-9c80-e72b0835f3f8">
-    <Deployment runDeploymentRoot="<USER>_<HOST>_2026-12-09_20_38_06" />
+<TestRun id="9d1c0439-bac0-4174-b565-042a3093ff2f" name="<USER>@<HOST> 2026-12-09 21:29:40" runUser="<HOST>\<USER>" xmlns="http://microsoft.com/schemas/VisualStudio/TeamTest/2010">
+  <Times creation="2026-12-09T21:29:40.8836712+08:00" queuing="2026-12-09T21:29:40.8836714+08:00" start="2026-12-09T21:29:40.1095359+08:00" finish="2026-12-09T21:29:40.8877591+08:00" />
+  <TestSettings name="default" id="3643e49f-aec8-4401-ac9e-a0c9a3dc3dfa">
+    <Deployment runDeploymentRoot="<USER>_<HOST>_2026-12-09_21_29_40" />
   </TestSettings>
   <Results>
-    <UnitTestResult executionId="df278468-e76b-4783-ab7e-e8ae03296152" testId="6d00a0be-3526-8a40-791c-e871a231083a" testName="WinDeviceInspector.Core.Tests.ErrorAndRawEvidenceTests.Tbs_ErrorCodes_Map_Strictly_Per_Microsoft_Learn" computerName="<HOST>" duration="00:00:00.0004485" startTime="2026-12-09T20:38:06.5324294+08:00" endTime="2026-12-09T20:38:06.5326418+08:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="df278468-e76b-4783-ab7e-e8ae03296152" />
-    <UnitTestResult executionId="f6066956-41c9-477d-9d8c-32bb778bf980" testId="cb6970f8-4b85-a91f-840b-8367d49d95b6" testName="WinDeviceInspector.Core.Tests.ErrorAndRawEvidenceTests.ScanEngine_Cancel_Gate_Executes_Zero_Modules_And_Marks_Unimplemented_NotExecuted" computerName="<HOST>" duration="00:00:00.0707566" startTime="2026-12-09T20:38:06.4710631+08:00" endTime="2026-12-09T20:38:06.5321730+08:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="f6066956-41c9-477d-9d8c-32bb778bf980" />
-    <UnitTestResult executionId="a89832cf-b0ec-4726-b717-e5ab9e1af5af" testId="8fd82c0f-b375-48f2-43ba-48ebd468d000" testName="WinDeviceInspector.Core.Tests.Task0004CoreContractTests.InMemorySafeLogger_ScrubsPathsMacIpv4Ipv6AndSerials" computerName="<HOST>" duration="00:00:00.0294185" startTime="2026-12-09T20:38:06.4717857+08:00" endTime="2026-12-09T20:38:06.5013024+08:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="a89832cf-b0ec-4726-b717-e5ab9e1af5af" />
-    <UnitTestResult executionId="127cad83-6bda-43ef-94f0-7b31a6a82c07" testId="2f39cdad-e1da-9635-1756-012a4f564821" testName="WinDeviceInspector.Core.Tests.ErrorAndRawEvidenceTests.RawEvidenceField_Distinguishes_Null_EmptyString_ZeroBytes_And_Unavailable" computerName="<HOST>" duration="00:00:00.0750720" startTime="2026-12-09T20:38:06.3840230+08:00" endTime="2026-12-09T20:38:06.4702917+08:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="127cad83-6bda-43ef-94f0-7b31a6a82c07" />
-    <UnitTestResult executionId="ee75f1c7-b8c6-48f6-af5c-2b25ea9e523d" testId="76ed4bf8-3bc3-5ceb-3fad-814499189934" testName="WinDeviceInspector.Core.Tests.Task0004CoreContractTests.CollectionItemStatus_HasExactlyEightOfficialStates" computerName="<HOST>" duration="00:00:00.0036761" startTime="2026-12-09T20:38:06.4712188+08:00" endTime="2026-12-09T20:38:06.4717018+08:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="ee75f1c7-b8c6-48f6-af5c-2b25ea9e523d" />
-    <UnitTestResult executionId="5715c761-53af-472e-89c7-36644424968a" testId="a3ed293a-0b18-ee34-5da3-4314f0d2c7ea" testName="WinDeviceInspector.Core.Tests.Task0004CoreContractTests.ObjectIdRegistry_EnforcesOfficialThirteenPrefixes_AndSupportsCrossRefs" computerName="<HOST>" duration="00:00:00.0074984" startTime="2026-12-09T20:38:06.4701824+08:00" endTime="2026-12-09T20:38:06.4711107+08:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="5715c761-53af-472e-89c7-36644424968a" />
-    <UnitTestResult executionId="b02148f0-6bc2-4ed0-b8e6-d6f214eaf416" testId="c05dbfb8-9c60-24bc-fc09-e05661ab437b" testName="WinDeviceInspector.Core.Tests.Task0004CoreContractTests.ElevationAttemptSummary_PreservesUacDeclinedMetadata" computerName="<HOST>" duration="00:00:00.0718109" startTime="2026-12-09T20:38:06.3829691+08:00" endTime="2026-12-09T20:38:06.4602007+08:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="b02148f0-6bc2-4ed0-b8e6-d6f214eaf416" />
+    <UnitTestResult executionId="55653c4c-6f6d-4dfc-9e8a-b36a9cdbf93c" testId="cb6970f8-4b85-a91f-840b-8367d49d95b6" testName="WinDeviceInspector.Core.Tests.ErrorAndRawEvidenceTests.ScanEngine_Cancel_Gate_Executes_Zero_Modules_And_Marks_Unimplemented_NotExecuted" computerName="<HOST>" duration="00:00:00.0632245" startTime="2026-12-09T21:29:40.7273507+08:00" endTime="2026-12-09T21:29:40.7826201+08:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="55653c4c-6f6d-4dfc-9e8a-b36a9cdbf93c" />
+    <UnitTestResult executionId="6250ddb5-f28a-496f-9172-554963a66f6c" testId="a3ed293a-0b18-ee34-5da3-4314f0d2c7ea" testName="WinDeviceInspector.Core.Tests.Task0004CoreContractTests.ObjectIdRegistry_EnforcesOfficialThirteenPrefixes_AndSupportsCrossRefs" computerName="<HOST>" duration="00:00:00.0066489" startTime="2026-12-09T21:29:40.7273363+08:00" endTime="2026-12-09T21:29:40.7273991+08:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="6250ddb5-f28a-496f-9172-554963a66f6c" />
+    <UnitTestResult executionId="2cc9b7f0-a939-4ab0-a60b-4b85d73d41af" testId="c05dbfb8-9c60-24bc-fc09-e05661ab437b" testName="WinDeviceInspector.Core.Tests.Task0004CoreContractTests.ElevationAttemptSummary_PreservesUacDeclinedMetadata" computerName="<HOST>" duration="00:00:00.0058215" startTime="2026-12-09T21:29:40.7063791+08:00" endTime="2026-12-09T21:29:40.7186923+08:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="2cc9b7f0-a939-4ab0-a60b-4b85d73d41af" />
+    <UnitTestResult executionId="7a64efc1-1a05-4d27-a621-020cb9b4e8ec" testId="76ed4bf8-3bc3-5ceb-3fad-814499189934" testName="WinDeviceInspector.Core.Tests.Task0004CoreContractTests.CollectionItemStatus_HasExactlyEightOfficialStates" computerName="<HOST>" duration="00:00:00.0029086" startTime="2026-12-09T21:29:40.7274640+08:00" endTime="2026-12-09T21:29:40.7289567+08:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="7a64efc1-1a05-4d27-a621-020cb9b4e8ec" />
+    <UnitTestResult executionId="00bc8b45-b6be-493e-901a-caba91ef5521" testId="2f39cdad-e1da-9635-1756-012a4f564821" testName="WinDeviceInspector.Core.Tests.ErrorAndRawEvidenceTests.RawEvidenceField_Distinguishes_Null_EmptyString_ZeroBytes_And_Unavailable" computerName="<HOST>" duration="00:00:00.0087082" startTime="2026-12-09T21:29:40.7075255+08:00" endTime="2026-12-09T21:29:40.7267919+08:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="00bc8b45-b6be-493e-901a-caba91ef5521" />
+    <UnitTestResult executionId="b04448df-afbc-42f8-acea-0fd1d6ed2b83" testId="8fd82c0f-b375-48f2-43ba-48ebd468d000" testName="WinDeviceInspector.Core.Tests.Task0004CoreContractTests.InMemorySafeLogger_ScrubsPathsMacIpv4Ipv6AndSerials" computerName="<HOST>" duration="00:00:00.0261383" startTime="2026-12-09T21:29:40.7290447+08:00" endTime="2026-12-09T21:29:40.7552552+08:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="b04448df-afbc-42f8-acea-0fd1d6ed2b83" />
+    <UnitTestResult executionId="39145a28-8868-4bb0-976e-f5f0080cf28b" testId="6d00a0be-3526-8a40-791c-e871a231083a" testName="WinDeviceInspector.Core.Tests.ErrorAndRawEvidenceTests.Tbs_ErrorCodes_Map_Strictly_Per_Microsoft_Learn" computerName="<HOST>" duration="00:00:00.0003151" startTime="2026-12-09T21:29:40.7827791+08:00" endTime="2026-12-09T21:29:40.7829470+08:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="39145a28-8868-4bb0-976e-f5f0080cf28b" />
   </Results>
   <TestDefinitions>
     <UnitTest name="WinDeviceInspector.Core.Tests.Task0004CoreContractTests.ObjectIdRegistry_EnforcesOfficialThirteenPrefixes_AndSupportsCrossRefs" storage="d:\[12]devtools\antigravity\github仓库操作\windevice-inspector\tests\windeviceinspector.core.tests\bin\release\net10.0\windeviceinspector.core.tests.dll" id="a3ed293a-0b18-ee34-5da3-4314f0d2c7ea">
-      <Execution id="5715c761-53af-472e-89c7-36644424968a" />
+      <Execution id="6250ddb5-f28a-496f-9172-554963a66f6c" />
       <TestMethod codeBase="D:\[12]DevTools\Antigravity\GitHub仓库操作\WinDevice-Inspector\tests\WinDeviceInspector.Core.Tests\bin\Release\net10.0\WinDeviceInspector.Core.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="WinDeviceInspector.Core.Tests.Task0004CoreContractTests" name="ObjectIdRegistry_EnforcesOfficialThirteenPrefixes_AndSupportsCrossRefs" />
     </UnitTest>
     <UnitTest name="WinDeviceInspector.Core.Tests.ErrorAndRawEvidenceTests.Tbs_ErrorCodes_Map_Strictly_Per_Microsoft_Learn" storage="d:\[12]devtools\antigravity\github仓库操作\windevice-inspector\tests\windeviceinspector.core.tests\bin\release\net10.0\windeviceinspector.core.tests.dll" id="6d00a0be-3526-8a40-791c-e871a231083a">
-      <Execution id="df278468-e76b-4783-ab7e-e8ae03296152" />
+      <Execution id="39145a28-8868-4bb0-976e-f5f0080cf28b" />
       <TestMethod codeBase="D:\[12]DevTools\Antigravity\GitHub仓库操作\WinDevice-Inspector\tests\WinDeviceInspector.Core.Tests\bin\Release\net10.0\WinDeviceInspector.Core.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="WinDeviceInspector.Core.Tests.ErrorAndRawEvidenceTests" name="Tbs_ErrorCodes_Map_Strictly_Per_Microsoft_Learn" />
     </UnitTest>
     <UnitTest name="WinDeviceInspector.Core.Tests.Task0004CoreContractTests.InMemorySafeLogger_ScrubsPathsMacIpv4Ipv6AndSerials" storage="d:\[12]devtools\antigravity\github仓库操作\windevice-inspector\tests\windeviceinspector.core.tests\bin\release\net10.0\windeviceinspector.core.tests.dll" id="8fd82c0f-b375-48f2-43ba-48ebd468d000">
-      <Execution id="a89832cf-b0ec-4726-b717-e5ab9e1af5af" />
+      <Execution id="b04448df-afbc-42f8-acea-0fd1d6ed2b83" />
       <TestMethod codeBase="D:\[12]DevTools\Antigravity\GitHub仓库操作\WinDevice-Inspector\tests\WinDeviceInspector.Core.Tests\bin\Release\net10.0\WinDeviceInspector.Core.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="WinDeviceInspector.Core.Tests.Task0004CoreContractTests" name="InMemorySafeLogger_ScrubsPathsMacIpv4Ipv6AndSerials" />
     </UnitTest>
     <UnitTest name="WinDeviceInspector.Core.Tests.ErrorAndRawEvidenceTests.RawEvidenceField_Distinguishes_Null_EmptyString_ZeroBytes_And_Unavailable" storage="d:\[12]devtools\antigravity\github仓库操作\windevice-inspector\tests\windeviceinspector.core.tests\bin\release\net10.0\windeviceinspector.core.tests.dll" id="2f39cdad-e1da-9635-1756-012a4f564821">
-      <Execution id="127cad83-6bda-43ef-94f0-7b31a6a82c07" />
+      <Execution id="00bc8b45-b6be-493e-901a-caba91ef5521" />
       <TestMethod codeBase="D:\[12]DevTools\Antigravity\GitHub仓库操作\WinDevice-Inspector\tests\WinDeviceInspector.Core.Tests\bin\Release\net10.0\WinDeviceInspector.Core.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="WinDeviceInspector.Core.Tests.ErrorAndRawEvidenceTests" name="RawEvidenceField_Distinguishes_Null_EmptyString_ZeroBytes_And_Unavailable" />
     </UnitTest>
     <UnitTest name="WinDeviceInspector.Core.Tests.Task0004CoreContractTests.ElevationAttemptSummary_PreservesUacDeclinedMetadata" storage="d:\[12]devtools\antigravity\github仓库操作\windevice-inspector\tests\windeviceinspector.core.tests\bin\release\net10.0\windeviceinspector.core.tests.dll" id="c05dbfb8-9c60-24bc-fc09-e05661ab437b">
-      <Execution id="b02148f0-6bc2-4ed0-b8e6-d6f214eaf416" />
+      <Execution id="2cc9b7f0-a939-4ab0-a60b-4b85d73d41af" />
       <TestMethod codeBase="D:\[12]DevTools\Antigravity\GitHub仓库操作\WinDevice-Inspector\tests\WinDeviceInspector.Core.Tests\bin\Release\net10.0\WinDeviceInspector.Core.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="WinDeviceInspector.Core.Tests.Task0004CoreContractTests" name="ElevationAttemptSummary_PreservesUacDeclinedMetadata" />
     </UnitTest>
     <UnitTest name="WinDeviceInspector.Core.Tests.Task0004CoreContractTests.CollectionItemStatus_HasExactlyEightOfficialStates" storage="d:\[12]devtools\antigravity\github仓库操作\windevice-inspector\tests\windeviceinspector.core.tests\bin\release\net10.0\windeviceinspector.core.tests.dll" id="76ed4bf8-3bc3-5ceb-3fad-814499189934">
-      <Execution id="ee75f1c7-b8c6-48f6-af5c-2b25ea9e523d" />
+      <Execution id="7a64efc1-1a05-4d27-a621-020cb9b4e8ec" />
       <TestMethod codeBase="D:\[12]DevTools\Antigravity\GitHub仓库操作\WinDevice-Inspector\tests\WinDeviceInspector.Core.Tests\bin\Release\net10.0\WinDeviceInspector.Core.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="WinDeviceInspector.Core.Tests.Task0004CoreContractTests" name="CollectionItemStatus_HasExactlyEightOfficialStates" />
     </UnitTest>
     <UnitTest name="WinDeviceInspector.Core.Tests.ErrorAndRawEvidenceTests.ScanEngine_Cancel_Gate_Executes_Zero_Modules_And_Marks_Unimplemented_NotExecuted" storage="d:\[12]devtools\antigravity\github仓库操作\windevice-inspector\tests\windeviceinspector.core.tests\bin\release\net10.0\windeviceinspector.core.tests.dll" id="cb6970f8-4b85-a91f-840b-8367d49d95b6">
-      <Execution id="f6066956-41c9-477d-9d8c-32bb778bf980" />
+      <Execution id="55653c4c-6f6d-4dfc-9e8a-b36a9cdbf93c" />
       <TestMethod codeBase="D:\[12]DevTools\Antigravity\GitHub仓库操作\WinDevice-Inspector\tests\WinDeviceInspector.Core.Tests\bin\Release\net10.0\WinDeviceInspector.Core.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="WinDeviceInspector.Core.Tests.ErrorAndRawEvidenceTests" name="ScanEngine_Cancel_Gate_Executes_Zero_Modules_And_Marks_Unimplemented_NotExecuted" />
     </UnitTest>
   </TestDefinitions>
   <TestEntries>
-    <TestEntry testId="6d00a0be-3526-8a40-791c-e871a231083a" executionId="df278468-e76b-4783-ab7e-e8ae03296152" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
-    <TestEntry testId="cb6970f8-4b85-a91f-840b-8367d49d95b6" executionId="f6066956-41c9-477d-9d8c-32bb778bf980" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
-    <TestEntry testId="8fd82c0f-b375-48f2-43ba-48ebd468d000" executionId="a89832cf-b0ec-4726-b717-e5ab9e1af5af" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
-    <TestEntry testId="2f39cdad-e1da-9635-1756-012a4f564821" executionId="127cad83-6bda-43ef-94f0-7b31a6a82c07" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
-    <TestEntry testId="76ed4bf8-3bc3-5ceb-3fad-814499189934" executionId="ee75f1c7-b8c6-48f6-af5c-2b25ea9e523d" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
-    <TestEntry testId="a3ed293a-0b18-ee34-5da3-4314f0d2c7ea" executionId="5715c761-53af-472e-89c7-36644424968a" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
-    <TestEntry testId="c05dbfb8-9c60-24bc-fc09-e05661ab437b" executionId="b02148f0-6bc2-4ed0-b8e6-d6f214eaf416" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="cb6970f8-4b85-a91f-840b-8367d49d95b6" executionId="55653c4c-6f6d-4dfc-9e8a-b36a9cdbf93c" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="a3ed293a-0b18-ee34-5da3-4314f0d2c7ea" executionId="6250ddb5-f28a-496f-9172-554963a66f6c" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="c05dbfb8-9c60-24bc-fc09-e05661ab437b" executionId="2cc9b7f0-a939-4ab0-a60b-4b85d73d41af" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="76ed4bf8-3bc3-5ceb-3fad-814499189934" executionId="7a64efc1-1a05-4d27-a621-020cb9b4e8ec" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="2f39cdad-e1da-9635-1756-012a4f564821" executionId="00bc8b45-b6be-493e-901a-caba91ef5521" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="8fd82c0f-b375-48f2-43ba-48ebd468d000" executionId="b04448df-afbc-42f8-acea-0fd1d6ed2b83" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="6d00a0be-3526-8a40-791c-e871a231083a" executionId="39145a28-8868-4bb0-976e-f5f0080cf28b" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
   </TestEntries>
   <TestLists>
     <TestList name="列表中未列出的结果" id="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
@@ -60,10 +60,10 @@
     <Counters total="7" executed="7" passed="7" failed="0" error="0" timeout="0" aborted="0" inconclusive="0" passedButRunAborted="0" notRunnable="0" notExecuted="0" disconnected="0" warning="0" completed="0" inProgress="0" pending="0" />
     <Output>
       <StdOut>[xUnit.net 00:00:00.00] xUnit.net VSTest Adapter v3.0.2+dd36e86129 (64-bit .NET 10.0.15)&#xD;
-[xUnit.net 00:00:00.29]   Discovering: WinDeviceInspector.Core.Tests&#xD;
-[xUnit.net 00:00:00.32]   Discovered:  WinDeviceInspector.Core.Tests&#xD;
-[xUnit.net 00:00:00.33]   Starting:    WinDeviceInspector.Core.Tests&#xD;
-[xUnit.net 00:00:00.50]   Finished:    WinDeviceInspector.Core.Tests&#xD;
+[xUnit.net 00:00:00.12]   Discovering: WinDeviceInspector.Core.Tests&#xD;
+[xUnit.net 00:00:00.15]   Discovered:  WinDeviceInspector.Core.Tests&#xD;
+[xUnit.net 00:00:00.17]   Starting:    WinDeviceInspector.Core.Tests&#xD;
+[xUnit.net 00:00:00.26]   Finished:    WinDeviceInspector.Core.Tests&#xD;
 </StdOut>
     </Output>
   </ResultSummary>

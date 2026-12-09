@@ -254,14 +254,34 @@ public sealed class LocalScanHistoryStore : ILocalScanHistoryStore
     public static bool EnsureSafeDirectoryInsideRoot(string rootDir, string relativeDir, out string? safeDirPath, out string? failureReason)
     {
         safeDirPath = null;
-        failureReason = null;
+        using var dirHandle = OpenOrCreateSafeDirectoryHandleInsideRoot(rootDir, relativeDir, out _, out failureReason);
+        if (dirHandle is null)
+            return false;
 
+        safeDirPath = Path.GetFullPath(Path.Combine(Path.GetFullPath(rootDir), relativeDir));
+        return true;
+    }
+
+    /// <summary>
+    /// Opens (and creates missing strictly-in-root segments) a directory step-by-step using
+    /// handle-relative <c>NtCreateFile</c> with <c>FILE_OPEN_REPARSE_POINT</c>, returning an open,
+    /// verified <see cref="SafeFileHandle"/> bound to the directory inode without TOCTOU re-traversal.
+    /// </summary>
+    public static SafeFileHandle? OpenOrCreateSafeDirectoryHandleInsideRoot(
+        string rootDir,
+        string relativeDir,
+        out string? finalRootPrefix,
+        out string? failureReason)
+    {
+        finalRootPrefix = null;
+        failureReason = null;
         if (string.IsNullOrWhiteSpace(rootDir) || string.IsNullOrWhiteSpace(relativeDir) || Path.IsPathRooted(relativeDir))
         {
             failureReason = "Invalid root or relative directory path.";
-            return false;
+            return null;
         }
 
+        SafeFileHandle? currentHandle = null;
         try
         {
             var fullRoot = Path.GetFullPath(rootDir).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
@@ -270,69 +290,85 @@ public sealed class LocalScanHistoryStore : ILocalScanHistoryStore
             if (!combined.StartsWith(rootPrefix, StringComparison.OrdinalIgnoreCase))
             {
                 failureReason = "Directory escapes PortableRoot.";
-                return false;
+                return null;
             }
 
-            var finalRoot = TryGetFinalPathForDirectory(fullRoot);
+            currentHandle = CreateFileW(
+                fullRoot,
+                0x00000001 | 0x00000002 | 0x00000004 | 0x00000080 | 0x00100000, // FILE_LIST_DIRECTORY | FILE_ADD_FILE | FILE_ADD_SUBDIRECTORY | FILE_READ_ATTRIBUTES | SYNCHRONIZE
+                0x00000001 | 0x00000002 | 0x00000004,
+                IntPtr.Zero,
+                3, // OPEN_EXISTING
+                0x02000000 | 0x00200000, // FILE_FLAG_BACKUP_SEMANTICS | FILE_FLAG_OPEN_REPARSE_POINT
+                IntPtr.Zero);
+
+            if (currentHandle.IsInvalid || IsHandleReparsePoint(currentHandle))
+            {
+                currentHandle.Dispose();
+                failureReason = "PortableRoot does not exist, is a ReparsePoint, or cannot be opened.";
+                return null;
+            }
+
+            var finalRoot = TryGetFinalPath(currentHandle);
             if (finalRoot is null)
             {
-                failureReason = "PortableRoot does not exist or cannot be resolved.";
-                return false;
+                currentHandle.Dispose();
+                failureReason = "PortableRoot final path cannot be resolved.";
+                return null;
             }
-            var finalRootPrefix = finalRoot.TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
+            finalRootPrefix = finalRoot.TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
 
             var relNormalized = combined[rootPrefix.Length..];
             var segments = relNormalized.Split(Path.DirectorySeparatorChar, StringSplitOptions.RemoveEmptyEntries);
-            var cursor = fullRoot;
             foreach (var seg in segments)
             {
-                cursor = Path.Combine(cursor, seg);
-                if (PathExistsIncludingReparsePoint(cursor))
+                var nextHandle = OpenOrCreateRelativeNt(
+                    currentHandle,
+                    seg,
+                    desiredAccess: 0x00000001 | 0x00000002 | 0x00000004 | 0x00000080 | 0x00100000, // FILE_LIST_DIRECTORY | FILE_ADD_FILE | FILE_ADD_SUBDIRECTORY | FILE_READ_ATTRIBUTES | SYNCHRONIZE
+                    shareAccess: 0x00000001 | 0x00000002 | 0x00000004,
+                    fileAttributes: 0x10, // FILE_ATTRIBUTE_DIRECTORY
+                    createDisposition: 3, // FILE_OPEN_IF
+                    createOptions: 0x00000001 | 0x00200000 | 0x00000020, // FILE_DIRECTORY_FILE | FILE_OPEN_REPARSE_POINT | FILE_SYNCHRONOUS_IO_NONALERT
+                    out int ntStatus);
+
+                currentHandle.Dispose();
+                currentHandle = null;
+
+                if (nextHandle is null || nextHandle.IsInvalid)
                 {
-                    if (!Directory.Exists(cursor))
-                    {
-                        failureReason = $"Path segment '{seg}' is not a directory.";
-                        return false;
-                    }
-                    var attrs = File.GetAttributes(cursor);
-                    if ((attrs & FileAttributes.ReparsePoint) != 0)
-                    {
-                        failureReason = $"Directory segment '{seg}' is a ReparsePoint/Junction/Symlink.";
-                        return false;
-                    }
-                }
-                else
-                {
-                    Directory.CreateDirectory(cursor);
+                    nextHandle?.Dispose();
+                    failureReason = $"Cannot safely open/create directory '{seg}' (NTSTATUS=0x{ntStatus:X8}).";
+                    return null;
                 }
 
-                // Verify created/existing segment handle resolves inside finalRootPrefix and is not a reparse point
-                using var segHandle = OpenReadHandleNoFollow(cursor, isDirectory: true);
-                if (segHandle is null || segHandle.IsInvalid)
+                if (IsHandleReparsePoint(nextHandle))
                 {
-                    failureReason = $"Cannot open handle to directory '{seg}'.";
-                    return false;
+                    nextHandle.Dispose();
+                    failureReason = $"Directory segment '{seg}' is a ReparsePoint/Junction/Symlink.";
+                    return null;
                 }
-                if (IsHandleReparsePoint(segHandle))
-                {
-                    failureReason = $"Directory '{seg}' is a ReparsePoint.";
-                    return false;
-                }
-                var finalSeg = TryGetFinalPath(segHandle);
+
+                var finalSeg = TryGetFinalPath(nextHandle);
                 if (finalSeg is null || !finalSeg.StartsWith(finalRootPrefix, StringComparison.OrdinalIgnoreCase))
                 {
+                    nextHandle.Dispose();
                     failureReason = $"Directory '{seg}' resolves outside PortableRoot.";
-                    return false;
+                    return null;
                 }
+
+                currentHandle = nextHandle;
             }
 
-            safeDirPath = combined;
-            return true;
+            var result = currentHandle;
+            currentHandle = null;
+            return result;
         }
         catch (Exception ex)
         {
+            currentHandle?.Dispose();
             failureReason = ex.Message;
-            return false;
+            return null;
         }
     }
 
@@ -412,59 +448,71 @@ public sealed class LocalScanHistoryStore : ILocalScanHistoryStore
         failureReason = null;
 
         var targetParentRel = Path.GetDirectoryName(relativeTargetPath);
+        var tempParentRel = Path.GetDirectoryName(relativeTempPath);
         if (string.IsNullOrWhiteSpace(targetParentRel) ||
-            !EnsureSafeDirectoryInsideRoot(rootDir, targetParentRel, out _, out failureReason))
+            !string.Equals(targetParentRel, tempParentRel, StringComparison.OrdinalIgnoreCase))
+        {
+            failureReason = "Target and temp file must reside in the same validated directory.";
+            return false;
+        }
+
+        var targetName = Path.GetFileName(relativeTargetPath);
+        var tempName = Path.GetFileName(relativeTempPath);
+        if (string.IsNullOrWhiteSpace(targetName) || string.IsNullOrWhiteSpace(tempName))
+        {
+            failureReason = "Invalid target or temp file name.";
+            return false;
+        }
+
+        // Hold an open, verified handle to the parent directory across the entire create->write->verify->rename sequence.
+        using var dirHandle = OpenOrCreateSafeDirectoryHandleInsideRoot(rootDir, targetParentRel, out var finalRootPrefix, out failureReason);
+        if (dirHandle is null || finalRootPrefix is null)
         {
             failureReason ??= "Target parent directory is invalid or unsafe.";
             return false;
         }
 
-        var safeTempPath = ResolveSafePathInsideRoot(rootDir, relativeTempPath);
-        var safeTargetPath = ResolveSafePathInsideRoot(rootDir, relativeTargetPath);
-        if (safeTempPath is null || safeTargetPath is null)
+        // If target already exists in dirHandle, verify via dirHandle-relative open (no path re-traversal)
+        using (var existingTarget = OpenOrCreateRelativeNt(
+            dirHandle,
+            targetName,
+            desiredAccess: 0x00000080 | 0x00100000, // FILE_READ_ATTRIBUTES | SYNCHRONIZE
+            shareAccess: 0x00000001 | 0x00000002 | 0x00000004,
+            fileAttributes: 0x80,
+            createDisposition: 1, // FILE_OPEN
+            createOptions: 0x00000040 | 0x00200000, // FILE_NON_DIRECTORY_FILE | FILE_OPEN_REPARSE_POINT
+            out _))
         {
-            failureReason = "Target or temp path rejected by root/reparse-point safety policy.";
-            return false;
-        }
-
-        var finalRoot = TryGetFinalPathForDirectory(Path.GetFullPath(rootDir));
-        if (finalRoot is null)
-        {
-            failureReason = "PortableRoot cannot be resolved.";
-            return false;
-        }
-        var finalRootPrefix = finalRoot.TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
-
-        // If target already exists (even as a reparse point), verify it is NOT a reparse point before writing temp
-        if (PathExistsIncludingReparsePoint(safeTargetPath))
-        {
-            using var targetCheck = OpenReadHandleNoFollow(safeTargetPath, isDirectory: false);
-            if (targetCheck is null || targetCheck.IsInvalid || IsHandleReparsePoint(targetCheck))
+            if (existingTarget is not null && !existingTarget.IsInvalid)
             {
-                failureReason = "Existing target is a ReparsePoint/Symlink or inaccessible.";
-                return false;
-            }
-            var finalTarget = TryGetFinalPath(targetCheck);
-            if (finalTarget is null || !finalTarget.StartsWith(finalRootPrefix, StringComparison.OrdinalIgnoreCase))
-            {
-                failureReason = "Existing target final path escapes PortableRoot.";
-                return false;
+                if (IsHandleReparsePoint(existingTarget))
+                {
+                    failureReason = "Existing target is a ReparsePoint/Symlink.";
+                    return false;
+                }
+                var finalTarget = TryGetFinalPath(existingTarget);
+                if (finalTarget is null || !finalTarget.StartsWith(finalRootPrefix, StringComparison.OrdinalIgnoreCase))
+                {
+                    failureReason = "Existing target final path escapes PortableRoot.";
+                    return false;
+                }
             }
         }
 
-        // If temp path was pre-planted (e.g. ReparsePoint/Symlink attack), CREATE_NEW fails closed
-        using var tmpHandle = CreateFileW(
-            safeTempPath,
-            0x40000000 | 0x80000000 | 0x00010000 | 0x00000080, // GENERIC_WRITE | GENERIC_READ | DELETE | FILE_READ_ATTRIBUTES
-            0, // exclusive
-            IntPtr.Zero,
-            1, // CREATE_NEW (fails if pre-planted!)
-            0x00200000, // FILE_FLAG_OPEN_REPARSE_POINT
-            IntPtr.Zero);
+        // Create temp file strictly relative to dirHandle with FILE_CREATE (fails if pre-planted) & keep handle OPEN
+        using var tmpHandle = OpenOrCreateRelativeNt(
+            dirHandle,
+            tempName,
+            desiredAccess: 0x40000000 | 0x80000000 | 0x00010000 | 0x00000080 | 0x00100000, // GENERIC_WRITE | GENERIC_READ | DELETE | FILE_READ_ATTRIBUTES | SYNCHRONIZE
+            shareAccess: 0, // exclusive
+            fileAttributes: 0x80,
+            createDisposition: 2, // FILE_CREATE
+            createOptions: 0x00000040 | 0x00200000 | 0x00000020, // FILE_NON_DIRECTORY_FILE | FILE_OPEN_REPARSE_POINT | FILE_SYNCHRONOUS_IO_NONALERT
+            out int tmpNtStatus);
 
-        if (tmpHandle.IsInvalid)
+        if (tmpHandle is null || tmpHandle.IsInvalid)
         {
-            failureReason = $"Cannot safely create temp file (Win32={Marshal.GetLastWin32Error()}).";
+            failureReason = $"Cannot safely create temp file (NTSTATUS=0x{tmpNtStatus:X8}).";
             return false;
         }
 
@@ -484,35 +532,44 @@ public sealed class LocalScanHistoryStore : ILocalScanHistoryStore
                 return false;
             }
 
-            using (var fs = new FileStream(tmpHandle, FileAccess.Write, bufferSize: 4096, isAsync: false))
+            // Write & flush directly on the open SafeFileHandle without disposing/closing it
+            RandomAccess.Write(tmpHandle, content.AsSpan(), 0);
+            FlushFileBuffers(tmpHandle);
+
+            // Re-verify target relative to the still-open dirHandle right before handle-based rename
+            using (var targetRecheck = OpenOrCreateRelativeNt(
+                dirHandle,
+                targetName,
+                desiredAccess: 0x00000080 | 0x00100000,
+                shareAccess: 0x00000001 | 0x00000002 | 0x00000004,
+                fileAttributes: 0x80,
+                createDisposition: 1, // FILE_OPEN
+                createOptions: 0x00000040 | 0x00200000, // FILE_NON_DIRECTORY_FILE | FILE_OPEN_REPARSE_POINT
+                out _))
             {
-                fs.Write(content, 0, content.Length);
-                fs.Flush(flushToDisk: true);
+                if (targetRecheck is not null && !targetRecheck.IsInvalid)
+                {
+                    if (IsHandleReparsePoint(targetRecheck))
+                    {
+                        failureReason = "Target became a ReparsePoint/Symlink before replace.";
+                        TryMarkDeleteOnClose(tmpHandle);
+                        return false;
+                    }
+                    var finalTarget = TryGetFinalPath(targetRecheck);
+                    if (finalTarget is null || !finalTarget.StartsWith(finalRootPrefix, StringComparison.OrdinalIgnoreCase))
+                    {
+                        failureReason = "Target final path escaped PortableRoot before replace.";
+                        TryMarkDeleteOnClose(tmpHandle);
+                        return false;
+                    }
+                }
             }
 
-            // Re-verify target is not a ReparsePoint right before atomic replace
-            if (PathExistsIncludingReparsePoint(safeTargetPath))
+            // Atomic handle-bound rename: renames STILL-OPEN tmpHandle onto targetName inside STILL-OPEN dirHandle
+            if (!TryRenameOpenHandleInDirectory(tmpHandle, dirHandle, targetName, out int renameNtStatus))
             {
-                using var targetRecheck = OpenReadHandleNoFollow(safeTargetPath, isDirectory: false);
-                if (targetRecheck is null || targetRecheck.IsInvalid || IsHandleReparsePoint(targetRecheck))
-                {
-                    failureReason = "Target became a ReparsePoint/Symlink before replace.";
-                    TryDeleteFileInsideRoot(rootDir, relativeTempPath);
-                    return false;
-                }
-                var finalTarget = TryGetFinalPath(targetRecheck);
-                if (finalTarget is null || !finalTarget.StartsWith(finalRootPrefix, StringComparison.OrdinalIgnoreCase))
-                {
-                    failureReason = "Target final path escaped PortableRoot before replace.";
-                    TryDeleteFileInsideRoot(rootDir, relativeTempPath);
-                    return false;
-                }
-            }
-
-            if (!MoveFileExW(safeTempPath, safeTargetPath, 0x00000001 /* MOVEFILE_REPLACE_EXISTING */))
-            {
-                failureReason = $"MoveFileExW failed (Win32={Marshal.GetLastWin32Error()}).";
-                TryDeleteFileInsideRoot(rootDir, relativeTempPath);
+                failureReason = $"Handle-bound NtSetInformationFile(FileRenameInformation) failed (NTSTATUS=0x{renameNtStatus:X8}).";
+                TryMarkDeleteOnClose(tmpHandle);
                 return false;
             }
 
@@ -521,7 +578,7 @@ public sealed class LocalScanHistoryStore : ILocalScanHistoryStore
         catch (Exception ex)
         {
             failureReason = ex.Message;
-            TryDeleteFileInsideRoot(rootDir, relativeTempPath);
+            TryMarkDeleteOnClose(tmpHandle);
             return false;
         }
     }
@@ -804,6 +861,139 @@ public sealed class LocalScanHistoryStore : ILocalScanHistoryStore
         return raw;
     }
 
+    private static SafeFileHandle? OpenOrCreateRelativeNt(
+        SafeFileHandle rootDirHandle,
+        string relativeChildName,
+        uint desiredAccess,
+        uint shareAccess,
+        uint fileAttributes,
+        uint createDisposition,
+        uint createOptions,
+        out int ntStatus)
+    {
+        ntStatus = -1;
+        if (relativeChildName.IndexOfAny(['\\', '/']) >= 0 || relativeChildName is "." or "..")
+            return null;
+
+        IntPtr namePtr = Marshal.StringToHGlobalUni(relativeChildName);
+        IntPtr unicodePtr = Marshal.AllocHGlobal(Marshal.SizeOf<UNICODE_STRING>());
+        try
+        {
+            var unicodeName = new UNICODE_STRING
+            {
+                Length = (ushort)(relativeChildName.Length * 2),
+                MaximumLength = (ushort)((relativeChildName.Length + 1) * 2),
+                Buffer = namePtr
+            };
+            Marshal.StructureToPtr(unicodeName, unicodePtr, fDeleteOld: false);
+
+            var objAttr = new OBJECT_ATTRIBUTES
+            {
+                Length = Marshal.SizeOf<OBJECT_ATTRIBUTES>(),
+                RootDirectory = rootDirHandle.DangerousGetHandle(),
+                ObjectName = unicodePtr,
+                Attributes = 0x00000040, // OBJ_CASE_INSENSITIVE
+                SecurityDescriptor = IntPtr.Zero,
+                SecurityQualityOfService = IntPtr.Zero
+            };
+
+            ntStatus = NtCreateFile(
+                out SafeFileHandle handle,
+                desiredAccess,
+                ref objAttr,
+                out _,
+                IntPtr.Zero,
+                fileAttributes,
+                shareAccess,
+                createDisposition,
+                createOptions,
+                IntPtr.Zero,
+                0);
+
+            if (ntStatus < 0 || handle.IsInvalid)
+            {
+                handle.Dispose();
+                return null;
+            }
+            return handle;
+        }
+        finally
+        {
+            Marshal.FreeHGlobal(unicodePtr);
+            Marshal.FreeHGlobal(namePtr);
+        }
+    }
+
+    private static bool TryRenameOpenHandleInDirectory(
+        SafeFileHandle fileHandle,
+        SafeFileHandle targetDirHandle,
+        string targetFileName,
+        out int win32Error)
+    {
+        win32Error = 0;
+        int nameBytes = targetFileName.Length * 2;
+        int headerSize = Marshal.OffsetOf<FILE_RENAME_INFO>(nameof(FILE_RENAME_INFO.FirstChar)).ToInt32();
+        int totalSize = headerSize + nameBytes;
+        IntPtr buffer = Marshal.AllocHGlobal(totalSize);
+        try
+        {
+            for (int i = 0; i < totalSize; i++)
+                Marshal.WriteByte(buffer, i, 0);
+
+            Marshal.WriteByte(buffer, 0, 1); // ReplaceIfExists = 1
+            Marshal.WriteIntPtr(buffer, IntPtr.Size, targetDirHandle.DangerousGetHandle());
+            Marshal.WriteInt32(buffer, IntPtr.Size * 2, nameBytes);
+            Marshal.Copy(targetFileName.ToCharArray(), 0, IntPtr.Add(buffer, headerSize), targetFileName.Length);
+
+            int ntStatus = NtSetInformationFile(fileHandle, out _, buffer, (uint)totalSize, 10 /* FileRenameInformation */);
+            if (ntStatus >= 0)
+                return true;
+
+            win32Error = ntStatus;
+            return false;
+        }
+        finally
+        {
+            Marshal.FreeHGlobal(buffer);
+        }
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct UNICODE_STRING
+    {
+        public ushort Length;
+        public ushort MaximumLength;
+        public IntPtr Buffer;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct OBJECT_ATTRIBUTES
+    {
+        public int Length;
+        public IntPtr RootDirectory;
+        public IntPtr ObjectName;
+        public uint Attributes;
+        public IntPtr SecurityDescriptor;
+        public IntPtr SecurityQualityOfService;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct IO_STATUS_BLOCK
+    {
+        public IntPtr Status;
+        public IntPtr Information;
+    }
+
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+    private struct FILE_RENAME_INFO
+    {
+        [MarshalAs(UnmanagedType.U1)]
+        public bool ReplaceIfExists;
+        public IntPtr RootDirectory;
+        public uint FileNameLength;
+        public char FirstChar;
+    }
+
     [StructLayout(LayoutKind.Sequential)]
     private struct FILE_ATTRIBUTE_TAG_INFO
     {
@@ -818,6 +1008,20 @@ public sealed class LocalScanHistoryStore : ILocalScanHistoryStore
         public bool DeleteFile;
     }
 
+    [DllImport("ntdll.dll")]
+    private static extern int NtCreateFile(
+        out SafeFileHandle FileHandle,
+        uint DesiredAccess,
+        ref OBJECT_ATTRIBUTES ObjectAttributes,
+        out IO_STATUS_BLOCK IoStatusBlock,
+        IntPtr AllocationSize,
+        uint FileAttributes,
+        uint ShareAccess,
+        uint CreateDisposition,
+        uint CreateOptions,
+        IntPtr EaBuffer,
+        uint EaLength);
+
     [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
     private static extern SafeFileHandle CreateFileW(
         string lpFileName, uint dwDesiredAccess, uint dwShareMode, IntPtr lpSecurityAttributes,
@@ -829,6 +1033,10 @@ public sealed class LocalScanHistoryStore : ILocalScanHistoryStore
 
     [DllImport("kernel32.dll", SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool FlushFileBuffers(SafeFileHandle hFile);
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
     private static extern bool GetFileInformationByHandleEx(
         SafeFileHandle hFile, int FileInformationClass, out FILE_ATTRIBUTE_TAG_INFO lpFileInformation, uint dwBufferSize);
 
@@ -837,7 +1045,11 @@ public sealed class LocalScanHistoryStore : ILocalScanHistoryStore
     private static extern bool SetFileInformationByHandle(
         SafeFileHandle hFile, int FileInformationClass, ref FILE_DISPOSITION_INFO lpFileInformation, uint dwBufferSize);
 
-    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
-    [return: MarshalAs(UnmanagedType.Bool)]
-    private static extern bool MoveFileExW(string lpExistingFileName, string lpNewFileName, uint dwFlags);
+    [DllImport("ntdll.dll")]
+    private static extern int NtSetInformationFile(
+        SafeFileHandle FileHandle,
+        out IO_STATUS_BLOCK IoStatusBlock,
+        IntPtr FileInformation,
+        uint Length,
+        int FileInformationClass);
 }

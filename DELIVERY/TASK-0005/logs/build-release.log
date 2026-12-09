@@ -1,13 +1,10 @@
-Timestamp: 2026-12-09 20:37:55 +08:00
-OS: Microsoft Windows NT 10.0.26300.0 | Arch: X64 | SDK: 10.0.404
-CMD: dotnet build WinDeviceInspector.sln -c Release -p:NuGetAudit=false
   正在确定要还原的项目…
-  已还原 D:\[12]DevTools\Antigravity\GitHub仓库操作\WinDevice-Inspector\src\WinDeviceInspector.Core\WinDeviceInspector.Core.csproj (用时 85 毫秒)。
-  已还原 D:\[12]DevTools\Antigravity\GitHub仓库操作\WinDevice-Inspector\src\WinDeviceInspector.Reporting.Txt\WinDeviceInspector.Reporting.Txt.csproj (用时 86 毫秒)。
-  已还原 D:\[12]DevTools\Antigravity\GitHub仓库操作\WinDevice-Inspector\src\WinDeviceInspector.Engine\WinDeviceInspector.Engine.csproj (用时 86 毫秒)。
-  已还原 D:\[12]DevTools\Antigravity\GitHub仓库操作\WinDevice-Inspector\src\WinDeviceInspector.Persistence\WinDeviceInspector.Persistence.csproj (用时 86 毫秒)。
-  已还原 D:\[12]DevTools\Antigravity\GitHub仓库操作\WinDevice-Inspector\src\WinDeviceInspector.Collectors\WinDeviceInspector.Collectors.csproj (用时 120 毫秒)。
-  已还原 D:\[12]DevTools\Antigravity\GitHub仓库操作\WinDevice-Inspector\src\WinDeviceInspector.App\WinDeviceInspector.App.csproj (用时 119 毫秒)。
+  已还原 D:\[12]DevTools\Antigravity\GitHub仓库操作\WinDevice-Inspector\src\WinDeviceInspector.Core\WinDeviceInspector.Core.csproj (用时 76 毫秒)。
+  已还原 D:\[12]DevTools\Antigravity\GitHub仓库操作\WinDevice-Inspector\src\WinDeviceInspector.Persistence\WinDeviceInspector.Persistence.csproj (用时 76 毫秒)。
+  已还原 D:\[12]DevTools\Antigravity\GitHub仓库操作\WinDevice-Inspector\src\WinDeviceInspector.Engine\WinDeviceInspector.Engine.csproj (用时 76 毫秒)。
+  已还原 D:\[12]DevTools\Antigravity\GitHub仓库操作\WinDevice-Inspector\src\WinDeviceInspector.Collectors\WinDeviceInspector.Collectors.csproj (用时 87 毫秒)。
+  已还原 D:\[12]DevTools\Antigravity\GitHub仓库操作\WinDevice-Inspector\src\WinDeviceInspector.App\WinDeviceInspector.App.csproj (用时 87 毫秒)。
+  已还原 D:\[12]DevTools\Antigravity\GitHub仓库操作\WinDevice-Inspector\src\WinDeviceInspector.Reporting.Txt\WinDeviceInspector.Reporting.Txt.csproj (用时 76 毫秒)。
   3 个项目(共 9 个)是最新的，无法还原。
   WinDeviceInspector.Core -> D:\[12]DevTools\Antigravity\GitHub仓库操作\WinDevice-Inspector\src\WinDeviceInspector.Core\bin\Release\net10.0\WinDeviceInspector.Core.dll
   WinDeviceInspector.Persistence -> D:\[12]DevTools\Antigravity\GitHub仓库操作\WinDevice-Inspector\src\WinDeviceInspector.Persistence\bin\Release\net10.0\WinDeviceInspector.Persistence.dll
@@ -23,4 +20,4 @@ CMD: dotnet build WinDeviceInspector.sln -c Release -p:NuGetAudit=false
     0 个警告
     0 个错误
 
-已用时间 00:00:07.47
+已用时间 00:00:06.58
