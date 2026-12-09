@@ -1,0 +1,21 @@
+=== V-09 INTERACTIVE UAC ACCEPT & DECLINE VERIFICATION ===
+Date: 2026-12-09 20:57:03 +08:00
+Host: <HOST> | Windows 11 OS Build 26300 | X64
+Target EXE: WinDeviceInspector.exe
+EXE SHA-256: f8b3eef99fd557e77c225f682ed9dcc034d576e21a3e109bed8c9255d162bfc6
+Host UAC Policy (HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System):
+  EnableLUA=1
+  ConsentPromptBehaviorAdmin=0 (Windows UAC set to "Never notify" - auto-elevates without consent dialog)
+  PromptOnSecureDesktop=0
+
+[Phase 1: UAC Accept / Elevated Re-launch]
+Launch Time: 2026-12-09 20:55:54 +08:00
+Window Appeared Time: 2026-12-09 20:55:56 +08:00
+Launcher PID=22488 -> Active Window PID=20104 (Elevated Re-launch=True)
+Window Title: WinDevice-Inspector · 离线便携只读设备诊断工具
+Result: PASS (Elevated MainWindow launched cleanly)
+
+[Phase 2: UAC Decline (Win32 1223)]
+Launch Time: 2026-12-09 20:56:44 +08:00
+Observed: Launcher PID=22152 -> Active Window PID=19964 (process auto-elevated; UAC consent dialog did not appear because ConsentPromptBehaviorAdmin=0)
+Result: NOT VERIFIED (Cannot trigger interactive UAC Decline / Win32 1223 on a host with ConsentPromptBehaviorAdmin=0)

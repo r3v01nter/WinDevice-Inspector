@@ -10,7 +10,7 @@
   - 原有双语报告渲染、脱敏策略、IPv6 硬门禁、`UserSettingsStore`、`InMemorySafeLogger`、`Task0005R2SecurityAndDiffTests.cs`（3 项）。
   - **新增 `Task0005R4SecurityTests.cs`（4 项）**：
     1. `HistoryDir_NtfsJunction_Escape_IsRejected_And_ExternalSentinel_Unchanged`：`.wdi_history` 被替换为指向外部目录的真实 NTFS Junction，读写与重建均拒绝（`SecurityRejected = true`），外部哨兵文件长度、内容与 SHA-256 前后一致。
-    2. `HistoryDir_And_IndexFile_Symlink_Escape_AreRejected_WhenSymlinkSupported`：尝试创建目录及 `index.json` Symbolic Link 越界测试；在本机非提权环境因缺少 `SeCreateSymbolicLinkPrivilege`（`0x80070522`）提前返回（本机实机 Symlink 创建记为 `NOT VERIFIED`）。
+    2. `HistoryDir_And_IndexFile_Symlink_Escape_AreRejected_WhenSymlinkSupported`：已在管理员提权环境下实测创建真实目录及 `index.json` Symbolic Link（`mklink /D` 与 `mklink` 均 `ExitCode=0`）并拦截通过，外部哨兵文件未受任何变更（见 `logs/symlink-elevated-test.log` 与 `logs/test-results/task0005-r4_Symlink_Elevated.trx`）。
     3. `AtomicTemp_And_CorruptBackup_And_PrefixSimilarPath_AreBlocked`：预置越界临时文件、损坏索引备份目标、前缀相似路径（`PortableRoot_evil`），均被拦截且外部哨兵文件未被触及。
     4. `Valid_InRoot_History_Lifecycle_Works_EndToEnd`：合法 `PortableRoot` 内保存报告、加载索引、重建损坏索引、读取 Diff、删除历史全流程通过。
 
@@ -25,5 +25,4 @@
   - **合计**：Total=`89`, Passed=`89`, Failed=`0`, Skipped=`0`
 - **Windows 实机自动化校验**：运行发布的 `WinDeviceInspector.exe --no-auto-elevate` 验证 15 项树状节点、纯文本菜单与工具栏、专项扫描先跳转勾选不误弹窗、全面扫描 + 15 章 UTF-8 BOM + CRLF 报告导出（`192,819` B）、脱敏分享副本（`193,396` B）保持原文件 SHA-256 不变及正常退出 `ExitCode=0`（脱敏日志见 `DELIVERY/TASK-0005/evidence/live-win11-verification.log`）。
 - **未验证项（NOT VERIFIED）**：
-  1. 交互式 UAC 同意（管理员提权路径）与 UAC 拒绝（Win32 `1223` 降级路径）因缺少独立带时间戳实测留档维持 `NOT VERIFIED`。
-  2. 实时 NTFS Symbolic Link 创建在本机非提权账户因 `SeCreateSymbolicLinkPrivilege` 限制返回无权限（`ExitCode=1`），标为 `NOT VERIFIED`。
+  1. UAC 拒绝（Win32 `1223` 降级路径）：UAC 同意提权路径已实测通过（见 `evidence/uac-manual-acceptance.log`），但本机系统策略 `ConsentPromptBehaviorAdmin=0`（从不通知）导致系统静默放行提权且不弹出 UAC 选择框，故 Win32 `1223` 拒绝交互维持 `NOT VERIFIED`。

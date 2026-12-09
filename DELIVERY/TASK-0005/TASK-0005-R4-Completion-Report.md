@@ -18,7 +18,7 @@
 | 测试项目 | 用例名称 | 执行结果 | 说明 |
 | :--- | :--- | :--- | :--- |
 | `.wdi_history` 真实 NTFS Junction 越界 | `HistoryDir_NtfsJunction_Escape_IsRejected_And_ExternalSentinel_Unchanged` | `PASS` | 读写与重建均被拦截（`SecurityRejected=true`），外部哨兵未受损 |
-| `.wdi_history` 与 `index.json` Symbolic Link 越界 | `HistoryDir_And_IndexFile_Symlink_Escape_AreRejected_WhenSymlinkSupported` | `NOT VERIFIED`（实机无权限跳过创建） | 本机非提权账户缺少 `SeCreateSymbolicLinkPrivilege`（`cmd /c mklink` 返回 `ExitCode=1`），测试触发 `UnauthorizedAccessException` 分支提前返回；代码层对所有 `FileAttributes.ReparsePoint` 统一拦截 |
+| `.wdi_history` 与 `index.json` Symbolic Link 越界 | `HistoryDir_And_IndexFile_Symlink_Escape_AreRejected_WhenSymlinkSupported` | `PASS`（提权复测） | 已在管理员提权下实测创建真实目录/文件符号链接（`mklink /D` 与 `mklink` 均 `ExitCode=0`）并拦截通过，外部哨兵不变（见 `logs/symlink-elevated-test.log` 与 `task0005-r4_Symlink_Elevated.trx`） |
 | 原子临时文件、损坏备份目标替换与前缀相似路径 | `AtomicTemp_And_CorruptBackup_And_PrefixSimilarPath_AreBlocked` | `PASS` | 预置临时文件、`corrupt_index_*` 备份与 `PortableRoot_evil` 均被拒绝 |
 | 合法 `PortableRoot` 历史全生命周期 | `Valid_InRoot_History_Lifecycle_Works_EndToEnd` | `PASS` | 保存、加载、损坏重建、Diff 与删除全部正常 |
 
@@ -38,8 +38,8 @@
 - 结果：`0 个警告, 0 个错误`（见 `DELIVERY/TASK-0005/logs/build-release.log`）。
 
 ## 7. UAC 同意/拒绝实际验收状态
-- **当前状态**：`NOT VERIFIED`。
-- **原因**：受 Windows 安全桌面隔离限制未自动化点选；用户虽口头确认曾手动启动验收，但仓库中尚无独立带时间戳的 Win32 `1223` / 提权状态留档记录，依据 R4 规范如实保留 `NOT VERIFIED`。
+- **UAC 同意提权**：`PASS` — 实测 `Launcher PID=22488 -> Active Window PID=20104`（`Elevated Re-launch=True`），见 `DELIVERY/TASK-0005/evidence/uac-manual-acceptance.log`。
+- **UAC 拒绝（Win32 `1223`）**：`NOT VERIFIED` — 查验主机注册表 `HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System` 显示 `ConsentPromptBehaviorAdmin=0`（Windows 设置为“从不通知”），系统静默批准提权而不弹出 UAC 选择框，无法在本机当前策略下触发 Win32 `1223` 拒绝路径。
 
 ## 8. 实机验证主机身份
 - **主机身份**：Antigravity 本地 Windows 11 实机环境（已脱敏标记为 `<HOST>`，Windows 11 OS Build `26300`, `X64`, `.NET SDK 10.0.404` / `.NET Runtime 10.0.15`），非用户个人独立远程主机。
@@ -52,5 +52,4 @@
 - **Pre-release**：`https://github.com/r3v01nter/WinDevice-Inspector/releases/tag/v1.0.0-task0005-r4`（Pre-release 候选包，非正式稳定版）
 
 ## 10. 未解决问题与 `NOT VERIFIED` 项
-1. **V-09（UAC 同意与拒绝真实交互）**：`NOT VERIFIED`（缺少独立带时间戳的用户主机/安全桌面 Win32 `1223` 留档记录）。
-2. **V-02 子项（本机实机创建 Symbolic Link 越界测试）**：`NOT VERIFIED`（本机非提权账户缺少 `SeCreateSymbolicLinkPrivilege`，需在开启开发者模式或提权环境下复测以取得实机 Symlink 证据）。
+1. **V-09 子项（UAC 拒绝 Win32 `1223` 降级路径）**：`NOT VERIFIED`（本机 Windows UAC 策略为 `ConsentPromptBehaviorAdmin=0`“从不通知”，需将系统 UAC 调整为“通知”级别后再点选“否”复测）。

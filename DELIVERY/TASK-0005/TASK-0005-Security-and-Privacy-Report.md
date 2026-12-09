@@ -21,5 +21,5 @@
   - `index.json` 读取与原子写入（`TryWriteAllBytesAtomicallyInsideRoot`）通过 `CreateFileW(CREATE_NEW | FILE_FLAG_OPEN_REPARSE_POINT)` 创建临时文件、句柄校验物理路径、`Flush(true)` 后再复核目标并 `MoveFileExW` 替换；
   - 损坏索引隔离备份（`TryQuarantineCorruptIndexInsideRoot`）与索引重建均经过同等安全校验，越界即返回 `SecurityRejected = true`；
   - 报告读取、删除、枚举及 `ReportDiffEngine.SafeLoadLines` 复用同一安全层。
-- **验证边界说明**：真实 NTFS Junction、原子临时文件替换、损坏备份替换与前缀相似路径均已在 `Task0005R4SecurityTests` 中实测拦截并验证外部哨兵 SHA-256 不变；本机非提权账户因无 `SeCreateSymbolicLinkPrivilege` 无法实机创建 Symbolic Link（标为 `NOT VERIFIED`），但代码路径对所有 `ReparsePoint` 统一拒绝。
+- **验证边界说明**：真实 NTFS Junction、实时目录/文件 Symbolic Link（管理员提权复测，`mklink /D` 与 `mklink` 均 `ExitCode=0`，见 `logs/symlink-elevated-test.log`）、原子临时文件替换、损坏备份替换与前缀相似路径均已在 `Task0005R4SecurityTests` 中实测拦截并验证外部哨兵 SHA-256 不变。
 - `InMemorySafeLogger` 自动脱敏日志中的本地路径、MAC、IPv4、序列号及 IPv6 样字符串。
