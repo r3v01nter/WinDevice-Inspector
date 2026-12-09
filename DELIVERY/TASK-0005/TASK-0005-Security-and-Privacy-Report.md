@@ -1,4 +1,4 @@
-# TASK-0005 安全与隐私保护报告 (R5)
+# TASK-0005 安全与隐私保护报告 (R6)
 
 ## 1. 只读采集边界声明
 - **系统采集只读，不修改 Windows 系统设置；软件会根据用户操作写入自身报告、分享副本、历史索引和配置文件。**
@@ -21,5 +21,5 @@
   - `index.json` 读取与原子写入（`TryWriteAllBytesAtomicallyInsideRoot`）持有已校验父目录句柄 `dirHandle`，以 `NtCreateFile(RootDirectory = dirHandle, FILE_CREATE | FILE_OPEN_REPARSE_POINT)` 创建临时文件并保持句柄打开，通过 `RandomAccess.Write` + `FlushFileBuffers` 直接写入未关闭的句柄，复核目标后经 `NtSetInformationFile(tmpHandle, FileRenameInformation, RootDirectory = dirHandle)` 原子替换（零关闭前重命名、零路径字符串重解析）；
   - 损坏索引隔离备份（`TryQuarantineCorruptIndexInsideRoot`）与索引重建均经过同等安全校验，越界即返回 `SecurityRejected = true`；
   - 报告读取、删除、枚举及 `ReportDiffEngine.SafeLoadLines` 复用同一安全层。
-- **验证边界说明**：真实 NTFS Junction、实时目录/文件 Symbolic Link（管理员提权复测，`mklink /D` 与 `mklink` 均 `ExitCode=0`，见 `logs/symlink-elevated-test.log`）、原子临时文件替换、损坏备份替换、前缀相似路径、2 项并发目录/文件竞争测试及 R5 目录句柄防移动/祖先链锁定/Flush 失败注入测试（`logs/directory-move-security.log`）均已实测通过，外部哨兵 SHA-256 100% 不变。
+- **验证边界说明**：真实 NTFS Junction、实时目录/文件 Symbolic Link（管理员提权复测，`mklink /D` 与 `mklink` 均 `ExitCode=0`，见 `logs/symlink-elevated-test.log`）、原子临时文件替换、损坏备份替换、前缀相似路径、2 项并发目录/文件竞争测试、实际读写期目录防移动/外部祖先无法锁定 fail-closed（`R6_B01`）/Flush 失败注入测试（`logs/directory-move-security.log`）均已实测通过，外部哨兵 SHA-256 100% 不变。
 - `InMemorySafeLogger` 自动脱敏日志中的本地路径、MAC、IPv4、序列号及 IPv6 样字符串。

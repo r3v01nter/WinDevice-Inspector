@@ -1,6 +1,6 @@
-# WinDevice-Inspector v1.0.0-task0005-r5-rc 预发布说明 | Pre-release Notes (TASK-0005 R5)
+# WinDevice-Inspector v1.0.0-task0005-r6-rc 预发布说明 | Pre-release Notes (TASK-0005 R6)
 
-> 说明：本版本为 **TASK-0005-R5 Pre-release 候选包**（非正式稳定版），仅用于最终独立审计与验收。
+> 说明：本版本为 **TASK-0005-R6 Pre-release 候选包**（非正式稳定版），仅用于最终独立审计与验收。
 
 ## 版本亮点
 - **R4 全路径安全与 TOCTOU 防护闭环**：`LocalScanHistoryStore` 已将 `.wdi_history` 目录、`index.json`、原子临时文件、损坏索引备份与 `Reports/*.txt` 全部纳入统一的 `ReparsePoint` 逐级检测与 Win32 句柄最终路径校验层，防止越界读取、覆盖与删除。
@@ -8,11 +8,11 @@
 - **固定 15 章完整诊断能力**：覆盖 CPU/GPU/主板/内存/存储/SMART/Dirty Bit/PCIe 链路/PnP/USB/驱动/音频/显示器/网络/VPN 失败/电源 7 项 AC/DC 子设置/安全状态/启动项与服务/待重启/PATH 冲突/Minidump & WER/运行库与工具链。
 - **离线便携与隐私保护**：单文件 `win-x64` 绿色便携运行，零安装、零联网；原始 TXT 报告永不被分享脱敏覆盖；IPv6 自动脱敏维持安全门禁锁定。
 
-## 构建与运行信息（Windows 11 本机 R5 发布实测）
+## 构建与运行信息（Windows 11 本机 R6 发布实测）
 - **EXE 文件名**：`WinDeviceInspector.exe`
-- **文件大小**：`65,416,422` bytes
-- **SHA-256**：`FDB32FB42AB4FAD42B0FAC25A8C3CCAE35C89940E06FC18D3E98E93C8296FED4`
-- **构建时间**：`2026-12-09 23:01:26 +08:00`
+- **文件大小**：`65,416,546` bytes
+- **SHA-256**：`4DBCC7474FE8CFF87D2C86F7DD3CDEC35FBD37FDCE781A55C89326175B636B67`
+- **构建时间**：`2026-12-09 23:39:55 +08:00`
 - **.NET SDK / Runtime**：`.NET SDK 10.0.404` / `.NET Runtime 10.0.15`（self-contained `win-x64` 单文件运行）
 - **发布命令**：`dotnet publish src/WinDeviceInspector.App/WinDeviceInspector.App.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=true -p:DebugType=none -p:DebugSymbols=false -p:NuGetAudit=false`
 

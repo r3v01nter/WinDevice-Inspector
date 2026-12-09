@@ -1,12 +1,12 @@
-# TASK-0005-R5 完成报告 | Completion Report (目录句柄移动安全最终闭环)
+# TASK-0005-R5 完成报告 | Completion Report (R5 历史记录)
 
-> 状态：**R5 目录句柄移动安全闭环已完成，现已停止执行，等待 ChatGPT 独立审计（未合并 `main` 或 `StageE`，未宣布正式稳定版，未清理交付区）。**
+> 历史记录说明：本文件为 R5 历史归档；R5 独立审计指出的 2 项 BLOCKER（外部祖先 fail-closed、实际读写期竞争日志）与 2 项 MAJOR（本报告占位符、R5 EXE 重测 UAC）已在 **R6** 闭环，最新状态请见 `TASK-0005-R6-Completion-Report.md` 与 `v1.0.0-task0005-r6-rc`。
 
 ## 1. 仓库、基线与分支状态
 - **仓库**：`r3v01nter/WinDevice-Inspector`
 - **工作分支**：`delivery/TASK-0005-Final-Completion`
 - **R5 初始基线 HEAD**（fast-forward 后）：`5997bb16eb4c86b0d9ca6e1d1e9792253afe9e47`（此前 `0864bd35ee9678fa003a5cfa7ea23d403c8eb048` + 远端 3 个 R5 文档提交 `39cab57` / `f1922db` / `5997bb1`）
-- **R5 最终源码与证据提交 HEAD**：`c<见回执与标签 v1.0.0-task0005-r5-rc 指向 SHA>`（将在提交并推送后精确核验）
+- **R5 最终源码与证据提交 HEAD**：`577f7c24723d735c3acf53e1101d8e0347af97b7`（`v1.0.0-task0005-r5-rc` 标签指向该提交）
 - **相对 `origin/main` / `origin/delivery/TASK-0003-StageE-Expanded`**：均 `0 behind`（仅在工作分支增量提交，未触碰 `main` 与 `StageE`）
 - **工作区状态**：干净（提交后核验）
 
