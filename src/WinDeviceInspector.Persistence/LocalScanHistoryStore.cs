@@ -12,10 +12,15 @@ namespace WinDeviceInspector.Persistence;
 /// <summary>
 /// 本地扫描历史存储（严格遵守 Persistence 独立边界：零引用 Collectors/Engine）。
 /// TXT 报告是唯一事实源；.wdi_history/index.json 仅为可重建元数据索引。
-/// 索引丢失或损坏时自动隔离并从 Reports/*.txt 重建；浏览/删除历史绝不触发新扫描。
+/// R4 安全加固：所有目录/索引/临时文件/备份/报告操作均通过统一 Win32 句柄与 ReparsePoint 边界校验，
+/// 拒绝任何 NTFS Junction / Symbolic Link 越界访问，避免 TOCTOU 窗口。
 /// </summary>
 public sealed class LocalScanHistoryStore : ILocalScanHistoryStore
 {
+    private const string HistoryDirName = ".wdi_history";
+    private const string IndexFileName = "index.json";
+    private static readonly string RelativeIndexPath = Path.Combine(HistoryDirName, IndexFileName);
+
     private static readonly JsonSerializerOptions JsonOpts = new() { WriteIndented = true, PropertyNameCaseInsensitive = true };
 
     public Task<ScanHistoryLoadResult> LoadHistoryAsync(PortablePathInfo paths, CancellationToken cancellationToken)
@@ -32,6 +37,9 @@ public sealed class LocalScanHistoryStore : ILocalScanHistoryStore
         {
             cancellationToken.ThrowIfCancellationRequested();
             var loaded = LoadOrRebuildCore(paths, cancellationToken);
+            if (loaded.SecurityRejected)
+                return;
+
             var list = loaded.Entries
                 .Where(e => !string.Equals(e.RelativeReportPath, entry.RelativeReportPath, StringComparison.OrdinalIgnoreCase))
                 .Append(entry)
@@ -52,9 +60,12 @@ public sealed class LocalScanHistoryStore : ILocalScanHistoryStore
             cancellationToken.ThrowIfCancellationRequested();
             var fullTarget = ResolveSafePathInsideRoot(paths.PortableRoot, relativeReportPath);
             if (fullTarget is null)
-                return false; // 拒绝路径穿越
+                return false; // 拒绝路径穿越 / ReparsePoint
 
             var loaded = LoadOrRebuildCore(paths, cancellationToken);
+            if (loaded.SecurityRejected)
+                return false; // .wdi_history 或 index.json 存在越界链接，拒绝操作
+
             var remaining = loaded.Entries
                 .Where(e => !string.Equals(e.RelativeReportPath, relativeReportPath, StringComparison.OrdinalIgnoreCase))
                 .ToList();
@@ -68,55 +79,93 @@ public sealed class LocalScanHistoryStore : ILocalScanHistoryStore
                     return false; // 安全策略拒绝删除
             }
 
-            WriteIndexAtomic(paths, remaining);
+            if (!WriteIndexAtomic(paths, remaining, out _))
+                return false;
+
             return removed;
         }, cancellationToken);
     }
 
     private static ScanHistoryLoadResult LoadOrRebuildCore(PortablePathInfo paths, CancellationToken ct)
     {
-        var historyDir = Path.Combine(paths.PortableRoot, ".wdi_history");
-        var indexPath = Path.Combine(historyDir, "index.json");
-
-        if (File.Exists(indexPath))
+        // 1. Validate .wdi_history directory if it exists (reject Junction / Symlink / external target)
+        var rawHistoryPath = Path.Combine(paths.PortableRoot, HistoryDirName);
+        if (Directory.Exists(rawHistoryPath) || File.Exists(rawHistoryPath))
         {
-            try
+            if (!IsExistingDirectorySafeInsideRoot(paths.PortableRoot, HistoryDirName, out var dirReason))
             {
-                var json = File.ReadAllText(indexPath, Encoding.UTF8);
-                var parsed = JsonSerializer.Deserialize<List<ScanHistoryEntry>>(json, JsonOpts);
-                if (parsed is not null)
-                {
-                    // 校验索引条目对应的 TXT 是否仍存在且无路径穿越
-                    var valid = parsed
-                        .Where(e => ResolveSafePathInsideRoot(paths.PortableRoot, e.RelativeReportPath) is { } fp && File.Exists(fp))
-                        .OrderByDescending(e => e.CreatedAtUtc)
-                        .ToImmutableArray();
-                    return new ScanHistoryLoadResult { Entries = valid, IndexRebuiltFromTxt = false, CorruptIndexQuarantined = false };
-                }
-            }
-            catch
-            {
-                // 索引损坏：隔离损坏文件并从 TXT 重建，绝不丢失报告
-                Directory.CreateDirectory(historyDir);
-                var quarantinePath = Path.Combine(historyDir, $"corrupt_index_{DateTimeOffset.UtcNow:yyyyMMdd_HHmmss_fff}.json");
-                try { File.Move(indexPath, quarantinePath, overwrite: true); } catch { quarantinePath = null; }
-                var rebuilt = RebuildFromTxtFiles(paths, ct);
-                WriteIndexAtomic(paths, rebuilt);
                 return new ScanHistoryLoadResult
                 {
-                    Entries = rebuilt.ToImmutableArray(),
-                    IndexRebuiltFromTxt = true,
-                    CorruptIndexQuarantined = true,
-                    QuarantinePath = quarantinePath,
-                    Note = "Corrupt history index was quarantined and rebuilt from TXT report files."
+                    Entries = ImmutableArray<ScanHistoryEntry>.Empty,
+                    IndexRebuiltFromTxt = false,
+                    CorruptIndexQuarantined = false,
+                    SecurityRejected = true,
+                    Note = $"Security rejected .wdi_history directory: {dirReason}"
                 };
+            }
+
+            // 2. If index.json exists (even as a broken/target symlink), read strictly through handle-verified layer
+            var rawIndexPath = Path.Combine(rawHistoryPath, IndexFileName);
+            if (PathExistsIncludingReparsePoint(rawIndexPath))
+            {
+                if (!TryReadAllBytesInsideRoot(paths.PortableRoot, RelativeIndexPath, out var indexBytes, out var readReason))
+                {
+                    return new ScanHistoryLoadResult
+                    {
+                        Entries = ImmutableArray<ScanHistoryEntry>.Empty,
+                        IndexRebuiltFromTxt = false,
+                        CorruptIndexQuarantined = false,
+                        SecurityRejected = true,
+                        Note = $"Security rejected index.json read: {readReason}"
+                    };
+                }
+
+                try
+                {
+                    var json = DecodeUtf8StripBom(indexBytes);
+                    var parsed = JsonSerializer.Deserialize<List<ScanHistoryEntry>>(json, JsonOpts);
+                    if (parsed is not null)
+                    {
+                        var valid = parsed
+                            .Where(e => ResolveSafePathInsideRoot(paths.PortableRoot, e.RelativeReportPath) is { } fp && File.Exists(fp))
+                            .OrderByDescending(e => e.CreatedAtUtc)
+                            .ToImmutableArray();
+                        return new ScanHistoryLoadResult { Entries = valid, IndexRebuiltFromTxt = false, CorruptIndexQuarantined = false };
+                    }
+                }
+                catch
+                {
+                    // Corrupt JSON: quarantine safely inside verified .wdi_history without touching external targets
+                    var quarantineRel = Path.Combine(HistoryDirName, $"corrupt_index_{DateTimeOffset.UtcNow:yyyyMMdd_HHmmss_fff}.json");
+                    var quarantineFull = TryQuarantineCorruptIndexInsideRoot(paths.PortableRoot, RelativeIndexPath, quarantineRel, out _);
+                    var rebuilt = RebuildFromTxtFiles(paths, ct);
+                    WriteIndexAtomic(paths, rebuilt);
+                    return new ScanHistoryLoadResult
+                    {
+                        Entries = rebuilt.ToImmutableArray(),
+                        IndexRebuiltFromTxt = true,
+                        CorruptIndexQuarantined = quarantineFull is not null,
+                        QuarantinePath = quarantineFull,
+                        Note = "Corrupt history index was safely quarantined and rebuilt from TXT report files."
+                    };
+                }
             }
         }
 
-        // 索引缺失：直接从 Reports/*.txt 重建
+        // 3. Index missing (and .wdi_history is absent or verified safe): rebuild from Reports/*.txt
         var fresh = RebuildFromTxtFiles(paths, ct);
-        if (fresh.Count > 0)
-            WriteIndexAtomic(paths, fresh);
+        if (fresh.Count > 0 && !WriteIndexAtomic(paths, fresh, out var writeErr))
+        {
+            return new ScanHistoryLoadResult
+            {
+                Entries = fresh.ToImmutableArray(),
+                IndexRebuiltFromTxt = true,
+                CorruptIndexQuarantined = false,
+                SecurityRejected = true,
+                Note = $"History index write rejected: {writeErr}"
+            };
+        }
+
         return new ScanHistoryLoadResult
         {
             Entries = fresh.ToImmutableArray(),
@@ -140,6 +189,7 @@ public sealed class LocalScanHistoryStore : ILocalScanHistoryStore
                 var relPath = Path.GetRelativePath(paths.PortableRoot, file);
                 if (!TryReadAllBytesInsideRoot(paths.PortableRoot, relPath, out var bytes, out _))
                     continue;
+
                 var sha = Convert.ToHexString(SHA256.HashData(bytes)).ToLowerInvariant();
                 var text = bytes.Length >= 3 && bytes[0] == 0xEF && bytes[1] == 0xBB && bytes[2] == 0xBF
                     ? Encoding.UTF8.GetString(bytes, 3, Math.Min(bytes.Length - 3, 2048))
@@ -150,13 +200,12 @@ public sealed class LocalScanHistoryStore : ILocalScanHistoryStore
                 string mode = ExtractHeaderValue(lines, "ScanMode") ?? "Unknown";
                 string priv = ExtractHeaderValue(lines, "Privilege") ?? "Unknown";
                 bool isShare = text.Contains("[SHAREABLE COPY NOTICE", StringComparison.Ordinal);
-                var rel = Path.GetRelativePath(paths.PortableRoot, file);
                 var fi = new FileInfo(file);
 
                 list.Add(new ScanHistoryEntry
                 {
                     ScanId = scanId,
-                    RelativeReportPath = rel,
+                    RelativeReportPath = relPath,
                     FileName = fi.Name,
                     CreatedAtUtc = fi.LastWriteTimeUtc,
                     ScanModeText = mode,
@@ -183,19 +232,320 @@ public sealed class LocalScanHistoryStore : ILocalScanHistoryStore
         return null;
     }
 
-    private static void WriteIndexAtomic(PortablePathInfo paths, List<ScanHistoryEntry> entries)
+    private static bool WriteIndexAtomic(PortablePathInfo paths, List<ScanHistoryEntry> entries) =>
+        WriteIndexAtomic(paths, entries, out _);
+
+    private static bool WriteIndexAtomic(PortablePathInfo paths, List<ScanHistoryEntry> entries, out string? failureReason)
     {
         try
         {
-            var historyDir = Path.Combine(paths.PortableRoot, ".wdi_history");
-            Directory.CreateDirectory(historyDir);
-            var indexPath = Path.Combine(historyDir, "index.json");
-            var tmpPath = Path.Combine(historyDir, $".tmp_{Guid.NewGuid():N}.json");
             var json = JsonSerializer.Serialize(entries, JsonOpts);
-            File.WriteAllText(tmpPath, json, Encoding.UTF8);
-            File.Move(tmpPath, indexPath, overwrite: true);
+            var bytes = new UTF8Encoding(encoderShouldEmitUTF8Identifier: false).GetBytes(json);
+            var tempRel = Path.Combine(HistoryDirName, $".tmp_{Guid.NewGuid():N}.json");
+            return TryWriteAllBytesAtomicallyInsideRoot(paths.PortableRoot, RelativeIndexPath, tempRel, bytes, out failureReason);
         }
-        catch { /* 便携介质只读时静默降级，不破坏主报告保存 */ }
+        catch (Exception ex)
+        {
+            failureReason = ex.Message;
+            return false;
+        }
+    }
+
+    public static bool EnsureSafeDirectoryInsideRoot(string rootDir, string relativeDir, out string? safeDirPath, out string? failureReason)
+    {
+        safeDirPath = null;
+        failureReason = null;
+
+        if (string.IsNullOrWhiteSpace(rootDir) || string.IsNullOrWhiteSpace(relativeDir) || Path.IsPathRooted(relativeDir))
+        {
+            failureReason = "Invalid root or relative directory path.";
+            return false;
+        }
+
+        try
+        {
+            var fullRoot = Path.GetFullPath(rootDir).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+            var rootPrefix = fullRoot + Path.DirectorySeparatorChar;
+            var combined = Path.GetFullPath(Path.Combine(fullRoot, relativeDir));
+            if (!combined.StartsWith(rootPrefix, StringComparison.OrdinalIgnoreCase))
+            {
+                failureReason = "Directory escapes PortableRoot.";
+                return false;
+            }
+
+            var finalRoot = TryGetFinalPathForDirectory(fullRoot);
+            if (finalRoot is null)
+            {
+                failureReason = "PortableRoot does not exist or cannot be resolved.";
+                return false;
+            }
+            var finalRootPrefix = finalRoot.TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
+
+            var relNormalized = combined[rootPrefix.Length..];
+            var segments = relNormalized.Split(Path.DirectorySeparatorChar, StringSplitOptions.RemoveEmptyEntries);
+            var cursor = fullRoot;
+            foreach (var seg in segments)
+            {
+                cursor = Path.Combine(cursor, seg);
+                if (PathExistsIncludingReparsePoint(cursor))
+                {
+                    if (!Directory.Exists(cursor))
+                    {
+                        failureReason = $"Path segment '{seg}' is not a directory.";
+                        return false;
+                    }
+                    var attrs = File.GetAttributes(cursor);
+                    if ((attrs & FileAttributes.ReparsePoint) != 0)
+                    {
+                        failureReason = $"Directory segment '{seg}' is a ReparsePoint/Junction/Symlink.";
+                        return false;
+                    }
+                }
+                else
+                {
+                    Directory.CreateDirectory(cursor);
+                }
+
+                // Verify created/existing segment handle resolves inside finalRootPrefix and is not a reparse point
+                using var segHandle = OpenReadHandleNoFollow(cursor, isDirectory: true);
+                if (segHandle is null || segHandle.IsInvalid)
+                {
+                    failureReason = $"Cannot open handle to directory '{seg}'.";
+                    return false;
+                }
+                if (IsHandleReparsePoint(segHandle))
+                {
+                    failureReason = $"Directory '{seg}' is a ReparsePoint.";
+                    return false;
+                }
+                var finalSeg = TryGetFinalPath(segHandle);
+                if (finalSeg is null || !finalSeg.StartsWith(finalRootPrefix, StringComparison.OrdinalIgnoreCase))
+                {
+                    failureReason = $"Directory '{seg}' resolves outside PortableRoot.";
+                    return false;
+                }
+            }
+
+            safeDirPath = combined;
+            return true;
+        }
+        catch (Exception ex)
+        {
+            failureReason = ex.Message;
+            return false;
+        }
+    }
+
+    public static bool IsExistingDirectorySafeInsideRoot(string rootDir, string relativeDir, out string? failureReason)
+    {
+        failureReason = null;
+        if (string.IsNullOrWhiteSpace(rootDir) || string.IsNullOrWhiteSpace(relativeDir) || Path.IsPathRooted(relativeDir))
+        {
+            failureReason = "Invalid directory path.";
+            return false;
+        }
+
+        try
+        {
+            var fullRoot = Path.GetFullPath(rootDir).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+            var rootPrefix = fullRoot + Path.DirectorySeparatorChar;
+            var combined = Path.GetFullPath(Path.Combine(fullRoot, relativeDir));
+            if (!combined.StartsWith(rootPrefix, StringComparison.OrdinalIgnoreCase))
+            {
+                failureReason = "Directory escapes PortableRoot.";
+                return false;
+            }
+
+            var finalRoot = TryGetFinalPathForDirectory(fullRoot);
+            if (finalRoot is null)
+            {
+                failureReason = "PortableRoot cannot be resolved.";
+                return false;
+            }
+            var finalRootPrefix = finalRoot.TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
+
+            var relNormalized = combined[rootPrefix.Length..];
+            var segments = relNormalized.Split(Path.DirectorySeparatorChar, StringSplitOptions.RemoveEmptyEntries);
+            var cursor = fullRoot;
+            foreach (var seg in segments)
+            {
+                cursor = Path.Combine(cursor, seg);
+                if (!PathExistsIncludingReparsePoint(cursor) || !Directory.Exists(cursor))
+                {
+                    failureReason = $"Directory '{seg}' does not exist.";
+                    return false;
+                }
+                if ((File.GetAttributes(cursor) & FileAttributes.ReparsePoint) != 0)
+                {
+                    failureReason = $"Directory '{seg}' is a ReparsePoint/Junction/Symlink.";
+                    return false;
+                }
+                using var segHandle = OpenReadHandleNoFollow(cursor, isDirectory: true);
+                if (segHandle is null || segHandle.IsInvalid || IsHandleReparsePoint(segHandle))
+                {
+                    failureReason = $"Directory '{seg}' handle failed ReparsePoint validation.";
+                    return false;
+                }
+                var finalSeg = TryGetFinalPath(segHandle);
+                if (finalSeg is null || !finalSeg.StartsWith(finalRootPrefix, StringComparison.OrdinalIgnoreCase))
+                {
+                    failureReason = $"Directory '{seg}' final path escapes PortableRoot.";
+                    return false;
+                }
+            }
+            return true;
+        }
+        catch (Exception ex)
+        {
+            failureReason = ex.Message;
+            return false;
+        }
+    }
+
+    public static bool TryWriteAllBytesAtomicallyInsideRoot(
+        string rootDir,
+        string relativeTargetPath,
+        string relativeTempPath,
+        byte[] content,
+        out string? failureReason)
+    {
+        failureReason = null;
+
+        var targetParentRel = Path.GetDirectoryName(relativeTargetPath);
+        if (string.IsNullOrWhiteSpace(targetParentRel) ||
+            !EnsureSafeDirectoryInsideRoot(rootDir, targetParentRel, out _, out failureReason))
+        {
+            failureReason ??= "Target parent directory is invalid or unsafe.";
+            return false;
+        }
+
+        var safeTempPath = ResolveSafePathInsideRoot(rootDir, relativeTempPath);
+        var safeTargetPath = ResolveSafePathInsideRoot(rootDir, relativeTargetPath);
+        if (safeTempPath is null || safeTargetPath is null)
+        {
+            failureReason = "Target or temp path rejected by root/reparse-point safety policy.";
+            return false;
+        }
+
+        var finalRoot = TryGetFinalPathForDirectory(Path.GetFullPath(rootDir));
+        if (finalRoot is null)
+        {
+            failureReason = "PortableRoot cannot be resolved.";
+            return false;
+        }
+        var finalRootPrefix = finalRoot.TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
+
+        // If target already exists (even as a reparse point), verify it is NOT a reparse point before writing temp
+        if (PathExistsIncludingReparsePoint(safeTargetPath))
+        {
+            using var targetCheck = OpenReadHandleNoFollow(safeTargetPath, isDirectory: false);
+            if (targetCheck is null || targetCheck.IsInvalid || IsHandleReparsePoint(targetCheck))
+            {
+                failureReason = "Existing target is a ReparsePoint/Symlink or inaccessible.";
+                return false;
+            }
+            var finalTarget = TryGetFinalPath(targetCheck);
+            if (finalTarget is null || !finalTarget.StartsWith(finalRootPrefix, StringComparison.OrdinalIgnoreCase))
+            {
+                failureReason = "Existing target final path escapes PortableRoot.";
+                return false;
+            }
+        }
+
+        // If temp path was pre-planted (e.g. ReparsePoint/Symlink attack), CREATE_NEW fails closed
+        using var tmpHandle = CreateFileW(
+            safeTempPath,
+            0x40000000 | 0x80000000 | 0x00010000 | 0x00000080, // GENERIC_WRITE | GENERIC_READ | DELETE | FILE_READ_ATTRIBUTES
+            0, // exclusive
+            IntPtr.Zero,
+            1, // CREATE_NEW (fails if pre-planted!)
+            0x00200000, // FILE_FLAG_OPEN_REPARSE_POINT
+            IntPtr.Zero);
+
+        if (tmpHandle.IsInvalid)
+        {
+            failureReason = $"Cannot safely create temp file (Win32={Marshal.GetLastWin32Error()}).";
+            return false;
+        }
+
+        try
+        {
+            if (IsHandleReparsePoint(tmpHandle))
+            {
+                failureReason = "Temp handle is a ReparsePoint.";
+                TryMarkDeleteOnClose(tmpHandle);
+                return false;
+            }
+            var finalTmp = TryGetFinalPath(tmpHandle);
+            if (finalTmp is null || !finalTmp.StartsWith(finalRootPrefix, StringComparison.OrdinalIgnoreCase))
+            {
+                failureReason = "Temp file final path escapes PortableRoot.";
+                TryMarkDeleteOnClose(tmpHandle);
+                return false;
+            }
+
+            using (var fs = new FileStream(tmpHandle, FileAccess.Write, bufferSize: 4096, isAsync: false))
+            {
+                fs.Write(content, 0, content.Length);
+                fs.Flush(flushToDisk: true);
+            }
+
+            // Re-verify target is not a ReparsePoint right before atomic replace
+            if (PathExistsIncludingReparsePoint(safeTargetPath))
+            {
+                using var targetRecheck = OpenReadHandleNoFollow(safeTargetPath, isDirectory: false);
+                if (targetRecheck is null || targetRecheck.IsInvalid || IsHandleReparsePoint(targetRecheck))
+                {
+                    failureReason = "Target became a ReparsePoint/Symlink before replace.";
+                    TryDeleteFileInsideRoot(rootDir, relativeTempPath);
+                    return false;
+                }
+                var finalTarget = TryGetFinalPath(targetRecheck);
+                if (finalTarget is null || !finalTarget.StartsWith(finalRootPrefix, StringComparison.OrdinalIgnoreCase))
+                {
+                    failureReason = "Target final path escaped PortableRoot before replace.";
+                    TryDeleteFileInsideRoot(rootDir, relativeTempPath);
+                    return false;
+                }
+            }
+
+            if (!MoveFileExW(safeTempPath, safeTargetPath, 0x00000001 /* MOVEFILE_REPLACE_EXISTING */))
+            {
+                failureReason = $"MoveFileExW failed (Win32={Marshal.GetLastWin32Error()}).";
+                TryDeleteFileInsideRoot(rootDir, relativeTempPath);
+                return false;
+            }
+
+            return true;
+        }
+        catch (Exception ex)
+        {
+            failureReason = ex.Message;
+            TryDeleteFileInsideRoot(rootDir, relativeTempPath);
+            return false;
+        }
+    }
+
+    public static string? TryQuarantineCorruptIndexInsideRoot(
+        string rootDir,
+        string relativeSourcePath,
+        string relativeQuarantinePath,
+        out string? failureReason)
+    {
+        if (!TryReadAllBytesInsideRoot(rootDir, relativeSourcePath, out var bytes, out failureReason))
+            return null;
+
+        var tempRel = Path.Combine(HistoryDirName, $".tmp_q_{Guid.NewGuid():N}.json");
+        if (!TryWriteAllBytesAtomicallyInsideRoot(rootDir, relativeQuarantinePath, tempRel, bytes, out failureReason))
+            return null;
+
+        if (!TryDeleteFileInsideRoot(rootDir, relativeSourcePath))
+        {
+            failureReason = "Failed to remove corrupt source index after quarantine copy.";
+            return null;
+        }
+
+        return ResolveSafePathInsideRoot(rootDir, relativeQuarantinePath);
     }
 
     public static string? ResolveSafePathInsideRoot(string rootDir, string relativePath)
@@ -220,7 +570,7 @@ public sealed class LocalScanHistoryStore : ILocalScanHistoryStore
             foreach (var seg in segments)
             {
                 cursor = Path.Combine(cursor, seg);
-                if (File.Exists(cursor) || Directory.Exists(cursor))
+                if (PathExistsIncludingReparsePoint(cursor))
                 {
                     var attrs = File.GetAttributes(cursor);
                     if ((attrs & FileAttributes.ReparsePoint) != 0)
@@ -234,16 +584,17 @@ public sealed class LocalScanHistoryStore : ILocalScanHistoryStore
                 return null;
             var finalRootPrefix = finalRoot.TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
 
-            if (File.Exists(combined))
+            if (PathExistsIncludingReparsePoint(combined))
             {
-                using var handle = OpenReadHandleNoFollow(combined, isDirectory: false);
+                bool isDir = Directory.Exists(combined);
+                using var handle = OpenReadHandleNoFollow(combined, isDirectory: isDir);
                 if (handle is null || handle.IsInvalid) return null;
                 if (IsHandleReparsePoint(handle)) return null;
                 var finalFile = TryGetFinalPath(handle);
                 if (finalFile is null || !finalFile.StartsWith(finalRootPrefix, StringComparison.OrdinalIgnoreCase))
                     return null;
             }
-            else if (Path.GetDirectoryName(combined) is { } parentDir && Directory.Exists(parentDir))
+            else if (Path.GetDirectoryName(combined) is { } parentDir && PathExistsIncludingReparsePoint(parentDir))
             {
                 var finalParent = TryGetFinalPathForDirectory(parentDir);
                 if (finalParent is null) return null;
@@ -344,13 +695,27 @@ public sealed class LocalScanHistoryStore : ILocalScanHistoryStore
             if (finalFile is null || !finalFile.StartsWith(finalRootPrefix, StringComparison.OrdinalIgnoreCase))
                 return false;
 
-            var disp = new FILE_DISPOSITION_INFO { DeleteFile = true };
-            return SetFileInformationByHandle(handle, 4 /* FileDispositionInfo */, ref disp, (uint)Marshal.SizeOf<FILE_DISPOSITION_INFO>());
+            return TryMarkDeleteOnClose(handle);
         }
         catch
         {
             return false;
         }
+    }
+
+    private static bool TryMarkDeleteOnClose(SafeFileHandle handle)
+    {
+        var disp = new FILE_DISPOSITION_INFO { DeleteFile = true };
+        return SetFileInformationByHandle(handle, 4 /* FileDispositionInfo */, ref disp, (uint)Marshal.SizeOf<FILE_DISPOSITION_INFO>());
+    }
+
+    private static bool PathExistsIncludingReparsePoint(string path) =>
+        File.Exists(path) || Directory.Exists(path) || Path.Exists(path);
+
+    private static string DecodeUtf8StripBom(byte[] bytes)
+    {
+        int offset = bytes.Length >= 3 && bytes[0] == 0xEF && bytes[1] == 0xBB && bytes[2] == 0xBF ? 3 : 0;
+        return Encoding.UTF8.GetString(bytes, offset, bytes.Length - offset);
     }
 
     private static IEnumerable<string> EnumerateFilesSafely(string portableRoot, string dir, string pattern, CancellationToken ct)
@@ -386,8 +751,7 @@ public sealed class LocalScanHistoryStore : ILocalScanHistoryStore
 
     private static SafeFileHandle? OpenReadHandleNoFollow(string path, bool isDirectory)
     {
-        uint flags = isDirectory ? 0x02000000u : 0x00200000u; // FILE_FLAG_BACKUP_SEMANTICS : FILE_FLAG_OPEN_REPARSE_POINT
-        if (isDirectory) flags |= 0x00200000u;
+        uint flags = isDirectory ? (0x02000000u | 0x00200000u) : 0x00200000u;
         var handle = CreateFileW(
             path,
             0x80000000 | 0x00000080, // GENERIC_READ | FILE_READ_ATTRIBUTES (read-only)
@@ -409,6 +773,7 @@ public sealed class LocalScanHistoryStore : ILocalScanHistoryStore
     private static string? TryGetFinalPathForDirectory(string dir)
     {
         if (!Directory.Exists(dir)) return null;
+        if ((File.GetAttributes(dir) & FileAttributes.ReparsePoint) != 0) return null;
         using var handle = CreateFileW(
             dir,
             0x00000080, // FILE_READ_ATTRIBUTES
@@ -471,4 +836,8 @@ public sealed class LocalScanHistoryStore : ILocalScanHistoryStore
     [return: MarshalAs(UnmanagedType.Bool)]
     private static extern bool SetFileInformationByHandle(
         SafeFileHandle hFile, int FileInformationClass, ref FILE_DISPOSITION_INFO lpFileInformation, uint dwBufferSize);
+
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool MoveFileExW(string lpExistingFileName, string lpNewFileName, uint dwFlags);
 }

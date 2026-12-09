@@ -1,4 +1,4 @@
-# TASK-0005 安全与隐私保护报告
+# TASK-0005 安全与隐私保护报告 (R4)
 
 ## 1. 只读采集边界声明
 - **系统采集只读，不修改 Windows 系统设置；软件会根据用户操作写入自身报告、分享副本、历史索引和配置文件。**
@@ -7,15 +7,19 @@
 
 ## 2. 原始报告与脱敏分享副本严格隔离
 - 原始 TXT 报告始终写入 `<PortableRoot>/Reports/`，脱敏分享副本写入独立子目录 `<PortableRoot>/Reports/Shareable/` 且文件名前缀 `SHAREABLE_`。
-- `ReportRedactionService` 绝不修改传入的原始字节数组；自动化测试已验证导出前后原始字节 SHA-256 完全一致。
+- `ReportRedactionService` 绝不修改传入的原始字节数组；自动化与实机测试均验证导出前后原始字节 SHA-256 完全一致。
 - 支持用户在「选项设置」独立开关 6 项脱敏策略（主机名、路径/用户名、序列号、MAC、IPv4、PnP 实例后缀）并持久化至本地 `.wdi_config/settings.json`；环境变量预览中的代理 URL 凭据（`user:pass@`）自动屏蔽。
 
 ## 3. TASK-0003-AUDIT-R7 IPv6 安全门禁
 - 无论通过 UI、配置文件还是 API 调用方传入 `AllowIpv6AutoRedaction = true`，`ReportRedactionService` 与 `UserSettingsStore` 均**强制保持关闭（`false`）**。
 - 设置中心对应勾选框明确灰显禁用并展示 `IPv6 Auto-Redaction: DISABLED (NOT VERIFIED - Pending TASK-0003-AUDIT-R7)`；分享副本头部亦显式附带中英双语人工复核警告。
 
-## 4. 本地历史与路径安全（B-01 NTFS Junction/Symlink + TOCTOU 防护）
-- `LocalScanHistoryStore.ResolveSafePathInsideRoot` 对 `PortableRoot` 至目标路径的每一级目录与最终文件校验 `FileAttributes.ReparsePoint`，并通过 Win32 `CreateFileW` + `GetFinalPathNameByHandleW` 校验真实物理路径仍在允许根目录内。
-- 报告读取（`TryReadAllBytesInsideRoot`）、历史删除（`TryDeleteFileInsideRoot`）、索引重建（`EnumerateFilesSafely`）以及 `ReportDiffEngine.SafeLoadLines` 均复用同一安全策略与句柄级 TOCTOU 防护，拒绝一切符号链接/连接点越界访问。
-- 历史索引 `.wdi_history/index.json` 损坏时自动隔离备份为 `corrupt_index_*.json` 并从合法 `Reports/*.txt` 重建，绝不删除有效 TXT 报告。
+## 4. 本地历史与全路径安全（R4 统一安全访问层）
+- `LocalScanHistoryStore` 对 `PortableRoot` 至目标路径的每一级目录与最终文件校验 `FileAttributes.ReparsePoint`（统一覆盖 NTFS Junction 与 Symbolic Link），并通过 Win32 `CreateFileW(..., FILE_FLAG_OPEN_REPARSE_POINT)` + `GetFinalPathNameByHandleW` 校验真实物理路径（规范化 `\\?\` / `\\?\UNC\` 与目录分隔符、大小写不敏感、边界防前缀相似误判）仍在允许根目录内。
+- R4 已消除 `LoadOrRebuildCore()` 与 `WriteIndexAtomic()` 的直接路径绕过：
+  - `.wdi_history` 目录创建、打开与枚举统一经 `EnsureSafeDirectoryInsideRoot` / `IsExistingDirectorySafeInsideRoot`；
+  - `index.json` 读取与原子写入（`TryWriteAllBytesAtomicallyInsideRoot`）通过 `CreateFileW(CREATE_NEW | FILE_FLAG_OPEN_REPARSE_POINT)` 创建临时文件、句柄校验物理路径、`Flush(true)` 后再复核目标并 `MoveFileExW` 替换；
+  - 损坏索引隔离备份（`TryQuarantineCorruptIndexInsideRoot`）与索引重建均经过同等安全校验，越界即返回 `SecurityRejected = true`；
+  - 报告读取、删除、枚举及 `ReportDiffEngine.SafeLoadLines` 复用同一安全层。
+- **验证边界说明**：真实 NTFS Junction、原子临时文件替换、损坏备份替换与前缀相似路径均已在 `Task0005R4SecurityTests` 中实测拦截并验证外部哨兵 SHA-256 不变；本机非提权账户因无 `SeCreateSymbolicLinkPrivilege` 无法实机创建 Symbolic Link（标为 `NOT VERIFIED`），但代码路径对所有 `ReparsePoint` 统一拒绝。
 - `InMemorySafeLogger` 自动脱敏日志中的本地路径、MAC、IPv4、序列号及 IPv6 样字符串。

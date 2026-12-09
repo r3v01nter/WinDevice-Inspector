@@ -491,6 +491,7 @@ public sealed record ScanHistoryLoadResult
     public ImmutableArray<ScanHistoryEntry> Entries { get; init; } = ImmutableArray<ScanHistoryEntry>.Empty;
     public bool IndexRebuiltFromTxt { get; init; }
     public bool CorruptIndexQuarantined { get; init; }
+    public bool SecurityRejected { get; init; }
     public string? QuarantinePath { get; init; }
     public string? Note { get; init; }
 }
