@@ -27,5 +27,5 @@
 
 ## 3. Win11 实机构建、单元测试与 UIAutomation 验证结果
 - 离线 `Release` 构建 `0` 警告 `0` 错误；全量 xUnit **85 / 85 通过**（`Core: 7` + `Collectors: 43` + `ReportingAndPersistence: 35`，`0 Failed / 0 Skipped`）。
-- 发布单文件自包含产物 `WinDeviceInspector.exe`（`65,409,634` bytes，SHA-256 `5FAB58F5C1E13B45B8B09CEF27170E0FFB868FC397E1ABD36DBC46B73511EE32`）。
+- 发布单文件自包含产物 `WinDeviceInspector.exe`（`65,409,646` bytes，SHA-256 `AE17927DF20C3A9801A4F7692FBA117EE37FD99163E131706DB0C7426F5E96C2`）。
 - Windows 11 实机 UIAutomation 全量校验通过：`TREE_ITEMS=15`（3 组 + 12 节点，含「启动与系统健康」`SYSTEM_HEALTH_GRID_ROWS=29`）、`OVERVIEW_HEADERS=[项目, 描述 / 检测值]`、`TARGETED_PREP_NO_MODAL=True`、`DIAG_CHECKBOXES=13 (BadPrefix=0)`、`DIAG_ROWS=13`（`BadE0xInTable=0`）、`DEV_SCROLL Horz=True`、`DEV_INSPECTOR_INSTANCES=2`、`DEV_FILTER`（`214 -> 31 USB -> 214`）、`RUNTIMES_COUNT=70`、`CH08_FALSE_ERR=False`、`OVERVIEW_GPU='AMD Radeon RX 6750 XT（另有 2 个虚拟显示适配器）'`、纯 ASCII 报告文件名 `DESKTOP-H8FIMHM FullScan YYYY.MM.DD-HH.mm.ss.txt` 与脱敏副本导出（原文件 SHA-256 不变）、`EN` 树状节点实时切换及正常退出（`ExitCode=0`）。

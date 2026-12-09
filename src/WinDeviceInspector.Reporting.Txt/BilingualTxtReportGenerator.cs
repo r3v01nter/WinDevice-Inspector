@@ -328,7 +328,7 @@ public sealed class BilingualTxtReportGenerator : ITxtReportGenerator
             Line($"  [Hotfixes] Count={winSys.RecentHotfixes.Length}: {string.Join(", ", winSys.RecentHotfixes.Select(h => $"{h.HotFixId}({h.InstalledOnRaw})"))}");
             Line($"  [Runtimes & Environments] {L("已检出运行库与工具链数", "DetectedCount")}={winSys.RuntimesAndEnvironments.Length}");
             foreach (var rt in winSys.RuntimesAndEnvironments)
-                Line($"      [Runtime] [{rt.Category}] {rt.Name} | Ver={Val(rt.Version)} | Arch={Val(rt.Architecture)} | Date={Val(rt.InstallOrUpdateDate)} ({Val(rt.DateSource)}) | Path={Val(rt.InstallLocation)} | Source={rt.DataSource}");
+                Line($"      [Runtime] [{rt.Category}] {rt.Name} | Ver={Val(rt.Version)} | Arch={Val(rt.Architecture)} | Date(Install/Ref)={rt.InstallOrUpdateDate ?? "Unknown"} ({Val(rt.DateSource)}) | Path={Val(rt.InstallLocation)} | Source={rt.DataSource}");
             if (winSys.PendingReboot is not null)
                 Line($"  [Pending Reboot] Status={FormatStatus(winSys.PendingReboot.Status)} | RebootPending={BoolText(winSys.PendingReboot.IsRebootPending)} | Signals={(winSys.PendingReboot.Signals.IsEmpty ? "None" : string.Join(", ", winSys.PendingReboot.Signals))} | PendingFileRenames={winSys.PendingReboot.PendingFileRenameCount}");
             Line($"  [Startup Items] Count={winSys.StartupItems.Length}");

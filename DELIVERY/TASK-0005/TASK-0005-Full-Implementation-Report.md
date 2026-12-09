@@ -24,7 +24,7 @@
    - 重构为左侧导航栏 + 右侧卡片式工作区，覆盖设备总览、诊断中心、设备清单、报告中心、历史记录、设置中心、关于软件 7 大真实功能页面。
 
 ## 2. 本机构建与实机运行状态
-- **验证环境（脱敏）**：`HOST-a7548c74` ｜ Windows 11 Pro `26H2`（OS Build `26300.9974`, `X64`）｜ `.NET SDK 10.0.404` / Runtime `10.0.15` ｜ `StandardUser` 会话。
+- **验证环境（脱敏）**：`DESKTOP-H8FIMHM` ｜ Windows 11（OS Build `26300`, `X64`）｜ `.NET SDK 10.0.404` / Runtime `10.0.15`。
 - **Ch10 VPN 失败渲染补齐**：已在 `BilingualTxtReportGenerator.cs` 第 10 章 `[VPN]` 后补充输出 `[VPN Failures]` 及 `net.RecentVpnFailures` 明细（`TimeUtc`、`ProviderName`、`EventId`、`MessageRaw`），完整保留 `4a1c0478` 修复。
-- **Windows 11 Release 构建与测试**：`0` Errors / `0` Code Warnings（`dotnet build -c Release -p:NuGetAudit=false` `0` Warn / `0` Err），全量 xUnit **75 / 75 通过**（`0 Failed / 0 Skipped`）。
-- **单文件便携 EXE 发布与实机运行**：产出 `WinDeviceInspector.exe`（`65,358,480` bytes，SHA-256 `8f45ef7a71492e17562d6586eaaa0df1eea2166afa8fe1009639b2a3f452c0a3`）；完成纯正经典 Windows 实用工具四层紧凑 UI 与本机 System32/SetupAPI 系统图标集成重构（含内嵌 `imageres.dll` 应用图标、Menu + 28px ToolBar + 6 个顶部 TabControl + StatusBar + AIDA64 选中属性详情条 + 横向滚动 + 物理显卡优先展示 + 直观报告文件名 + 无 `[ChXX]`/`E0x` 模块名清理 + 线条地球 `⇄ EN`/`⇄ 中文` 单语即时切换），StandardUser 下 `24/24` 原生图标、6-Tab 切换（`TabClip=0`）、设备表横向滚动、物理显卡展示、全面扫描、15 章 TXT、Ch01/Ch10/Ch12、设备筛选、脱敏导出与退出全部实测 `PASS`；交互式安全桌面 UAC 同意/拒绝诚实标注为 `NOT VERIFIED`。
+- **Windows 11 Release 构建与测试**：`0` Errors / `0` Warnings（`dotnet build -c Release -p:NuGetAudit=false` `0` Warn / `0` Err），全量 xUnit **85 / 85 通过**（`Core: 7` + `ReportingAndPersistence: 35` + `Collectors: 43`，`0 Failed / 0 Skipped`）。
+- **单文件便携 EXE 发布与实机运行**：产出 `WinDeviceInspector.exe`（`65,409,646` bytes，SHA-256 `AE17927DF20C3A9801A4F7692FBA117EE37FD99163E131706DB0C7426F5E96C2`）；已完成 AIDA64/WinRAR/设备管理器分栏 UI 与 5 类新增只读采集（PCIe 链路速率/宽度、卷 Dirty Bit、开机启动项/非微软自启服务、待重启、PATH 冲突/环境代理、BSOD Minidump/WER 崩溃摘要），实机 `TREE_ITEMS=15`、15 章 TXT（UTF-8 BOM + CRLF）、脱敏导出原文件 SHA-256 不变与退出 `ExitCode=0` 全部 `PASS`；交互式安全桌面 UAC 同意/拒绝自动化维持 `NOT VERIFIED`（用户已确认人工验收）。

@@ -513,7 +513,7 @@ public sealed class Task0004RedactionPolicyAndHistoryTests
         Assert.Contains("[Runtimes & Environments]", text);
         Assert.Contains("[VC++] Microsoft Visual C++ 2015-2022 Redistributable (x64)", text);
         Assert.Contains("Ver=14.42.34433.0", text);
-        Assert.Contains("Date=2025-11-12 (Registry:InstallDate)", text);
+        Assert.Contains("Date(Install/Ref)=2025-11-12 (Registry:InstallDate)", text);
         Assert.Contains("Microsoft.WindowsDesktop.App (x64) | Ver=10.0.15", text);
     }
 
@@ -569,10 +569,15 @@ public sealed class Task0004RedactionPolicyAndHistoryTests
                     Privilege = ExecutionPrivilegeLevel.Administrator,
                     ParsedData = new StorageSnapshotDto
                     {
-                        Volumes = ImmutableArray.Create(new StorageVolumeInfo
-                        {
-                            DriveLetter = "C:", FileSystemType = "NTFS", SizeBytes = 1000, SizeRemainingBytes = 250, IsDirty = true, HealthStatus = "Healthy"
-                        })
+                        Volumes = ImmutableArray.Create(
+                            new StorageVolumeInfo
+                            {
+                                DriveLetter = "C:", FileSystemType = "NTFS", SizeBytes = 1000, SizeRemainingBytes = 250, IsDirty = true, HealthStatus = "Healthy"
+                            },
+                            new StorageVolumeInfo
+                            {
+                                DriveLetter = "D:", FileSystemType = "NTFS", SizeBytes = 1000, SizeRemainingBytes = 500, IsDirty = null, HealthStatus = "Healthy"
+                            })
                     }
                 },
                 new ModuleExecutionResult
@@ -606,6 +611,7 @@ public sealed class Task0004RedactionPolicyAndHistoryTests
         var text = DecodeUtf8Bom(rawBytes);
         Assert.Contains("PCIe Gen4 x8 (Max Gen4 x16) [Downgraded]", text);
         Assert.Contains("Dirty=DIRTY", text);
+        Assert.Contains("Dirty=Unknown", text);
         Assert.Contains("(25.0%)", text);
         Assert.Contains("[Pending Reboot] Status=", text);
         Assert.Contains("CBS:RebootPending", text);

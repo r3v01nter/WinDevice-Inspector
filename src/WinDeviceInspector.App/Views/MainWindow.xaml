@@ -460,7 +460,7 @@
                                 <DataGridTextColumn Header="Name" Binding="{Binding Name}" Width="240" ElementStyle="{StaticResource DataGridTextCellLeftStyle}"/>
                                 <DataGridTextColumn Header="Version" Binding="{Binding Version}" Width="120" ElementStyle="{StaticResource DataGridTextCellLeftStyle}"/>
                                 <DataGridTextColumn Header="Arch" Binding="{Binding Architecture}" Width="75" ElementStyle="{StaticResource DataGridTextCellLeftStyle}"/>
-                                <DataGridTextColumn Header="Install / Update Date" Binding="{Binding InstallOrUpdateDate}" Width="130" ElementStyle="{StaticResource DataGridTextCellLeftStyle}"/>
+                                <DataGridTextColumn Header="Date (Install / Ref)" Binding="{Binding InstallOrUpdateDate}" Width="130" ElementStyle="{StaticResource DataGridTextCellLeftStyle}"/>
                                 <DataGridTextColumn Header="Date Source" Binding="{Binding DateSource}" Width="150" ElementStyle="{StaticResource DataGridTextCellLeftStyle}"/>
                                 <DataGridTextColumn Header="Install Location" Binding="{Binding InstallLocation}" Width="240" ElementStyle="{StaticResource DataGridTextCellLeftStyle}"/>
                                 <DataGridTextColumn Header="Data Source" Binding="{Binding DataSource}" Width="170" ElementStyle="{StaticResource DataGridTextCellLeftStyle}"/>

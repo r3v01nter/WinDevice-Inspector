@@ -149,6 +149,41 @@ public sealed class Task0005R2SecurityAndDiffTests
             var (missingLines, missingErr) = ReportDiffEngine.SafeLoadLines(Path.Combine(dir, "nope.txt"), dir, isEnglish: true);
             Assert.Empty(missingLines);
             Assert.False(string.IsNullOrWhiteSpace(missingErr));
+
+            // Locked file (IOException)
+            var lockedFile = Path.Combine(dir, "locked.txt");
+            File.WriteAllText(lockedFile, "secret");
+            using (var lockStream = new FileStream(lockedFile, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+            {
+                var (lockLines, lockErr) = ReportDiffEngine.SafeLoadLines(lockedFile, dir, isEnglish: true);
+                Assert.Empty(lockLines);
+                Assert.False(string.IsNullOrWhiteSpace(lockErr));
+            }
+
+            // Access-denied file (UnauthorizedAccessException)
+            if (OperatingSystem.IsWindows())
+            {
+                var deniedFile = Path.Combine(dir, "denied.txt");
+                File.WriteAllText(deniedFile, "denied");
+                var fi = new FileInfo(deniedFile);
+                var sec = fi.GetAccessControl();
+                var rule = new System.Security.AccessControl.FileSystemAccessRule(
+                    System.Security.Principal.WindowsIdentity.GetCurrent().User!,
+                    System.Security.AccessControl.FileSystemRights.ReadData,
+                    System.Security.AccessControl.AccessControlType.Deny);
+                sec.AddAccessRule(rule);
+                fi.SetAccessControl(sec);
+                try
+                {
+                    var (deniedLines, deniedErr) = ReportDiffEngine.SafeLoadLines(deniedFile, dir, isEnglish: true);
+                    Assert.Empty(deniedLines);
+                    Assert.False(string.IsNullOrWhiteSpace(deniedErr));
+                }
+                finally
+                {
+                    try { sec.RemoveAccessRule(rule); fi.SetAccessControl(sec); } catch { }
+                }
+            }
         }
         finally
         {
