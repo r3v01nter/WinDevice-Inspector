@@ -422,7 +422,7 @@ public sealed class LocalScanHistoryStore : ILocalScanHistoryStore
                     ? (0x00000001u | 0x00000002u | 0x00000004u | 0x00000080u | 0x00100000u)
                     : (0x00000001u | 0x00000080u | 0x00100000u);
 
-                // Try without FILE_SHARE_DELETE first (blocks Rename/Move of this directory while held)
+                // R5-B01: Every ancestor and root directory MUST be locked without FILE_SHARE_DELETE; no downgrade fallback!
                 var nextHandle = OpenOrCreateRelativeNt(
                     currentHandle,
                     seg,
@@ -433,28 +433,10 @@ public sealed class LocalScanHistoryStore : ILocalScanHistoryStore
                     createOptions: 0x00000001 | 0x00200000 | 0x00000020,
                     out int ntStatus);
 
-                // For external ancestors strictly above PortableRoot, if an unrelated system handle holds DELETE access,
-                // fall back to sharing DELETE while still holding & re-verifying object identity + final path.
-                if ((nextHandle is null || nextHandle.IsInvalid) && !isPortableRoot && ntStatus == unchecked((int)0xC0000043))
-                {
-                    nextHandle?.Dispose();
-                    deleteLocked = false;
-                    allAncestorsDeleteLocked = false;
-                    nextHandle = OpenOrCreateRelativeNt(
-                        currentHandle,
-                        seg,
-                        desiredAccess: 0x00000001 | 0x00000080 | 0x00100000,
-                        shareAccess: 0x00000001 | 0x00000002 | 0x00000004,
-                        fileAttributes: 0x10,
-                        createDisposition: 1,
-                        createOptions: 0x00000001 | 0x00200000 | 0x00000020,
-                        out ntStatus);
-                }
-
                 if (nextHandle is null || nextHandle.IsInvalid)
                 {
                     nextHandle?.Dispose();
-                    failureReason = $"Cannot open ancestor/root directory '{seg}' (NTSTATUS=0x{ntStatus:X8}).";
+                    failureReason = $"Cannot lock ancestor/root directory '{seg}' against deletion/move (NTSTATUS=0x{ntStatus:X8}); failing closed.";
                     DisposeEntries(opened);
                     return null;
                 }
@@ -571,6 +553,7 @@ public sealed class LocalScanHistoryStore : ILocalScanHistoryStore
         byte[] content,
         out string? failureReason,
         Action? afterChainOpenedBarrier = null,
+        Action? duringWriteBeforeFlushBarrier = null,
         Func<SafeFileHandle, bool>? flushBuffersOverride = null)
     {
         failureReason = null;
@@ -676,6 +659,7 @@ public sealed class LocalScanHistoryStore : ILocalScanHistoryStore
             }
 
             RandomAccess.Write(tmpHandle, content.AsSpan(), 0);
+            duringWriteBeforeFlushBarrier?.Invoke();
 
             var flushFn = flushBuffersOverride ?? FlushFileBuffers;
             if (!flushFn(tmpHandle))
@@ -860,7 +844,15 @@ public sealed class LocalScanHistoryStore : ILocalScanHistoryStore
         }
     }
 
-    public static bool TryReadAllBytesInsideRoot(string rootDir, string relativePath, out byte[] bytes, out string? failureReason)
+    public static bool TryReadAllBytesInsideRoot(string rootDir, string relativePath, out byte[] bytes, out string? failureReason) =>
+        TryReadAllBytesInsideRootCore(rootDir, relativePath, out bytes, out failureReason);
+
+    internal static bool TryReadAllBytesInsideRootCore(
+        string rootDir,
+        string relativePath,
+        out byte[] bytes,
+        out string? failureReason,
+        Action? duringReadBarrier = null)
     {
         bytes = Array.Empty<byte>();
         failureReason = null;
@@ -914,6 +906,7 @@ public sealed class LocalScanHistoryStore : ILocalScanHistoryStore
 
             using var fs = new FileStream(handle, FileAccess.Read, bufferSize: 4096, isAsync: false);
             using var ms = new MemoryStream();
+            duringReadBarrier?.Invoke();
             fs.CopyTo(ms);
 
             if (!chain.VerifyChainUnchanged(out failureReason))

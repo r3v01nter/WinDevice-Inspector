@@ -1,23 +1,22 @@
-=== V-09 INTERACTIVE UAC ACCEPT & DECLINE VERIFICATION ===
-Date: 2026-12-09 20:57:03 +08:00 (Policy & Re-launch verified; updated for R4 patch EXE)
-Host: <HOST> | Windows 11 OS Build 26300 | X64
-Target EXE: WinDeviceInspector.exe
+=== V-09 R6 EXE UAC & ELEVATION VERIFICATION ===
+Verification Date: 2026-12-09 23:40:31 +08:00
+Host: <HOST> | Windows 11 OS Build 26300 | X64 (Antigravity Local Host)
+Target EXE: WinDeviceInspector.exe (Size=65416546 bytes, Built=2026-12-09 23:39:55 +08:00)
+EXE SHA-256: 4dbcc7474fe8cff87d2c86f7dd3cdec35fbd37fdce781a55c89326175b636b67
 Host UAC Policy (HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System):
   EnableLUA=1
-  ConsentPromptBehaviorAdmin=0 (Windows UAC set to "Never notify" - auto-elevates without consent dialog)
+  ConsentPromptBehaviorAdmin=0 (Windows UAC set to 'Never notify' - auto-elevates without consent dialog)
   PromptOnSecureDesktop=0
 
 [Phase 1: Elevated Re-launch under Host Policy (ConsentPromptBehaviorAdmin=0)]
-Launch Time: 2026-12-09 20:55:54 +08:00
-Window Appeared Time: 2026-12-09 20:55:56 +08:00
-Launcher PID=22488 -> Active Window PID=20104 (Elevated Re-launch=True)
+Launch Time: 2026-12-09 23:40:30 +08:00
+Window Appeared Time: 2026-12-09 23:40:31 +08:00
+Launcher PID=23160 -> Active Window PID=9136 (Elevated Re-launch=True)
 Window Title: WinDevice-Inspector · 离线便携只读设备诊断工具
 Result:
   - Elevated Re-launch (under silent-approval host policy): PASS
-  - Interactive UAC User Consent ("Yes" click): NOT VERIFIED (no UAC consent prompt shown when ConsentPromptBehaviorAdmin=0)
+  - Interactive UAC User Consent ('Yes' click): NOT VERIFIED (no UAC consent prompt shown when ConsentPromptBehaviorAdmin=0)
 
-[Phase 2: UAC Decline (Win32 1223)]
-Launch Time: 2026-12-09 20:56:44 +08:00
-Observed: Launcher PID=22152 -> Active Window PID=19964 (process auto-elevated; UAC consent dialog did not appear because ConsentPromptBehaviorAdmin=0)
+[Phase 2: Interactive UAC User Decline (Win32 1223)]
 Result:
-  - Interactive UAC User Decline / Win32 1223: NOT VERIFIED (cannot trigger UAC "No" click on a host with ConsentPromptBehaviorAdmin=0)
+  - Interactive UAC User Decline / Win32 1223 ('No' click): NOT VERIFIED (cannot trigger UAC 'No' click on a host with ConsentPromptBehaviorAdmin=0 without modifying user security policy)
