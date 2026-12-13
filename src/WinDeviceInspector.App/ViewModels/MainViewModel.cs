@@ -133,6 +133,7 @@ public sealed record SmartAttributeGridRow(
     string Worst,
     string Threshold,
     string RawValue,
+    string ReferenceValue,
     string Status);
 
 public sealed class StorageDiskCard : INotifyPropertyChanged
@@ -558,6 +559,34 @@ public sealed class MainViewModel : INotifyPropertyChanged
     public string Ipv6GateNotice => IsEnglishUi
         ? "IPv6 Auto-Redaction: DISABLED (NOT VERIFIED - Pending TASK-0003-AUDIT-R7)"
         : "IPv6 自动脱敏门禁：已禁用（DISABLED · 待 TASK-0003-AUDIT-R7 审查通过前锁定关闭）";
+
+    private static string FormatSmartReferenceValue(string idHex, string name, string? busType)
+    {
+        bool isNvme = string.Equals(busType, "NVMe", StringComparison.OrdinalIgnoreCase);
+        return idHex.ToUpperInvariant() switch
+        {
+            "01" when isNvme => "应为 0 (非 0 告警)",
+            "02" when isNvme => "正常 < 50°C (≥ 70°C 告警)",
+            "03" when isNvme => "≥ 阈值 (通常 100%)",
+            "04" when isNvme => "备用空间警戒线",
+            "05" when isNvme => "< 90% (健康度 ≥ 10%)",
+            "05" => "应为 0 (> 0 存在重映射坏道)",
+            "09" or "0B" or "0C" or "06" or "07" or "08" or "0A" or "15" or "F1" or "F2" => "累计使用统计 (仅参考)",
+            "0D" when isNvme => "异常掉电累计 (越低越好)",
+            "0D" => "正常 < 50°C (≥ 60°C 偏高)",
+            "0E" when isNvme => "应为 0 (> 0 介质错误)",
+            "0E" => "启停周期累计 (仅参考)",
+            "0F" when isNvme => "错误日志累计 (仅参考)",
+            "10" or "11" when isNvme => "应为 0 min",
+            "BE" or "C2" or "T1" => "正常 < 50°C (≥ 60°C 偏高)",
+            "C5" or "C6" or "BB" => "应为 0 (> 0 存在坏扇区)",
+            "C7" => "应为 0 (> 0 检查线材/接口)",
+            "E7" => "越大越好 (≤ 10% 寿命将尽)",
+            "2F" => "ASC=0x00 为正常",
+            _ when name.Contains("Uncorrected", StringComparison.OrdinalIgnoreCase) => "应为 0 (> 0 存在未校正错误)",
+            _ => "参考当前/阈值"
+        };
+    }
 
     private string T(string zh, string en) => IsEnglishUi ? en : zh;
 
@@ -1309,6 +1338,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
                     a.Worst?.ToString() ?? "-",
                     a.Threshold?.ToString() ?? "-",
                     a.RawValueText,
+                    FormatSmartReferenceValue(a.IdHex, a.Name, d.BusType),
                     a.Status)).ToImmutableArray();
 
                 StorageDiskCards.Add(new StorageDiskCard

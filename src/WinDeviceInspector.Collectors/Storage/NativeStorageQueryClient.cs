@@ -331,6 +331,15 @@ public sealed class NativeStorageQueryClient : IStorageQueryClient
             };
         }
 
+        // Sort physical disks alphabetically by primary drive letter (C:, D:, ..., X:, then unlettered by DiskNumber)
+        disks.Sort((a, b) =>
+        {
+            var da = string.IsNullOrWhiteSpace(a.DriveLetters) ? "~" : a.DriveLetters;
+            var db = string.IsNullOrWhiteSpace(b.DriveLetters) ? "~" : b.DriveLetters;
+            int cmp = string.Compare(da, db, StringComparison.OrdinalIgnoreCase);
+            return cmp != 0 ? cmp : (a.DiskNumber ?? int.MaxValue).CompareTo(b.DiskNumber ?? int.MaxValue);
+        });
+
         var dto = new StorageSnapshotDto
         {
             PhysicalDisks = disks.ToImmutableArray(),

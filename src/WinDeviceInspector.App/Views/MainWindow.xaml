@@ -976,15 +976,25 @@
                                     </Grid>
                                 </Border>
 
-                                <!-- Notice if SMART unavailable (e.g. USB/RAID) -->
-                                <Border Grid.Row="2"
-                                        Visibility="{Binding SelectedDiskHasNoSmartAttributes, Converter={StaticResource BoolToVis}}"
-                                        Background="{DynamicResource WarningSoftBrush}"
-                                        BorderBrush="{DynamicResource HairlineBorderBrush}"
-                                        BorderThickness="0,0,0,1"
-                                        Padding="10,5">
-                                    <TextBlock Text="{Binding SelectedDiskSmartNotice}" Foreground="{DynamicResource WarningBrush}" FontSize="11.5"/>
-                                </Border>
+                                <!-- Notice if SMART unavailable OR Reference Legend (图吧工具箱风格参考值说明) -->
+                                <StackPanel Grid.Row="2">
+                                    <Border Background="{DynamicResource CardSubtleBrush}"
+                                            BorderBrush="{DynamicResource HairlineBorderBrush}"
+                                            BorderThickness="0,0,0,1"
+                                            Padding="10,4">
+                                        <TextBlock Text="参考标准：正常温度 &lt; 50°C（≥ 60°C 偏高）；05 / C5 / C6 / 0E 坏道与介质错误应为 0；C7 CRC 错误 &gt; 0 多为线材或接口接触不良；通电时间与读写量为累计参考。"
+                                                   Foreground="{DynamicResource SecondaryTextBrush}"
+                                                   FontSize="11.5"
+                                                   TextWrapping="Wrap"/>
+                                    </Border>
+                                    <Border Visibility="{Binding SelectedDiskHasNoSmartAttributes, Converter={StaticResource BoolToVis}}"
+                                            Background="{DynamicResource WarningSoftBrush}"
+                                            BorderBrush="{DynamicResource HairlineBorderBrush}"
+                                            BorderThickness="0,0,0,1"
+                                            Padding="10,5">
+                                        <TextBlock Text="{Binding SelectedDiskSmartNotice}" Foreground="{DynamicResource WarningBrush}" FontSize="11.5"/>
+                                    </Border>
+                                </StackPanel>
 
                                 <!-- S.M.A.R.T. Attribute Table (Vertical scroll only, zero horizontal scrollbar) -->
                                 <DataGrid Grid.Row="3"
@@ -993,12 +1003,13 @@
                                           ScrollViewer.HorizontalScrollBarVisibility="Disabled"
                                           ItemsSource="{Binding SelectedDiskSmartRows}">
                                     <DataGrid.Columns>
-                                        <DataGridTextColumn Header="ID" Binding="{Binding IdHex}" Width="44" ElementStyle="{StaticResource DataGridTextCellLeftStyle}"/>
+                                        <DataGridTextColumn Header="ID" Binding="{Binding IdHex}" Width="40" ElementStyle="{StaticResource DataGridTextCellLeftStyle}"/>
                                         <DataGridTextColumn Header="属性名称 (Attribute)" Binding="{Binding Name}" Width="*" ElementStyle="{StaticResource DataGridTextCellLeftStyle}"/>
-                                        <DataGridTextColumn Header="当前" Binding="{Binding Current}" Width="56" ElementStyle="{StaticResource DataGridTextCellRightStyle}"/>
-                                        <DataGridTextColumn Header="最差" Binding="{Binding Worst}" Width="56" ElementStyle="{StaticResource DataGridTextCellRightStyle}"/>
-                                        <DataGridTextColumn Header="阈值" Binding="{Binding Threshold}" Width="56" ElementStyle="{StaticResource DataGridTextCellRightStyle}"/>
-                                        <DataGridTextColumn Header="原始值 (Raw Value)" Binding="{Binding RawValue}" Width="210" ElementStyle="{StaticResource DataGridTextCellRightStyle}"/>
+                                        <DataGridTextColumn Header="当前" Binding="{Binding Current}" Width="48" ElementStyle="{StaticResource DataGridTextCellRightStyle}"/>
+                                        <DataGridTextColumn Header="最差" Binding="{Binding Worst}" Width="48" ElementStyle="{StaticResource DataGridTextCellRightStyle}"/>
+                                        <DataGridTextColumn Header="阈值" Binding="{Binding Threshold}" Width="48" ElementStyle="{StaticResource DataGridTextCellRightStyle}"/>
+                                        <DataGridTextColumn Header="原始值 (Raw)" Binding="{Binding RawValue}" Width="180" ElementStyle="{StaticResource DataGridTextCellRightStyle}"/>
+                                        <DataGridTextColumn Header="参考值 (Reference)" Binding="{Binding ReferenceValue}" Width="165" ElementStyle="{StaticResource DataGridTextCellLeftStyle}"/>
                                     </DataGrid.Columns>
                                 </DataGrid>
                             </Grid>
