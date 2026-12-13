@@ -213,14 +213,69 @@ public sealed class DeviceCategoryNode : INotifyPropertyChanged
     public event PropertyChangedEventHandler? PropertyChanged;
 }
 
-public sealed record NetworkAdapterRow(
-    string Name,
-    string Status,
-    string InterfaceType,
-    string Mac,
-    string Ipv4,
-    string Gateway,
-    string Dns);
+public sealed class NetworkAdapterRow : INotifyPropertyChanged
+{
+    private bool _isSelected;
+    public required string Name { get; init; }
+    public required string Description { get; init; }
+    public required string Status { get; init; }
+    public required bool IsUp { get; init; }
+    public required string InterfaceType { get; init; }
+    public required string Mac { get; init; }
+    public required string SpeedDisplay { get; init; }
+    public required string DhcpDisplay { get; init; }
+    public required string MtuDisplay { get; init; }
+    public required string NetworkCategory { get; init; }
+    public required string Manufacturer { get; init; }
+    public required string DriverVersion { get; init; }
+    public required string DriverDate { get; init; }
+    public required string WlanSsid { get; init; }
+    public required string WlanBssid { get; init; }
+    public required string WlanProtocol { get; init; }
+    public required string WlanSecurity { get; init; }
+    public required string WlanBandChannel { get; init; }
+    public required string WlanSignalDisplay { get; init; }
+    public required bool IsWlanConnected { get; init; }
+    public required string Ipv4 { get; init; }
+    public required string Ipv6 { get; init; }
+    public required string LinkLocalIpv6 { get; init; }
+    public required string Ipv4Gateway { get; init; }
+    public required string Ipv6Gateway { get; init; }
+    public required string Ipv4Dns { get; init; }
+    public required string Ipv6Dns { get; init; }
+    public required string DnsSuffix { get; init; }
+    public required string CardSubtitle { get; init; }
+    public ImmutableArray<NetworkAdapterBindingInfo> Bindings { get; init; } = ImmutableArray<NetworkAdapterBindingInfo>.Empty;
+    public ImmutableArray<NetworkAdapterAdvancedProperty> AdvancedProperties { get; init; } = ImmutableArray<NetworkAdapterAdvancedProperty>.Empty;
+
+    public bool IsSelected
+    {
+        get => _isSelected;
+        set
+        {
+            if (_isSelected == value) return;
+            _isSelected = value;
+            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(IsSelected)));
+        }
+    }
+
+    public event PropertyChangedEventHandler? PropertyChanged;
+}
+
+public sealed record NetworkPortRow(
+    string Protocol,
+    string LocalEndpoint,
+    string RemoteEndpoint,
+    string State,
+    string PidText,
+    string ProcessName,
+    string ProcessPath);
+
+public sealed record NetworkRouteRow(
+    string Destination,
+    string NextHop,
+    string InterfaceIndexText,
+    string MetricText);
 
 public sealed record EventLogRow(
     string Topic,
@@ -283,6 +338,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
 
     private readonly List<DeviceInventoryRow> _allDevices = [];
     private readonly List<RuntimeGridRow> _allRuntimes = [];
+    private readonly List<NetworkPortRow> _allNetworkPorts = [];
 
     private CancellationTokenSource? _cts;
     private int _selectedNavIndex;
@@ -323,6 +379,12 @@ public sealed class MainViewModel : INotifyPropertyChanged
     private LoadedTxtChapter? _selectedReportChapter;
     private string _loadedReportBanner = string.Empty;
     private string _loadedReportMeta = string.Empty;
+    private NetworkAdapterRow? _selectedNetworkAdapter;
+    private string _portSearchText = string.Empty;
+    private string _portStateFilter = "All";
+    private string _networkProxySummary = "-";
+    private string _networkVpnSummary = "-";
+    private string _networkPortsNote = string.Empty;
 
     // Overview real-data fields (strictly empty before first scan — never fabricated)
     private bool _hasScanSnapshot;
@@ -400,6 +462,12 @@ public sealed class MainViewModel : INotifyPropertyChanged
         NetworkAdapterRows = new ObservableCollection<NetworkAdapterRow>();
         EventLogRows = new ObservableCollection<EventLogRow>();
         SystemHealthRows = new ObservableCollection<SystemHealthRow>();
+        PortFilterOptions =
+        [
+            new("All", "全部端口与连接", "All Ports & Connections", () => IsEnglishUi),
+            new("LISTEN", "仅监听端口 (LISTEN)", "Listening Only", () => IsEnglishUi),
+            new("ESTABLISHED", "已建立连接 (ESTABLISHED)", "Established Only", () => IsEnglishUi)
+        ];
 
         DeviceFilterOptions =
         [
@@ -462,6 +530,71 @@ public sealed class MainViewModel : INotifyPropertyChanged
     public ObservableCollection<SmartAttributeGridRow> SelectedDiskSmartRows { get; }
     public ObservableCollection<DeviceCategoryNode> DeviceCategoryNodes { get; }
     public ObservableCollection<NetworkAdapterRow> NetworkAdapterRows { get; }
+    public ObservableCollection<NetworkAdapterBindingInfo> SelectedAdapterBindings { get; } = new();
+    public ObservableCollection<NetworkAdapterAdvancedProperty> SelectedAdapterAdvancedProps { get; } = new();
+    public ObservableCollection<NetworkPortRow> FilteredNetworkPorts { get; } = new();
+    public ObservableCollection<NetworkRouteRow> NetworkRouteRows { get; } = new();
+    public LocalizedOption<string>[] PortFilterOptions { get; }
+
+    public NetworkAdapterRow? SelectedNetworkAdapter
+    {
+        get => _selectedNetworkAdapter;
+        set
+        {
+            if (ReferenceEquals(_selectedNetworkAdapter, value)) return;
+            _selectedNetworkAdapter = value;
+            foreach (var a in NetworkAdapterRows)
+                a.IsSelected = ReferenceEquals(a, value);
+            SelectedAdapterBindings.Clear();
+            SelectedAdapterAdvancedProps.Clear();
+            if (value is not null)
+            {
+                foreach (var b in value.Bindings) SelectedAdapterBindings.Add(b);
+                foreach (var p in value.AdvancedProperties) SelectedAdapterAdvancedProps.Add(p);
+            }
+            OnPropertyChanged();
+            OnPropertyChanged(nameof(HasSelectedNetworkAdapter));
+            OnPropertyChanged(nameof(ShowNetworkEmptyHint));
+            OnPropertyChanged(nameof(SelectedAdapterIsWlan));
+        }
+    }
+
+    public bool HasSelectedNetworkAdapter => _selectedNetworkAdapter is not null;
+    public bool ShowNetworkEmptyHint => NetworkAdapterRows.Count == 0;
+    public bool SelectedAdapterIsWlan => _selectedNetworkAdapter?.IsWlanConnected == true;
+
+    public void SelectNetworkAdapter(NetworkAdapterRow? row)
+    {
+        if (row is not null) SelectedNetworkAdapter = row;
+    }
+
+    public string PortSearchText
+    {
+        get => _portSearchText;
+        set
+        {
+            if (_portSearchText == value) return;
+            _portSearchText = value;
+            OnPropertyChanged();
+            ApplyPortFilter();
+        }
+    }
+
+    public string PortStateFilter
+    {
+        get => _portStateFilter;
+        set
+        {
+            if (_portStateFilter == value) return;
+            _portStateFilter = value;
+            OnPropertyChanged();
+            ApplyPortFilter();
+        }
+    }
+
+    public string NetworkProxySummary { get => _networkProxySummary; private set { if (_networkProxySummary != value) { _networkProxySummary = value; OnPropertyChanged(); } } }
+    public string NetworkVpnSummary { get => _networkVpnSummary; private set { if (_networkVpnSummary != value) { _networkVpnSummary = value; OnPropertyChanged(); } } }
+    public string NetworkPortsNote { get => _networkPortsNote; private set { if (_networkPortsNote != value) { _networkPortsNote = value; OnPropertyChanged(); } } }
 
     public StorageDiskCard? SelectedStorageDisk
     {
@@ -1471,20 +1604,99 @@ public sealed class MainViewModel : INotifyPropertyChanged
         OnPropertyChanged(nameof(ShowStorageEmptyHint));
 
         NetworkAdapterRows.Clear();
+        _allNetworkPorts.Clear();
+        FilteredNetworkPorts.Clear();
+        NetworkRouteRows.Clear();
         if (net is not null)
         {
-            foreach (var a in net.Adapters)
+            foreach (var a in net.Adapters.OrderByDescending(x => string.Equals(x.OperationalStatus, "Up", StringComparison.OrdinalIgnoreCase)).ThenBy(x => x.Name, StringComparer.OrdinalIgnoreCase))
             {
-                NetworkAdapterRows.Add(new NetworkAdapterRow(
-                    Name: a.Name ?? a.Description ?? "-",
-                    Status: a.OperationalStatus ?? "-",
-                    InterfaceType: a.InterfaceType ?? "-",
-                    Mac: a.MacAddress ?? "-",
-                    Ipv4: a.Ipv4Addresses.IsEmpty ? "-" : string.Join(", ", a.Ipv4Addresses),
-                    Gateway: a.Gateways.IsEmpty ? "-" : string.Join(", ", a.Gateways),
-                    Dns: a.DnsServers.IsEmpty ? "-" : string.Join(", ", a.DnsServers)));
+                var v4Ips = a.Ipv4Addresses.IsEmpty ? "-" : string.Join(", ", a.Ipv4Addresses);
+                var linkLocalV6 = a.Ipv6Addresses.Where(x => x.StartsWith("fe80:", StringComparison.OrdinalIgnoreCase)).ToList();
+                var globalV6 = a.Ipv6Addresses.Where(x => !x.StartsWith("fe80:", StringComparison.OrdinalIgnoreCase)).ToList();
+                var v4Gws = a.Gateways.Where(g => g.Contains('.')).ToList();
+                var v6Gws = a.Gateways.Where(g => g.Contains(':')).ToList();
+                var v4Dns = a.DnsServers.Where(d => d.Contains('.')).ToList();
+                var v6Dns = a.DnsServers.Where(d => d.Contains(':')).ToList();
+
+                string speedStr = (a.WlanRxMbps.HasValue || a.WlanTxMbps.HasValue)
+                    ? $"{a.WlanRxMbps?.ToString() ?? "?"}/{a.WlanTxMbps?.ToString() ?? "?"} Mbps (Rx/Tx)"
+                    : (a.SpeedBitsPerSecond is > 0 ? $"{a.SpeedBitsPerSecond.Value / 1_000_000} Mbps" : "-");
+
+                bool isWlan = !string.IsNullOrWhiteSpace(a.WlanSsid);
+                bool isUp = string.Equals(a.OperationalStatus, "Up", StringComparison.OrdinalIgnoreCase);
+                var subtitle = isWlan
+                    ? $"{a.WlanSsid} · {(a.Ipv4Addresses.FirstOrDefault() ?? "-")}"
+                    : $"{(isUp ? "已连接" : (a.OperationalStatus ?? "-"))} · {(a.Ipv4Addresses.FirstOrDefault() ?? "-")}";
+
+                NetworkAdapterRows.Add(new NetworkAdapterRow
+                {
+                    Name = a.Name ?? a.Description ?? "-",
+                    Description = a.Description ?? "-",
+                    Status = a.OperationalStatus ?? "-",
+                    IsUp = isUp,
+                    InterfaceType = isWlan ? (a.WlanProtocol ?? "WLAN") : (a.InterfaceType ?? "-"),
+                    Mac = a.MacAddress ?? "-",
+                    SpeedDisplay = speedStr,
+                    DhcpDisplay = a.DhcpEnabled switch { true => T("自动 (DHCP)", "Automatic (DHCP)"), false => T("手动 (静态)", "Manual (Static)"), null => "-" },
+                    MtuDisplay = a.Mtu?.ToString() ?? "-",
+                    NetworkCategory = a.NetworkCategory ?? "-",
+                    Manufacturer = a.Manufacturer ?? "-",
+                    DriverVersion = a.DriverVersion ?? "-",
+                    DriverDate = a.DriverDateRaw ?? "-",
+                    WlanSsid = a.WlanSsid ?? "-",
+                    WlanBssid = a.WlanBssid ?? "-",
+                    WlanProtocol = a.WlanProtocol ?? "-",
+                    WlanSecurity = a.WlanSecurity ?? "-",
+                    WlanBandChannel = a.WlanBandChannel ?? "-",
+                    WlanSignalDisplay = a.WlanSignalPercent.HasValue ? $"{a.WlanSignalPercent}%" : "-",
+                    IsWlanConnected = isWlan,
+                    Ipv4 = v4Ips,
+                    Ipv6 = globalV6.Count > 0 ? string.Join(", ", globalV6) : "-",
+                    LinkLocalIpv6 = linkLocalV6.Count > 0 ? string.Join(", ", linkLocalV6) : "-",
+                    Ipv4Gateway = v4Gws.Count > 0 ? string.Join(", ", v4Gws) : "-",
+                    Ipv6Gateway = v6Gws.Count > 0 ? string.Join(", ", v6Gws) : "-",
+                    Ipv4Dns = v4Dns.Count > 0 ? string.Join(", ", v4Dns) : "-",
+                    Ipv6Dns = v6Dns.Count > 0 ? string.Join(", ", v6Dns) : "-",
+                    DnsSuffix = a.DnsSuffix ?? "-",
+                    CardSubtitle = subtitle,
+                    Bindings = a.Bindings,
+                    AdvancedProperties = a.AdvancedProperties
+                });
             }
+
+            foreach (var c in net.ConnectionsAndListeners)
+            {
+                _allNetworkPorts.Add(new NetworkPortRow(
+                    Protocol: c.Protocol,
+                    LocalEndpoint: c.LocalEndpoint ?? "-",
+                    RemoteEndpoint: c.RemoteEndpoint ?? "-",
+                    State: c.State ?? "-",
+                    PidText: c.ProcessId?.ToString() ?? "-",
+                    ProcessName: c.ProcessName ?? "-",
+                    ProcessPath: c.ProcessPath ?? "-"));
+            }
+
+            foreach (var r in net.Routes)
+            {
+                NetworkRouteRows.Add(new NetworkRouteRow(
+                    Destination: r.DestinationPrefix ?? "-",
+                    NextHop: r.NextHop ?? "-",
+                    InterfaceIndexText: r.InterfaceIndex?.ToString() ?? "-",
+                    MetricText: r.RouteMetric?.ToString() ?? "-"));
+            }
+
+            var sysProxyText = net.Proxy.SystemProxyEnabled == true
+                ? $"{net.Proxy.SystemProxyServer ?? "Enabled"}{(string.IsNullOrWhiteSpace(net.Proxy.AutoConfigUrl) ? "" : $" | PAC={net.Proxy.AutoConfigUrl}")}"
+                : T("未启用", "Disabled");
+            var whProxyText = string.IsNullOrWhiteSpace(net.Proxy.WinHttpProxyServer) ? T("直连 (Direct)", "Direct") : net.Proxy.WinHttpProxyServer;
+            NetworkProxySummary = T($"系统代理: {sysProxyText}  |  WinHTTP 代理: {whProxyText}", $"System Proxy: {sysProxyText}  |  WinHTTP: {whProxyText}");
+            NetworkVpnSummary = net.VpnConnections.IsEmpty
+                ? T("未检测到活动 VPN/隧道适配器", "No active VPN/Tunnel adapters detected")
+                : string.Join(" ; ", net.VpnConnections.Select(v => $"{v.Name} ({v.InterfaceDescription})"));
         }
+        SelectedNetworkAdapter = NetworkAdapterRows.FirstOrDefault();
+        ApplyPortFilter();
 
         EventLogRows.Clear();
         SystemHealthRows.Clear();
@@ -1804,6 +2016,37 @@ public sealed class MainViewModel : INotifyPropertyChanged
         RuntimeInventoryNote = T(
             $"显示 {FilteredRuntimes.Count} / {_allRuntimes.Count} 项运行库与工具链（含安装/更新日期）",
             $"Showing {FilteredRuntimes.Count} / {_allRuntimes.Count} runtimes & toolchains (with install/update dates)");
+    }
+
+    private void ApplyPortFilter()
+    {
+        FilteredNetworkPorts.Clear();
+        var q = _portSearchText?.Trim() ?? string.Empty;
+        foreach (var p in _allNetworkPorts)
+        {
+            bool stateOk = _portStateFilter switch
+            {
+                "LISTEN" => string.Equals(p.State, "LISTEN", StringComparison.OrdinalIgnoreCase),
+                "ESTABLISHED" => string.Equals(p.State, "ESTABLISHED", StringComparison.OrdinalIgnoreCase),
+                _ => true
+            };
+            if (!stateOk) continue;
+
+            if (!string.IsNullOrEmpty(q) &&
+                !p.Protocol.Contains(q, StringComparison.OrdinalIgnoreCase) &&
+                !p.LocalEndpoint.Contains(q, StringComparison.OrdinalIgnoreCase) &&
+                !p.RemoteEndpoint.Contains(q, StringComparison.OrdinalIgnoreCase) &&
+                !p.ProcessName.Contains(q, StringComparison.OrdinalIgnoreCase) &&
+                !p.PidText.Contains(q, StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
+            }
+            FilteredNetworkPorts.Add(p);
+        }
+
+        NetworkPortsNote = T(
+            $"显示 {FilteredNetworkPorts.Count} / {_allNetworkPorts.Count} 个活动端口与连接（TCPv4/TCPv6/UDPv4/UDPv6）",
+            $"Showing {FilteredNetworkPorts.Count} / {_allNetworkPorts.Count} active ports & connections");
     }
 
     private void ApplyDeviceFilter()

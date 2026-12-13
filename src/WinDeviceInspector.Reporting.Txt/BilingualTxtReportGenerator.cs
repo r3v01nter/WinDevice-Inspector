@@ -297,8 +297,16 @@ public sealed class BilingualTxtReportGenerator : ITxtReportGenerator
             foreach (var a in net.Adapters)
             {
                 var nid = reg?.FindByIdentity("NET", $"nic:{a.InterfaceIndex?.ToString() ?? a.Name ?? ""}") ?? "NET-??";
-                Line($"  [{nid}] {Val(a.Name)} ({Val(a.Description)}) | Type={Val(a.InterfaceType)} Status={Val(a.OperationalStatus)} MAC={Val(a.MacAddress)} DHCP={BoolText(a.DhcpEnabled)}");
+                Line($"  [{nid}] {Val(a.Name)} ({Val(a.Description)}) | Type={Val(a.InterfaceType)} Status={Val(a.OperationalStatus)} MAC={Val(a.MacAddress)} DHCP={BoolText(a.DhcpEnabled)} MTU={a.Mtu?.ToString() ?? Val(null)} Category={Val(a.NetworkCategory)}");
+                if (!string.IsNullOrWhiteSpace(a.Manufacturer) || !string.IsNullOrWhiteSpace(a.DriverVersion))
+                    Line($"      Driver: Manufacturer={Val(a.Manufacturer)} Version={Val(a.DriverVersion)} Date={Val(a.DriverDateRaw)}");
+                if (!string.IsNullOrWhiteSpace(a.WlanSsid))
+                    Line($"      WLAN: SSID={a.WlanSsid} BSSID={Val(a.WlanBssid)} Protocol={Val(a.WlanProtocol)} Security={Val(a.WlanSecurity)} Band={Val(a.WlanBandChannel)} Rate(Rx/Tx)={a.WlanRxMbps?.ToString() ?? "?"}/{a.WlanTxMbps?.ToString() ?? "?"} Mbps Signal={a.WlanSignalPercent?.ToString() ?? "?"}%");
                 Line($"      IPv4=[{string.Join(", ", a.Ipv4Addresses)}] | IPv6=[{string.Join(", ", a.Ipv6Addresses)}] | GW=[{string.Join(", ", a.Gateways)}] | DNS=[{string.Join(", ", a.DnsServers)}]");
+                if (!a.Bindings.IsEmpty)
+                    Line($"      Bindings({a.Bindings.Length}): {string.Join("; ", a.Bindings.Select(b => $"{b.DisplayName}[{(b.Enabled ? "ON" : "OFF")}]"))}");
+                if (!a.AdvancedProperties.IsEmpty)
+                    Line($"      Advanced({a.AdvancedProperties.Length}): {string.Join("; ", a.AdvancedProperties.Select(p => $"{p.DisplayName}={p.DisplayValue}"))}");
             }
             Line($"  [Proxy] System({FormatStatus(net.Proxy.SystemProxyStatus)}): Enabled={BoolText(net.Proxy.SystemProxyEnabled)} Server={Val(net.Proxy.SystemProxyServer)} PAC={Val(net.Proxy.AutoConfigUrl)} | WinHTTP({FormatStatus(net.Proxy.WinHttpProxyStatus)}): Server={Val(net.Proxy.WinHttpProxyServer)}");
             Line($"  [VPN] Status={FormatStatus(net.VpnStatus)} Count={net.VpnConnections.Length}");

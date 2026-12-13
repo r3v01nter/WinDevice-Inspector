@@ -5,6 +5,7 @@ using System.Net;
 using System.Net.NetworkInformation;
 using System.Net.Sockets;
 using System.Runtime.InteropServices;
+using System.Text;
 using Microsoft.Win32;
 using WinDeviceInspector.Core.Classification;
 using WinDeviceInspector.Core.Models;
@@ -23,13 +24,31 @@ public interface INetworkQueryClient
 }
 
 /// <summary>
-/// 只读网络配置、代理、当前活动连接/监听端口与 VPN 当前状态采集客户端（绝不抓包、绝不扫外网、绝不探测其他主机）。
+/// 只读网络配置、WLAN 射频、适配器绑定与高级属性、代理、当前活动连接/监听端口（TCP/UDP v4+v6）与 VPN 当前状态采集客户端（绝不抓包、绝不扫外网）。
 /// </summary>
 public sealed class NativeNetworkQueryClient : INetworkQueryClient
 {
     private const int AfInet = 2;
+    private const int AfInet6 = 23;
     private const int TcpTableOwnerPidAll = 5;
     private const int UdpTableOwnerPid = 1;
+    private const uint WlanIntfOpcodeCurrentConnection = 7;
+    private const uint WlanIntfOpcodeChannelNumber = 8;
+
+    private sealed record WlanLiveDetails(
+        string? Ssid,
+        string? Bssid,
+        string? Protocol,
+        string? Security,
+        string? BandChannel,
+        int? RxMbps,
+        int? TxMbps,
+        int? SignalPercent);
+
+    private sealed record AdapterDriverMeta(
+        string? Manufacturer,
+        string? DriverVersion,
+        string? DriverDateRaw);
 
     public Task<NetworkQueryOutcome> QueryNetworkAsync(ExecutionPrivilegeLevel privilege, CancellationToken cancellationToken)
     {
@@ -45,7 +64,14 @@ public sealed class NativeNetworkQueryClient : INetworkQueryClient
         var vpns = new List<VpnConnectionInfo>();
         bool anySuccess = false;
 
-        // 1. Network Adapters (managed IP Helper wrapper)
+        // Pre-query CIM StandardCimv2 metadata (best-effort per table)
+        var cimDriverMeta = QueryStandardCimv2AdapterMeta(errors, ct);
+        var cimNetCategories = QueryConnectionProfiles(errors, ct);
+        var cimBindings = QueryAdapterBindings(errors, ct);
+        var cimAdvanced = QueryAdapterAdvancedProperties(errors, ct);
+        var wlanByGuid = QueryWlanLiveDetails(errors, ct);
+
+        // 1. Network Adapters (managed IP Helper wrapper + CIM + WLAN)
         try
         {
             ct.ThrowIfCancellationRequested();
@@ -63,16 +89,49 @@ public sealed class NativeNetworkQueryClient : INetworkQueryClient
                 var dns = ipProps.DnsAddresses.Select(d => d.ToString()).ToImmutableArray();
                 int? ifIndex = null;
                 bool? dhcp = null;
+                int? mtu = null;
                 try
                 {
                     var v4p = ipProps.GetIPv4Properties();
                     ifIndex = v4p.Index;
                     dhcp = v4p.IsDhcpEnabled;
+                    mtu = v4p.Mtu;
                 }
                 catch { }
 
+                if (!ifIndex.HasValue)
+                {
+                    try
+                    {
+                        var v6p = ipProps.GetIPv6Properties();
+                        ifIndex = v6p.Index;
+                        mtu ??= v6p.Mtu;
+                    }
+                    catch { }
+                }
+
                 var macBytes = nic.GetPhysicalAddress().GetAddressBytes();
                 var macStr = macBytes.Length == 6 ? string.Join(":", macBytes.Select(b => b.ToString("X2"))) : null;
+
+                cimDriverMeta.TryGetValue(nic.Name, out var drvMeta);
+                if (drvMeta is null && !string.IsNullOrWhiteSpace(nic.Description))
+                    cimDriverMeta.TryGetValue(nic.Description, out drvMeta);
+
+                string? netCategory = null;
+                if (ifIndex.HasValue)
+                    cimNetCategories.TryGetValue(ifIndex.Value, out netCategory);
+
+                var bindings = cimBindings.TryGetValue(nic.Name, out var bList)
+                    ? bList.ToImmutableArray()
+                    : ImmutableArray<NetworkAdapterBindingInfo>.Empty;
+
+                var advProps = cimAdvanced.TryGetValue(nic.Name, out var aList)
+                    ? aList.ToImmutableArray()
+                    : ImmutableArray<NetworkAdapterAdvancedProperty>.Empty;
+
+                WlanLiveDetails? wlan = null;
+                if (Guid.TryParse(nic.Id, out var nicGuid))
+                    wlanByGuid.TryGetValue(nicGuid, out wlan);
 
                 adapters.Add(new NetworkAdapterInfo
                 {
@@ -84,10 +143,26 @@ public sealed class NativeNetworkQueryClient : INetworkQueryClient
                     SpeedBitsPerSecond = nic.Speed > 0 ? nic.Speed : null,
                     InterfaceIndex = ifIndex,
                     DhcpEnabled = dhcp,
+                    Mtu = mtu,
+                    DnsSuffix = string.IsNullOrWhiteSpace(ipProps.DnsSuffix) ? null : ipProps.DnsSuffix,
+                    NetworkCategory = netCategory,
+                    Manufacturer = drvMeta?.Manufacturer,
+                    DriverVersion = drvMeta?.DriverVersion,
+                    DriverDateRaw = drvMeta?.DriverDateRaw,
+                    WlanSsid = wlan?.Ssid,
+                    WlanBssid = wlan?.Bssid,
+                    WlanProtocol = wlan?.Protocol,
+                    WlanSecurity = wlan?.Security,
+                    WlanBandChannel = wlan?.BandChannel,
+                    WlanRxMbps = wlan?.RxMbps,
+                    WlanTxMbps = wlan?.TxMbps,
+                    WlanSignalPercent = wlan?.SignalPercent,
                     Ipv4Addresses = ipv4,
                     Ipv6Addresses = ipv6,
                     Gateways = gws,
-                    DnsServers = dns
+                    DnsServers = dns,
+                    Bindings = bindings,
+                    AdvancedProperties = advProps
                 });
 
                 // Detect active VPN/PPP/Tunnel interfaces without touching third-party private databases
@@ -115,7 +190,7 @@ public sealed class NativeNetworkQueryClient : INetworkQueryClient
             errors.Add(MakeErr("Network:GetAllNetworkInterfaces", ex));
         }
 
-        // 2. IPv4 Routes (CIM Win32_IP4RouteTable, capped at 64 entries)
+        // 2. IPv4 Routes (CIM Win32_IP4RouteTable, capped at 128 entries)
         try
         {
             ct.ThrowIfCancellationRequested();
@@ -123,7 +198,7 @@ public sealed class NativeNetworkQueryClient : INetworkQueryClient
             int rCount = 0;
             foreach (ManagementBaseObject obj in rSearcher.Get())
             {
-                if (rCount++ >= 64) break;
+                if (rCount++ >= 128) break;
                 routes.Add(new NetworkRouteInfo
                 {
                     DestinationPrefix = $"{obj["Destination"]}/{obj["Mask"]}",
@@ -142,7 +217,7 @@ public sealed class NativeNetworkQueryClient : INetworkQueryClient
         // 3. System Proxy (HKCU Internet Settings) + WinHTTP Proxy (winhttp.dll)
         var proxy = QueryProxy(errors);
 
-        // 4. Current TCP/UDP Connections & Listeners with PID (iphlpapi.dll, capped at 128)
+        // 4. Current TCP/UDP Connections & Listeners with PID (iphlpapi.dll v4+v6)
         var connStatus = QueryTcpUdpConnections(conns, errors, ct);
 
         var dto = new NetworkSnapshotDto
@@ -161,6 +236,256 @@ public sealed class NativeNetworkQueryClient : INetworkQueryClient
             : CollectionItemStatus.Failed;
 
         return new NetworkQueryOutcome(overall, dto, errors.ToImmutableArray());
+    }
+
+    private static Dictionary<string, AdapterDriverMeta> QueryStandardCimv2AdapterMeta(List<CollectionErrorDetail> errors, CancellationToken ct)
+    {
+        var map = new Dictionary<string, AdapterDriverMeta>(StringComparer.OrdinalIgnoreCase);
+        try
+        {
+            ct.ThrowIfCancellationRequested();
+            using var searcher = new ManagementObjectSearcher(@"\\.\root\StandardCimv2",
+                "SELECT Name, InterfaceDescription, DriverProvider, DriverVersionString, DriverDate FROM MSFT_NetAdapter");
+            foreach (ManagementBaseObject obj in searcher.Get())
+            {
+                var name = obj["Name"]?.ToString();
+                var desc = obj["InterfaceDescription"]?.ToString();
+                var meta = new AdapterDriverMeta(
+                    obj["DriverProvider"]?.ToString(),
+                    obj["DriverVersionString"]?.ToString(),
+                    obj["DriverDate"]?.ToString());
+                if (!string.IsNullOrWhiteSpace(name)) map[name] = meta;
+                if (!string.IsNullOrWhiteSpace(desc)) map[desc] = meta;
+            }
+        }
+        catch (OperationCanceledException) { throw; }
+        catch (Exception ex)
+        {
+            errors.Add(MakeErr("Network:MSFT_NetAdapter", ex));
+        }
+        return map;
+    }
+
+    private static Dictionary<int, string> QueryConnectionProfiles(List<CollectionErrorDetail> errors, CancellationToken ct)
+    {
+        var map = new Dictionary<int, string>();
+        try
+        {
+            ct.ThrowIfCancellationRequested();
+            using var searcher = new ManagementObjectSearcher(@"\\.\root\StandardCimv2",
+                "SELECT InterfaceIndex, NetworkCategory FROM MSFT_NetConnectionProfile");
+            foreach (ManagementBaseObject obj in searcher.Get())
+            {
+                if (int.TryParse(obj["InterfaceIndex"]?.ToString(), out var idx) &&
+                    uint.TryParse(obj["NetworkCategory"]?.ToString(), out var cat))
+                {
+                    map[idx] = cat switch
+                    {
+                        0 => "Public (公用)",
+                        1 => "Private (专用)",
+                        2 => "DomainAuthenticated (域)",
+                        _ => cat.ToString()
+                    };
+                }
+            }
+        }
+        catch (OperationCanceledException) { throw; }
+        catch (Exception ex)
+        {
+            errors.Add(MakeErr("Network:MSFT_NetConnectionProfile", ex));
+        }
+        return map;
+    }
+
+    private static Dictionary<string, List<NetworkAdapterBindingInfo>> QueryAdapterBindings(List<CollectionErrorDetail> errors, CancellationToken ct)
+    {
+        var map = new Dictionary<string, List<NetworkAdapterBindingInfo>>(StringComparer.OrdinalIgnoreCase);
+        try
+        {
+            ct.ThrowIfCancellationRequested();
+            using var searcher = new ManagementObjectSearcher(@"\\.\root\StandardCimv2",
+                "SELECT Name, DisplayName, ComponentID, Enabled FROM MSFT_NetAdapterBindingSettingData");
+            foreach (ManagementBaseObject obj in searcher.Get())
+            {
+                var name = obj["Name"]?.ToString();
+                var disp = obj["DisplayName"]?.ToString();
+                if (string.IsNullOrWhiteSpace(name) || string.IsNullOrWhiteSpace(disp)) continue;
+                var compId = obj["ComponentID"]?.ToString();
+                var enabled = obj["Enabled"] is bool b && b;
+                if (!map.TryGetValue(name, out var list))
+                {
+                    list = [];
+                    map[name] = list;
+                }
+                list.Add(new NetworkAdapterBindingInfo(disp, compId, enabled));
+            }
+        }
+        catch (OperationCanceledException) { throw; }
+        catch (Exception ex)
+        {
+            errors.Add(MakeErr("Network:MSFT_NetAdapterBindingSettingData", ex));
+        }
+        return map;
+    }
+
+    private static Dictionary<string, List<NetworkAdapterAdvancedProperty>> QueryAdapterAdvancedProperties(List<CollectionErrorDetail> errors, CancellationToken ct)
+    {
+        var map = new Dictionary<string, List<NetworkAdapterAdvancedProperty>>(StringComparer.OrdinalIgnoreCase);
+        try
+        {
+            ct.ThrowIfCancellationRequested();
+            using var searcher = new ManagementObjectSearcher(@"\\.\root\StandardCimv2",
+                "SELECT Name, DisplayName, DisplayValue, RegistryKeyword FROM MSFT_NetAdapterAdvancedPropertySettingData");
+            foreach (ManagementBaseObject obj in searcher.Get())
+            {
+                var name = obj["Name"]?.ToString();
+                var disp = obj["DisplayName"]?.ToString();
+                if (string.IsNullOrWhiteSpace(name) || string.IsNullOrWhiteSpace(disp)) continue;
+                var val = obj["DisplayValue"]?.ToString() ?? string.Empty;
+                var kw = obj["RegistryKeyword"]?.ToString();
+                if (!map.TryGetValue(name, out var list))
+                {
+                    list = [];
+                    map[name] = list;
+                }
+                list.Add(new NetworkAdapterAdvancedProperty(disp, val, kw));
+            }
+        }
+        catch (OperationCanceledException) { throw; }
+        catch (Exception ex)
+        {
+            errors.Add(MakeErr("Network:MSFT_NetAdapterAdvancedPropertySettingData", ex));
+        }
+        return map;
+    }
+
+    private static Dictionary<Guid, WlanLiveDetails> QueryWlanLiveDetails(List<CollectionErrorDetail> errors, CancellationToken ct)
+    {
+        var map = new Dictionary<Guid, WlanLiveDetails>();
+        IntPtr clientHandle = IntPtr.Zero;
+        IntPtr ifListPtr = IntPtr.Zero;
+        try
+        {
+            ct.ThrowIfCancellationRequested();
+            if (WlanOpenHandle(2, IntPtr.Zero, out _, out clientHandle) != 0)
+                return map;
+
+            if (WlanEnumInterfaces(clientHandle, IntPtr.Zero, out ifListPtr) != 0 || ifListPtr == IntPtr.Zero)
+                return map;
+
+            int numItems = Marshal.ReadInt32(ifListPtr);
+            int infoSize = Marshal.SizeOf<WLAN_INTERFACE_INFO>();
+            var itemPtr = IntPtr.Add(ifListPtr, 8);
+
+            for (int i = 0; i < numItems; i++)
+            {
+                var info = Marshal.PtrToStructure<WLAN_INTERFACE_INFO>(IntPtr.Add(itemPtr, i * infoSize));
+                if (info.isState != 1) continue; // 1 = wlan_interface_state_connected
+
+                IntPtr connPtr = IntPtr.Zero;
+                IntPtr chanPtr = IntPtr.Zero;
+                try
+                {
+                    if (WlanQueryInterface(clientHandle, ref info.InterfaceGuid, WlanIntfOpcodeCurrentConnection,
+                            IntPtr.Zero, out _, out connPtr, IntPtr.Zero) == 0 && connPtr != IntPtr.Zero)
+                    {
+                        var conn = Marshal.PtrToStructure<WLAN_CONNECTION_ATTRIBUTES>(connPtr);
+                        int ssidLen = (int)Math.Min(conn.wlanAssociationAttributes.dot11Ssid.uSSIDLength, 32u);
+                        string? ssid = ssidLen > 0
+                            ? Encoding.UTF8.GetString(conn.wlanAssociationAttributes.dot11Ssid.ucSSID, 0, ssidLen)
+                            : null;
+                        string? bssid = conn.wlanAssociationAttributes.dot11Bssid is { Length: 6 } b
+                            ? string.Join(":", b.Select(x => x.ToString("X2")))
+                            : null;
+
+                        int? channel = null;
+                        if (WlanQueryInterface(clientHandle, ref info.InterfaceGuid, WlanIntfOpcodeChannelNumber,
+                                IntPtr.Zero, out _, out chanPtr, IntPtr.Zero) == 0 && chanPtr != IntPtr.Zero)
+                        {
+                            channel = Marshal.ReadInt32(chanPtr);
+                        }
+
+                        string bandChan = channel switch
+                        {
+                            >= 1 and <= 14 => $"2.4 GHz (通道 {channel})",
+                            >= 32 and <= 196 => $"5 GHz (通道 {channel})",
+                            > 0 => $"通道 {channel}",
+                            _ => "未知"
+                        };
+
+                        map[info.InterfaceGuid] = new WlanLiveDetails(
+                            Ssid: ssid,
+                            Bssid: bssid,
+                            Protocol: MapPhyType(conn.wlanAssociationAttributes.dot11PhyType),
+                            Security: MapAuthCipher(conn.wlanSecurityAttributes.dot11AuthAlgorithm, conn.wlanSecurityAttributes.dot11CipherAlgorithm),
+                            BandChannel: bandChan,
+                            RxMbps: conn.wlanAssociationAttributes.ulRxRate > 0 ? (int)(conn.wlanAssociationAttributes.ulRxRate / 1000) : null,
+                            TxMbps: conn.wlanAssociationAttributes.ulTxRate > 0 ? (int)(conn.wlanAssociationAttributes.ulTxRate / 1000) : null,
+                            SignalPercent: (int)conn.wlanAssociationAttributes.wlanSignalQuality);
+                    }
+                }
+                finally
+                {
+                    if (connPtr != IntPtr.Zero) WlanFreeMemory(connPtr);
+                    if (chanPtr != IntPtr.Zero) WlanFreeMemory(chanPtr);
+                }
+            }
+        }
+        catch (OperationCanceledException) { throw; }
+        catch (DllNotFoundException)
+        {
+            // Server/headless SKU without wlanapi.dll — graceful ignore
+        }
+        catch (Exception ex)
+        {
+            errors.Add(MakeErr("Network:wlanapi.WlanQueryInterface", ex));
+        }
+        finally
+        {
+            if (ifListPtr != IntPtr.Zero) WlanFreeMemory(ifListPtr);
+            if (clientHandle != IntPtr.Zero) WlanCloseHandle(clientHandle, IntPtr.Zero);
+        }
+        return map;
+    }
+
+    private static string MapPhyType(uint phy) => phy switch
+    {
+        4 => "802.11a",
+        5 => "802.11b",
+        6 => "802.11g",
+        7 => "Wi-Fi 4 (802.11n)",
+        8 => "Wi-Fi 5 (802.11ac)",
+        9 => "WiGig (802.11ad)",
+        10 => "Wi-Fi 6 (802.11ax)",
+        11 => "Wi-Fi 7 (802.11be)",
+        _ => $"PHY-{phy}"
+    };
+
+    private static string MapAuthCipher(uint auth, uint cipher)
+    {
+        var a = auth switch
+        {
+            1 => "开放式 (Open)",
+            2 => "共享密钥 (Shared)",
+            3 => "WPA-企业",
+            4 => "WPA-个人",
+            6 => "WPA2-企业",
+            7 => "WPA2-个人",
+            9 => "WPA3-企业",
+            10 => "WPA3-个人 (SAE)",
+            11 => "OWE",
+            _ => $"Auth-{auth}"
+        };
+        var c = cipher switch
+        {
+            0 => "无加密",
+            2 => "TKIP",
+            4 => "AES-CCMP",
+            8 => "GCMP",
+            9 => "GCMP-256",
+            _ => $"Cipher-{cipher}"
+        };
+        return $"{a} ({c})";
     }
 
     private static ProxyConfigInfo QueryProxy(List<CollectionErrorDetail> errors)
@@ -225,77 +550,26 @@ public sealed class NativeNetworkQueryClient : INetworkQueryClient
 
     private static CollectionItemStatus QueryTcpUdpConnections(List<ActiveConnectionInfo> conns, List<CollectionErrorDetail> errors, CancellationToken ct)
     {
+        var procCache = new Dictionary<int, (string? Name, string? Path, CollectionItemStatus Status)>();
+        (string? Name, string? Path, CollectionItemStatus Status) GetProc(int pid)
+        {
+            if (procCache.TryGetValue(pid, out var cached)) return cached;
+            var resolved = ResolveProcessInfo(pid);
+            procCache[pid] = resolved;
+            return resolved;
+        }
+
         try
         {
-            int size = 0;
-            _ = GetExtendedTcpTable(IntPtr.Zero, ref size, false, AfInet, TcpTableOwnerPidAll, 0);
-            if (size > 0)
-            {
-                var buf = Marshal.AllocHGlobal(size);
-                try
-                {
-                    uint ret = GetExtendedTcpTable(buf, ref size, false, AfInet, TcpTableOwnerPidAll, 0);
-                    if (ret == 0)
-                    {
-                        int count = Marshal.ReadInt32(buf);
-                        var rowSize = Marshal.SizeOf<MIB_TCPROW_OWNER_PID>();
-                        var ptr = IntPtr.Add(buf, 4);
-                        for (int i = 0; i < Math.Min(count, 96); i++)
-                        {
-                            ct.ThrowIfCancellationRequested();
-                            var row = Marshal.PtrToStructure<MIB_TCPROW_OWNER_PID>(IntPtr.Add(ptr, i * rowSize));
-                            var (pName, pPath, pStatus) = ResolveProcessInfo((int)row.owningPid);
-                            conns.Add(new ActiveConnectionInfo
-                            {
-                                Protocol = "TCPv4",
-                                LocalEndpoint = $"{new IPAddress(row.localAddr)}:{ToPort(row.localPort)}",
-                                RemoteEndpoint = $"{new IPAddress(row.remoteAddr)}:{ToPort(row.remotePort)}",
-                                State = MapTcpState(row.state),
-                                ProcessId = (int)row.owningPid,
-                                ProcessName = pName,
-                                ProcessPath = pPath,
-                                ProcessPathStatus = pStatus
-                            });
-                        }
-                    }
-                }
-                finally { Marshal.FreeHGlobal(buf); }
-            }
+            // TCPv4
+            QueryTcpTableV4(conns, GetProc, ct);
+            // TCPv6
+            QueryTcpTableV6(conns, GetProc, ct);
+            // UDPv4
+            QueryUdpTableV4(conns, GetProc, ct);
+            // UDPv6
+            QueryUdpTableV6(conns, GetProc, ct);
 
-            int uSize = 0;
-            _ = GetExtendedUdpTable(IntPtr.Zero, ref uSize, false, AfInet, UdpTableOwnerPid, 0);
-            if (uSize > 0)
-            {
-                var buf = Marshal.AllocHGlobal(uSize);
-                try
-                {
-                    uint ret = GetExtendedUdpTable(buf, ref uSize, false, AfInet, UdpTableOwnerPid, 0);
-                    if (ret == 0)
-                    {
-                        int count = Marshal.ReadInt32(buf);
-                        var rowSize = Marshal.SizeOf<MIB_UDPROW_OWNER_PID>();
-                        var ptr = IntPtr.Add(buf, 4);
-                        for (int i = 0; i < Math.Min(count, 32); i++)
-                        {
-                            ct.ThrowIfCancellationRequested();
-                            var row = Marshal.PtrToStructure<MIB_UDPROW_OWNER_PID>(IntPtr.Add(ptr, i * rowSize));
-                            var (pName, pPath, pStatus) = ResolveProcessInfo((int)row.owningPid);
-                            conns.Add(new ActiveConnectionInfo
-                            {
-                                Protocol = "UDPv4",
-                                LocalEndpoint = $"{new IPAddress(row.localAddr)}:{ToPort(row.localPort)}",
-                                RemoteEndpoint = "*:*",
-                                State = "LISTEN",
-                                ProcessId = (int)row.owningPid,
-                                ProcessName = pName,
-                                ProcessPath = pPath,
-                                ProcessPathStatus = pStatus
-                            });
-                        }
-                    }
-                }
-                finally { Marshal.FreeHGlobal(buf); }
-            }
             return conns.Count > 0 ? CollectionItemStatus.Success : CollectionItemStatus.NotFound;
         }
         catch (OperationCanceledException) { throw; }
@@ -304,6 +578,157 @@ public sealed class NativeNetworkQueryClient : INetworkQueryClient
             errors.Add(MakeErr("Network:iphlpapi.GetExtendedTcpUdpTable", ex));
             return NativeErrorClassifier.ClassifyException(NativeApiNamespace.Win32, ex);
         }
+    }
+
+    private static void QueryTcpTableV4(
+        List<ActiveConnectionInfo> conns,
+        Func<int, (string? Name, string? Path, CollectionItemStatus Status)> getProc,
+        CancellationToken ct)
+    {
+        int size = 0;
+        _ = GetExtendedTcpTable(IntPtr.Zero, ref size, false, AfInet, TcpTableOwnerPidAll, 0);
+        if (size <= 0) return;
+
+        var buf = Marshal.AllocHGlobal(size);
+        try
+        {
+            if (GetExtendedTcpTable(buf, ref size, false, AfInet, TcpTableOwnerPidAll, 0) != 0) return;
+            int count = Marshal.ReadInt32(buf);
+            var rowSize = Marshal.SizeOf<MIB_TCPROW_OWNER_PID>();
+            var ptr = IntPtr.Add(buf, 4);
+            for (int i = 0; i < Math.Min(count, 256); i++)
+            {
+                ct.ThrowIfCancellationRequested();
+                var row = Marshal.PtrToStructure<MIB_TCPROW_OWNER_PID>(IntPtr.Add(ptr, i * rowSize));
+                var (pName, pPath, pStatus) = getProc((int)row.owningPid);
+                conns.Add(new ActiveConnectionInfo
+                {
+                    Protocol = "TCPv4",
+                    LocalEndpoint = $"{new IPAddress(row.localAddr)}:{ToPort(row.localPort)}",
+                    RemoteEndpoint = $"{new IPAddress(row.remoteAddr)}:{ToPort(row.remotePort)}",
+                    State = MapTcpState(row.state),
+                    ProcessId = (int)row.owningPid,
+                    ProcessName = pName,
+                    ProcessPath = pPath,
+                    ProcessPathStatus = pStatus
+                });
+            }
+        }
+        finally { Marshal.FreeHGlobal(buf); }
+    }
+
+    private static void QueryTcpTableV6(
+        List<ActiveConnectionInfo> conns,
+        Func<int, (string? Name, string? Path, CollectionItemStatus Status)> getProc,
+        CancellationToken ct)
+    {
+        int size = 0;
+        _ = GetExtendedTcpTable(IntPtr.Zero, ref size, false, AfInet6, TcpTableOwnerPidAll, 0);
+        if (size <= 0) return;
+
+        var buf = Marshal.AllocHGlobal(size);
+        try
+        {
+            if (GetExtendedTcpTable(buf, ref size, false, AfInet6, TcpTableOwnerPidAll, 0) != 0) return;
+            int count = Marshal.ReadInt32(buf);
+            var rowSize = Marshal.SizeOf<MIB_TCP6ROW_OWNER_PID>();
+            var ptr = IntPtr.Add(buf, 4);
+            for (int i = 0; i < Math.Min(count, 256); i++)
+            {
+                ct.ThrowIfCancellationRequested();
+                var row = Marshal.PtrToStructure<MIB_TCP6ROW_OWNER_PID>(IntPtr.Add(ptr, i * rowSize));
+                var (pName, pPath, pStatus) = getProc((int)row.owningPid);
+                var localIp = new IPAddress(row.localAddr, row.localScopeId);
+                var remoteIp = new IPAddress(row.remoteAddr, row.remoteScopeId);
+                conns.Add(new ActiveConnectionInfo
+                {
+                    Protocol = "TCPv6",
+                    LocalEndpoint = $"[{localIp}]:{ToPort(row.localPort)}",
+                    RemoteEndpoint = $"[{remoteIp}]:{ToPort(row.remotePort)}",
+                    State = MapTcpState(row.state),
+                    ProcessId = (int)row.owningPid,
+                    ProcessName = pName,
+                    ProcessPath = pPath,
+                    ProcessPathStatus = pStatus
+                });
+            }
+        }
+        finally { Marshal.FreeHGlobal(buf); }
+    }
+
+    private static void QueryUdpTableV4(
+        List<ActiveConnectionInfo> conns,
+        Func<int, (string? Name, string? Path, CollectionItemStatus Status)> getProc,
+        CancellationToken ct)
+    {
+        int uSize = 0;
+        _ = GetExtendedUdpTable(IntPtr.Zero, ref uSize, false, AfInet, UdpTableOwnerPid, 0);
+        if (uSize <= 0) return;
+
+        var buf = Marshal.AllocHGlobal(uSize);
+        try
+        {
+            if (GetExtendedUdpTable(buf, ref uSize, false, AfInet, UdpTableOwnerPid, 0) != 0) return;
+            int count = Marshal.ReadInt32(buf);
+            var rowSize = Marshal.SizeOf<MIB_UDPROW_OWNER_PID>();
+            var ptr = IntPtr.Add(buf, 4);
+            for (int i = 0; i < Math.Min(count, 128); i++)
+            {
+                ct.ThrowIfCancellationRequested();
+                var row = Marshal.PtrToStructure<MIB_UDPROW_OWNER_PID>(IntPtr.Add(ptr, i * rowSize));
+                var (pName, pPath, pStatus) = getProc((int)row.owningPid);
+                conns.Add(new ActiveConnectionInfo
+                {
+                    Protocol = "UDPv4",
+                    LocalEndpoint = $"{new IPAddress(row.localAddr)}:{ToPort(row.localPort)}",
+                    RemoteEndpoint = "*:*",
+                    State = "LISTEN",
+                    ProcessId = (int)row.owningPid,
+                    ProcessName = pName,
+                    ProcessPath = pPath,
+                    ProcessPathStatus = pStatus
+                });
+            }
+        }
+        finally { Marshal.FreeHGlobal(buf); }
+    }
+
+    private static void QueryUdpTableV6(
+        List<ActiveConnectionInfo> conns,
+        Func<int, (string? Name, string? Path, CollectionItemStatus Status)> getProc,
+        CancellationToken ct)
+    {
+        int uSize = 0;
+        _ = GetExtendedUdpTable(IntPtr.Zero, ref uSize, false, AfInet6, UdpTableOwnerPid, 0);
+        if (uSize <= 0) return;
+
+        var buf = Marshal.AllocHGlobal(uSize);
+        try
+        {
+            if (GetExtendedUdpTable(buf, ref uSize, false, AfInet6, UdpTableOwnerPid, 0) != 0) return;
+            int count = Marshal.ReadInt32(buf);
+            var rowSize = Marshal.SizeOf<MIB_UDP6ROW_OWNER_PID>();
+            var ptr = IntPtr.Add(buf, 4);
+            for (int i = 0; i < Math.Min(count, 128); i++)
+            {
+                ct.ThrowIfCancellationRequested();
+                var row = Marshal.PtrToStructure<MIB_UDP6ROW_OWNER_PID>(IntPtr.Add(ptr, i * rowSize));
+                var (pName, pPath, pStatus) = getProc((int)row.owningPid);
+                var localIp = new IPAddress(row.localAddr, row.localScopeId);
+                conns.Add(new ActiveConnectionInfo
+                {
+                    Protocol = "UDPv6",
+                    LocalEndpoint = $"[{localIp}]:{ToPort(row.localPort)}",
+                    RemoteEndpoint = "*:*",
+                    State = "LISTEN",
+                    ProcessId = (int)row.owningPid,
+                    ProcessName = pName,
+                    ProcessPath = pPath,
+                    ProcessPathStatus = pStatus
+                });
+            }
+        }
+        finally { Marshal.FreeHGlobal(buf); }
     }
 
     private static (string? Name, string? Path, CollectionItemStatus Status) ResolveProcessInfo(int pid)
@@ -340,10 +765,94 @@ public sealed class NativeNetworkQueryClient : INetworkQueryClient
     private struct MIB_TCPROW_OWNER_PID { public uint state, localAddr, localPort, remoteAddr, remotePort, owningPid; }
 
     [StructLayout(LayoutKind.Sequential)]
+    private struct MIB_TCP6ROW_OWNER_PID
+    {
+        [MarshalAs(UnmanagedType.ByValArray, SizeConst = 16)] public byte[] localAddr;
+        public uint localScopeId;
+        public uint localPort;
+        [MarshalAs(UnmanagedType.ByValArray, SizeConst = 16)] public byte[] remoteAddr;
+        public uint remoteScopeId;
+        public uint remotePort;
+        public uint state;
+        public uint owningPid;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
     private struct MIB_UDPROW_OWNER_PID { public uint localAddr, localPort, owningPid; }
 
     [StructLayout(LayoutKind.Sequential)]
+    private struct MIB_UDP6ROW_OWNER_PID
+    {
+        [MarshalAs(UnmanagedType.ByValArray, SizeConst = 16)] public byte[] localAddr;
+        public uint localScopeId;
+        public uint localPort;
+        public uint owningPid;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
     private struct WINHTTP_PROXY_INFO { public uint dwAccessType; public IntPtr lpszProxy; public IntPtr lpszProxyBypass; }
+
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+    private struct WLAN_INTERFACE_INFO
+    {
+        public Guid InterfaceGuid;
+        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 256)] public string strInterfaceDescription;
+        public uint isState;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct DOT11_SSID
+    {
+        public uint uSSIDLength;
+        [MarshalAs(UnmanagedType.ByValArray, SizeConst = 32)] public byte[] ucSSID;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct WLAN_ASSOCIATION_ATTRIBUTES
+    {
+        public DOT11_SSID dot11Ssid;
+        public uint dot11BssType;
+        [MarshalAs(UnmanagedType.ByValArray, SizeConst = 6)] public byte[] dot11Bssid;
+        public uint dot11PhyType;
+        public uint uDot11PhyIndex;
+        public uint wlanSignalQuality;
+        public uint ulRxRate;
+        public uint ulTxRate;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct WLAN_SECURITY_ATTRIBUTES
+    {
+        [MarshalAs(UnmanagedType.Bool)] public bool bSecurityEnabled;
+        [MarshalAs(UnmanagedType.Bool)] public bool bOneXEnabled;
+        public uint dot11AuthAlgorithm;
+        public uint dot11CipherAlgorithm;
+    }
+
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+    private struct WLAN_CONNECTION_ATTRIBUTES
+    {
+        public uint isState;
+        public uint wlanConnectionMode;
+        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 256)] public string strProfileName;
+        public WLAN_ASSOCIATION_ATTRIBUTES wlanAssociationAttributes;
+        public WLAN_SECURITY_ATTRIBUTES wlanSecurityAttributes;
+    }
+
+    [DllImport("wlanapi.dll")]
+    private static extern uint WlanOpenHandle(uint dwClientVersion, IntPtr pReserved, out uint pdwNegotiatedVersion, out IntPtr phClientHandle);
+
+    [DllImport("wlanapi.dll")]
+    private static extern uint WlanCloseHandle(IntPtr hClientHandle, IntPtr pReserved);
+
+    [DllImport("wlanapi.dll")]
+    private static extern uint WlanEnumInterfaces(IntPtr hClientHandle, IntPtr pReserved, out IntPtr ppInterfaceList);
+
+    [DllImport("wlanapi.dll")]
+    private static extern uint WlanQueryInterface(IntPtr hClientHandle, ref Guid pInterfaceGuid, uint OpCode, IntPtr pReserved, out uint pdwDataSize, out IntPtr ppData, IntPtr pWlanOpcodeValueType);
+
+    [DllImport("wlanapi.dll")]
+    private static extern void WlanFreeMemory(IntPtr pMemory);
 
     [DllImport("iphlpapi.dll", SetLastError = true)]
     private static extern uint GetExtendedTcpTable(IntPtr pTcpTable, ref int dwOutBufLen, [MarshalAs(UnmanagedType.Bool)] bool sort, int ipVersion, int tblClass, uint reserved);

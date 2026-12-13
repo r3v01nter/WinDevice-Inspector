@@ -199,6 +199,16 @@ public sealed record StorageSnapshotDto
 
 // ===================== Ch10 Network & Current Connections =====================
 
+public sealed record NetworkAdapterBindingInfo(
+    string DisplayName,
+    string? ComponentId,
+    bool Enabled);
+
+public sealed record NetworkAdapterAdvancedProperty(
+    string DisplayName,
+    string DisplayValue,
+    string? RegistryKeyword);
+
 public sealed record NetworkAdapterInfo
 {
     public string? Name { get; init; }
@@ -209,11 +219,26 @@ public sealed record NetworkAdapterInfo
     public long? SpeedBitsPerSecond { get; init; }
     public int? InterfaceIndex { get; init; }
     public bool? DhcpEnabled { get; init; }
+    public int? Mtu { get; init; }
+    public string? DnsSuffix { get; init; }
+    public string? NetworkCategory { get; init; }
+    public string? Manufacturer { get; init; }
     public string? DriverVersion { get; init; }
+    public string? DriverDateRaw { get; init; }
+    public string? WlanSsid { get; init; }
+    public string? WlanBssid { get; init; }
+    public string? WlanProtocol { get; init; }
+    public string? WlanSecurity { get; init; }
+    public string? WlanBandChannel { get; init; }
+    public int? WlanRxMbps { get; init; }
+    public int? WlanTxMbps { get; init; }
+    public int? WlanSignalPercent { get; init; }
     public ImmutableArray<string> Ipv4Addresses { get; init; } = ImmutableArray<string>.Empty;
     public ImmutableArray<string> Ipv6Addresses { get; init; } = ImmutableArray<string>.Empty;
     public ImmutableArray<string> Gateways { get; init; } = ImmutableArray<string>.Empty;
     public ImmutableArray<string> DnsServers { get; init; } = ImmutableArray<string>.Empty;
+    public ImmutableArray<NetworkAdapterBindingInfo> Bindings { get; init; } = ImmutableArray<NetworkAdapterBindingInfo>.Empty;
+    public ImmutableArray<NetworkAdapterAdvancedProperty> AdvancedProperties { get; init; } = ImmutableArray<NetworkAdapterAdvancedProperty>.Empty;
 }
 
 public sealed record NetworkRouteInfo

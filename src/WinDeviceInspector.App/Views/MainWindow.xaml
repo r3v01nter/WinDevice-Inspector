@@ -1071,32 +1071,287 @@
                         </Grid>
                     </Grid>
 
-                    <!-- 6: Network & Adapters -->
+                    <!-- 6: Network & Current Connections (Windows Settings + Active Ports + Bindings) -->
                     <Grid Visibility="{Binding IsNetworkVisible, Converter={StaticResource BoolToVis}}">
                         <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="Auto"/>
                             <RowDefinition Height="Auto"/>
                             <RowDefinition Height="*"/>
                         </Grid.RowDefinitions>
                         <Border Grid.Row="0" Style="{StaticResource ClassicSectionHeaderStyle}">
-                            <StackPanel Orientation="Horizontal">
-                                <Image Source="{x:Static helpers:NativeSystemIconProvider.NetIcon}" Style="{StaticResource NativeIcon16Style}" Margin="0,0,6,0"/>
-                                <TextBlock Text="{Binding Ui.NavNetwork}" FontWeight="SemiBold" VerticalAlignment="Center"/>
-                            </StackPanel>
+                            <Grid>
+                                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                    <Image Source="{x:Static helpers:NativeSystemIconProvider.NetIcon}" Style="{StaticResource NativeIcon16Style}" Margin="0,0,6,0"/>
+                                    <TextBlock Text="{Binding Ui.NavNetwork}" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                                </StackPanel>
+                                <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                                    <Button Style="{StaticResource ClassicMiniButtonStyle}" Content="Windows 网络设置" Click="OnOpenWindowsNetworkSettingsClick" Margin="0,0,6,0"/>
+                                    <Button Style="{StaticResource ClassicMiniButtonStyle}" Content="适配器选项 (ncpa.cpl)" Click="OnOpenNcpaCplClick"/>
+                                </StackPanel>
+                            </Grid>
                         </Border>
-                        <DataGrid Grid.Row="1"
-                                  Style="{StaticResource ClassicDataGridStyle}"
-                                  BorderThickness="0"
-                                  ItemsSource="{Binding NetworkAdapterRows}">
-                            <DataGrid.Columns>
-                                <DataGridTextColumn Header="Name" Binding="{Binding Name}" Width="220" ElementStyle="{StaticResource DataGridTextCellLeftStyle}"/>
-                                <DataGridTextColumn Header="Status" Binding="{Binding Status}" Width="80" ElementStyle="{StaticResource DataGridTextCellLeftStyle}"/>
-                                <DataGridTextColumn Header="Type" Binding="{Binding InterfaceType}" Width="130" ElementStyle="{StaticResource DataGridTextCellLeftStyle}"/>
-                                <DataGridTextColumn Header="MAC" Binding="{Binding Mac}" Width="140" ElementStyle="{StaticResource DataGridTextCellLeftStyle}"/>
-                                <DataGridTextColumn Header="IPv4" Binding="{Binding Ipv4}" Width="170" ElementStyle="{StaticResource DataGridTextCellLeftStyle}"/>
-                                <DataGridTextColumn Header="Gateway" Binding="{Binding Gateway}" Width="130" ElementStyle="{StaticResource DataGridTextCellLeftStyle}"/>
-                                <DataGridTextColumn Header="DNS" Binding="{Binding Dns}" Width="200" ElementStyle="{StaticResource DataGridTextCellLeftStyle}"/>
-                            </DataGrid.Columns>
-                        </DataGrid>
+
+                        <!-- Adapter Selector Strip -->
+                        <Border Grid.Row="1"
+                                Background="{DynamicResource CardSubtleBrush}"
+                                BorderBrush="{DynamicResource HairlineBorderBrush}"
+                                BorderThickness="0,0,0,1"
+                                Padding="6,6">
+                            <ItemsControl ItemsSource="{Binding NetworkAdapterRows}">
+                                <ItemsControl.ItemsPanel>
+                                    <ItemsPanelTemplate>
+                                        <WrapPanel Orientation="Horizontal"/>
+                                    </ItemsPanelTemplate>
+                                </ItemsControl.ItemsPanel>
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <Button Click="OnSelectNetworkAdapterClick"
+                                                Tag="{Binding}"
+                                                Padding="10,5"
+                                                Margin="0,0,6,4"
+                                                Cursor="Hand">
+                                            <Button.Style>
+                                                <Style TargetType="Button" BasedOn="{StaticResource ClassicActionButtonStyle}">
+                                                    <Setter Property="Background" Value="{DynamicResource CardSurfaceBrush}"/>
+                                                    <Setter Property="BorderBrush" Value="{DynamicResource HairlineBorderBrush}"/>
+                                                    <Style.Triggers>
+                                                        <DataTrigger Binding="{Binding IsSelected}" Value="True">
+                                                            <Setter Property="Background" Value="{DynamicResource AccentSoftBrush}"/>
+                                                            <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}"/>
+                                                        </DataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </Button.Style>
+                                            <StackPanel>
+                                                <StackPanel Orientation="Horizontal">
+                                                    <Ellipse Width="7" Height="7" VerticalAlignment="Center" Margin="0,0,5,0">
+                                                        <Ellipse.Style>
+                                                            <Style TargetType="Ellipse">
+                                                                <Setter Property="Fill" Value="{DynamicResource SecondaryTextBrush}"/>
+                                                                <Style.Triggers>
+                                                                    <DataTrigger Binding="{Binding IsUp}" Value="True">
+                                                                        <Setter Property="Fill" Value="#107C10"/>
+                                                                    </DataTrigger>
+                                                                </Style.Triggers>
+                                                            </Style>
+                                                        </Ellipse.Style>
+                                                    </Ellipse>
+                                                    <TextBlock Text="{Binding Name}" FontWeight="SemiBold" FontSize="12"/>
+                                                    <TextBlock Text="{Binding SpeedDisplay, StringFormat=' · {0}'}" Foreground="{DynamicResource SecondaryTextBrush}" FontSize="11" VerticalAlignment="Center"/>
+                                                </StackPanel>
+                                                <TextBlock Text="{Binding CardSubtitle}" Foreground="{DynamicResource SecondaryTextBrush}" FontSize="11" Margin="12,1,0,0"/>
+                                            </StackPanel>
+                                        </Button>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </Border>
+
+                        <!-- Selected Adapter Windows Settings Style Details -->
+                        <Border Grid.Row="2"
+                                Visibility="{Binding HasSelectedNetworkAdapter, Converter={StaticResource BoolToVis}}"
+                                Background="{DynamicResource CardSurfaceBrush}"
+                                BorderBrush="{DynamicResource HairlineBorderBrush}"
+                                BorderThickness="0,0,0,1"
+                                Padding="10,8">
+                            <Grid DataContext="{Binding SelectedNetworkAdapter}">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="125"/>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="16"/>
+                                    <ColumnDefinition Width="135"/>
+                                    <ColumnDefinition Width="*"/>
+                                </Grid.ColumnDefinitions>
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="Auto"/>
+                                    <RowDefinition Height="Auto"/>
+                                    <RowDefinition Height="Auto"/>
+                                    <RowDefinition Height="Auto"/>
+                                    <RowDefinition Height="Auto"/>
+                                    <RowDefinition Height="Auto"/>
+                                    <RowDefinition Height="Auto"/>
+                                    <RowDefinition Height="Auto"/>
+                                </Grid.RowDefinitions>
+
+                                <!-- Left Column: Hardware & WLAN -->
+                                <TextBlock Grid.Row="0" Grid.Column="0" Text="描述：" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,2"/>
+                                <TextBox Grid.Row="0" Grid.Column="1" Style="{StaticResource SelectableValueTextStyle}" Text="{Binding Description, Mode=OneWay}" FontWeight="SemiBold" Margin="0,2"/>
+                                <TextBlock Grid.Row="1" Grid.Column="0" Text="制造商 / 驱动：" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,2"/>
+                                <TextBox Grid.Row="1" Grid.Column="1" Style="{StaticResource SelectableValueTextStyle}" Margin="0,2">
+                                    <TextBox.Text>
+                                        <MultiBinding StringFormat="{}{0} · v{1}">
+                                            <Binding Path="Manufacturer" Mode="OneWay"/>
+                                            <Binding Path="DriverVersion" Mode="OneWay"/>
+                                        </MultiBinding>
+                                    </TextBox.Text>
+                                </TextBox>
+                                <TextBlock Grid.Row="2" Grid.Column="0" Text="SSID / BSSID：" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,2"/>
+                                <TextBox Grid.Row="2" Grid.Column="1" Style="{StaticResource SelectableValueTextStyle}" Margin="0,2">
+                                    <TextBox.Text>
+                                        <MultiBinding StringFormat="{}{0} ({1})">
+                                            <Binding Path="WlanSsid" Mode="OneWay"/>
+                                            <Binding Path="WlanBssid" Mode="OneWay"/>
+                                        </MultiBinding>
+                                    </TextBox.Text>
+                                </TextBox>
+                                <TextBlock Grid.Row="3" Grid.Column="0" Text="协议 / 类型：" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,2"/>
+                                <TextBox Grid.Row="3" Grid.Column="1" Style="{StaticResource SelectableValueTextStyle}" Text="{Binding InterfaceType, Mode=OneWay}" Margin="0,2"/>
+                                <TextBlock Grid.Row="4" Grid.Column="0" Text="安全类型：" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,2"/>
+                                <TextBox Grid.Row="4" Grid.Column="1" Style="{StaticResource SelectableValueTextStyle}" Text="{Binding WlanSecurity, Mode=OneWay}" Margin="0,2"/>
+                                <TextBlock Grid.Row="5" Grid.Column="0" Text="波段(通道) / 信号：" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,2"/>
+                                <TextBox Grid.Row="5" Grid.Column="1" Style="{StaticResource SelectableValueTextStyle}" Margin="0,2">
+                                    <TextBox.Text>
+                                        <MultiBinding StringFormat="{}{0} · 信号 {1}">
+                                            <Binding Path="WlanBandChannel" Mode="OneWay"/>
+                                            <Binding Path="WlanSignalDisplay" Mode="OneWay"/>
+                                        </MultiBinding>
+                                    </TextBox.Text>
+                                </TextBox>
+                                <TextBlock Grid.Row="6" Grid.Column="0" Text="链接速度：" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,2"/>
+                                <TextBox Grid.Row="6" Grid.Column="1" Style="{StaticResource SelectableValueTextStyle}" Text="{Binding SpeedDisplay, Mode=OneWay}" Margin="0,2"/>
+                                <TextBlock Grid.Row="7" Grid.Column="0" Text="物理地址 (MAC)：" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,2"/>
+                                <TextBox Grid.Row="7" Grid.Column="1" Style="{StaticResource SelectableValueTextStyle}" Text="{Binding Mac, Mode=OneWay}" Margin="0,2"/>
+
+                                <!-- Right Column: IP / DHCP / DNS / Gateway -->
+                                <TextBlock Grid.Row="0" Grid.Column="3" Text="IP 分配：" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,2"/>
+                                <TextBox Grid.Row="0" Grid.Column="4" Style="{StaticResource SelectableValueTextStyle}" Text="{Binding DhcpDisplay, Mode=OneWay}" Margin="0,2"/>
+                                <TextBlock Grid.Row="1" Grid.Column="3" Text="网络配置 / MTU：" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,2"/>
+                                <TextBox Grid.Row="1" Grid.Column="4" Style="{StaticResource SelectableValueTextStyle}" Margin="0,2">
+                                    <TextBox.Text>
+                                        <MultiBinding StringFormat="{}{0} · MTU {1}">
+                                            <Binding Path="NetworkCategory" Mode="OneWay"/>
+                                            <Binding Path="MtuDisplay" Mode="OneWay"/>
+                                        </MultiBinding>
+                                    </TextBox.Text>
+                                </TextBox>
+                                <TextBlock Grid.Row="2" Grid.Column="3" Text="IPv4 地址：" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,2"/>
+                                <TextBox Grid.Row="2" Grid.Column="4" Style="{StaticResource SelectableValueTextStyle}" Text="{Binding Ipv4, Mode=OneWay}" FontWeight="SemiBold" Margin="0,2"/>
+                                <TextBlock Grid.Row="3" Grid.Column="3" Text="IPv4 默认网关：" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,2"/>
+                                <TextBox Grid.Row="3" Grid.Column="4" Style="{StaticResource SelectableValueTextStyle}" Text="{Binding Ipv4Gateway, Mode=OneWay}" Margin="0,2"/>
+                                <TextBlock Grid.Row="4" Grid.Column="3" Text="IPv4 DNS 服务器：" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,2"/>
+                                <TextBox Grid.Row="4" Grid.Column="4" Style="{StaticResource SelectableValueTextStyle}" Text="{Binding Ipv4Dns, Mode=OneWay}" Margin="0,2"/>
+                                <TextBlock Grid.Row="5" Grid.Column="3" Text="IPv6 地址：" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,2"/>
+                                <TextBox Grid.Row="5" Grid.Column="4" Style="{StaticResource SelectableValueTextStyle}" Text="{Binding Ipv6, Mode=OneWay}" Margin="0,2"/>
+                                <TextBlock Grid.Row="6" Grid.Column="3" Text="本地链接 IPv6：" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,2"/>
+                                <TextBox Grid.Row="6" Grid.Column="4" Style="{StaticResource SelectableValueTextStyle}" Text="{Binding LinkLocalIpv6, Mode=OneWay}" Margin="0,2"/>
+                                <TextBlock Grid.Row="7" Grid.Column="3" Text="IPv6 网关 / DNS：" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,2"/>
+                                <TextBox Grid.Row="7" Grid.Column="4" Style="{StaticResource SelectableValueTextStyle}" Margin="0,2">
+                                    <TextBox.Text>
+                                        <MultiBinding StringFormat="GW: {0} | DNS: {1}">
+                                            <Binding Path="Ipv6Gateway" Mode="OneWay"/>
+                                            <Binding Path="Ipv6Dns" Mode="OneWay"/>
+                                        </MultiBinding>
+                                    </TextBox.Text>
+                                </TextBox>
+                            </Grid>
+                        </Border>
+
+                        <!-- Bottom 3-Tab Panel: Active Ports, Bindings & Advanced, Routes/Proxy/VPN -->
+                        <TabControl Grid.Row="3" Background="{DynamicResource CardSurfaceBrush}" BorderThickness="0" Padding="0">
+                            <TabItem Header="正在使用的端口与连接 (TCP/UDP)">
+                                <Grid>
+                                    <Grid.RowDefinitions>
+                                        <RowDefinition Height="Auto"/>
+                                        <RowDefinition Height="*"/>
+                                    </Grid.RowDefinitions>
+                                    <Border Grid.Row="0" Background="{DynamicResource CardSubtleBrush}" BorderBrush="{DynamicResource HairlineBorderBrush}" BorderThickness="0,0,0,1" Padding="6,4">
+                                        <Grid>
+                                            <StackPanel Orientation="Horizontal">
+                                                <ComboBox Width="170"
+                                                          ItemsSource="{Binding PortFilterOptions}"
+                                                          DisplayMemberPath="Display"
+                                                          SelectedValuePath="Value"
+                                                          SelectedValue="{Binding PortStateFilter, Mode=TwoWay}"
+                                                          Height="22"
+                                                          Margin="0,0,6,0"/>
+                                                <TextBox Width="220"
+                                                         Style="{StaticResource ClassicTextBoxStyle}"
+                                                         Text="{Binding PortSearchText, UpdateSourceTrigger=PropertyChanged}"
+                                                         ToolTip="过滤端口、IP、进程名或 PID..."/>
+                                            </StackPanel>
+                                            <TextBlock Text="{Binding NetworkPortsNote}" Foreground="{DynamicResource SecondaryTextBrush}" HorizontalAlignment="Right" VerticalAlignment="Center"/>
+                                        </Grid>
+                                    </Border>
+                                    <DataGrid Grid.Row="1" Style="{StaticResource ClassicDataGridStyle}" BorderThickness="0" ItemsSource="{Binding FilteredNetworkPorts}">
+                                        <DataGrid.Columns>
+                                            <DataGridTextColumn Header="协议" Binding="{Binding Protocol}" Width="65" ElementStyle="{StaticResource DataGridTextCellLeftStyle}"/>
+                                            <DataGridTextColumn Header="本地地址:端口" Binding="{Binding LocalEndpoint}" Width="190" ElementStyle="{StaticResource DataGridTextCellLeftStyle}"/>
+                                            <DataGridTextColumn Header="远程地址:端口" Binding="{Binding RemoteEndpoint}" Width="190" ElementStyle="{StaticResource DataGridTextCellLeftStyle}"/>
+                                            <DataGridTextColumn Header="状态" Binding="{Binding State}" Width="105" ElementStyle="{StaticResource DataGridTextCellLeftStyle}"/>
+                                            <DataGridTextColumn Header="PID" Binding="{Binding PidText}" Width="65" ElementStyle="{StaticResource DataGridTextCellRightStyle}"/>
+                                            <DataGridTextColumn Header="进程名" Binding="{Binding ProcessName}" Width="145" ElementStyle="{StaticResource DataGridTextCellLeftStyle}"/>
+                                            <DataGridTextColumn Header="进程路径" Binding="{Binding ProcessPath}" Width="*" ElementStyle="{StaticResource DataGridTextCellLeftStyle}"/>
+                                        </DataGrid.Columns>
+                                    </DataGrid>
+                                </Grid>
+                            </TabItem>
+
+                            <TabItem Header="适配器绑定与高级设置">
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="1"/>
+                                        <ColumnDefinition Width="*"/>
+                                    </Grid.ColumnDefinitions>
+                                    <Grid Grid.Column="0">
+                                        <Grid.RowDefinitions>
+                                            <RowDefinition Height="Auto"/>
+                                            <RowDefinition Height="*"/>
+                                        </Grid.RowDefinitions>
+                                        <Border Grid.Row="0" Background="{DynamicResource CardSubtleBrush}" BorderBrush="{DynamicResource HairlineBorderBrush}" BorderThickness="0,0,0,1" Padding="8,4">
+                                            <TextBlock Text="此连接使用下列项目（协议与筛选器绑定）" FontWeight="SemiBold"/>
+                                        </Border>
+                                        <DataGrid Grid.Row="1" Style="{StaticResource ClassicDataGridStyle}" BorderThickness="0" ItemsSource="{Binding SelectedAdapterBindings}">
+                                            <DataGrid.Columns>
+                                                <DataGridCheckBoxColumn Header="启用" Binding="{Binding Enabled, Mode=OneWay}" Width="50" IsReadOnly="True"/>
+                                                <DataGridTextColumn Header="项目名称" Binding="{Binding DisplayName}" Width="*" ElementStyle="{StaticResource DataGridTextCellLeftStyle}"/>
+                                                <DataGridTextColumn Header="组件 ID" Binding="{Binding ComponentId}" Width="130" ElementStyle="{StaticResource DataGridTextCellLeftStyle}"/>
+                                            </DataGrid.Columns>
+                                        </DataGrid>
+                                    </Grid>
+                                    <Rectangle Grid.Column="1" Fill="{DynamicResource HairlineBorderBrush}"/>
+                                    <Grid Grid.Column="2">
+                                        <Grid.RowDefinitions>
+                                            <RowDefinition Height="Auto"/>
+                                            <RowDefinition Height="*"/>
+                                        </Grid.RowDefinitions>
+                                        <Border Grid.Row="0" Background="{DynamicResource CardSubtleBrush}" BorderBrush="{DynamicResource HairlineBorderBrush}" BorderThickness="0,0,0,1" Padding="8,4">
+                                            <TextBlock Text="适配器高级属性（驱动参数）" FontWeight="SemiBold"/>
+                                        </Border>
+                                        <DataGrid Grid.Row="1" Style="{StaticResource ClassicDataGridStyle}" BorderThickness="0" ItemsSource="{Binding SelectedAdapterAdvancedProps}">
+                                            <DataGrid.Columns>
+                                                <DataGridTextColumn Header="属性名称" Binding="{Binding DisplayName}" Width="210" ElementStyle="{StaticResource DataGridTextCellLeftStyle}"/>
+                                                <DataGridTextColumn Header="当前值" Binding="{Binding DisplayValue}" Width="*" ElementStyle="{StaticResource DataGridTextCellLeftStyle}"/>
+                                            </DataGrid.Columns>
+                                        </DataGrid>
+                                    </Grid>
+                                </Grid>
+                            </TabItem>
+
+                            <TabItem Header="代理 / VPN / 路由表">
+                                <Grid>
+                                    <Grid.RowDefinitions>
+                                        <RowDefinition Height="Auto"/>
+                                        <RowDefinition Height="*"/>
+                                    </Grid.RowDefinitions>
+                                    <Border Grid.Row="0" Background="{DynamicResource CardSubtleBrush}" BorderBrush="{DynamicResource HairlineBorderBrush}" BorderThickness="0,0,0,1" Padding="8,6">
+                                        <StackPanel>
+                                            <TextBox Style="{StaticResource SelectableValueTextStyle}" Text="{Binding NetworkProxySummary, Mode=OneWay}" FontWeight="SemiBold"/>
+                                            <TextBox Style="{StaticResource SelectableValueTextStyle}" Text="{Binding NetworkVpnSummary, Mode=OneWay}" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,2,0,0"/>
+                                        </StackPanel>
+                                    </Border>
+                                    <DataGrid Grid.Row="1" Style="{StaticResource ClassicDataGridStyle}" BorderThickness="0" ItemsSource="{Binding NetworkRouteRows}">
+                                        <DataGrid.Columns>
+                                            <DataGridTextColumn Header="目标网络 (Destination/Mask)" Binding="{Binding Destination}" Width="240" ElementStyle="{StaticResource DataGridTextCellLeftStyle}"/>
+                                            <DataGridTextColumn Header="下一跳 (NextHop)" Binding="{Binding NextHop}" Width="160" ElementStyle="{StaticResource DataGridTextCellLeftStyle}"/>
+                                            <DataGridTextColumn Header="接口索引" Binding="{Binding InterfaceIndexText}" Width="90" ElementStyle="{StaticResource DataGridTextCellRightStyle}"/>
+                                            <DataGridTextColumn Header="跃点数 (Metric)" Binding="{Binding MetricText}" Width="110" ElementStyle="{StaticResource DataGridTextCellRightStyle}"/>
+                                        </DataGrid.Columns>
+                                    </DataGrid>
+                                </Grid>
+                            </TabItem>
+                        </TabControl>
                     </Grid>
 
                     <!-- 7: Event & Error Logs -->

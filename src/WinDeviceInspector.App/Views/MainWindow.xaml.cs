@@ -288,6 +288,30 @@ public partial class MainWindow : Window, IScanConfirmationGate
     private void OnSelectAllModulesClick(object sender, RoutedEventArgs e) => _vm.SelectAllModules();
     private void OnClearAllModulesClick(object sender, RoutedEventArgs e) => _vm.ClearAllModules();
     private void OnSaveSettingsClick(object sender, RoutedEventArgs e) => _vm.SaveSettings();
+    private void OnSelectNetworkAdapterClick(object sender, RoutedEventArgs e)
+    {
+        if (sender is FrameworkElement fe && fe.Tag is NetworkAdapterRow row)
+            _vm.SelectNetworkAdapter(row);
+    }
+
+    private static void OpenSystemUriOrTool(string target)
+    {
+        try
+        {
+            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo
+            {
+                FileName = target,
+                UseShellExecute = true
+            });
+        }
+        catch
+        {
+            // Ignore if system settings URI is blocked
+        }
+    }
+
+    private void OnOpenWindowsNetworkSettingsClick(object sender, RoutedEventArgs e) => OpenSystemUriOrTool("ms-settings:network");
+    private void OnOpenNcpaCplClick(object sender, RoutedEventArgs e) => OpenSystemUriOrTool("ncpa.cpl");
     private void OnEnableUnredactedAgentModeClick(object sender, RoutedEventArgs e) => _vm.EnableUnredactedAgentMode();
     private void OnRestoreDefaultRedactionClick(object sender, RoutedEventArgs e) => _vm.RestoreDefaultRedaction();
 
