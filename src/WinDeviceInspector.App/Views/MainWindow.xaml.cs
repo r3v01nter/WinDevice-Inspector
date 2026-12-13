@@ -72,7 +72,7 @@ public partial class MainWindow : Window, IScanConfirmationGate
             PromptFallbackPathAsync, ConfirmDialogAsync, ApplyTheme);
         DataContext = _vm;
         _vm.PropertyChanged += OnViewModelPropertyChanged;
-        Loaded += async (_, _) => await _vm.RefreshHistoryAsync();
+        Loaded += async (_, _) => await _vm.InitializeOnStartupAsync();
     }
 
     private bool _syncingTreeSelection;
@@ -367,8 +367,9 @@ public partial class MainWindow : Window, IScanConfirmationGate
             _vm.SelectedDeviceRow = row;
     }
 
-    // Storage & SMART Layout / Disk Selector
+    // Storage & SMART Layout / Disk Selector / DEC-HEX Toggle
     private void OnToggleStorageLayoutClick(object sender, RoutedEventArgs e) => _vm.ToggleStorageLayout();
+    private void OnToggleSmartRawFormatClick(object sender, RoutedEventArgs e) => _vm.ToggleSmartRawFormat();
 
     private void OnSelectStorageDiskClick(object sender, RoutedEventArgs e)
     {

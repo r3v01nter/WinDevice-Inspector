@@ -812,11 +812,17 @@
                                     <Image Source="{x:Static helpers:NativeSystemIconProvider.DiskIcon}" Style="{StaticResource NativeIcon16Style}" Margin="0,0,6,0"/>
                                     <TextBlock Text="{Binding Ui.NavStorage}" FontWeight="SemiBold" VerticalAlignment="Center"/>
                                 </StackPanel>
-                                <Button DockPanel.Dock="Right"
-                                        Style="{StaticResource ClassicMiniButtonStyle}"
-                                        Content="{Binding StorageLayoutToggleText}"
-                                        Click="OnToggleStorageLayoutClick"
-                                        Padding="10,2"/>
+                                <StackPanel Orientation="Horizontal" DockPanel.Dock="Right">
+                                    <Button Style="{StaticResource ClassicMiniButtonStyle}"
+                                            Content="{Binding SmartRawFormatButtonText}"
+                                            Click="OnToggleSmartRawFormatClick"
+                                            Padding="10,2"
+                                            Margin="0,0,6,0"/>
+                                    <Button Style="{StaticResource ClassicMiniButtonStyle}"
+                                            Content="{Binding StorageLayoutToggleText}"
+                                            Click="OnToggleStorageLayoutClick"
+                                            Padding="10,2"/>
+                                </StackPanel>
                             </DockPanel>
                         </Border>
 
@@ -1005,11 +1011,17 @@
                                     <DataGrid.Columns>
                                         <DataGridTextColumn Header="ID" Binding="{Binding IdHex}" Width="40" ElementStyle="{StaticResource DataGridTextCellLeftStyle}"/>
                                         <DataGridTextColumn Header="属性名称 (Attribute)" Binding="{Binding Name}" Width="*" ElementStyle="{StaticResource DataGridTextCellLeftStyle}"/>
-                                        <DataGridTextColumn Header="当前" Binding="{Binding Current}" Width="48" ElementStyle="{StaticResource DataGridTextCellRightStyle}"/>
-                                        <DataGridTextColumn Header="最差" Binding="{Binding Worst}" Width="48" ElementStyle="{StaticResource DataGridTextCellRightStyle}"/>
-                                        <DataGridTextColumn Header="阈值" Binding="{Binding Threshold}" Width="48" ElementStyle="{StaticResource DataGridTextCellRightStyle}"/>
-                                        <DataGridTextColumn Header="原始值 (Raw)" Binding="{Binding RawValue}" Width="180" ElementStyle="{StaticResource DataGridTextCellRightStyle}"/>
-                                        <DataGridTextColumn Header="参考值 (Reference)" Binding="{Binding ReferenceValue}" Width="165" ElementStyle="{StaticResource DataGridTextCellLeftStyle}"/>
+                                        <DataGridTextColumn Header="当前" Binding="{Binding Current}" Width="48"
+                                                            Visibility="{Binding Data.SelectedDiskHasNormalizedColumns, Source={StaticResource VmProxy}, Converter={StaticResource BoolToVis}}"
+                                                            ElementStyle="{StaticResource DataGridTextCellRightStyle}"/>
+                                        <DataGridTextColumn Header="最差" Binding="{Binding Worst}" Width="48"
+                                                            Visibility="{Binding Data.SelectedDiskHasNormalizedColumns, Source={StaticResource VmProxy}, Converter={StaticResource BoolToVis}}"
+                                                            ElementStyle="{StaticResource DataGridTextCellRightStyle}"/>
+                                        <DataGridTextColumn Header="阈值" Binding="{Binding Threshold}" Width="48"
+                                                            Visibility="{Binding Data.SelectedDiskHasNormalizedColumns, Source={StaticResource VmProxy}, Converter={StaticResource BoolToVis}}"
+                                                            ElementStyle="{StaticResource DataGridTextCellRightStyle}"/>
+                                        <DataGridTextColumn Header="原始值 (Raw)" Binding="{Binding RawValue}" Width="190" ElementStyle="{StaticResource DataGridTextCellRightStyle}"/>
+                                        <DataGridTextColumn Header="参考值 (Reference)" Binding="{Binding ReferenceValue}" Width="175" ElementStyle="{StaticResource DataGridTextCellLeftStyle}"/>
                                     </DataGrid.Columns>
                                 </DataGrid>
                             </Grid>

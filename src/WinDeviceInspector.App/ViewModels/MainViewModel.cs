@@ -132,6 +132,8 @@ public sealed record SmartAttributeGridRow(
     string Current,
     string Worst,
     string Threshold,
+    string RawValueDec,
+    string RawValueHex,
     string RawValue,
     string ReferenceValue,
     string Status);
@@ -316,6 +318,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
     private DeviceInventoryRow? _selectedDeviceRow;
     private StorageDiskCard? _selectedStorageDisk;
     private bool _isStorageTileMode;
+    private bool _useHexSmartRaw;
     private bool _isDeviceTreeMode = true;
 
     // Overview real-data fields (strictly empty before first scan — never fabricated)
@@ -471,7 +474,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
             if (value is not null)
             {
                 foreach (var a in value.Attributes)
-                    SelectedDiskSmartRows.Add(a);
+                    SelectedDiskSmartRows.Add(a with { RawValue = _useHexSmartRaw ? a.RawValueHex : a.RawValueDec });
             }
 
             OnPropertyChanged();
@@ -479,6 +482,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
             OnPropertyChanged(nameof(IsStorageDetailMode));
             OnPropertyChanged(nameof(ShowStorageEmptyHint));
             OnPropertyChanged(nameof(SelectedDiskHasNoSmartAttributes));
+            OnPropertyChanged(nameof(SelectedDiskHasNormalizedColumns));
             OnPropertyChanged(nameof(SelectedDiskSmartNotice));
         }
     }
@@ -499,6 +503,28 @@ public sealed class MainViewModel : INotifyPropertyChanged
     public bool IsStorageDetailMode => !IsStorageTileMode && HasSelectedStorageDisk;
     public bool ShowStorageEmptyHint => StorageDiskCards.Count == 0;
     public bool SelectedDiskHasNoSmartAttributes => HasSelectedStorageDisk && SelectedDiskSmartRows.Count == 0;
+    public bool SelectedDiskHasNormalizedColumns => HasSelectedStorageDisk && SelectedDiskSmartRows.Any(r => r.Current != "-" || r.Worst != "-" || r.Threshold != "-");
+    public bool UseHexSmartRaw
+    {
+        get => _useHexSmartRaw;
+        set
+        {
+            if (_useHexSmartRaw == value) return;
+            _useHexSmartRaw = value;
+            if (SelectedStorageDisk is not null)
+            {
+                SelectedDiskSmartRows.Clear();
+                foreach (var a in SelectedStorageDisk.Attributes)
+                    SelectedDiskSmartRows.Add(a with { RawValue = _useHexSmartRaw ? a.RawValueHex : a.RawValueDec });
+            }
+            OnPropertyChanged();
+            OnPropertyChanged(nameof(SmartRawFormatButtonText));
+        }
+    }
+    public string SmartRawFormatButtonText => UseHexSmartRaw
+        ? T("原始值: 十六进制 (HEX)", "Raw: HEX")
+        : T("原始值: 十进制 (DEC)", "Raw: DEC");
+    public void ToggleSmartRawFormat() => UseHexSmartRaw = !UseHexSmartRaw;
     public string SelectedDiskSmartNotice => SelectedStorageDisk?.LimitationNote ?? string.Empty;
     public string StorageLayoutToggleText => IsStorageTileMode
         ? T("切换到单盘详情", "Disk Detail View")
@@ -1094,6 +1120,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
 
             _lastSnapshot = outcome.Snapshot;
             PopulateUiFromSnapshot(outcome.Snapshot);
+            LastScanSnapshotStore.TrySave(_paths, outcome.Snapshot, out _);
 
             var fileName = BuildHumanReportFileName(outcome.Snapshot, _language);
             _lastRawBytes = _generator.GenerateUtf8BomCrlfBytes(outcome.Snapshot, _language);
@@ -1331,15 +1358,22 @@ public sealed class MainViewModel : INotifyPropertyChanged
                     _ => T("未知", "Unknown")
                 };
 
-                var smartRows = d.Smart.Attributes.Select(a => new SmartAttributeGridRow(
-                    a.IdHex,
-                    a.Name,
-                    a.Current?.ToString() ?? "-",
-                    a.Worst?.ToString() ?? "-",
-                    a.Threshold?.ToString() ?? "-",
-                    a.RawValueText,
-                    FormatSmartReferenceValue(a.IdHex, a.Name, d.BusType),
-                    a.Status)).ToImmutableArray();
+                var smartRows = d.Smart.Attributes.Select(a =>
+                {
+                    var dec = a.RawValueText;
+                    var hex = string.IsNullOrWhiteSpace(a.RawHexText) ? a.RawValueText : a.RawHexText;
+                    return new SmartAttributeGridRow(
+                        a.IdHex,
+                        a.Name,
+                        a.Current?.ToString() ?? "-",
+                        a.Worst?.ToString() ?? "-",
+                        a.Threshold?.ToString() ?? "-",
+                        dec,
+                        hex,
+                        _useHexSmartRaw ? hex : dec,
+                        FormatSmartReferenceValue(a.IdHex, a.Name, d.BusType),
+                        a.Status);
+                }).ToImmutableArray();
 
                 StorageDiskCards.Add(new StorageDiskCard
                 {
@@ -1810,6 +1844,19 @@ public sealed class MainViewModel : INotifyPropertyChanged
         else
         {
             StatusMessage = T($"分享副本保存失败：{save.FailureReason}", $"Shareable save failed: {save.FailureReason}");
+        }
+    }
+
+    public async Task InitializeOnStartupAsync()
+    {
+        await RefreshHistoryAsync();
+        var cached = await Task.Run(() => LastScanSnapshotStore.TryLoad(_paths));
+        if (cached is not null && !HasScanSnapshot)
+        {
+            _lastSnapshot = cached;
+            PopulateUiFromSnapshot(cached);
+            CurrentModuleLabel = T($"已加载上次缓存（{cached.EndedAtLocal:yyyy-MM-dd HH:mm:ss}）", $"Loaded Cached Scan ({cached.EndedAtLocal:yyyy-MM-dd HH:mm:ss})");
+            StatusMessage = T($"已自动恢复上次扫描记录（{cached.EndedAtLocal:yyyy-MM-dd HH:mm:ss} · 只读缓存，未自动重新扫描）", $"Restored last scan cache ({cached.EndedAtLocal:yyyy-MM-dd HH:mm:ss} · read-only cache, no auto-scan).");
         }
     }
 

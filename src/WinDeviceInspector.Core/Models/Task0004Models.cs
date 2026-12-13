@@ -100,6 +100,7 @@ public sealed record SmartAttributeEntry
     public byte? Worst { get; init; }
     public byte? Threshold { get; init; }
     public string RawValueText { get; init; } = "-";
+    public string? RawHexText { get; init; }
     public string Status { get; init; } = "Normal";
 }
 
