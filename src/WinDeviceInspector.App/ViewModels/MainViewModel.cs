@@ -320,6 +320,9 @@ public sealed class MainViewModel : INotifyPropertyChanged
     private bool _isStorageTileMode;
     private bool _useHexSmartRaw;
     private bool _isDeviceTreeMode = true;
+    private LoadedTxtChapter? _selectedReportChapter;
+    private string _loadedReportBanner = string.Empty;
+    private string _loadedReportMeta = string.Empty;
 
     // Overview real-data fields (strictly empty before first scan — never fabricated)
     private bool _hasScanSnapshot;
@@ -559,6 +562,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
     public void ToggleDeviceViewMode() => IsDeviceTreeMode = !IsDeviceTreeMode;
     public ObservableCollection<EventLogRow> EventLogRows { get; }
     public ObservableCollection<SystemHealthRow> SystemHealthRows { get; }
+    public ObservableCollection<LoadedTxtChapter> ReportReaderChapters { get; } = new();
 
     public LocalizedOption<string>[] DeviceFilterOptions { get; }
     public LocalizedOption<string>[] UiLanguageOptions { get; }
@@ -582,6 +586,34 @@ public sealed class MainViewModel : INotifyPropertyChanged
     public string ReportsDirDisplay => _paths.ReportsDirectory;
     public string SettingsPathDisplay => UserSettingsStore.GetSettingsFilePath(_paths);
     public string SoftwareVersionDisplay => IsEnglishUi ? "v1.0.0 (TASK-0005 Release)" : "v1.0.0（TASK-0005 正式版）";
+    public LoadedTxtChapter? SelectedReportChapter
+    {
+        get => _selectedReportChapter;
+        set
+        {
+            if (_selectedReportChapter == value) return;
+            _selectedReportChapter = value;
+            OnPropertyChanged();
+            OnPropertyChanged(nameof(SelectedReportChapterText));
+        }
+    }
+
+    public string SelectedReportChapterText => _selectedReportChapter?.Content ?? Ui.ReportReaderEmptyHint;
+    public bool HasLoadedReportReader => ReportReaderChapters.Count > 0;
+    public string LoadedReportBanner { get => _loadedReportBanner; private set { if (_loadedReportBanner != value) { _loadedReportBanner = value; OnPropertyChanged(); OnPropertyChanged(nameof(HasLoadedReportBanner)); } } }
+    public bool HasLoadedReportBanner => !string.IsNullOrWhiteSpace(_loadedReportBanner);
+    public string LoadedReportMeta { get => _loadedReportMeta; private set { if (_loadedReportMeta != value) { _loadedReportMeta = value; OnPropertyChanged(); } } }
+
+    public bool IsUnredactedAgentMode =>
+        !RedactHostname && !RedactUsernameAndPaths && !RedactSerialNumbers &&
+        !RedactMacAddresses && !RedactIpv4Addresses && !RedactPnpUniqueInstances;
+
+    public string RedactionModeSummary => IsUnredactedAgentMode
+        ? T("当前状态：全量无脱敏（Agent 完整诊断模式）— 所有网络 IP/MAC/主机名/序列号/路径均完整保留，适合本机或交由 AI Agent 排查。",
+            "Current Mode: FULL UNREDACTED (AI Agent Diagnostic Mode) — All network IPs, MACs, hostnames, serials & paths are preserved.")
+        : T("当前状态：隐私保护模式 — 生成「分享副本」时按下方勾选项自动脱敏（原始报告始终完整保留）。",
+            "Current Mode: Privacy Protected — Shareable copies redact checked items below (raw reports always stay unredacted).");
+
     public string Ipv6GateNotice => IsEnglishUi
         ? "IPv6 Auto-Redaction: DISABLED (NOT VERIFIED - Pending TASK-0003-AUDIT-R7)"
         : "IPv6 自动脱敏门禁：已禁用（DISABLED · 待 TASK-0003-AUDIT-R7 审查通过前锁定关闭）";
@@ -1027,6 +1059,38 @@ public sealed class MainViewModel : INotifyPropertyChanged
         AllowIpv6AutoRedaction = false
     };
 
+    public void EnableUnredactedAgentMode()
+    {
+        RedactHostname = false;
+        RedactUsernameAndPaths = false;
+        RedactSerialNumbers = false;
+        RedactMacAddresses = false;
+        RedactIpv4Addresses = false;
+        RedactPnpUniqueInstances = false;
+        SaveSettings();
+        OnPropertyChanged(nameof(IsUnredactedAgentMode));
+        OnPropertyChanged(nameof(RedactionModeSummary));
+        SettingsStatusNote = T(
+            "已开启「全量无脱敏（Agent 完整诊断模式）」并保存：所有网络/设备/路径信息均完整导出。",
+            "Enabled & saved FULL UNREDACTED (AI Agent Diagnostic Mode): all network, device & path info preserved.");
+    }
+
+    public void RestoreDefaultRedaction()
+    {
+        RedactHostname = true;
+        RedactUsernameAndPaths = true;
+        RedactSerialNumbers = true;
+        RedactMacAddresses = true;
+        RedactIpv4Addresses = true;
+        RedactPnpUniqueInstances = true;
+        SaveSettings();
+        OnPropertyChanged(nameof(IsUnredactedAgentMode));
+        OnPropertyChanged(nameof(RedactionModeSummary));
+        SettingsStatusNote = T(
+            "已恢复默认隐私脱敏策略并保存。",
+            "Restored & saved default privacy redaction policy.");
+    }
+
     public void SelectAllModules() { foreach (var m in Modules) m.IsSelected = true; NotifyModuleSelectionChanged(); }
     public void ClearAllModules() { foreach (var m in Modules) m.IsSelected = false; NotifyModuleSelectionChanged(); }
 
@@ -1134,6 +1198,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
                 var sha = Convert.ToHexString(SHA256.HashData(_lastRawBytes)).ToLowerInvariant();
                 LastSavedPath = save.SavedFilePath;
                 UpdateRawReportMetadata(outcome.Snapshot, _lastRawBytes, save.SavedFilePath);
+                LoadTxtReportIntoReader(save.SavedFilePath, updateOverview: false);
                 StatusMessage = T($"原始报告已保存：{save.SavedFilePath}", $"Raw report saved: {save.SavedFilePath}");
 
                 var rel = Path.GetRelativePath(_paths.PortableRoot, save.SavedFilePath);
@@ -1855,8 +1920,78 @@ public sealed class MainViewModel : INotifyPropertyChanged
         {
             _lastSnapshot = cached;
             PopulateUiFromSnapshot(cached);
-            CurrentModuleLabel = T($"已加载上次缓存（{cached.EndedAtLocal:yyyy-MM-dd HH:mm:ss}）", $"Loaded Cached Scan ({cached.EndedAtLocal:yyyy-MM-dd HH:mm:ss})");
-            StatusMessage = T($"已自动恢复上次扫描记录（{cached.EndedAtLocal:yyyy-MM-dd HH:mm:ss} · 只读缓存，未自动重新扫描）", $"Restored last scan cache ({cached.EndedAtLocal:yyyy-MM-dd HH:mm:ss} · read-only cache, no auto-scan).");
+            var latestTxt = await Task.Run(() => TxtReportReader.TryLoadLatestTxtReport(_paths.ReportsDirectory));
+            if (latestTxt is not null)
+                ApplyLoadedTxtToReader(latestTxt, updateOverview: false);
+
+            LoadedReportBanner = T(
+                $"自动恢复上次记录 · 计算机: {cached.ComputerName} · 时间: {cached.EndedAtLocal:yyyy-MM-dd HH:mm:ss} · 模式: {cached.ScanMode}",
+                $"Auto-Restored Last Record · Host: {cached.ComputerName} · Time: {cached.EndedAtLocal:yyyy-MM-dd HH:mm:ss} · Mode: {cached.ScanMode}");
+            CurrentModuleLabel = T($"已加载上次缓存（{cached.ComputerName} · {cached.EndedAtLocal:yyyy-MM-dd HH:mm:ss}）", $"Loaded Cached Scan ({cached.ComputerName} · {cached.EndedAtLocal:yyyy-MM-dd HH:mm:ss})");
+            StatusMessage = T($"已自动恢复上次扫描记录（{cached.ComputerName} · {cached.EndedAtLocal:yyyy-MM-dd HH:mm:ss} · 只读缓存，未自动重新扫描）", $"Restored last scan cache ({cached.ComputerName} · {cached.EndedAtLocal:yyyy-MM-dd HH:mm:ss} · read-only cache, no auto-scan).");
+            return;
+        }
+
+        if (!HasScanSnapshot)
+        {
+            var latestTxt = await Task.Run(() => TxtReportReader.TryLoadLatestTxtReport(_paths.ReportsDirectory));
+            if (latestTxt is not null)
+                ApplyLoadedTxtToReader(latestTxt, updateOverview: true);
+        }
+    }
+
+    public bool LoadTxtReportIntoReader(string filePath, bool updateOverview = true, bool switchToReportsTab = false)
+    {
+        if (!TxtReportReader.TryParseFile(filePath, out var report, out var err) || report is null)
+        {
+            StatusMessage = T($"读取报告失败：{err}", $"Failed to load report: {err}");
+            return false;
+        }
+
+        ApplyLoadedTxtToReader(report, updateOverview);
+        if (switchToReportsTab)
+            SelectedNavIndex = 8;
+        return true;
+    }
+
+    private void ApplyLoadedTxtToReader(LoadedTxtReport report, bool updateOverview)
+    {
+        ReportReaderChapters.Clear();
+        ReportReaderChapters.Add(new LoadedTxtChapter(0, T("[00] 完整报告全文", "[00] Full Report Text"), report.FullText));
+        foreach (var ch in report.Chapters)
+            ReportReaderChapters.Add(ch);
+
+        SelectedReportChapter = ReportReaderChapters.Count > 1 ? ReportReaderChapters[1] : ReportReaderChapters.FirstOrDefault();
+        OnPropertyChanged(nameof(HasLoadedReportReader));
+
+        var copyLabel = report.IsShareableRedacted ? T("分享脱敏副本", "Shareable Redacted") : T("完整原始报告", "Full Raw Report");
+        LoadedReportMeta = T(
+            $"计算机: {report.ComputerName} · 扫描时间: {report.StartedLocal} · 模式: {report.ScanMode} · 权限: {report.Privilege} · 类型: {copyLabel} · 文件: {report.FileName}",
+            $"Host: {report.ComputerName} · Time: {report.StartedLocal} · Mode: {report.ScanMode} · Privilege: {report.Privilege} · Type: {copyLabel} · File: {report.FileName}");
+
+        if (updateOverview)
+        {
+            HasScanSnapshot = true;
+            OverviewHostOs = $"{report.ComputerName} · {report.OsSummary}";
+            OverviewCpu = report.CpuSummary;
+            OverviewGpu = report.GpuSummary;
+            OverviewMotherboard = report.MotherboardSummary;
+            OverviewMemory = report.MemorySummary;
+            OverviewStorage = report.StorageSummary;
+            OverviewDisplayAudio = report.DisplayAudioSummary;
+            OverviewChipsetBt = report.ChipsetBtSummary;
+            OverviewNetwork = report.NetworkSummary;
+            OverviewPowerSecurity = report.PowerSecuritySummary;
+            OverviewLastScanSummary = T(
+                $"已读取报告：{report.ComputerName} · 扫描时间：{report.StartedLocal} · 模式：{report.ScanMode} · 文件：{report.FileName}",
+                $"Loaded Report: {report.ComputerName} · Time: {report.StartedLocal} · Mode: {report.ScanMode} · File: {report.FileName}");
+            LoadedReportBanner = OverviewLastScanSummary;
+            RebuildOverviewRows(0);
+            LastRawFileName = report.FileName;
+            LastSavedPath = report.FilePath;
+            LastRawMeta = LoadedReportMeta;
+            CurrentModuleLabel = T($"已加载报告（{report.ComputerName} · {report.StartedLocal}）", $"Loaded Report ({report.ComputerName} · {report.StartedLocal})");
+            StatusMessage = T($"已在软件内读取报告：{report.FileName}（{report.ComputerName} · {report.StartedLocal}）", $"Loaded report in app: {report.FileName} ({report.ComputerName} · {report.StartedLocal})");
         }
     }
 

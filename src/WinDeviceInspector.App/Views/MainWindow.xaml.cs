@@ -288,6 +288,28 @@ public partial class MainWindow : Window, IScanConfirmationGate
     private void OnSelectAllModulesClick(object sender, RoutedEventArgs e) => _vm.SelectAllModules();
     private void OnClearAllModulesClick(object sender, RoutedEventArgs e) => _vm.ClearAllModules();
     private void OnSaveSettingsClick(object sender, RoutedEventArgs e) => _vm.SaveSettings();
+    private void OnEnableUnredactedAgentModeClick(object sender, RoutedEventArgs e) => _vm.EnableUnredactedAgentMode();
+    private void OnRestoreDefaultRedactionClick(object sender, RoutedEventArgs e) => _vm.RestoreDefaultRedaction();
+
+    private void OnImportTxtReportClick(object sender, RoutedEventArgs e)
+    {
+        var dlg = new OpenFileDialog
+        {
+            Title = _vm.IsEnglishUi ? "Select WinDevice-Inspector Report (.txt)" : "选择 WinDevice-Inspector 诊断报告 (.txt)",
+            Filter = "WinDevice-Inspector Report (*.txt)|*.txt|All Files (*.*)|*.*",
+            InitialDirectory = System.IO.Directory.Exists(_vm.ReportsDirDisplay) ? _vm.ReportsDirDisplay : _vm.PortableRootDisplay
+        };
+        if (dlg.ShowDialog(this) == true)
+            _vm.LoadTxtReportIntoReader(dlg.FileName, updateOverview: true, switchToReportsTab: true);
+    }
+
+    private void OnViewHistoryInAppClick(object sender, RoutedEventArgs e)
+    {
+        var path = _vm.ResolveHistoryFilePath(_vm.SelectedHistoryEntry);
+        if (!string.IsNullOrWhiteSpace(path))
+            _vm.LoadTxtReportIntoReader(path, updateOverview: true, switchToReportsTab: true);
+    }
+
     private async void OnRefreshHistoryClick(object sender, RoutedEventArgs e) => await _vm.RefreshHistoryAsync();
     private void OnOpenHistoryClick(object sender, RoutedEventArgs e) => _vm.OpenSelectedHistoryTxt();
     private void OnLocateHistoryFileClick(object sender, RoutedEventArgs e) => _vm.LocateSelectedHistoryInExplorer();

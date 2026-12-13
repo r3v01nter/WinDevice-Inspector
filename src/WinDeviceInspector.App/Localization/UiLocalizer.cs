@@ -27,6 +27,7 @@ public sealed class UiLocalizer : INotifyPropertyChanged
     public string WindowTitle => T("WinDevice-Inspector · 离线便携只读设备诊断工具", "WinDevice-Inspector · Offline Portable Device Diagnostic");
     public string MenuFile => T("文件(_F)", "_File");
     public string MenuFileOpenReports => T("打开报告目录", "Open Reports Folder");
+    public string MenuFileImportReport => T("导入/读取报告文件 (.txt)(_I)...", "Import / Read Report (.txt)(_I)...");
     public string MenuFileExit => T("退出(_X)", "E_xit");
     public string MenuScan => T("扫描(_S)", "_Scan");
     public string MenuTools => T("工具(_T)", "_Tools");
@@ -144,11 +145,15 @@ public sealed class UiLocalizer : INotifyPropertyChanged
     public string ExportShareableBtn => T("生成脱敏分享副本", "Export Shareable Copy");
     public string OpenShareableBtn => T("打开分享副本", "Open Shareable");
     public string AdjustRedactionBtn => T("调整脱敏策略", "Redaction Settings");
+    public string ImportReportBtn => T("导入/读取报告 (.txt)", "Import / Read Report (.txt)");
+    public string ReportReaderCardTitle => T("内置报告阅读器（支持本机最新报告及他人分享报告）", "In-App Report Reader (Local Latest or External .txt)");
+    public string ReportReaderEmptyHint => T("尚未加载报告内容 — 执行扫描、启动自动恢复或点击「导入/读取报告 (.txt)」即可在此浏览全部 15 章详情。", "No report loaded yet — run a scan, auto-restore on startup, or click Import / Read Report (.txt).");
 
     // Tab 5: History
     public string HistorySearchPlaceholder => T("搜索历史文件名、模式或权限...", "Search report filename, mode, or privilege...");
     public string HistoryRefreshBtn => T("刷新 / 重建索引", "Refresh / Rebuild");
     public string HistoryOpenBtn => T("打开 TXT", "Open TXT");
+    public string HistoryViewInAppBtn => T("软件内查看", "View In App");
     public string HistoryCompareBtn => T("对比两份报告", "Compare (Diff)");
     public string HistoryDeleteBtn => T("删除记录", "Delete");
     public string LocateFileMenu => T("在文件管理器中定位", "Locate in Explorer");
@@ -168,6 +173,8 @@ public sealed class UiLocalizer : INotifyPropertyChanged
         "启动时自动请求管理员权限 (UAC) — 关闭后默认以普通用户模式快速启动",
         "Request Administrator (UAC) on startup — uncheck to launch as StandardUser");
     public string SettingsRedactionTitle => T("脱敏分享副本策略", "Shareable Copy Redaction Policy");
+    public string EnableUnredactedAgentModeBtn => T("一键开启全量无脱敏（Agent 完整诊断模式）", "One-Click Unredacted Mode (Full Network & Hardware for AI Agent)");
+    public string RestoreDefaultRedactionBtn => T("恢复默认隐私脱敏", "Restore Default Privacy Redaction");
     public string ChkRedactHostname => T("脱敏计算机名", "Redact Hostname");
     public string ChkRedactPaths => T("脱敏本地与 UNC 路径 / 用户名", "Redact Local & UNC Paths / Username");
     public string ChkRedactSerials => T("脱敏硬件序列号", "Redact Hardware Serial Numbers");

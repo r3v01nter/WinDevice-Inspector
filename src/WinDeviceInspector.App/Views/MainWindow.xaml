@@ -45,6 +45,7 @@
                 <Style TargetType="Separator" BasedOn="{StaticResource ClassicMenuSeparatorStyle}"/>
             </Menu.Resources>
             <MenuItem Header="{Binding Ui.MenuFile}">
+                <MenuItem Header="{Binding Ui.MenuFileImportReport}" Click="OnImportTxtReportClick"/>
                 <MenuItem Header="{Binding Ui.MenuFileOpenReports}" Click="OnOpenReportsFolderClick"/>
                 <Separator/>
                 <MenuItem Header="{Binding Ui.MenuFileExit}" Click="OnExitClick"/>
@@ -1162,6 +1163,7 @@
                                         <TextBlock Grid.Row="3" Grid.Column="0" Text="{Binding Ui.LabelSavedPath}" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,3"/>
                                         <TextBox Grid.Row="3" Grid.Column="1" Style="{StaticResource SelectableValueTextStyle}" Text="{Binding LastSavedPath, Mode=OneWay}" Margin="0,3"/>
                                         <StackPanel Grid.Row="4" Grid.Column="1" Orientation="Horizontal" Margin="0,8,0,0">
+                                            <Button Style="{StaticResource ClassicPrimaryActionButtonStyle}" Content="{Binding Ui.ImportReportBtn}" Click="OnImportTxtReportClick" Margin="0,0,8,0"/>
                                             <Button Style="{StaticResource ClassicActionButtonStyle}" Content="{Binding Ui.OpenRawBtn}" Click="OnOpenLastRawClick" IsEnabled="{Binding CanOpenLastRaw}" Margin="0,0,8,0"/>
                                             <Button Style="{StaticResource ClassicActionButtonStyle}" Content="{Binding Ui.OpenReportsFolderBtn}" Click="OnOpenReportsFolderClick"/>
                                         </StackPanel>
@@ -1191,6 +1193,52 @@
                                             <Button Style="{StaticResource ClassicActionButtonStyle}" Content="{Binding Ui.OpenShareableBtn}" Click="OnOpenLastShareableClick" IsEnabled="{Binding CanOpenLastShareable}" Margin="0,0,8,0"/>
                                             <Button Style="{StaticResource ClassicActionButtonStyle}" Content="{Binding Ui.AdjustRedactionBtn}" Click="OnNavSettingsClick"/>
                                         </StackPanel>
+                                    </Grid>
+                                </Border>
+
+                                <TextBlock Text="{Binding Ui.ReportReaderCardTitle}" FontWeight="SemiBold" Margin="0,12,0,6"/>
+                                <Border BorderBrush="{DynamicResource HairlineBorderBrush}" BorderThickness="1" Background="{DynamicResource CardSubtleBrush}" Padding="10">
+                                    <Grid>
+                                        <Grid.RowDefinitions>
+                                            <RowDefinition Height="Auto"/>
+                                            <RowDefinition Height="360"/>
+                                        </Grid.RowDefinitions>
+                                        <TextBlock Grid.Row="0"
+                                                   Text="{Binding LoadedReportMeta}"
+                                                   Foreground="{DynamicResource AccentBrush}"
+                                                   FontWeight="SemiBold"
+                                                   TextWrapping="Wrap"
+                                                   Margin="0,0,0,6"/>
+                                        <Grid Grid.Row="1">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="230"/>
+                                                <ColumnDefinition Width="8"/>
+                                                <ColumnDefinition Width="*"/>
+                                            </Grid.ColumnDefinitions>
+                                            <ListBox Grid.Column="0"
+                                                     ItemsSource="{Binding ReportReaderChapters}"
+                                                     SelectedItem="{Binding SelectedReportChapter, Mode=TwoWay}"
+                                                     DisplayMemberPath="Title"
+                                                     Background="{DynamicResource CardSurfaceBrush}"
+                                                     Foreground="{DynamicResource PrimaryTextBrush}"
+                                                     BorderBrush="{DynamicResource HairlineBorderBrush}"
+                                                     BorderThickness="1"
+                                                     FontSize="11.5"/>
+                                            <TextBox Grid.Column="2"
+                                                     Text="{Binding SelectedReportChapterText, Mode=OneWay}"
+                                                     IsReadOnly="True"
+                                                     AcceptsReturn="True"
+                                                     TextWrapping="NoWrap"
+                                                     VerticalScrollBarVisibility="Auto"
+                                                     HorizontalScrollBarVisibility="Auto"
+                                                     FontFamily="Consolas"
+                                                     FontSize="11.5"
+                                                     Padding="8"
+                                                     Background="{DynamicResource CardSurfaceBrush}"
+                                                     Foreground="{DynamicResource PrimaryTextBrush}"
+                                                     BorderBrush="{DynamicResource HairlineBorderBrush}"
+                                                     BorderThickness="1"/>
+                                        </Grid>
                                     </Grid>
                                 </Border>
                             </StackPanel>
@@ -1232,6 +1280,8 @@
                                 <StackPanel Grid.Column="1" Orientation="Horizontal" Margin="6,0,0,0">
                                     <Button Style="{StaticResource ClassicMiniButtonStyle}" Content="{Binding Ui.ClearSearchBtn}" Click="OnClearHistorySearchClick" IsEnabled="{Binding HasHistoryFilter}" Margin="0,0,4,0"/>
                                     <Button Style="{StaticResource ClassicMiniButtonStyle}" Content="{Binding Ui.HistoryRefreshBtn}" Click="OnRefreshHistoryClick" Margin="0,0,4,0"/>
+                                    <Button Style="{StaticResource ClassicMiniButtonStyle}" Content="{Binding Ui.HistoryViewInAppBtn}" Click="OnViewHistoryInAppClick" IsEnabled="{Binding HasSelectedHistoryEntry}" Margin="0,0,4,0"/>
+                                    <Button Style="{StaticResource ClassicMiniButtonStyle}" Content="{Binding Ui.ImportReportBtn}" Click="OnImportTxtReportClick" Margin="0,0,4,0"/>
                                     <Button Style="{StaticResource ClassicMiniButtonStyle}" Content="{Binding Ui.HistoryOpenBtn}" Click="OnOpenHistoryClick" IsEnabled="{Binding HasSelectedHistoryEntry}" Margin="0,0,4,0"/>
                                     <Button Style="{StaticResource ClassicMiniButtonStyle}" Content="{Binding Ui.HistoryCompareBtn}" Click="OnCompareHistoryClick" IsEnabled="{Binding CanCompareHistory}" Margin="0,0,4,0"/>
                                     <Button Style="{StaticResource ClassicMiniButtonStyle}" Content="{Binding Ui.HistoryDeleteBtn}" Click="OnDeleteHistoryClick" IsEnabled="{Binding CanDeleteHistory}"/>
@@ -1307,6 +1357,20 @@
                                 <TextBlock Text="{Binding Ui.SettingsRedactionTitle}" FontWeight="SemiBold" Margin="0,0,0,6"/>
                                 <Border BorderBrush="{DynamicResource HairlineBorderBrush}" BorderThickness="1" Background="{DynamicResource CardSubtleBrush}" Padding="10" Margin="0,0,0,12">
                                     <StackPanel>
+                                        <WrapPanel Orientation="Horizontal" Margin="0,0,0,6">
+                                            <Button Style="{StaticResource ClassicPrimaryActionButtonStyle}"
+                                                    Content="{Binding Ui.EnableUnredactedAgentModeBtn}"
+                                                    Click="OnEnableUnredactedAgentModeClick"
+                                                    Margin="0,0,8,4"/>
+                                            <Button Style="{StaticResource ClassicActionButtonStyle}"
+                                                    Content="{Binding Ui.RestoreDefaultRedactionBtn}"
+                                                    Click="OnRestoreDefaultRedactionClick"
+                                                    Margin="0,0,0,4"/>
+                                        </WrapPanel>
+                                        <TextBlock Text="{Binding RedactionModeSummary}"
+                                                   Foreground="{DynamicResource AccentBrush}"
+                                                   TextWrapping="Wrap"
+                                                   Margin="0,0,0,6"/>
                                         <CheckBox IsChecked="{Binding RedactHostname, Mode=TwoWay}" Content="{Binding Ui.ChkRedactHostname}" Margin="0,3"/>
                                         <CheckBox IsChecked="{Binding RedactUsernameAndPaths, Mode=TwoWay}" Content="{Binding Ui.ChkRedactPaths}" Margin="0,3"/>
                                         <CheckBox IsChecked="{Binding RedactSerialNumbers, Mode=TwoWay}" Content="{Binding Ui.ChkRedactSerials}" Margin="0,3"/>
