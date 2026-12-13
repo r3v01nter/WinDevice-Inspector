@@ -92,17 +92,36 @@ public sealed record DriverSnapshotDto
 
 // ===================== Ch08 Storage & Disk Management =====================
 
+public sealed record SmartAttributeEntry
+{
+    public required string IdHex { get; init; }
+    public required string Name { get; init; }
+    public byte? Current { get; init; }
+    public byte? Worst { get; init; }
+    public byte? Threshold { get; init; }
+    public string RawValueText { get; init; } = "-";
+    public string Status { get; init; } = "Normal";
+}
+
 public sealed record SmartHealthInfo
 {
     public CollectionItemStatus CollectionStatus { get; init; } = CollectionItemStatus.Unavailable;
     public string CalibrationType { get; init; } = "DeviceReportedUncalibrated";
     public string? DeviceReportedHealthStatus { get; init; }
+    public int? HealthPercent { get; init; }
     public int? TemperatureCelsiusDeviceReported { get; init; }
     public int? WearPercentDeviceReported { get; init; }
     public ulong? PowerOnHours { get; init; }
+    public ulong? PowerCycles { get; init; }
+    public ulong? UnsafeShutdowns { get; init; }
+    public ulong? MediaErrors { get; init; }
+    public double? HostReadsGb { get; init; }
+    public double? HostWritesGb { get; init; }
     public ulong? ReadErrorsUncorrected { get; init; }
     public ulong? WriteErrorsUncorrected { get; init; }
+    public string? SmartSource { get; init; }
     public string? LimitationNote { get; init; }
+    public ImmutableArray<SmartAttributeEntry> Attributes { get; init; } = ImmutableArray<SmartAttributeEntry>.Empty;
 }
 
 public sealed record PhysicalDiskInfo
@@ -117,6 +136,11 @@ public sealed record PhysicalDiskInfo
     public string? MediaType { get; init; }
     public string? PartitionStyle { get; init; }
     public ulong? SizeBytes { get; init; }
+    public string? DriveLetters { get; init; }
+    public string? TransferModeText { get; init; }
+    public string? StandardText { get; init; }
+    public string? SupportedFeaturesText { get; init; }
+    public string? RotationRateText { get; init; }
     public string? WindowsDiskOperationalStatus { get; init; }
     public string? DeviceReportedHealth { get; init; }
     public string? SoftwareReferenceCategory { get; init; }

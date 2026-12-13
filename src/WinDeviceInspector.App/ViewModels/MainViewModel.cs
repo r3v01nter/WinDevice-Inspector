@@ -1,3 +1,4 @@
+using System.Collections.Immutable;
 using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.Diagnostics;
@@ -125,6 +126,90 @@ public sealed record StorageDiskRow(
     string PowerOnHours,
     string PartitionStyle);
 
+public sealed record SmartAttributeGridRow(
+    string IdHex,
+    string Name,
+    string Current,
+    string Worst,
+    string Threshold,
+    string RawValue,
+    string Status);
+
+public sealed class StorageDiskCard : INotifyPropertyChanged
+{
+    private bool _isSelected;
+    public required int DiskNumber { get; init; }
+    public required string Model { get; init; }
+    public required string CapacityText { get; init; }
+    public required string HealthText { get; init; }
+    public required string HealthKind { get; init; } // Healthy | Caution | Warning | Unknown
+    public required string TempText { get; init; }
+    public required string DriveLettersText { get; init; }
+    public required string Firmware { get; init; }
+    public required string SerialNumber { get; init; }
+    public required string BusType { get; init; }
+    public required string TransferMode { get; init; }
+    public required string Standard { get; init; }
+    public required string SupportedFeatures { get; init; }
+    public required string PartitionStyle { get; init; }
+    public required string RotationRate { get; init; }
+    public required string HostReadsText { get; init; }
+    public required string HostWritesText { get; init; }
+    public required string PowerCyclesText { get; init; }
+    public required string PowerOnHoursText { get; init; }
+    public required string SmartSource { get; init; }
+    public required string LimitationNote { get; init; }
+    public required ImmutableArray<SmartAttributeGridRow> Attributes { get; init; }
+
+    public string HeaderTitle => $"{Model} : {CapacityText}";
+    public string ButtonTopLine => $"{HealthText}  {TempText}";
+    public string ButtonBottomLine => string.IsNullOrWhiteSpace(DriveLettersText) || DriveLettersText == "-"
+        ? $"Disk {DiskNumber}"
+        : DriveLettersText;
+
+    public bool IsSelected
+    {
+        get => _isSelected;
+        set
+        {
+            if (_isSelected == value) return;
+            _isSelected = value;
+            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(IsSelected)));
+        }
+    }
+
+    public event PropertyChangedEventHandler? PropertyChanged;
+}
+
+public sealed class DeviceCategoryNode : INotifyPropertyChanged
+{
+    private bool _isExpanded;
+    public required string CategoryName { get; init; }
+    public ImageSource? ClassIcon { get; init; }
+    public int DeviceCount { get; init; }
+    public int ProblemCount { get; init; }
+    public int DisabledCount { get; init; }
+    public bool HasIssues => ProblemCount > 0 || DisabledCount > 0;
+    public string DisplayLabel => ProblemCount > 0
+        ? $"{CategoryName} ({DeviceCount} · !{ProblemCount})"
+        : (DisabledCount > 0 ? $"{CategoryName} ({DeviceCount} · Off:{DisabledCount})" : $"{CategoryName} ({DeviceCount})");
+
+    public ObservableCollection<DeviceInventoryRow> Children { get; } = [];
+
+    public bool IsExpanded
+    {
+        get => _isExpanded;
+        set
+        {
+            if (_isExpanded == value) return;
+            _isExpanded = value;
+            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(IsExpanded)));
+        }
+    }
+
+    public event PropertyChangedEventHandler? PropertyChanged;
+}
+
 public sealed record NetworkAdapterRow(
     string Name,
     string Status,
@@ -228,6 +313,9 @@ public sealed class MainViewModel : INotifyPropertyChanged
     private ScanHistoryEntry? _selectedHistoryEntry;
     private ModuleStatusRow? _selectedModuleRow;
     private DeviceInventoryRow? _selectedDeviceRow;
+    private StorageDiskCard? _selectedStorageDisk;
+    private bool _isStorageTileMode;
+    private bool _isDeviceTreeMode = true;
 
     // Overview real-data fields (strictly empty before first scan — never fabricated)
     private bool _hasScanSnapshot;
@@ -299,6 +387,9 @@ public sealed class MainViewModel : INotifyPropertyChanged
         MemoryDimmRows = new ObservableCollection<MemoryDimmRow>();
         FilteredRuntimes = new ObservableCollection<RuntimeGridRow>();
         StorageDiskRows = new ObservableCollection<StorageDiskRow>();
+        StorageDiskCards = new ObservableCollection<StorageDiskCard>();
+        SelectedDiskSmartRows = new ObservableCollection<SmartAttributeGridRow>();
+        DeviceCategoryNodes = new ObservableCollection<DeviceCategoryNode>();
         NetworkAdapterRows = new ObservableCollection<NetworkAdapterRow>();
         EventLogRows = new ObservableCollection<EventLogRow>();
         SystemHealthRows = new ObservableCollection<SystemHealthRow>();
@@ -360,7 +451,85 @@ public sealed class MainViewModel : INotifyPropertyChanged
     public ObservableCollection<MemoryDimmRow> MemoryDimmRows { get; }
     public ObservableCollection<RuntimeGridRow> FilteredRuntimes { get; }
     public ObservableCollection<StorageDiskRow> StorageDiskRows { get; }
+    public ObservableCollection<StorageDiskCard> StorageDiskCards { get; }
+    public ObservableCollection<SmartAttributeGridRow> SelectedDiskSmartRows { get; }
+    public ObservableCollection<DeviceCategoryNode> DeviceCategoryNodes { get; }
     public ObservableCollection<NetworkAdapterRow> NetworkAdapterRows { get; }
+
+    public StorageDiskCard? SelectedStorageDisk
+    {
+        get => _selectedStorageDisk;
+        set
+        {
+            if (ReferenceEquals(_selectedStorageDisk, value)) return;
+            _selectedStorageDisk = value;
+            foreach (var c in StorageDiskCards)
+                c.IsSelected = ReferenceEquals(c, value);
+
+            SelectedDiskSmartRows.Clear();
+            if (value is not null)
+            {
+                foreach (var a in value.Attributes)
+                    SelectedDiskSmartRows.Add(a);
+            }
+
+            OnPropertyChanged();
+            OnPropertyChanged(nameof(HasSelectedStorageDisk));
+            OnPropertyChanged(nameof(IsStorageDetailMode));
+            OnPropertyChanged(nameof(ShowStorageEmptyHint));
+            OnPropertyChanged(nameof(SelectedDiskHasNoSmartAttributes));
+            OnPropertyChanged(nameof(SelectedDiskSmartNotice));
+        }
+    }
+
+    public bool HasSelectedStorageDisk => SelectedStorageDisk is not null;
+    public bool IsStorageTileMode
+    {
+        get => _isStorageTileMode;
+        set
+        {
+            if (_isStorageTileMode == value) return;
+            _isStorageTileMode = value;
+            OnPropertyChanged();
+            OnPropertyChanged(nameof(IsStorageDetailMode));
+            OnPropertyChanged(nameof(StorageLayoutToggleText));
+        }
+    }
+    public bool IsStorageDetailMode => !IsStorageTileMode && HasSelectedStorageDisk;
+    public bool ShowStorageEmptyHint => StorageDiskCards.Count == 0;
+    public bool SelectedDiskHasNoSmartAttributes => HasSelectedStorageDisk && SelectedDiskSmartRows.Count == 0;
+    public string SelectedDiskSmartNotice => SelectedStorageDisk?.LimitationNote ?? string.Empty;
+    public string StorageLayoutToggleText => IsStorageTileMode
+        ? T("切换到单盘详情", "Disk Detail View")
+        : T("切换到平铺总览", "Tile Overview");
+
+    public bool IsDeviceTreeMode
+    {
+        get => _isDeviceTreeMode;
+        set
+        {
+            if (_isDeviceTreeMode == value) return;
+            _isDeviceTreeMode = value;
+            OnPropertyChanged();
+            OnPropertyChanged(nameof(IsDeviceFlatMode));
+            OnPropertyChanged(nameof(DeviceViewToggleText));
+        }
+    }
+    public bool IsDeviceFlatMode => !IsDeviceTreeMode;
+    public string DeviceViewToggleText => IsDeviceTreeMode
+        ? T("切换到扁平列表", "Flat List View")
+        : T("切换到分类树", "Category Tree");
+
+    public void SelectStorageDisk(StorageDiskCard? card)
+    {
+        if (card is null) return;
+        SelectedStorageDisk = card;
+        if (IsStorageTileMode)
+            IsStorageTileMode = false;
+    }
+
+    public void ToggleStorageLayout() => IsStorageTileMode = !IsStorageTileMode;
+    public void ToggleDeviceViewMode() => IsDeviceTreeMode = !IsDeviceTreeMode;
     public ObservableCollection<EventLogRow> EventLogRows { get; }
     public ObservableCollection<SystemHealthRow> SystemHealthRows { get; }
 
@@ -1100,6 +1269,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
         ApplyRuntimeFilter();
 
         StorageDiskRows.Clear();
+        StorageDiskCards.Clear();
         if (storage is not null)
         {
             foreach (var d in storage.PhysicalDisks)
@@ -1115,8 +1285,61 @@ public sealed class MainViewModel : INotifyPropertyChanged
                     WearPct: d.Smart.WearPercentDeviceReported?.ToString() ?? "-",
                     PowerOnHours: d.Smart.PowerOnHours?.ToString() ?? "-",
                     PartitionStyle: d.PartitionStyle ?? "-"));
+
+                var rawHealth = d.Smart.DeviceReportedHealthStatus ?? d.DeviceReportedHealth;
+                var healthKind = rawHealth switch
+                {
+                    "Healthy" => "Healthy",
+                    "Caution" => "Caution",
+                    "Warning" or "Unhealthy" => "Warning",
+                    _ => "Unknown"
+                };
+                var healthLabel = healthKind switch
+                {
+                    "Healthy" => d.Smart.HealthPercent is int hp ? T($"良好 ({hp}%)", $"Good ({hp}%)") : T("良好", "Good"),
+                    "Caution" => d.Smart.HealthPercent is int hp ? T($"注意 ({hp}%)", $"Caution ({hp}%)") : T("注意", "Caution"),
+                    "Warning" => d.Smart.HealthPercent is int hp ? T($"警告 ({hp}%)", $"Bad ({hp}%)") : T("警告", "Bad"),
+                    _ => T("未知", "Unknown")
+                };
+
+                var smartRows = d.Smart.Attributes.Select(a => new SmartAttributeGridRow(
+                    a.IdHex,
+                    a.Name,
+                    a.Current?.ToString() ?? "-",
+                    a.Worst?.ToString() ?? "-",
+                    a.Threshold?.ToString() ?? "-",
+                    a.RawValueText,
+                    a.Status)).ToImmutableArray();
+
+                StorageDiskCards.Add(new StorageDiskCard
+                {
+                    DiskNumber = d.DiskNumber ?? 0,
+                    Model = d.Model ?? d.FriendlyName ?? $"Disk {d.DiskNumber}",
+                    CapacityText = d.SizeBytes is ulong sb ? $"{sb / (1000.0 * 1000 * 1000):F1} GB" : "-",
+                    HealthText = healthLabel,
+                    HealthKind = healthKind,
+                    TempText = d.Smart.TemperatureCelsiusDeviceReported is int tc ? $"{tc} °C" : "-- °C",
+                    DriveLettersText = string.IsNullOrWhiteSpace(d.DriveLetters) ? "-" : d.DriveLetters,
+                    Firmware = string.IsNullOrWhiteSpace(d.FirmwareVersion) ? "-" : d.FirmwareVersion,
+                    SerialNumber = string.IsNullOrWhiteSpace(d.SerialNumber) ? "-" : d.SerialNumber,
+                    BusType = string.IsNullOrWhiteSpace(d.BusType) ? "-" : d.BusType,
+                    TransferMode = string.IsNullOrWhiteSpace(d.TransferModeText) ? (d.BusType ?? "-") : d.TransferModeText,
+                    Standard = string.IsNullOrWhiteSpace(d.StandardText) ? "-" : d.StandardText,
+                    SupportedFeatures = string.IsNullOrWhiteSpace(d.SupportedFeaturesText) ? "-" : d.SupportedFeaturesText,
+                    PartitionStyle = string.IsNullOrWhiteSpace(d.PartitionStyle) ? "-" : d.PartitionStyle,
+                    RotationRate = string.IsNullOrWhiteSpace(d.RotationRateText) ? "-" : d.RotationRateText,
+                    HostReadsText = d.Smart.HostReadsGb is double rg ? $"{rg:F0} GB" : "-",
+                    HostWritesText = d.Smart.HostWritesGb is double wg ? $"{wg:F0} GB" : "-",
+                    PowerCyclesText = d.Smart.PowerCycles is ulong pc ? $"{pc:N0}" : "-",
+                    PowerOnHoursText = d.Smart.PowerOnHours is ulong poh ? $"{poh:N0} h" : "-",
+                    SmartSource = d.Smart.SmartSource ?? d.Smart.CollectionStatus.ToString(),
+                    LimitationNote = d.Smart.LimitationNote ?? string.Empty,
+                    Attributes = smartRows
+                });
             }
         }
+        SelectedStorageDisk = StorageDiskCards.FirstOrDefault();
+        OnPropertyChanged(nameof(ShowStorageEmptyHint));
 
         NetworkAdapterRows.Clear();
         if (net is not null)
@@ -1493,6 +1716,35 @@ public sealed class MainViewModel : INotifyPropertyChanged
         SelectedDeviceRow = prevInstanceId is not null
             ? FilteredDevices.FirstOrDefault(x => string.Equals(x.DeviceInstanceId, prevInstanceId, StringComparison.OrdinalIgnoreCase))
             : null;
+
+        DeviceCategoryNodes.Clear();
+        var grouped = FilteredDevices
+            .GroupBy(d => string.IsNullOrWhiteSpace(d.Category) ? "Other" : d.Category, StringComparer.OrdinalIgnoreCase)
+            .Select(g =>
+            {
+                var children = g.OrderByDescending(x => x.HasProblem).ThenBy(x => x.Name, StringComparer.OrdinalIgnoreCase).ToList();
+                var prob = children.Count(x => x.HasProblem);
+                var dis = children.Count(x => x.IsDisabled);
+                var node = new DeviceCategoryNode
+                {
+                    CategoryName = g.Key,
+                    ClassIcon = children[0].ClassIcon,
+                    DeviceCount = children.Count,
+                    ProblemCount = prob,
+                    DisabledCount = dis,
+                    IsExpanded = !string.IsNullOrEmpty(q) || prob > 0 || dis > 0 ||
+                                 g.Key is "Display" or "DiskDrive" or "Net" or "USB"
+                };
+                foreach (var c in children)
+                    node.Children.Add(c);
+                return node;
+            })
+            .OrderByDescending(n => n.ProblemCount > 0)
+            .ThenByDescending(n => n.DisabledCount > 0)
+            .ThenBy(n => n.CategoryName, StringComparer.OrdinalIgnoreCase);
+
+        foreach (var node in grouped)
+            DeviceCategoryNodes.Add(node);
 
         int probCount = _allDevices.Count(d => d.HasProblem);
         int disCount = _allDevices.Count(d => d.IsDisabled);

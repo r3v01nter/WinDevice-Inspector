@@ -275,6 +275,62 @@ public sealed class NativeStorageQueryClient : IStorageQueryClient
             errors.Add(MakeErr("Storage:Win32_EncryptableVolume", ex));
         }
 
+        // 5. Enrich PhysicalDisks with DriveLetters and DeviceIoControl NVMe/SATA SMART attributes
+        for (int i = 0; i < disks.Count; i++)
+        {
+            var d = disks[i];
+            if (!d.DiskNumber.HasValue) continue;
+            ct.ThrowIfCancellationRequested();
+
+            var letters = partitions
+                .Where(p => p.DiskNumber == d.DiskNumber && !string.IsNullOrWhiteSpace(p.DriveLetter))
+                .Select(p => p.DriveLetter!)
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .ToList();
+            string? driveLetters = letters.Count > 0 ? string.Join(" ", letters) : null;
+
+            var probe = NativeStorageSmartProbe.TryQueryPhysicalDrive(d.DiskNumber.Value, d.BusType, d.MediaType);
+            var smart = d.Smart;
+            if (probe.Supported && probe.Smart is { } ps)
+            {
+                smart = ps with
+                {
+                    DeviceReportedHealthStatus = ps.DeviceReportedHealthStatus ?? d.Smart.DeviceReportedHealthStatus ?? d.DeviceReportedHealth,
+                    TemperatureCelsiusDeviceReported = ps.TemperatureCelsiusDeviceReported ?? d.Smart.TemperatureCelsiusDeviceReported,
+                    WearPercentDeviceReported = ps.WearPercentDeviceReported ?? d.Smart.WearPercentDeviceReported,
+                    PowerOnHours = ps.PowerOnHours ?? d.Smart.PowerOnHours,
+                    ReadErrorsUncorrected = ps.ReadErrorsUncorrected ?? d.Smart.ReadErrorsUncorrected,
+                    WriteErrorsUncorrected = ps.WriteErrorsUncorrected ?? d.Smart.WriteErrorsUncorrected
+                };
+            }
+            else if (probe.AccessDenied && smart.CollectionStatus != CollectionItemStatus.Success)
+            {
+                smart = smart with
+                {
+                    CollectionStatus = CollectionItemStatus.PermissionDenied,
+                    LimitationNote = probe.DiagnosticNote ?? smart.LimitationNote
+                };
+            }
+
+            string? transferMode = d.BusType switch
+            {
+                "NVMe" => "NVM Express (PCIe)",
+                "SATA" => "SATA / Serial ATA",
+                "USB" => "USB Mass Storage",
+                _ => d.BusType
+            };
+
+            disks[i] = d with
+            {
+                DriveLetters = driveLetters,
+                TransferModeText = transferMode,
+                StandardText = probe.StandardText ?? (string.Equals(d.BusType, "NVMe", StringComparison.OrdinalIgnoreCase) ? "NVM Express" : d.BusType),
+                SupportedFeaturesText = probe.SupportedFeaturesText ?? (probe.Supported ? "S.M.A.R.T." : null),
+                RotationRateText = probe.RotationRateText ?? (string.Equals(d.MediaType, "SSD", StringComparison.OrdinalIgnoreCase) || string.Equals(d.BusType, "NVMe", StringComparison.OrdinalIgnoreCase) ? "---- (SSD)" : null),
+                Smart = smart
+            };
+        }
+
         var dto = new StorageSnapshotDto
         {
             PhysicalDisks = disks.ToImmutableArray(),

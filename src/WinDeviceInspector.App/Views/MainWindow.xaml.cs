@@ -359,6 +359,22 @@ public partial class MainWindow : Window, IScanConfirmationGate
 
     // Device Inventory Search, Inspection & Context Menu
     private void OnClearDeviceSearchClick(object sender, RoutedEventArgs e) => _vm.ClearDeviceSearch();
+    private void OnToggleDeviceViewClick(object sender, RoutedEventArgs e) => _vm.ToggleDeviceViewMode();
+
+    private void OnDeviceTreeSelectedItemChanged(object sender, RoutedPropertyChangedEventArgs<object> e)
+    {
+        if (e.NewValue is DeviceInventoryRow row)
+            _vm.SelectedDeviceRow = row;
+    }
+
+    // Storage & SMART Layout / Disk Selector
+    private void OnToggleStorageLayoutClick(object sender, RoutedEventArgs e) => _vm.ToggleStorageLayout();
+
+    private void OnSelectStorageDiskClick(object sender, RoutedEventArgs e)
+    {
+        if ((sender as FrameworkElement)?.DataContext is StorageDiskCard card)
+            _vm.SelectStorageDisk(card);
+    }
 
     private void OnDeviceSearchKeyDown(object sender, KeyEventArgs e)
     {

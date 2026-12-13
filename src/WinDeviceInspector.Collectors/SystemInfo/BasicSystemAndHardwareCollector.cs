@@ -195,6 +195,7 @@ public sealed class BasicSystemAndHardwareCollector : IDiagnosticCollectorModule
         var dimms = ImmutableArray.CreateBuilder<MemoryDimmInfo>();
         if (dimmMultiRes.Succeeded)
         {
+            var smbiosDimms = Native.NativeSmbiosMemoryReader.TryReadMemoryDevices();
             foreach (var row in dimmMultiRes.Rows)
             {
                 var memTypeCode = RowUInt(row, "SMBIOSMemoryType");
@@ -208,17 +209,19 @@ public sealed class BasicSystemAndHardwareCollector : IDiagnosticCollectorModule
                     { } other => $"SMBIOS:{other}",
                     _ => null
                 };
+                var devLoc = RowStr(row, "DeviceLocator");
+                var sm = smbiosDimms.FirstOrDefault(s => !string.IsNullOrWhiteSpace(devLoc) && string.Equals(s.DeviceLocator, devLoc, StringComparison.OrdinalIgnoreCase));
                 dimms.Add(new MemoryDimmInfo
                 {
-                    DeviceLocator = RowStr(row, "DeviceLocator"),
-                    BankLabel = RowStr(row, "BankLabel"),
-                    Manufacturer = RowStr(row, "Manufacturer"),
-                    PartNumber = RowStr(row, "PartNumber"),
+                    DeviceLocator = devLoc ?? sm?.DeviceLocator,
+                    BankLabel = RowStr(row, "BankLabel") ?? sm?.BankLabel,
+                    Manufacturer = RowStr(row, "Manufacturer") ?? sm?.Manufacturer,
+                    PartNumber = RowStr(row, "PartNumber") ?? sm?.PartNumber,
                     SerialNumber = RowStr(row, "SerialNumber"),
                     CapacityBytes = RowULong(row, "Capacity"),
-                    ConfiguredClockSpeedMhz = RowUInt(row, "ConfiguredClockSpeed"),
-                    SpeedMhz = RowUInt(row, "Speed"),
-                    MemoryTypeLabel = memTypeLabel
+                    ConfiguredClockSpeedMhz = RowUInt(row, "ConfiguredClockSpeed") ?? sm?.ConfiguredClockSpeedMhz,
+                    SpeedMhz = RowUInt(row, "Speed") ?? sm?.SpeedMhz,
+                    MemoryTypeLabel = memTypeLabel ?? sm?.MemoryTypeLabel
                 });
             }
         }

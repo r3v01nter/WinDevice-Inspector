@@ -4,6 +4,7 @@
         xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
         xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
         xmlns:helpers="clr-namespace:WinDeviceInspector.App.Helpers"
+        xmlns:vm="clr-namespace:WinDeviceInspector.App.ViewModels"
         mc:Ignorable="d"
         Title="{Binding Ui.WindowTitle}"
         Width="1220"
@@ -602,10 +603,17 @@
                         </Grid.RowDefinitions>
 
                         <Border Grid.Row="0" Style="{StaticResource ClassicSectionHeaderStyle}">
-                            <StackPanel Orientation="Horizontal">
-                                <Image Source="{x:Static helpers:NativeSystemIconProvider.TabDevicesIcon}" Style="{StaticResource NativeIcon16Style}" Margin="0,0,6,0"/>
-                                <TextBlock Text="{Binding Ui.NavDevices}" FontWeight="SemiBold" VerticalAlignment="Center"/>
-                            </StackPanel>
+                            <DockPanel LastChildFill="False">
+                                <StackPanel Orientation="Horizontal" DockPanel.Dock="Left">
+                                    <Image Source="{x:Static helpers:NativeSystemIconProvider.TabDevicesIcon}" Style="{StaticResource NativeIcon16Style}" Margin="0,0,6,0"/>
+                                    <TextBlock Text="{Binding Ui.NavDevices}" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                                </StackPanel>
+                                <Button DockPanel.Dock="Right"
+                                        Style="{StaticResource ClassicMiniButtonStyle}"
+                                        Content="{Binding DeviceViewToggleText}"
+                                        Click="OnToggleDeviceViewClick"
+                                        Padding="10,2"/>
+                            </DockPanel>
                         </Border>
 
                         <Border Grid.Row="1"
@@ -647,44 +655,113 @@
                             </Grid>
                         </Border>
 
-                        <DataGrid x:Name="DevicesDataGrid"
-                                  Grid.Row="2"
-                                  Style="{StaticResource ClassicDataGridStyle}"
-                                  BorderThickness="0"
-                                  ItemsSource="{Binding FilteredDevices}"
-                                  SelectedItem="{Binding SelectedDeviceRow, Mode=TwoWay}"
-                                  MouseDoubleClick="OnDeviceRowDoubleClick">
-                            <DataGrid.ContextMenu>
-                                <ContextMenu>
-                                    <MenuItem Header="{Binding Ui.CopyDeviceNameMenu}" Click="OnCopyDeviceNameClick"/>
-                                    <MenuItem Header="{Binding Ui.CopyDeviceHardwareMenu}" Click="OnCopyDeviceHardwareIdClick"/>
-                                    <MenuItem Header="{Binding Ui.CopyDeviceRowMenu}" Click="OnCopyDeviceRowClick"/>
-                                </ContextMenu>
-                            </DataGrid.ContextMenu>
-                            <DataGrid.Columns>
-                                <DataGridTemplateColumn Width="26" CanUserResize="False">
-                                    <DataGridTemplateColumn.CellTemplate>
-                                        <DataTemplate>
-                                            <Image Source="{Binding ClassIcon}" Style="{StaticResource NativeIcon16Style}" HorizontalAlignment="Center"/>
-                                        </DataTemplate>
-                                    </DataGridTemplateColumn.CellTemplate>
-                                </DataGridTemplateColumn>
-                                <DataGridTextColumn Header="{Binding Data.Ui.ColDevName, Source={StaticResource VmProxy}}"
-                                                    Binding="{Binding Name}" Width="240" ElementStyle="{StaticResource DataGridTextCellLeftStyle}"/>
-                                <DataGridTextColumn Header="{Binding Data.Ui.ColDevCategory, Source={StaticResource VmProxy}}"
-                                                    Binding="{Binding Category}" Width="130" ElementStyle="{StaticResource DataGridTextCellLeftStyle}"/>
-                                <DataGridTextColumn Header="{Binding Data.Ui.ColDevStatus, Source={StaticResource VmProxy}}"
-                                                    Binding="{Binding StatusText}" Width="90" ElementStyle="{StaticResource DataGridStatusCellStyle}"/>
-                                <DataGridTextColumn Header="{Binding Data.Ui.ColDevManufacturer, Source={StaticResource VmProxy}}"
-                                                    Binding="{Binding Manufacturer}" Width="160" ElementStyle="{StaticResource DataGridTextCellLeftStyle}"/>
-                                <DataGridTextColumn Header="{Binding Data.Ui.ColDevDriver, Source={StaticResource VmProxy}}"
-                                                    Binding="{Binding DriverSummary}" Width="220" ElementStyle="{StaticResource DataGridTextCellLeftStyle}"/>
-                                <DataGridTextColumn Header="{Binding Data.Ui.ColDevErrorCode, Source={StaticResource VmProxy}}"
-                                                    Binding="{Binding ErrorCodeText}" Width="90" ElementStyle="{StaticResource DataGridTextCellRightStyle}"/>
-                                <DataGridTextColumn Header="{Binding Data.Ui.ColDevSource, Source={StaticResource VmProxy}}"
-                                                    Binding="{Binding DataSource}" Width="180" ElementStyle="{StaticResource DataGridTextCellLeftStyle}"/>
-                            </DataGrid.Columns>
-                        </DataGrid>
+                        <Grid Grid.Row="2">
+                            <!-- Categorized TreeView (Windows Device Manager style) -->
+                            <TreeView x:Name="DevicesCategoryTree"
+                                      Visibility="{Binding IsDeviceTreeMode, Converter={StaticResource BoolToVis}}"
+                                      ItemsSource="{Binding DeviceCategoryNodes}"
+                                      SelectedItemChanged="OnDeviceTreeSelectedItemChanged"
+                                      BorderThickness="0"
+                                      Background="{DynamicResource CardSurfaceBrush}"
+                                      VirtualizingStackPanel.IsVirtualizing="True"
+                                      VirtualizingStackPanel.VirtualizationMode="Recycling">
+                                <TreeView.ItemContainerStyle>
+                                    <Style TargetType="TreeViewItem">
+                                        <Setter Property="IsExpanded" Value="{Binding IsExpanded, Mode=TwoWay}"/>
+                                        <Setter Property="Padding" Value="2,2"/>
+                                    </Style>
+                                </TreeView.ItemContainerStyle>
+                                <TreeView.Resources>
+                                    <HierarchicalDataTemplate DataType="{x:Type vm:DeviceCategoryNode}" ItemsSource="{Binding Children}">
+                                        <StackPanel Orientation="Horizontal" Margin="0,2">
+                                            <Image Source="{Binding ClassIcon}" Style="{StaticResource NativeIcon16Style}" Margin="0,0,6,0"/>
+                                            <TextBlock Text="{Binding DisplayLabel}" FontWeight="SemiBold" VerticalAlignment="Center">
+                                                <TextBlock.Style>
+                                                    <Style TargetType="TextBlock">
+                                                        <Setter Property="Foreground" Value="{DynamicResource PrimaryTextBrush}"/>
+                                                        <Style.Triggers>
+                                                            <DataTrigger Binding="{Binding HasIssues}" Value="True">
+                                                                <Setter Property="Foreground" Value="{DynamicResource DangerBrush}"/>
+                                                            </DataTrigger>
+                                                        </Style.Triggers>
+                                                    </Style>
+                                                </TextBlock.Style>
+                                            </TextBlock>
+                                        </StackPanel>
+                                    </HierarchicalDataTemplate>
+                                    <DataTemplate DataType="{x:Type vm:DeviceInventoryRow}">
+                                        <StackPanel Orientation="Horizontal" Margin="0,1">
+                                            <StackPanel.ContextMenu>
+                                                <ContextMenu>
+                                                    <MenuItem Header="{Binding Data.Ui.CopyDeviceNameMenu, Source={StaticResource VmProxy}}" Click="OnCopyDeviceNameClick"/>
+                                                    <MenuItem Header="{Binding Data.Ui.CopyDeviceHardwareMenu, Source={StaticResource VmProxy}}" Click="OnCopyDeviceHardwareIdClick"/>
+                                                    <MenuItem Header="{Binding Data.Ui.CopyDeviceRowMenu, Source={StaticResource VmProxy}}" Click="OnCopyDeviceRowClick"/>
+                                                </ContextMenu>
+                                            </StackPanel.ContextMenu>
+                                            <Image Source="{Binding ClassIcon}" Style="{StaticResource NativeIcon16Style}" Margin="0,0,6,0"/>
+                                            <TextBlock Text="{Binding Name}" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                                            <TextBlock Text="{Binding StatusText}" FontSize="11" VerticalAlignment="Center" Margin="0,0,8,0">
+                                                <TextBlock.Style>
+                                                    <Style TargetType="TextBlock">
+                                                        <Setter Property="Foreground" Value="{DynamicResource SecondaryTextBrush}"/>
+                                                        <Style.Triggers>
+                                                            <DataTrigger Binding="{Binding StatusKind}" Value="Problem">
+                                                                <Setter Property="Foreground" Value="{DynamicResource DangerBrush}"/>
+                                                                <Setter Property="FontWeight" Value="SemiBold"/>
+                                                            </DataTrigger>
+                                                            <DataTrigger Binding="{Binding StatusKind}" Value="Disabled">
+                                                                <Setter Property="Foreground" Value="{DynamicResource WarningBrush}"/>
+                                                            </DataTrigger>
+                                                        </Style.Triggers>
+                                                    </Style>
+                                                </TextBlock.Style>
+                                            </TextBlock>
+                                            <TextBlock Text="{Binding DriverSummary}" FontSize="11" Foreground="{DynamicResource SecondaryTextBrush}" VerticalAlignment="Center"/>
+                                        </StackPanel>
+                                    </DataTemplate>
+                                </TreeView.Resources>
+                            </TreeView>
+
+                            <!-- Flat DataGrid View (Toggleable) -->
+                            <DataGrid x:Name="DevicesDataGrid"
+                                      Visibility="{Binding IsDeviceFlatMode, Converter={StaticResource BoolToVis}}"
+                                      Style="{StaticResource ClassicDataGridStyle}"
+                                      BorderThickness="0"
+                                      ItemsSource="{Binding FilteredDevices}"
+                                      SelectedItem="{Binding SelectedDeviceRow, Mode=TwoWay}"
+                                      MouseDoubleClick="OnDeviceRowDoubleClick">
+                                <DataGrid.ContextMenu>
+                                    <ContextMenu>
+                                        <MenuItem Header="{Binding Ui.CopyDeviceNameMenu}" Click="OnCopyDeviceNameClick"/>
+                                        <MenuItem Header="{Binding Ui.CopyDeviceHardwareMenu}" Click="OnCopyDeviceHardwareIdClick"/>
+                                        <MenuItem Header="{Binding Ui.CopyDeviceRowMenu}" Click="OnCopyDeviceRowClick"/>
+                                    </ContextMenu>
+                                </DataGrid.ContextMenu>
+                                <DataGrid.Columns>
+                                    <DataGridTemplateColumn Width="26" CanUserResize="False">
+                                        <DataGridTemplateColumn.CellTemplate>
+                                            <DataTemplate>
+                                                <Image Source="{Binding ClassIcon}" Style="{StaticResource NativeIcon16Style}" HorizontalAlignment="Center"/>
+                                            </DataTemplate>
+                                        </DataGridTemplateColumn.CellTemplate>
+                                    </DataGridTemplateColumn>
+                                    <DataGridTextColumn Header="{Binding Data.Ui.ColDevName, Source={StaticResource VmProxy}}"
+                                                        Binding="{Binding Name}" Width="240" ElementStyle="{StaticResource DataGridTextCellLeftStyle}"/>
+                                    <DataGridTextColumn Header="{Binding Data.Ui.ColDevCategory, Source={StaticResource VmProxy}}"
+                                                        Binding="{Binding Category}" Width="130" ElementStyle="{StaticResource DataGridTextCellLeftStyle}"/>
+                                    <DataGridTextColumn Header="{Binding Data.Ui.ColDevStatus, Source={StaticResource VmProxy}}"
+                                                        Binding="{Binding StatusText}" Width="90" ElementStyle="{StaticResource DataGridStatusCellStyle}"/>
+                                    <DataGridTextColumn Header="{Binding Data.Ui.ColDevManufacturer, Source={StaticResource VmProxy}}"
+                                                        Binding="{Binding Manufacturer}" Width="160" ElementStyle="{StaticResource DataGridTextCellLeftStyle}"/>
+                                    <DataGridTextColumn Header="{Binding Data.Ui.ColDevDriver, Source={StaticResource VmProxy}}"
+                                                        Binding="{Binding DriverSummary}" Width="220" ElementStyle="{StaticResource DataGridTextCellLeftStyle}"/>
+                                    <DataGridTextColumn Header="{Binding Data.Ui.ColDevErrorCode, Source={StaticResource VmProxy}}"
+                                                        Binding="{Binding ErrorCodeText}" Width="90" ElementStyle="{StaticResource DataGridTextCellRightStyle}"/>
+                                    <DataGridTextColumn Header="{Binding Data.Ui.ColDevSource, Source={StaticResource VmProxy}}"
+                                                        Binding="{Binding DataSource}" Width="180" ElementStyle="{StaticResource DataGridTextCellLeftStyle}"/>
+                                </DataGrid.Columns>
+                            </DataGrid>
+                        </Grid>
 
                         <GridSplitter Grid.Row="3" Height="4" HorizontalAlignment="Stretch" Background="{DynamicResource AppCanvasBrush}"/>
 
@@ -721,35 +798,253 @@
                         </Border>
                     </Grid>
 
-                    <!-- 5: Storage & Disks -->
+                    <!-- 5: Storage & SMART (CrystalDiskInfo-style Disk Selector + Detail / Tile Toggle, zero horizontal scrollbar) -->
                     <Grid Visibility="{Binding IsStorageVisible, Converter={StaticResource BoolToVis}}">
                         <Grid.RowDefinitions>
                             <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="Auto"/>
                             <RowDefinition Height="*"/>
                         </Grid.RowDefinitions>
+
                         <Border Grid.Row="0" Style="{StaticResource ClassicSectionHeaderStyle}">
-                            <StackPanel Orientation="Horizontal">
-                                <Image Source="{x:Static helpers:NativeSystemIconProvider.DiskIcon}" Style="{StaticResource NativeIcon16Style}" Margin="0,0,6,0"/>
-                                <TextBlock Text="{Binding Ui.NavStorage}" FontWeight="SemiBold" VerticalAlignment="Center"/>
-                            </StackPanel>
+                            <DockPanel LastChildFill="False">
+                                <StackPanel Orientation="Horizontal" DockPanel.Dock="Left">
+                                    <Image Source="{x:Static helpers:NativeSystemIconProvider.DiskIcon}" Style="{StaticResource NativeIcon16Style}" Margin="0,0,6,0"/>
+                                    <TextBlock Text="{Binding Ui.NavStorage}" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                                </StackPanel>
+                                <Button DockPanel.Dock="Right"
+                                        Style="{StaticResource ClassicMiniButtonStyle}"
+                                        Content="{Binding StorageLayoutToggleText}"
+                                        Click="OnToggleStorageLayoutClick"
+                                        Padding="10,2"/>
+                            </DockPanel>
                         </Border>
-                        <DataGrid Grid.Row="1"
-                                  Style="{StaticResource ClassicDataGridStyle}"
-                                  BorderThickness="0"
-                                  ItemsSource="{Binding StorageDiskRows}">
-                            <DataGrid.Columns>
-                                <DataGridTextColumn Header="Disk" Binding="{Binding Disk}" Width="140" ElementStyle="{StaticResource DataGridTextCellLeftStyle}"/>
-                                <DataGridTextColumn Header="Model" Binding="{Binding Model}" Width="240" ElementStyle="{StaticResource DataGridTextCellLeftStyle}"/>
-                                <DataGridTextColumn Header="Bus" Binding="{Binding Bus}" Width="80" ElementStyle="{StaticResource DataGridTextCellLeftStyle}"/>
-                                <DataGridTextColumn Header="Media" Binding="{Binding Media}" Width="80" ElementStyle="{StaticResource DataGridTextCellLeftStyle}"/>
-                                <DataGridTextColumn Header="Size" Binding="{Binding Size}" Width="90" ElementStyle="{StaticResource DataGridTextCellRightStyle}"/>
-                                <DataGridTextColumn Header="Health" Binding="{Binding Health}" Width="100" ElementStyle="{StaticResource DataGridTextCellLeftStyle}"/>
-                                <DataGridTextColumn Header="Temp (C)" Binding="{Binding TempC}" Width="80" ElementStyle="{StaticResource DataGridTextCellRightStyle}"/>
-                                <DataGridTextColumn Header="Wear (%)" Binding="{Binding WearPct}" Width="80" ElementStyle="{StaticResource DataGridTextCellRightStyle}"/>
-                                <DataGridTextColumn Header="PowerOn Hrs" Binding="{Binding PowerOnHours}" Width="100" ElementStyle="{StaticResource DataGridTextCellRightStyle}"/>
-                                <DataGridTextColumn Header="Partition" Binding="{Binding PartitionStyle}" Width="*" ElementStyle="{StaticResource DataGridTextCellLeftStyle}"/>
-                            </DataGrid.Columns>
-                        </DataGrid>
+
+                        <!-- Top Disk Selector Buttons -->
+                        <Border Grid.Row="1"
+                                Background="{DynamicResource CardSubtleBrush}"
+                                BorderBrush="{DynamicResource HairlineBorderBrush}"
+                                BorderThickness="0,0,0,1"
+                                Padding="6,6">
+                            <ItemsControl ItemsSource="{Binding StorageDiskCards}">
+                                <ItemsControl.ItemsPanel>
+                                    <ItemsPanelTemplate>
+                                        <WrapPanel Orientation="Horizontal"/>
+                                    </ItemsPanelTemplate>
+                                </ItemsControl.ItemsPanel>
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <Button Click="OnSelectStorageDiskClick"
+                                                Margin="0,0,6,2"
+                                                Padding="10,5"
+                                                MinWidth="128"
+                                                HorizontalContentAlignment="Left"
+                                                Cursor="Hand">
+                                            <Button.Style>
+                                                <Style TargetType="Button">
+                                                    <Setter Property="Background" Value="{DynamicResource CardSurfaceBrush}"/>
+                                                    <Setter Property="BorderBrush" Value="{DynamicResource HairlineBorderBrush}"/>
+                                                    <Setter Property="BorderThickness" Value="1"/>
+                                                    <Style.Triggers>
+                                                        <DataTrigger Binding="{Binding IsSelected}" Value="True">
+                                                            <Setter Property="Background" Value="{DynamicResource AccentSoftBrush}"/>
+                                                            <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}"/>
+                                                            <Setter Property="BorderThickness" Value="2"/>
+                                                        </DataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </Button.Style>
+                                            <StackPanel>
+                                                <StackPanel Orientation="Horizontal">
+                                                    <Ellipse Width="8" Height="8" Margin="0,0,5,0" VerticalAlignment="Center">
+                                                        <Ellipse.Style>
+                                                            <Style TargetType="Ellipse">
+                                                                <Setter Property="Fill" Value="{DynamicResource SecondaryTextBrush}"/>
+                                                                <Style.Triggers>
+                                                                    <DataTrigger Binding="{Binding HealthKind}" Value="Healthy">
+                                                                        <Setter Property="Fill" Value="{DynamicResource SuccessBrush}"/>
+                                                                    </DataTrigger>
+                                                                    <DataTrigger Binding="{Binding HealthKind}" Value="Caution">
+                                                                        <Setter Property="Fill" Value="{DynamicResource WarningBrush}"/>
+                                                                    </DataTrigger>
+                                                                    <DataTrigger Binding="{Binding HealthKind}" Value="Warning">
+                                                                        <Setter Property="Fill" Value="{DynamicResource DangerBrush}"/>
+                                                                    </DataTrigger>
+                                                                </Style.Triggers>
+                                                            </Style>
+                                                        </Ellipse.Style>
+                                                    </Ellipse>
+                                                    <TextBlock Text="{Binding ButtonTopLine}" FontSize="11.5" FontWeight="SemiBold" Foreground="{DynamicResource PrimaryTextBrush}"/>
+                                                </StackPanel>
+                                                <TextBlock Text="{Binding ButtonBottomLine}" FontSize="11" Foreground="{DynamicResource SecondaryTextBrush}" Margin="13,2,0,0"/>
+                                            </StackPanel>
+                                        </Button>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </Border>
+
+                        <!-- Main Storage Workspace -->
+                        <Grid Grid.Row="2">
+                            <!-- Empty Hint -->
+                            <TextBlock Text="{Binding Ui.OverviewEmptyBanner}"
+                                       Visibility="{Binding ShowStorageEmptyHint, Converter={StaticResource BoolToVis}}"
+                                       Foreground="{DynamicResource SecondaryTextBrush}"
+                                       Margin="14"
+                                       VerticalAlignment="Top"/>
+
+                            <!-- Single-Disk CrystalDiskInfo Detail View -->
+                            <Grid Visibility="{Binding IsStorageDetailMode, Converter={StaticResource BoolToVis}}">
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="Auto"/>
+                                    <RowDefinition Height="Auto"/>
+                                    <RowDefinition Height="Auto"/>
+                                    <RowDefinition Height="*"/>
+                                </Grid.RowDefinitions>
+
+                                <!-- Disk Title Header -->
+                                <Border Grid.Row="0" Background="{DynamicResource CardSurfaceBrush}" BorderBrush="{DynamicResource HairlineBorderBrush}" BorderThickness="0,0,0,1" Padding="12,8">
+                                    <TextBlock Text="{Binding SelectedStorageDisk.HeaderTitle}" FontSize="16" FontWeight="SemiBold" Foreground="{DynamicResource PrimaryTextBrush}"/>
+                                </Border>
+
+                                <!-- Two-Column Key-Value Dashboard (No Horizontal Scrollbar) -->
+                                <Border Grid.Row="1" Background="{DynamicResource CardSubtleBrush}" BorderBrush="{DynamicResource HairlineBorderBrush}" BorderThickness="0,0,0,1" Padding="12,8">
+                                    <Grid>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*"/>
+                                            <ColumnDefinition Width="16"/>
+                                            <ColumnDefinition Width="*"/>
+                                        </Grid.ColumnDefinitions>
+
+                                        <!-- Left Column -->
+                                        <Grid Grid.Column="0">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="96"/>
+                                                <ColumnDefinition Width="*"/>
+                                            </Grid.ColumnDefinitions>
+                                            <Grid.RowDefinitions>
+                                                <RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/>
+                                                <RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/>
+                                                <RowDefinition Height="Auto"/><RowDefinition Height="Auto"/>
+                                            </Grid.RowDefinitions>
+                                            <TextBlock Grid.Row="0" Grid.Column="0" Text="固件 (Firmware)" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,2"/>
+                                            <TextBox Grid.Row="0" Grid.Column="1" Style="{StaticResource SelectableValueTextStyle}" Text="{Binding SelectedStorageDisk.Firmware, Mode=OneWay}" Margin="0,2"/>
+                                            <TextBlock Grid.Row="1" Grid.Column="0" Text="序列号 (Serial)" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,2"/>
+                                            <TextBox Grid.Row="1" Grid.Column="1" Style="{StaticResource SelectableValueTextStyle}" Text="{Binding SelectedStorageDisk.SerialNumber, Mode=OneWay}" Margin="0,2"/>
+                                            <TextBlock Grid.Row="2" Grid.Column="0" Text="接口 (Interface)" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,2"/>
+                                            <TextBox Grid.Row="2" Grid.Column="1" Style="{StaticResource SelectableValueTextStyle}" Text="{Binding SelectedStorageDisk.BusType, Mode=OneWay}" Margin="0,2"/>
+                                            <TextBlock Grid.Row="3" Grid.Column="0" Text="传输模式" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,2"/>
+                                            <TextBox Grid.Row="3" Grid.Column="1" Style="{StaticResource SelectableValueTextStyle}" Text="{Binding SelectedStorageDisk.TransferMode, Mode=OneWay}" Margin="0,2"/>
+                                            <TextBlock Grid.Row="4" Grid.Column="0" Text="驱动器号" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,2"/>
+                                            <TextBox Grid.Row="4" Grid.Column="1" Style="{StaticResource SelectableValueTextStyle}" Text="{Binding SelectedStorageDisk.DriveLettersText, Mode=OneWay}" Margin="0,2"/>
+                                            <TextBlock Grid.Row="5" Grid.Column="0" Text="标准 (Standard)" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,2"/>
+                                            <TextBox Grid.Row="5" Grid.Column="1" Style="{StaticResource SelectableValueTextStyle}" Text="{Binding SelectedStorageDisk.Standard, Mode=OneWay}" Margin="0,2"/>
+                                            <TextBlock Grid.Row="6" Grid.Column="0" Text="支持的功能" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,2"/>
+                                            <TextBox Grid.Row="6" Grid.Column="1" Style="{StaticResource SelectableValueTextStyle}" Text="{Binding SelectedStorageDisk.SupportedFeatures, Mode=OneWay}" Margin="0,2"/>
+                                            <TextBlock Grid.Row="7" Grid.Column="0" Text="分区样式" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,2"/>
+                                            <TextBox Grid.Row="7" Grid.Column="1" Style="{StaticResource SelectableValueTextStyle}" Text="{Binding SelectedStorageDisk.PartitionStyle, Mode=OneWay}" Margin="0,2"/>
+                                        </Grid>
+
+                                        <!-- Right Column -->
+                                        <Grid Grid.Column="2">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="105"/>
+                                                <ColumnDefinition Width="*"/>
+                                            </Grid.ColumnDefinitions>
+                                            <Grid.RowDefinitions>
+                                                <RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/>
+                                                <RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/>
+                                                <RowDefinition Height="Auto"/><RowDefinition Height="Auto"/>
+                                            </Grid.RowDefinitions>
+                                            <TextBlock Grid.Row="0" Grid.Column="0" Text="健康状态" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,2"/>
+                                            <TextBox Grid.Row="0" Grid.Column="1" Style="{StaticResource SelectableValueTextStyle}" FontWeight="SemiBold" Text="{Binding SelectedStorageDisk.HealthText, Mode=OneWay}" Margin="0,2"/>
+                                            <TextBlock Grid.Row="1" Grid.Column="0" Text="当前温度" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,2"/>
+                                            <TextBox Grid.Row="1" Grid.Column="1" Style="{StaticResource SelectableValueTextStyle}" FontWeight="SemiBold" Text="{Binding SelectedStorageDisk.TempText, Mode=OneWay}" Margin="0,2"/>
+                                            <TextBlock Grid.Row="2" Grid.Column="0" Text="主机总计读取" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,2"/>
+                                            <TextBox Grid.Row="2" Grid.Column="1" Style="{StaticResource SelectableValueTextStyle}" Text="{Binding SelectedStorageDisk.HostReadsText, Mode=OneWay}" Margin="0,2"/>
+                                            <TextBlock Grid.Row="3" Grid.Column="0" Text="主机总计写入" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,2"/>
+                                            <TextBox Grid.Row="3" Grid.Column="1" Style="{StaticResource SelectableValueTextStyle}" Text="{Binding SelectedStorageDisk.HostWritesText, Mode=OneWay}" Margin="0,2"/>
+                                            <TextBlock Grid.Row="4" Grid.Column="0" Text="转速 (RPM)" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,2"/>
+                                            <TextBox Grid.Row="4" Grid.Column="1" Style="{StaticResource SelectableValueTextStyle}" Text="{Binding SelectedStorageDisk.RotationRate, Mode=OneWay}" Margin="0,2"/>
+                                            <TextBlock Grid.Row="5" Grid.Column="0" Text="通电次数" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,2"/>
+                                            <TextBox Grid.Row="5" Grid.Column="1" Style="{StaticResource SelectableValueTextStyle}" Text="{Binding SelectedStorageDisk.PowerCyclesText, Mode=OneWay}" Margin="0,2"/>
+                                            <TextBlock Grid.Row="6" Grid.Column="0" Text="通电时间" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,2"/>
+                                            <TextBox Grid.Row="6" Grid.Column="1" Style="{StaticResource SelectableValueTextStyle}" Text="{Binding SelectedStorageDisk.PowerOnHoursText, Mode=OneWay}" Margin="0,2"/>
+                                            <TextBlock Grid.Row="7" Grid.Column="0" Text="数据来源" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,2"/>
+                                            <TextBox Grid.Row="7" Grid.Column="1" Style="{StaticResource SelectableValueTextStyle}" Text="{Binding SelectedStorageDisk.SmartSource, Mode=OneWay}" Margin="0,2"/>
+                                        </Grid>
+                                    </Grid>
+                                </Border>
+
+                                <!-- Notice if SMART unavailable (e.g. USB/RAID) -->
+                                <Border Grid.Row="2"
+                                        Visibility="{Binding SelectedDiskHasNoSmartAttributes, Converter={StaticResource BoolToVis}}"
+                                        Background="{DynamicResource WarningSoftBrush}"
+                                        BorderBrush="{DynamicResource HairlineBorderBrush}"
+                                        BorderThickness="0,0,0,1"
+                                        Padding="10,5">
+                                    <TextBlock Text="{Binding SelectedDiskSmartNotice}" Foreground="{DynamicResource WarningBrush}" FontSize="11.5"/>
+                                </Border>
+
+                                <!-- S.M.A.R.T. Attribute Table (Vertical scroll only, zero horizontal scrollbar) -->
+                                <DataGrid Grid.Row="3"
+                                          Style="{StaticResource ClassicDataGridStyle}"
+                                          BorderThickness="0"
+                                          ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                                          ItemsSource="{Binding SelectedDiskSmartRows}">
+                                    <DataGrid.Columns>
+                                        <DataGridTextColumn Header="ID" Binding="{Binding IdHex}" Width="44" ElementStyle="{StaticResource DataGridTextCellLeftStyle}"/>
+                                        <DataGridTextColumn Header="属性名称 (Attribute)" Binding="{Binding Name}" Width="*" ElementStyle="{StaticResource DataGridTextCellLeftStyle}"/>
+                                        <DataGridTextColumn Header="当前" Binding="{Binding Current}" Width="56" ElementStyle="{StaticResource DataGridTextCellRightStyle}"/>
+                                        <DataGridTextColumn Header="最差" Binding="{Binding Worst}" Width="56" ElementStyle="{StaticResource DataGridTextCellRightStyle}"/>
+                                        <DataGridTextColumn Header="阈值" Binding="{Binding Threshold}" Width="56" ElementStyle="{StaticResource DataGridTextCellRightStyle}"/>
+                                        <DataGridTextColumn Header="原始值 (Raw Value)" Binding="{Binding RawValue}" Width="210" ElementStyle="{StaticResource DataGridTextCellRightStyle}"/>
+                                    </DataGrid.Columns>
+                                </DataGrid>
+                            </Grid>
+
+                            <!-- Tile Overview Mode -->
+                            <ScrollViewer Visibility="{Binding IsStorageTileMode, Converter={StaticResource BoolToVis}}"
+                                          VerticalScrollBarVisibility="Auto"
+                                          HorizontalScrollBarVisibility="Disabled"
+                                          Padding="10">
+                                <ItemsControl ItemsSource="{Binding StorageDiskCards}">
+                                    <ItemsControl.ItemsPanel>
+                                        <ItemsPanelTemplate>
+                                            <WrapPanel Orientation="Horizontal"/>
+                                        </ItemsPanelTemplate>
+                                    </ItemsControl.ItemsPanel>
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <Button Click="OnSelectStorageDiskClick"
+                                                    Width="270"
+                                                    Margin="0,0,10,10"
+                                                    Padding="12,10"
+                                                    HorizontalContentAlignment="Stretch"
+                                                    Background="{DynamicResource CardSurfaceBrush}"
+                                                    BorderBrush="{DynamicResource HairlineBorderBrush}"
+                                                    BorderThickness="1"
+                                                    Cursor="Hand">
+                                                <StackPanel>
+                                                    <TextBlock Text="{Binding Model}" FontWeight="SemiBold" FontSize="13" TextTrimming="CharacterEllipsis" Foreground="{DynamicResource PrimaryTextBrush}"/>
+                                                    <TextBlock Text="{Binding CapacityText}" FontSize="11.5" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,2,0,6"/>
+                                                    <Grid>
+                                                        <Grid.ColumnDefinitions>
+                                                            <ColumnDefinition Width="*"/>
+                                                            <ColumnDefinition Width="Auto"/>
+                                                        </Grid.ColumnDefinitions>
+                                                        <TextBlock Grid.Column="0" Text="{Binding HealthText}" FontWeight="SemiBold" Foreground="{DynamicResource PrimaryTextBrush}"/>
+                                                        <TextBlock Grid.Column="1" Text="{Binding TempText}" FontWeight="SemiBold" Foreground="{DynamicResource AccentBrush}"/>
+                                                    </Grid>
+                                                    <TextBlock Text="{Binding DriveLettersText, StringFormat='盘符: {0}'}" FontSize="11" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,4,0,0"/>
+                                                    <TextBlock Text="{Binding PowerOnHoursText, StringFormat='通电时间: {0}'}" FontSize="11" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,2,0,0"/>
+                                                </StackPanel>
+                                            </Button>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                            </ScrollViewer>
+                        </Grid>
                     </Grid>
 
                     <!-- 6: Network & Adapters -->

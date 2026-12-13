@@ -242,7 +242,12 @@ public sealed class BilingualTxtReportGenerator : ITxtReportGenerator
             {
                 var did = reg?.FindByIdentity("DISK", $"disk:{d.DiskNumber?.ToString() ?? d.SerialNumber ?? d.Model ?? ""}") ?? "DISK-??";
                 Line($"  [{did}] Disk #{d.DiskNumber} {Val(d.Model ?? d.FriendlyName)} | Bus={Val(d.BusType)} Media={Val(d.MediaType)} Style={Val(d.PartitionStyle)} SizeBytes={d.SizeBytes?.ToString() ?? Val(null)} | Serial={Val(d.SerialNumber)} | Fw={Val(d.FirmwareVersion)}");
-                Line($"      Status4Layer: WinOp={Val(d.WindowsDiskOperationalStatus)} | DeviceHealth={Val(d.DeviceReportedHealth)} | RefCategory={Val(d.SoftwareReferenceCategory)} | SMART={FormatStatus(d.Smart.CollectionStatus)} ({d.Smart.CalibrationType}) TempC={d.Smart.TemperatureCelsiusDeviceReported?.ToString() ?? "N/A"} Wear%={d.Smart.WearPercentDeviceReported?.ToString() ?? "N/A"} POH={d.Smart.PowerOnHours?.ToString() ?? "N/A"} Note={Val(d.Smart.LimitationNote)}");
+                Line($"      Status4Layer: WinOp={Val(d.WindowsDiskOperationalStatus)} | DeviceHealth={Val(d.DeviceReportedHealth)} | RefCategory={Val(d.SoftwareReferenceCategory)} | DriveLetters={Val(d.DriveLetters)} | SMART={FormatStatus(d.Smart.CollectionStatus)} ({d.Smart.CalibrationType}) Health%={d.Smart.HealthPercent?.ToString() ?? "N/A"} TempC={d.Smart.TemperatureCelsiusDeviceReported?.ToString() ?? "N/A"} Wear%={d.Smart.WearPercentDeviceReported?.ToString() ?? "N/A"} POH={d.Smart.PowerOnHours?.ToString() ?? "N/A"} PowerCycles={d.Smart.PowerCycles?.ToString() ?? "N/A"} HostReadsGB={(d.Smart.HostReadsGb.HasValue ? $"{d.Smart.HostReadsGb.Value:F1}" : "N/A")} HostWritesGB={(d.Smart.HostWritesGb.HasValue ? $"{d.Smart.HostWritesGb.Value:F1}" : "N/A")} Source={Val(d.Smart.SmartSource)} Note={Val(d.Smart.LimitationNote)}");
+                if (!d.Smart.Attributes.IsEmpty)
+                {
+                    foreach (var attr in d.Smart.Attributes)
+                        Line($"        [SMART:{attr.IdHex}] {attr.Name} | Cur={attr.Current?.ToString() ?? "-"} Worst={attr.Worst?.ToString() ?? "-"} Thresh={attr.Threshold?.ToString() ?? "-"} | Raw={attr.RawValueText} | Status={attr.Status}");
+                }
             }
             foreach (var p in storage.Partitions)
                 Line($"  [DISK-P] Disk #{p.DiskNumber} Part #{p.PartitionNumber} | Drive={Val(p.DriveLetter)} | Type={Val(p.PartitionTypeLabel)} | SizeBytes={p.SizeBytes?.ToString() ?? Val(null)} | Hidden={BoolText(p.IsHidden)} Boot={BoolText(p.IsBoot)} System={BoolText(p.IsSystem)}");
