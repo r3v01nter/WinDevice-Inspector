@@ -113,4 +113,28 @@ public sealed class AudioUiAndIconReliabilityTests
         Assert.True(isDefault.HasDefaultBadge);
         Assert.Contains("USB", isDefault.FormatAndBusSummary);
     }
+
+    [Fact]
+    public void IconCache_ReusesCachedBitmapsAcross100Endpoints_WithoutRepeatedExtraction()
+    {
+        var cache = new ConcurrentDictionary<string, Lazy<ImageSource>>(StringComparer.OrdinalIgnoreCase);
+        int loadCalls = 0;
+
+        for (int i = 0; i < 100; i++)
+        {
+            var kind = (AudioIconKind)(i % 7);
+            var img = NativeSystemIconProvider.GetOrLoadNonNull(
+                $"perf:{kind}",
+                () =>
+                {
+                    Interlocked.Increment(ref loadCalls);
+                    return CreateDummyFrozenBitmap();
+                },
+                cache);
+            Assert.NotNull(img);
+            Assert.True(img!.IsFrozen);
+        }
+
+        Assert.Equal(7, loadCalls);
+    }
 }

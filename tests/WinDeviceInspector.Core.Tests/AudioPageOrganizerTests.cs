@@ -251,4 +251,76 @@ public sealed class AudioPageOrganizerTests
         // Unconfirmed association when no ContainerId / PnpInstanceId match
         Assert.Equal("Unconfirmed", res.DisabledEndpoints[0].PhysicalDeviceAssociation);
     }
+
+    [Theory]
+    [InlineData(5)]
+    [InlineData(20)]
+    [InlineData(40)]
+    [InlineData(100)]
+    public void Organize_LargeScaleAnonymizedScenarios_CountsAndSeparatesStatesAccurately(int endpointCount)
+    {
+        var states = new[] { "Active", "Disabled", "Unplugged", "NotPresent", "Unknown" };
+        var dirs = new[] { "Render", "Capture" };
+        var forms = new[] { "Speakers", "Headphones", "DigitalAudioDisplayDevice", "Microphone", "LineLevel" };
+        var buses = new[] { @"HDAUDIO\FUNC_01&DEV_01", @"USB\VID_0000&PID_0001\0", @"DISPLAY\MON001\0", @"BTHENUM\{0000110B}\0" };
+
+        var endpoints = ImmutableArray.CreateBuilder<AudioEndpointInfo>(endpointCount);
+        for (int i = 0; i < endpointCount; i++)
+        {
+            var dir = dirs[i % dirs.Length];
+            var st = states[i % states.Length];
+            endpoints.Add(new AudioEndpointInfo
+            {
+                EndpointId = $"{{0.0.{(dir == "Render" ? 0 : 1)}.00000000}}.{{00000000-0000-0000-0000-{i:000000000000}}}",
+                FriendlyName = $"Anonymized Audio Endpoint #{i:000}",
+                Direction = dir,
+                EndpointState = st,
+                IsDefaultPlayback = i == 0,
+                IsDefaultRecording = i == 1,
+                SampleRateHz = st == "Active" ? 48000 : null,
+                BitsPerSample = st == "Active" ? 24 : null,
+                Channels = st == "Active" ? 2 : null,
+                FormFactor = forms[i % forms.Length],
+                PnpInstanceId = buses[i % buses.Length],
+                ContainerId = $"{{10000000-0000-0000-0000-{(i / 2):000000000000}}}"
+            });
+        }
+
+        var controllers = ImmutableArray.CreateBuilder<AudioDeviceInfo>(5);
+        for (int c = 0; c < 5; c++)
+        {
+            controllers.Add(new AudioDeviceInfo
+            {
+                Name = $"Anonymized Audio Controller #{c + 1}",
+                PnpInstanceId = $@"PCI\VEN_1002&DEV_AB0{c}\0",
+                DriverVersion = $"1.0.0.{c}"
+            });
+        }
+
+        var sw = System.Diagnostics.Stopwatch.StartNew();
+        var res = AudioPageOrganizer.Organize(new AudioSnapshotDto
+        {
+            Endpoints = endpoints.ToImmutable(),
+            ControllersAndDevices = controllers.ToImmutable()
+        });
+        sw.Stop();
+
+        Assert.Equal(endpointCount, res.Statistics.TotalEndpoints);
+        Assert.Equal(5, res.Statistics.ControllerCount);
+        Assert.Equal((endpointCount + 1) / 2, res.Statistics.ConfirmedPhysicalDeviceCount);
+        int sumBuckets = res.ActivePlayback.Length + res.ActiveRecording.Length +
+                         res.DisabledEndpoints.Length + res.DisconnectedEndpoints.Length +
+                         res.UnknownEndpoints.Length;
+        Assert.Equal(endpointCount, sumBuckets);
+        Assert.True(sw.ElapsedMilliseconds < 500, $"Organizing {endpointCount} endpoints took {sw.ElapsedMilliseconds}ms");
+    }
+
+    [Fact]
+    public void ClassifyEndpointIcon_IsInvariantAcrossEndpointStates()
+    {
+        var active = AudioPageOrganizer.ClassifyEndpointIconKind("Speakers (Onboard)", "Render", formFactor: "Speakers");
+        var disabled = AudioPageOrganizer.ClassifyEndpointIconKind("Speakers (Onboard)", "Render", formFactor: "Speakers");
+        Assert.Equal(AudioIconKind.Speakers, active);
+        Assert.Equal(active, disabled);
+    }
 }
