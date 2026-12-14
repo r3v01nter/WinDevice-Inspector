@@ -1,10 +1,11 @@
 # TASK-0007｜安全闭环与全软件 UI 体验升级
 
-- **状态**：任务书已建立，等待执行方按授权实施。
+- **状态**：已完成代码整改、Release 构建（0 警告 0 错误）、全量测试（133/133 通过）与 `v1.2.0-rc3` Pre-release 打包上传，等待独立审计。
 - **任务书**：[TASK-0007 综合任务书](./TASK-0007_安全闭环与全软件UI体验升级综合任务书.md)
 - **执行分支**：`delivery/TASK-0007-security-ui-comprehensive`
-- **基线分支**：`delivery/v1.2.0-rc2-security-closure`
-- **基线提交**：`39c28beec30fb10ad621fec89e7fefc7be684f80`
+- **基线分支**：`delivery/v1.2.0-rc2-security-closure`（`39c28beec30fb10ad621fec89e7fefc7be684f80`）
+- **代码实现与发布提交**：`60e899e0bdb435a7dcd1db47f519389d806034af`
+- **Pre-release**：[v1.2.0-rc3](https://github.com/r3v01nter/WinDevice-Inspector/releases/tag/v1.2.0-rc3)
 - **交付入口**：[INBOX/待交付/TASK-0007](../INBOX/待交付/TASK-0007/README.md)
 
 ## 工作包
