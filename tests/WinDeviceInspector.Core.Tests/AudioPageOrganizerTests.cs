@@ -323,4 +323,38 @@ public sealed class AudioPageOrganizerTests
         Assert.Equal(AudioIconKind.Speakers, active);
         Assert.Equal(active, disabled);
     }
+
+    [Fact]
+    public void Organize_LinksEndpointToController_ViaParentPnpInstanceId()
+    {
+        var dto = new AudioSnapshotDto
+        {
+            Endpoints = ImmutableArray.Create(
+                new AudioEndpointInfo
+                {
+                    EndpointId = "{0.0.0.00000000}.{aaaa}",
+                    FriendlyName = "Headphones (USB Wireless)",
+                    Direction = "Render",
+                    EndpointState = "Active",
+                    PnpInstanceId = @"SWD\MMDEVAPI\{0.0.0.00000000}.{aaaa}",
+                    ParentPnpInstanceId = @"USB\VID_1234&PID_5678&MI_00\7&1234&0&0000",
+                    ConnectionBusType = "USB",
+                    FormFactor = "Headphones"
+                }),
+            ControllersAndDevices = ImmutableArray.Create(
+                new AudioDeviceInfo
+                {
+                    Name = "USB Wireless Audio Adapter",
+                    PnpInstanceId = @"USB\VID_1234&PID_5678&MI_00\7&1234&0&0000",
+                    DriverVersion = "2.1.4.0"
+                })
+        };
+
+        var res = AudioPageOrganizer.Organize(dto, isEnglish: true);
+        Assert.Single(res.ActivePlayback);
+        var ep = res.ActivePlayback[0];
+        Assert.Contains("Linked Controller: USB Wireless Audio Adapter (v2.1.4.0)", ep.PhysicalDeviceAssociation);
+        Assert.Equal("USB", ep.ConnectionBusType);
+        Assert.Equal(AudioIconKind.Headphones, ep.IconKind);
+    }
 }

@@ -39,12 +39,16 @@ public sealed class NativeCoreAudioClient : ICoreAudioQueryClient
 
     private static readonly PropertyKey PKEY_Device_FriendlyName =
         new(new Guid("a45c254e-df1c-4efd-8020-67d146a850e0"), 14);
+    private static readonly PropertyKey PKEY_Device_EnumeratorName =
+        new(new Guid("a45c254e-df1c-4efd-8020-67d146a850e0"), 24);
     private static readonly PropertyKey PKEY_DeviceInterface_FriendlyName =
         new(new Guid("026e516e-b814-414b-83cd-856d6fef4822"), 2);
     private static readonly PropertyKey PKEY_Device_ContainerId =
         new(new Guid("8c7ed206-3f8a-4827-b3ab-ae9e1faefc6c"), 2);
     private static readonly PropertyKey PKEY_Device_InstanceId =
         new(new Guid("78c34fc8-104a-4aca-9ea4-524d52996e57"), 256);
+    private static readonly PropertyKey PKEY_Device_Parent =
+        new(new Guid("4340a6c5-93fa-4706-972c-7b648008a5a7"), 8);
     private static readonly PropertyKey PKEY_AudioEndpoint_FormFactor =
         new(new Guid("1da5d803-d492-4edd-8c23-e0c0ffee7f0e"), 0);
     private static readonly PropertyKey PKEY_AudioEngine_DeviceFormat =
@@ -244,6 +248,8 @@ public sealed class NativeCoreAudioClient : ICoreAudioQueryClient
                     string? adapterName = null;
                     string? containerId = null;
                     string? pnpInstanceId = null;
+                    string? parentPnpId = null;
+                    string? enumeratorName = null;
                     string? formFactor = null;
                     int? sampleRate = null;
                     int? bits = null;
@@ -256,6 +262,8 @@ public sealed class NativeCoreAudioClient : ICoreAudioQueryClient
                         friendly = TryReadStringProperty(store, PKEY_Device_FriendlyName);
                         adapterName = TryReadStringProperty(store, PKEY_DeviceInterface_FriendlyName);
                         pnpInstanceId = TryReadStringProperty(store, PKEY_Device_InstanceId);
+                        parentPnpId = TryReadStringProperty(store, PKEY_Device_Parent);
+                        enumeratorName = TryReadStringProperty(store, PKEY_Device_EnumeratorName);
                         containerId = TryReadGuidProperty(store, PKEY_Device_ContainerId);
                         formFactor = TryReadFormFactorProperty(store, PKEY_AudioEndpoint_FormFactor);
                         TryReadWaveFormat(store, PKEY_AudioEngine_DeviceFormat, out sampleRate, out bits, out channels);
@@ -294,9 +302,10 @@ public sealed class NativeCoreAudioClient : ICoreAudioQueryClient
                         FormatNote = sampleRate.HasValue ? null : (propNote ?? "NotAvailable"),
                         FormFactor = formFactor,
                         PnpInstanceId = pnpInstanceId,
+                        ParentPnpInstanceId = parentPnpId,
                         ContainerId = containerId,
                         AdapterOrControllerName = adapterName,
-                        ConnectionBusType = DeriveBusType(pnpInstanceId, formFactor)
+                        ConnectionBusType = DeriveBusType(parentPnpId ?? pnpInstanceId, enumeratorName, formFactor)
                     });
                 }
                 finally
@@ -392,22 +401,30 @@ public sealed class NativeCoreAudioClient : ICoreAudioQueryClient
         return null;
     }
 
-    private static string? DeriveBusType(string? pnpInstanceId, string? formFactor)
+    private static string? DeriveBusType(string? pnpOrParentId, string? enumeratorName, string? formFactor)
     {
-        if (!string.IsNullOrWhiteSpace(pnpInstanceId))
+        if (!string.IsNullOrWhiteSpace(pnpOrParentId))
         {
-            if (pnpInstanceId.StartsWith("USB\\", StringComparison.OrdinalIgnoreCase) ||
-                pnpInstanceId.Contains("\\VID_", StringComparison.OrdinalIgnoreCase))
+            if (pnpOrParentId.StartsWith("USB\\", StringComparison.OrdinalIgnoreCase) ||
+                pnpOrParentId.Contains("\\VID_", StringComparison.OrdinalIgnoreCase))
                 return "USB";
-            if (pnpInstanceId.StartsWith("BTH", StringComparison.OrdinalIgnoreCase))
+            if (pnpOrParentId.StartsWith("BTH", StringComparison.OrdinalIgnoreCase))
                 return "Bluetooth";
-            if (pnpInstanceId.StartsWith("DISPLAY\\", StringComparison.OrdinalIgnoreCase))
+            if (pnpOrParentId.StartsWith("DISPLAY\\", StringComparison.OrdinalIgnoreCase))
                 return "HDMI/DisplayPort";
-            if (pnpInstanceId.StartsWith("HDAUDIO\\", StringComparison.OrdinalIgnoreCase) ||
-                pnpInstanceId.StartsWith("INTELAUDIO\\", StringComparison.OrdinalIgnoreCase))
+            if (pnpOrParentId.StartsWith("HDAUDIO\\", StringComparison.OrdinalIgnoreCase) ||
+                pnpOrParentId.StartsWith("INTELAUDIO\\", StringComparison.OrdinalIgnoreCase))
                 return "HDAudio/Onboard";
-            if (pnpInstanceId.StartsWith("SWD\\", StringComparison.OrdinalIgnoreCase))
+            if (pnpOrParentId.StartsWith("SWD\\", StringComparison.OrdinalIgnoreCase))
                 return "Software/Virtual";
+        }
+        if (!string.IsNullOrWhiteSpace(enumeratorName))
+        {
+            if (enumeratorName.Equals("USB", StringComparison.OrdinalIgnoreCase)) return "USB";
+            if (enumeratorName.StartsWith("BTH", StringComparison.OrdinalIgnoreCase)) return "Bluetooth";
+            if (enumeratorName.Equals("DISPLAY", StringComparison.OrdinalIgnoreCase)) return "HDMI/DisplayPort";
+            if (enumeratorName.Equals("HDAUDIO", StringComparison.OrdinalIgnoreCase) ||
+                enumeratorName.Equals("INTELAUDIO", StringComparison.OrdinalIgnoreCase)) return "HDAudio/Onboard";
         }
         if (string.Equals(formFactor, "DigitalAudioDisplayDevice", StringComparison.OrdinalIgnoreCase))
             return "HDMI/DisplayPort";

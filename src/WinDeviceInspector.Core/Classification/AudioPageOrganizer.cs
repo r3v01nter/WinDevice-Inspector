@@ -162,7 +162,7 @@ public static class AudioPageOrganizer
                 dir,
                 ep.EndpointId,
                 ep.FormFactor,
-                ep.PnpInstanceId,
+                ep.ParentPnpInstanceId ?? ep.PnpInstanceId,
                 ep.ConnectionBusType);
 
             string badge = (isDefault, isDefaultComm, isPlay, isRec) switch
@@ -194,7 +194,7 @@ public static class AudioPageOrganizer
                 IconClassificationReason = cls.Reason,
                 IconClassificationConfidence = cls.Confidence,
                 FormFactor = ep.FormFactor,
-                PnpInstanceId = ep.PnpInstanceId,
+                PnpInstanceId = ep.ParentPnpInstanceId ?? ep.PnpInstanceId,
                 ContainerId = ep.ContainerId,
                 AdapterOrControllerName = ep.AdapterOrControllerName,
                 ConnectionBusType = ep.ConnectionBusType,
@@ -368,13 +368,19 @@ public static class AudioPageOrganizer
         ImmutableArray<AudioDeviceInfo> controllers,
         Func<string, string, string> t)
     {
-        if (!string.IsNullOrWhiteSpace(ep.PnpInstanceId) && !controllers.IsEmpty)
+        var candidateId = !string.IsNullOrWhiteSpace(ep.ParentPnpInstanceId) ? ep.ParentPnpInstanceId : ep.PnpInstanceId;
+        if (!string.IsNullOrWhiteSpace(candidateId) && !controllers.IsEmpty)
         {
             var pnpMatch = controllers.FirstOrDefault(c =>
                 !string.IsNullOrWhiteSpace(c.PnpInstanceId) &&
-                string.Equals(c.PnpInstanceId, ep.PnpInstanceId, StringComparison.OrdinalIgnoreCase));
+                (string.Equals(c.PnpInstanceId, candidateId, StringComparison.OrdinalIgnoreCase) ||
+                 candidateId.StartsWith(c.PnpInstanceId + "\\", StringComparison.OrdinalIgnoreCase) ||
+                 c.PnpInstanceId.StartsWith(candidateId + "\\", StringComparison.OrdinalIgnoreCase)));
             if (pnpMatch is not null)
-                return t($"已关联控制器：{pnpMatch.Name ?? pnpMatch.PnpInstanceId}", $"Linked Controller: {pnpMatch.Name ?? pnpMatch.PnpInstanceId}");
+            {
+                var drv = string.IsNullOrWhiteSpace(pnpMatch.DriverVersion) ? "" : $" (v{pnpMatch.DriverVersion})";
+                return t($"已关联控制器：{pnpMatch.Name ?? pnpMatch.PnpInstanceId}{drv}", $"Linked Controller: {pnpMatch.Name ?? pnpMatch.PnpInstanceId}{drv}");
+            }
         }
         if (!string.IsNullOrWhiteSpace(ep.ContainerId))
             return t($"物理容器：{ep.ContainerId}", $"Physical Container: {ep.ContainerId}");

@@ -2157,7 +2157,7 @@
                                             </Grid.ColumnDefinitions>
                                             <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,6,0">
                                                 <TextBlock Text="{Binding KindBadge}" FontSize="10.5" Foreground="{DynamicResource SecondaryTextBrush}" VerticalAlignment="Center" Margin="0,0,6,0"/>
-                                                <Border Background="{DynamicResource ChipSurfaceBrush}" Padding="5,1"
+                                                <Border Background="{DynamicResource AppCanvasBrush}" BorderBrush="{DynamicResource AccentBrush}" BorderThickness="1" Padding="5,1"
                                                         Visibility="{Binding HasDefaultBadge, Converter={StaticResource BoolToVis}}">
                                                     <TextBlock Text="{Binding DefaultBadge}" FontSize="10" FontWeight="SemiBold" Foreground="{DynamicResource AccentBrush}"/>
                                                 </Border>
@@ -2276,24 +2276,44 @@
                                 <Border Background="{DynamicResource CardSubtleBrush}" BorderBrush="{DynamicResource HairlineBorderBrush}" BorderThickness="1" Padding="8,6" Margin="0,0,0,10">
                                     <StackPanel>
                                         <WrapPanel Orientation="Horizontal" VerticalAlignment="Center">
-                                            <TextBox Width="210" Margin="0,0,8,4" Padding="6,3"
-                                                     Text="{Binding AudioSearchQuery, UpdateSourceTrigger=PropertyChanged}"
-                                                     ToolTip="按设备名称、EndpointId、驱动或总线类型筛选（仅基于当前快照）"/>
-                                            <ComboBox Width="110" Margin="0,0,8,4" SelectedValuePath="Tag" SelectedValue="{Binding AudioDirectionFilter, Mode=TwoWay}">
-                                                <ComboBoxItem Content="全部方向" Tag="All"/>
-                                                <ComboBoxItem Content="播放 (Render)" Tag="Render"/>
-                                                <ComboBoxItem Content="录音 (Capture)" Tag="Capture"/>
-                                                <ComboBoxItem Content="控制器" Tag="Controller"/>
+                                            <TextBlock Text="{Binding Ui.AudioSearchLabel}" FontSize="11.5" Foreground="{DynamicResource SecondaryTextBrush}" VerticalAlignment="Center" Margin="0,0,6,4"/>
+                                            <Grid Width="210" Margin="0,0,8,4">
+                                                <TextBox x:Name="AudioSearchTextBox" Padding="6,3"
+                                                         Text="{Binding AudioSearchQuery, UpdateSourceTrigger=PropertyChanged}"
+                                                         ToolTip="{Binding Ui.AudioSearchPlaceholder}"/>
+                                                <TextBlock Text="{Binding Ui.AudioSearchPlaceholder}"
+                                                           IsHitTestVisible="False"
+                                                           Foreground="{DynamicResource SecondaryTextBrush}"
+                                                           Opacity="0.65"
+                                                           Margin="8,0,6,0"
+                                                           VerticalAlignment="Center">
+                                                    <TextBlock.Style>
+                                                        <Style TargetType="TextBlock">
+                                                            <Setter Property="Visibility" Value="Collapsed"/>
+                                                            <Style.Triggers>
+                                                                <DataTrigger Binding="{Binding Text, ElementName=AudioSearchTextBox}" Value="">
+                                                                    <Setter Property="Visibility" Value="Visible"/>
+                                                                </DataTrigger>
+                                                            </Style.Triggers>
+                                                        </Style>
+                                                    </TextBlock.Style>
+                                                </TextBlock>
+                                            </Grid>
+                                            <ComboBox Width="120" Margin="0,0,8,4" SelectedValuePath="Tag" SelectedValue="{Binding AudioDirectionFilter, Mode=TwoWay}">
+                                                <ComboBoxItem Content="{Binding Ui.AudioDirAll}" Tag="All"/>
+                                                <ComboBoxItem Content="{Binding Ui.AudioDirPlay}" Tag="Render"/>
+                                                <ComboBoxItem Content="{Binding Ui.AudioDirRec}" Tag="Capture"/>
+                                                <ComboBoxItem Content="{Binding Ui.AudioDirCtrl}" Tag="Controller"/>
                                             </ComboBox>
                                             <ComboBox Width="115" Margin="0,0,8,4" SelectedValuePath="Tag" SelectedValue="{Binding AudioStateFilter, Mode=TwoWay}">
-                                                <ComboBoxItem Content="全部状态" Tag="All"/>
+                                                <ComboBoxItem Content="{Binding Ui.AudioStateAll}" Tag="All"/>
                                                 <ComboBoxItem Content="Active" Tag="Active"/>
                                                 <ComboBoxItem Content="Disabled" Tag="Disabled"/>
                                                 <ComboBoxItem Content="Disconnected" Tag="Disconnected"/>
                                                 <ComboBoxItem Content="Unknown" Tag="Unknown"/>
                                             </ComboBox>
                                             <ComboBox Width="125" Margin="0,0,8,4" SelectedValuePath="Tag" SelectedValue="{Binding AudioCategoryFilter, Mode=TwoWay}">
-                                                <ComboBoxItem Content="全部类别" Tag="All"/>
+                                                <ComboBoxItem Content="{Binding Ui.AudioCatAll}" Tag="All"/>
                                                 <ComboBoxItem Content="Speakers" Tag="Speakers"/>
                                                 <ComboBoxItem Content="Headphones" Tag="Headphones"/>
                                                 <ComboBoxItem Content="DisplayAudio" Tag="DisplayAudio"/>
@@ -2302,7 +2322,7 @@
                                                 <ComboBoxItem Content="Microphone" Tag="Microphone"/>
                                                 <ComboBoxItem Content="LineIn" Tag="LineIn"/>
                                             </ComboBox>
-                                            <Button Content="清除筛选" Style="{StaticResource ClassicActionButtonStyle}" Padding="10,3" Margin="0,0,8,4" Click="OnClearAudioFiltersClick"/>
+                                            <Button Content="{Binding Ui.AudioClearFilterBtn}" Style="{StaticResource ClassicActionButtonStyle}" Padding="10,3" Margin="0,0,8,4" Click="OnClearAudioFiltersClick"/>
                                             <TextBlock Text="{Binding AudioFilterStatusText}" FontSize="11.5" Foreground="{DynamicResource SecondaryTextBrush}" VerticalAlignment="Center" Margin="0,0,0,4"/>
                                         </WrapPanel>
                                         <TextBlock Text="{Binding AudioStatisticsText}" FontSize="11" Foreground="{DynamicResource SecondaryTextBrush}" TextWrapping="Wrap" Margin="0,2,0,0"/>
@@ -2405,10 +2425,10 @@
                                 Padding="12,8">
                             <StackPanel DataContext="{Binding SelectedAudioDeviceCard}">
                                 <WrapPanel Orientation="Horizontal" Margin="0,0,0,6">
-                                    <Button Content="复制名称" Style="{StaticResource ClassicActionButtonStyle}" Padding="8,2" Margin="0,0,6,0" Click="OnCopyAudioNameClick"/>
-                                    <Button Content="复制 EndpointId / 实例 ID" Style="{StaticResource ClassicActionButtonStyle}" Padding="8,2" Margin="0,0,6,0" Click="OnCopyAudioIdClick"/>
-                                    <Button Content="复制音频参数" Style="{StaticResource ClassicActionButtonStyle}" Padding="8,2" Margin="0,0,6,0" Click="OnCopyAudioFormatClick"/>
-                                    <Button Content="复制完整设备诊断" Style="{StaticResource ClassicActionButtonStyle}" Padding="8,2" Margin="0,0,6,0" Click="OnCopyAudioFullDiagnosticClick"/>
+                                    <Button Content="{Binding Data.Ui.AudioCopyNameBtn, Source={StaticResource VmProxy}}" Style="{StaticResource ClassicActionButtonStyle}" Padding="8,2" Margin="0,0,6,0" Click="OnCopyAudioNameClick"/>
+                                    <Button Content="{Binding Data.Ui.AudioCopyIdBtn, Source={StaticResource VmProxy}}" Style="{StaticResource ClassicActionButtonStyle}" Padding="8,2" Margin="0,0,6,0" Click="OnCopyAudioIdClick"/>
+                                    <Button Content="{Binding Data.Ui.AudioCopyFormatBtn, Source={StaticResource VmProxy}}" Style="{StaticResource ClassicActionButtonStyle}" Padding="8,2" Margin="0,0,6,0" Click="OnCopyAudioFormatClick"/>
+                                    <Button Content="{Binding Data.Ui.AudioCopyFullBtn, Source={StaticResource VmProxy}}" Style="{StaticResource ClassicActionButtonStyle}" Padding="8,2" Margin="0,0,6,0" Click="OnCopyAudioFullDiagnosticClick"/>
                                 </WrapPanel>
                                 <Grid>
                                     <Grid.ColumnDefinitions>
@@ -2431,9 +2451,9 @@
                                     <TextBox Grid.Row="1" Grid.Column="1" Style="{StaticResource SelectableValueTextStyle}" Text="{Binding Subtitle, Mode=OneWay}" Margin="0,2"/>
                                     <TextBlock Grid.Row="2" Grid.Column="0" Text="{Binding Data.Ui.AudioSelEndpointIdLabel, Source={StaticResource VmProxy}}" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,2"/>
                                     <TextBox Grid.Row="2" Grid.Column="1" Style="{StaticResource SelectableValueTextStyle}" Text="{Binding DeviceId, Mode=OneWay}" Margin="0,2"/>
-                                    <TextBlock Grid.Row="3" Grid.Column="0" Text="总线 / 形态" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,2"/>
+                                    <TextBlock Grid.Row="3" Grid.Column="0" Text="{Binding Data.Ui.AudioSelBusLabel, Source={StaticResource VmProxy}}" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,2"/>
                                     <TextBox Grid.Row="3" Grid.Column="1" Style="{StaticResource SelectableValueTextStyle}" Text="{Binding ConnectionBusType, Mode=OneWay}" Margin="0,2"/>
-                                    <TextBlock Grid.Row="4" Grid.Column="0" Text="物理关联" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,2"/>
+                                    <TextBlock Grid.Row="4" Grid.Column="0" Text="{Binding Data.Ui.AudioSelAssocLabel, Source={StaticResource VmProxy}}" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,2"/>
                                     <TextBox Grid.Row="4" Grid.Column="1" Style="{StaticResource SelectableValueTextStyle}" Text="{Binding PhysicalAssociation, Mode=OneWay}" Margin="0,2"/>
 
                                     <TextBlock Grid.Row="0" Grid.Column="3" Text="{Binding Data.Ui.AudioSelDefaultLabel, Source={StaticResource VmProxy}}" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,2"/>
@@ -2442,9 +2462,9 @@
                                     <TextBox Grid.Row="1" Grid.Column="4" Style="{StaticResource SelectableValueTextStyle}" Text="{Binding FormatText, Mode=OneWay}" Margin="0,2"/>
                                     <TextBlock Grid.Row="2" Grid.Column="3" Text="{Binding Data.Ui.AudioSelSourceLabel, Source={StaticResource VmProxy}}" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,2"/>
                                     <TextBox Grid.Row="2" Grid.Column="4" Style="{StaticResource SelectableValueTextStyle}" Text="{Binding ManufacturerOrDriver, Mode=OneWay}" Margin="0,2"/>
-                                    <TextBlock Grid.Row="3" Grid.Column="3" Text="FormFactor" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,2"/>
+                                    <TextBlock Grid.Row="3" Grid.Column="3" Text="FormFactor:" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,2"/>
                                     <TextBox Grid.Row="3" Grid.Column="4" Style="{StaticResource SelectableValueTextStyle}" Text="{Binding FormFactor, Mode=OneWay}" Margin="0,2"/>
-                                    <TextBlock Grid.Row="4" Grid.Column="3" Text="图标分类依据" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,2"/>
+                                    <TextBlock Grid.Row="4" Grid.Column="3" Text="{Binding Data.Ui.AudioSelIconReasonLabel, Source={StaticResource VmProxy}}" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,2"/>
                                     <TextBox Grid.Row="4" Grid.Column="4" Style="{StaticResource SelectableValueTextStyle}" Text="{Binding IconClassificationReason, Mode=OneWay}" Margin="0,2"/>
                                 </Grid>
                             </StackPanel>

@@ -175,6 +175,7 @@ public sealed record AudioEndpointInfo
     public string? FormatNote { get; init; }
     public string? FormFactor { get; init; }
     public string? PnpInstanceId { get; init; }
+    public string? ParentPnpInstanceId { get; init; }
     public string? ContainerId { get; init; }
     public string? AdapterOrControllerName { get; init; }
     public string? ConnectionBusType { get; init; }
