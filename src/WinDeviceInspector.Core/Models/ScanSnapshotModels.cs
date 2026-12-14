@@ -71,6 +71,10 @@ public sealed record MemoryDimmInfo
     public uint? ConfiguredClockSpeedMhz { get; init; }
     public uint? SpeedMhz { get; init; }
     public string? MemoryTypeLabel { get; init; }
+    public uint? ConfiguredVoltageMv { get; init; }
+    public uint? MinVoltageMv { get; init; }
+    public uint? MaxVoltageMv { get; init; }
+    public string? FormFactorLabel { get; init; }
 }
 
 public sealed record BasicSystemSnapshotDto

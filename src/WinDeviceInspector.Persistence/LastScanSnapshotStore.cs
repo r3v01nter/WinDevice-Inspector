@@ -73,47 +73,7 @@ public static class LastScanSnapshotStore
     {
         try
         {
-            var modules = snapshot.ModuleResults.Select(m =>
-            {
-                string? typeName = m.ParsedData?.GetType().Name;
-                JsonElement? jsonEl = null;
-                if (typeName is not null && KnownDtoTypes.ContainsKey(typeName))
-                    jsonEl = JsonSerializer.SerializeToElement(m.ParsedData!, m.ParsedData!.GetType(), JsonOpts);
-
-                return new PersistedModuleDto(
-                    m.ModuleId,
-                    m.ChapterNumber,
-                    m.DisplayNameZh,
-                    m.DisplayNameEn,
-                    m.Status,
-                    m.NotRunReason,
-                    m.StartedAtUtc,
-                    m.EndedAtUtc,
-                    m.Privilege,
-                    m.DataSource,
-                    m.Notes,
-                    m.Errors,
-                    typeName,
-                    jsonEl);
-            }).ToImmutableArray();
-
-            var dto = new PersistedSnapshotDto(
-                snapshot.ScanId,
-                snapshot.ScanMode,
-                snapshot.ComputerName,
-                snapshot.SoftwareVersion,
-                snapshot.StartedAtLocal,
-                snapshot.EndedAtLocal,
-                snapshot.TimeZoneId,
-                snapshot.UtcOffset,
-                snapshot.StartedAtUtc,
-                snapshot.EndedAtUtc,
-                snapshot.Privilege,
-                snapshot.ElevationSummary,
-                snapshot.PortableRoot,
-                modules);
-
-            var bytes = new UTF8Encoding(encoderShouldEmitUTF8Identifier: false).GetBytes(JsonSerializer.Serialize(dto, JsonOpts));
+            var bytes = SerializeSnapshotBytes(snapshot);
             return LocalScanHistoryStore.TryWriteAllBytesAtomicallyInsideRoot(
                 paths.PortableRoot, RelativeSnapshotPath, RelativeTempPath, bytes, out failureReason);
         }
@@ -124,13 +84,109 @@ public static class LastScanSnapshotStore
         }
     }
 
+    public static bool TrySaveCompanionForReport(PortablePathInfo paths, string reportFileName, DiagnosticScanSnapshot snapshot, out string? failureReason)
+    {
+        try
+        {
+            var safeName = Path.GetFileName(reportFileName);
+            var relPath = $".wdi_history\\snapshots\\{safeName}.snapshot.json";
+            var relTmp = $".wdi_history\\snapshots\\.tmp_{Guid.NewGuid():N}.json";
+            var bytes = SerializeSnapshotBytes(snapshot);
+            return LocalScanHistoryStore.TryWriteAllBytesAtomicallyInsideRoot(
+                paths.PortableRoot, relPath, relTmp, bytes, out failureReason);
+        }
+        catch (Exception ex)
+        {
+            failureReason = ex.Message;
+            return false;
+        }
+    }
+
+    public static DiagnosticScanSnapshot? TryLoadCompanionForTxtReport(PortablePathInfo paths, string txtFilePath)
+    {
+        try
+        {
+            if (string.IsNullOrWhiteSpace(txtFilePath)) return null;
+            var adjacentPath = txtFilePath + ".snapshot.json";
+            if (File.Exists(adjacentPath))
+                return DeserializeSnapshotBytes(File.ReadAllBytes(adjacentPath));
+
+            var fileName = Path.GetFileName(txtFilePath);
+            var relPath = $".wdi_history\\snapshots\\{fileName}.snapshot.json";
+            if (LocalScanHistoryStore.TryReadAllBytesInsideRoot(paths.PortableRoot, relPath, out var bytes, out _))
+                return DeserializeSnapshotBytes(bytes);
+
+            return null;
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+    private static byte[] SerializeSnapshotBytes(DiagnosticScanSnapshot snapshot)
+    {
+        var modules = snapshot.ModuleResults.Select(m =>
+        {
+            string? typeName = m.ParsedData?.GetType().Name;
+            JsonElement? jsonEl = null;
+            if (typeName is not null && KnownDtoTypes.ContainsKey(typeName))
+                jsonEl = JsonSerializer.SerializeToElement(m.ParsedData!, m.ParsedData!.GetType(), JsonOpts);
+
+            return new PersistedModuleDto(
+                m.ModuleId,
+                m.ChapterNumber,
+                m.DisplayNameZh,
+                m.DisplayNameEn,
+                m.Status,
+                m.NotRunReason,
+                m.StartedAtUtc,
+                m.EndedAtUtc,
+                m.Privilege,
+                m.DataSource,
+                m.Notes,
+                m.Errors,
+                typeName,
+                jsonEl);
+        }).ToImmutableArray();
+
+        var dto = new PersistedSnapshotDto(
+            snapshot.ScanId,
+            snapshot.ScanMode,
+            snapshot.ComputerName,
+            snapshot.SoftwareVersion,
+            snapshot.StartedAtLocal,
+            snapshot.EndedAtLocal,
+            snapshot.TimeZoneId,
+            snapshot.UtcOffset,
+            snapshot.StartedAtUtc,
+            snapshot.EndedAtUtc,
+            snapshot.Privilege,
+            snapshot.ElevationSummary,
+            snapshot.PortableRoot,
+            modules);
+
+        return new UTF8Encoding(encoderShouldEmitUTF8Identifier: false).GetBytes(JsonSerializer.Serialize(dto, JsonOpts));
+    }
+
     public static DiagnosticScanSnapshot? TryLoad(PortablePathInfo paths)
     {
         try
         {
             if (!LocalScanHistoryStore.TryReadAllBytesInsideRoot(paths.PortableRoot, RelativeSnapshotPath, out var bytes, out _))
                 return null;
+            return DeserializeSnapshotBytes(bytes);
+        }
+        catch
+        {
+            return null;
+        }
+    }
 
+    private static DiagnosticScanSnapshot? DeserializeSnapshotBytes(byte[] bytes)
+    {
+        try
+        {
             var json = bytes.Length >= 3 && bytes[0] == 0xEF && bytes[1] == 0xBB && bytes[2] == 0xBF
                 ? Encoding.UTF8.GetString(bytes, 3, bytes.Length - 3)
                 : Encoding.UTF8.GetString(bytes);

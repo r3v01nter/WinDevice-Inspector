@@ -1,6 +1,7 @@
 using System.Collections.Immutable;
 using System.Runtime.InteropServices;
 using System.Text;
+using Microsoft.Win32;
 using WinDeviceInspector.Collectors.SystemInfo;
 using WinDeviceInspector.Core.Models;
 
@@ -133,6 +134,7 @@ public sealed class NativeDisplayClient : IDisplayQueryClient
         ImmutableArray<string>.Builder notes)
     {
         var list = ImmutableArray.CreateBuilder<MonitorDisplayInfo>();
+        var ccdByGdi = QueryCcdActiveDisplays();
         uint adapterIdx = 0;
         var adapter = new DISPLAY_DEVICEW { cb = Marshal.SizeOf<DISPLAY_DEVICEW>() };
 
@@ -155,13 +157,14 @@ public sealed class NativeDisplayClient : IDisplayQueryClient
             var monitor = new DISPLAY_DEVICEW { cb = Marshal.SizeOf<DISPLAY_DEVICEW>() };
             bool hasMonitor = EnumDisplayDevicesW(adapter.DeviceName, 0, ref monitor, 0);
 
-            var pnpId = hasMonitor ? ExtractMonitorPnpId(monitor.DeviceID) : null;
+            var matchedWmiKey = hasMonitor ? FindMatchingWmiInstanceKey(monitor.DeviceID, wmiByInstance.Keys, connByInstance.Keys) : null;
+            var pnpId = matchedWmiKey ?? (hasMonitor ? ExtractMonitorPnpId(monitor.DeviceID) : null);
             IReadOnlyDictionary<string, object?>? wmiRow = null;
             IReadOnlyDictionary<string, object?>? connRow = null;
-            if (!string.IsNullOrWhiteSpace(pnpId))
+            if (!string.IsNullOrWhiteSpace(matchedWmiKey))
             {
-                wmiByInstance.TryGetValue(pnpId, out wmiRow);
-                connByInstance.TryGetValue(pnpId, out connRow);
+                wmiByInstance.TryGetValue(matchedWmiKey, out wmiRow);
+                connByInstance.TryGetValue(matchedWmiKey, out connRow);
             }
 
             bool isVirtual = isMirror
@@ -185,6 +188,10 @@ public sealed class NativeDisplayClient : IDisplayQueryClient
                 linkTech = MapVideoOutputTechnology(Convert.ToInt64(techObj));
             }
 
+            var edidTiming = ParseRegistryEdidTiming(pnpId);
+            var supportedModes = QuerySupportedModesSummary(adapter.DeviceName);
+            ccdByGdi.TryGetValue(adapter.DeviceName, out var ccd);
+
             list.Add(new MonitorDisplayInfo
             {
                 DisplayDeviceName = adapter.DeviceName,
@@ -195,28 +202,183 @@ public sealed class NativeDisplayClient : IDisplayQueryClient
                 IsVirtualDisplay = isVirtual,
                 CurrentWidthPx = hasMode ? (int)devMode.dmPelsWidth : null,
                 CurrentHeightPx = hasMode ? (int)devMode.dmPelsHeight : null,
-                // Independent per-monitor logical DPI desktop resolution is not queried via EnumDisplaySettingsExW;
-                // leave null instead of duplicating physical dmPelsWidth/Height as a fake independent measurement.
-                DesktopEffectiveWidthPx = null,
-                DesktopEffectiveHeightPx = null,
+                DesktopEffectiveWidthPx = ccd?.DesktopW,
+                DesktopEffectiveHeightPx = ccd?.DesktopH,
+                ActiveSignalWidthPx = ccd?.ActiveSignalW,
+                ActiveSignalHeightPx = ccd?.ActiveSignalH,
+                ActiveSignalRefreshHz = ccd?.ActiveSignalHz,
                 RefreshRateHz = hasMode && devMode.dmDisplayFrequency > 0 ? (int)devMode.dmDisplayFrequency : null,
                 Orientation = hasMode ? MapOrientation(devMode.dmDisplayOrientation) : null,
                 ScalePercent = null, // Requires per-monitor DPI awareness context; explicitly left unavailable rather than guessed
                 VideoOutputTechnologyRaw = linkTech,
-                EdidAvailability = hasEdid ? "Available" : "NotAvailable",
+                EdidAvailability = hasEdid || edidTiming.EdidBytesLength > 0 ? "Available" : "NotAvailable",
                 EdidManufacturerId = mfrId,
                 EdidProductId = prodId,
                 EdidSerialNumber = serial,
                 EdidManufactureYear = mfgYear,
                 EdidManufactureWeek = mfgWeek,
+                EdidRawByteLength = edidTiming.EdidBytesLength,
                 ColorDepthBits = hasMode && devMode.dmBitsPerPel > 0 ? (int)devMode.dmBitsPerPel : null,
-                HdrStatus = "NotAvailable"
+                HdrStatus = ccd?.HdrStatus ?? "NotAvailable",
+                ConnectedGpuName = string.IsNullOrWhiteSpace(adapter.DeviceString) ? null : adapter.DeviceString.Trim(),
+                PhysicalWidthCm = edidTiming.WidthCm,
+                PhysicalHeightCm = edidTiming.HeightCm,
+                DiagonalInches = edidTiming.DiagonalInches,
+                BitsPerColorChannel = ccd?.BitsPerChannel ?? edidTiming.BitsPerChannel,
+                PixelClockKHz = edidTiming.PixelClockKHz,
+                HTotal = edidTiming.HTotal,
+                VTotal = edidTiming.VTotal,
+                HFrontPorch = edidTiming.HFrontPorch,
+                HSyncWidth = edidTiming.HSyncWidth,
+                HPolarity = edidTiming.HPolarity,
+                VFrontPorch = edidTiming.VFrontPorch,
+                VSyncWidth = edidTiming.VSyncWidth,
+                VPolarity = edidTiming.VPolarity,
+                ScanType = edidTiming.ScanType,
+                SupportedModesSummary = supportedModes
             });
 
             adapter = new DISPLAY_DEVICEW { cb = Marshal.SizeOf<DISPLAY_DEVICEW>() };
         }
 
         return list.ToImmutable();
+    }
+
+    private sealed record EdidTimingInfo(
+        int? EdidBytesLength,
+        int? WidthCm,
+        int? HeightCm,
+        double? DiagonalInches,
+        int? BitsPerChannel,
+        int? PixelClockKHz,
+        int? HTotal,
+        int? VTotal,
+        int? HFrontPorch,
+        int? HSyncWidth,
+        string? HPolarity,
+        int? VFrontPorch,
+        int? VSyncWidth,
+        string? VPolarity,
+        string? ScanType);
+
+    private static EdidTimingInfo ParseRegistryEdidTiming(string? pnpId)
+    {
+        if (string.IsNullOrWhiteSpace(pnpId))
+            return new EdidTimingInfo(null, null, null, null, null, null, null, null, null, null, null, null, null, null, null);
+        try
+        {
+            using var key = Registry.LocalMachine.OpenSubKey($@"SYSTEM\CurrentControlSet\Enum\{pnpId}\Device Parameters", false);
+            if (key?.GetValue("EDID") is not byte[] edid || edid.Length < 128)
+                return new EdidTimingInfo(null, null, null, null, null, null, null, null, null, null, null, null, null, null, null);
+
+            int? widthCm = edid[21] > 0 ? edid[21] : null;
+            int? heightCm = edid[22] > 0 ? edid[22] : null;
+            double? diag = (widthCm.HasValue && heightCm.HasValue)
+                ? Math.Round(Math.Sqrt(widthCm.Value * widthCm.Value + heightCm.Value * heightCm.Value) / 2.54, 1)
+                : null;
+
+            int? bpc = null;
+            if ((edid[20] & 0x80) != 0) // Digital input
+            {
+                bpc = ((edid[20] >> 4) & 0x07) switch
+                {
+                    1 => 6,
+                    2 => 8,
+                    3 => 10,
+                    4 => 12,
+                    5 => 14,
+                    6 => 16,
+                    _ => null
+                };
+            }
+
+            // First Detailed Timing Descriptor at offset 54
+            int rawClk = edid[54] | (edid[55] << 8);
+            if (rawClk == 0)
+                return new EdidTimingInfo(edid.Length, widthCm, heightCm, diag, bpc, null, null, null, null, null, null, null, null, null, null);
+
+            int pixelClockKHz = rawClk * 10;
+            int hActive = edid[56] | ((edid[58] & 0xF0) << 4);
+            int hBlank = edid[57] | ((edid[58] & 0x0F) << 8);
+            int vActive = edid[59] | ((edid[61] & 0xF0) << 4);
+            int vBlank = edid[60] | ((edid[61] & 0x0F) << 8);
+            int hFront = edid[62] | ((edid[65] & 0xC0) << 2);
+            int hSync = edid[63] | ((edid[65] & 0x30) << 4);
+            int vFront = ((edid[64] >> 4) & 0x0F) | ((edid[65] & 0x0C) << 2);
+            int vSync = (edid[64] & 0x0F) | ((edid[65] & 0x03) << 4);
+
+            byte flags = edid[71];
+            string scanType = (flags & 0x80) != 0 ? "隔行扫描 (Interlaced)" : "逐行扫描 (Progressive)";
+            string hPol = (flags & 0x02) != 0 ? "正 (+)" : "负 (-)";
+            string vPol = (flags & 0x04) != 0 ? "正 (+)" : "负 (-)";
+
+            return new EdidTimingInfo(
+                edid.Length, widthCm, heightCm, diag, bpc,
+                pixelClockKHz,
+                hActive + hBlank,
+                vActive + vBlank,
+                hFront, hSync, hPol,
+                vFront, vSync, vPol,
+                scanType);
+        }
+        catch
+        {
+            return new EdidTimingInfo(null, null, null, null, null, null, null, null, null, null, null, null, null, null, null);
+        }
+    }
+
+    private static string? QuerySupportedModesSummary(string deviceName)
+    {
+        try
+        {
+            var resMaxHz = new Dictionary<(int W, int H), int>();
+            int modeIdx = 0;
+            var dm = new DEVMODEW { dmSize = (ushort)Marshal.SizeOf<DEVMODEW>() };
+            while (EnumDisplaySettingsExW(deviceName, modeIdx++, ref dm, 0) && modeIdx < 512)
+            {
+                if (dm.dmPelsWidth > 0 && dm.dmPelsHeight > 0 && dm.dmDisplayFrequency > 0)
+                {
+                    var key = ((int)dm.dmPelsWidth, (int)dm.dmPelsHeight);
+                    if (!resMaxHz.TryGetValue(key, out var cur) || dm.dmDisplayFrequency > cur)
+                        resMaxHz[key] = (int)dm.dmDisplayFrequency;
+                }
+                dm = new DEVMODEW { dmSize = (ushort)Marshal.SizeOf<DEVMODEW>() };
+            }
+            if (resMaxHz.Count == 0) return null;
+            return string.Join(" · ", resMaxHz
+                .OrderByDescending(kv => (long)kv.Key.W * kv.Key.H)
+                .ThenByDescending(kv => kv.Value)
+                .Take(8)
+                .Select(kv => $"{kv.Key.W}×{kv.Key.H}@{kv.Value}Hz"));
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+    private static string? FindMatchingWmiInstanceKey(
+        string? monitorDeviceId,
+        IEnumerable<string> wmiKeys,
+        IEnumerable<string> connKeys)
+    {
+        if (string.IsNullOrWhiteSpace(monitorDeviceId)) return null;
+        var parts = monitorDeviceId.Split('\\', StringSplitOptions.RemoveEmptyEntries);
+        if (parts.Length < 2) return null;
+        var hwId = parts[1];
+        var needle = $"\\{hwId}\\";
+
+        foreach (var k in wmiKeys)
+        {
+            if (k.Contains(needle, StringComparison.OrdinalIgnoreCase))
+                return k;
+        }
+        foreach (var k in connKeys)
+        {
+            if (k.Contains(needle, StringComparison.OrdinalIgnoreCase))
+                return k;
+        }
+        return null;
     }
 
     private static string? NormalizeWmiInstance(string? raw)
@@ -345,4 +507,211 @@ public sealed class NativeDisplayClient : IDisplayQueryClient
 
     [DllImport("user32.dll", CharSet = CharSet.Unicode)]
     private static extern bool EnumDisplaySettingsExW(string lpszDeviceName, int iModeNum, ref DEVMODEW lpDevMode, uint dwFlags);
+
+    private sealed record CcdDisplayInfo(
+        int? DesktopW,
+        int? DesktopH,
+        int? ActiveSignalW,
+        int? ActiveSignalH,
+        double? ActiveSignalHz,
+        string HdrStatus,
+        int? BitsPerChannel);
+
+    private static Dictionary<string, CcdDisplayInfo> QueryCcdActiveDisplays()
+    {
+        var map = new Dictionary<string, CcdDisplayInfo>(StringComparer.OrdinalIgnoreCase);
+        try
+        {
+            const uint QDC_ONLY_ACTIVE_PATHS = 0x00000002;
+            if (GetDisplayConfigBufferSizes(QDC_ONLY_ACTIVE_PATHS, out uint pathCount, out uint modeCount) != 0 || pathCount == 0)
+                return map;
+
+            var paths = new DISPLAYCONFIG_PATH_INFO[pathCount];
+            var modes = new DISPLAYCONFIG_MODE_INFO[modeCount];
+            if (QueryDisplayConfig(QDC_ONLY_ACTIVE_PATHS, ref pathCount, paths, ref modeCount, modes, IntPtr.Zero) != 0)
+                return map;
+
+            for (int i = 0; i < pathCount; i++)
+            {
+                var p = paths[i];
+                var srcName = new DISPLAYCONFIG_SOURCE_DEVICE_NAME
+                {
+                    header = new DISPLAYCONFIG_DEVICE_INFO_HEADER
+                    {
+                        type = 1, // DISPLAYCONFIG_DEVICE_INFO_GET_SOURCE_NAME
+                        size = (uint)Marshal.SizeOf<DISPLAYCONFIG_SOURCE_DEVICE_NAME>(),
+                        adapterId = p.sourceInfo.adapterId,
+                        id = p.sourceInfo.id
+                    }
+                };
+                if (DisplayConfigGetDeviceInfo(ref srcName) != 0 || string.IsNullOrWhiteSpace(srcName.viewGdiDeviceName))
+                    continue;
+
+                int? deskW = null, deskH = null;
+                if (p.sourceInfo.modeInfoIdx < modeCount && modes[p.sourceInfo.modeInfoIdx].infoType == 2) // SOURCE
+                {
+                    deskW = (int)modes[p.sourceInfo.modeInfoIdx].modeUnion.sourceMode.width;
+                    deskH = (int)modes[p.sourceInfo.modeInfoIdx].modeUnion.sourceMode.height;
+                }
+
+                int? sigW = null, sigH = null;
+                double? sigHz = null;
+                if (p.targetInfo.modeInfoIdx < modeCount && modes[p.targetInfo.modeInfoIdx].infoType == 1) // TARGET
+                {
+                    var tvsi = modes[p.targetInfo.modeInfoIdx].modeUnion.targetMode.targetVideoSignalInfo;
+                    if (tvsi.activeSize.cx > 0 && tvsi.activeSize.cy > 0)
+                    {
+                        sigW = (int)tvsi.activeSize.cx;
+                        sigH = (int)tvsi.activeSize.cy;
+                    }
+                    if (tvsi.vSyncFreq.Denominator > 0)
+                        sigHz = Math.Round((double)tvsi.vSyncFreq.Numerator / tvsi.vSyncFreq.Denominator, 2);
+                }
+
+                string hdrStatus = "NotAvailable";
+                int? bpc = null;
+                var advColor = new DISPLAYCONFIG_GET_ADVANCED_COLOR_INFO
+                {
+                    header = new DISPLAYCONFIG_DEVICE_INFO_HEADER
+                    {
+                        type = 9, // DISPLAYCONFIG_DEVICE_INFO_GET_ADVANCED_COLOR_INFO
+                        size = (uint)Marshal.SizeOf<DISPLAYCONFIG_GET_ADVANCED_COLOR_INFO>(),
+                        adapterId = p.targetInfo.adapterId,
+                        id = p.targetInfo.id
+                    }
+                };
+                if (DisplayConfigGetDeviceInfo(ref advColor) == 0)
+                {
+                    bool supported = (advColor.value & 0x1) != 0;
+                    bool enabled = (advColor.value & 0x2) != 0;
+                    hdrStatus = enabled ? "已开启 HDR" : (supported ? "支持 HDR (未开启)" : "标准动态范围 (SDR)");
+                    if (advColor.bitsPerColorChannel > 0)
+                        bpc = (int)advColor.bitsPerColorChannel;
+                }
+
+                map[srcName.viewGdiDeviceName] = new CcdDisplayInfo(deskW, deskH, sigW, sigH, sigHz, hdrStatus, bpc);
+            }
+        }
+        catch { }
+        return map;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct LUID { public uint LowPart; public int HighPart; }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct DISPLAYCONFIG_RATIONAL { public uint Numerator; public uint Denominator; }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct DISPLAYCONFIG_2DREGION { public uint cx; public uint cy; }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct DISPLAYCONFIG_VIDEO_SIGNAL_INFO
+    {
+        public ulong pixelRate;
+        public DISPLAYCONFIG_RATIONAL hSyncFreq;
+        public DISPLAYCONFIG_RATIONAL vSyncFreq;
+        public DISPLAYCONFIG_2DREGION activeSize;
+        public DISPLAYCONFIG_2DREGION totalSize;
+        public uint videoStandard;
+        public uint scanLineOrdering;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct DISPLAYCONFIG_TARGET_MODE { public DISPLAYCONFIG_VIDEO_SIGNAL_INFO targetVideoSignalInfo; }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct DISPLAYCONFIG_SOURCE_MODE
+    {
+        public uint width;
+        public uint height;
+        public uint pixelFormat;
+        public int positionX;
+        public int positionY;
+    }
+
+    [StructLayout(LayoutKind.Explicit)]
+    private struct DISPLAYCONFIG_MODE_INFO_UNION
+    {
+        [FieldOffset(0)] public DISPLAYCONFIG_TARGET_MODE targetMode;
+        [FieldOffset(0)] public DISPLAYCONFIG_SOURCE_MODE sourceMode;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct DISPLAYCONFIG_MODE_INFO
+    {
+        public uint infoType;
+        public uint id;
+        public LUID adapterId;
+        public DISPLAYCONFIG_MODE_INFO_UNION modeUnion;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct DISPLAYCONFIG_PATH_SOURCE_INFO
+    {
+        public LUID adapterId;
+        public uint id;
+        public uint modeInfoIdx;
+        public uint statusFlags;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct DISPLAYCONFIG_PATH_TARGET_INFO
+    {
+        public LUID adapterId;
+        public uint id;
+        public uint modeInfoIdx;
+        public uint outputTechnology;
+        public uint rotation;
+        public uint scaling;
+        public DISPLAYCONFIG_RATIONAL refreshRate;
+        public uint scanLineOrdering;
+        [MarshalAs(UnmanagedType.Bool)] public bool targetAvailable;
+        public uint statusFlags;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct DISPLAYCONFIG_PATH_INFO
+    {
+        public DISPLAYCONFIG_PATH_SOURCE_INFO sourceInfo;
+        public DISPLAYCONFIG_PATH_TARGET_INFO targetInfo;
+        public uint flags;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct DISPLAYCONFIG_DEVICE_INFO_HEADER
+    {
+        public uint type;
+        public uint size;
+        public LUID adapterId;
+        public uint id;
+    }
+
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+    private struct DISPLAYCONFIG_SOURCE_DEVICE_NAME
+    {
+        public DISPLAYCONFIG_DEVICE_INFO_HEADER header;
+        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 32)] public string viewGdiDeviceName;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct DISPLAYCONFIG_GET_ADVANCED_COLOR_INFO
+    {
+        public DISPLAYCONFIG_DEVICE_INFO_HEADER header;
+        public uint value;
+        public uint colorEncoding;
+        public uint bitsPerColorChannel;
+    }
+
+    [DllImport("user32.dll")]
+    private static extern int GetDisplayConfigBufferSizes(uint flags, out uint numPathArrayElements, out uint numModeInfoArrayElements);
+
+    [DllImport("user32.dll")]
+    private static extern int QueryDisplayConfig(uint flags, ref uint numPathArrayElements, [Out] DISPLAYCONFIG_PATH_INFO[] pathArray, ref uint numModeInfoArrayElements, [Out] DISPLAYCONFIG_MODE_INFO[] modeInfoArray, IntPtr currentTopologyId);
+
+    [DllImport("user32.dll")]
+    private static extern int DisplayConfigGetDeviceInfo(ref DISPLAYCONFIG_SOURCE_DEVICE_NAME requestPacket);
+
+    [DllImport("user32.dll")]
+    private static extern int DisplayConfigGetDeviceInfo(ref DISPLAYCONFIG_GET_ADVANCED_COLOR_INFO requestPacket);
 }

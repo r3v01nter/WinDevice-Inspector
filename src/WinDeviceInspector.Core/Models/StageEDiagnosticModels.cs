@@ -27,6 +27,9 @@ public sealed record GpuAdapterInfo
     public bool IsVirtualAdapter { get; init; }
     public string AdapterTypeClassification { get; init; } = "Unknown";
     public string? PcieLinkSummary { get; init; }
+    public string? VideoProcessor { get; init; }
+    public string? AdapterDacType { get; init; }
+    public ulong? AdapterRamBytes { get; init; }
     public string DataSource { get; init; } = "CIMv2";
 }
 
@@ -96,6 +99,9 @@ public sealed record MonitorDisplayInfo
     public int? CurrentHeightPx { get; init; }
     public int? DesktopEffectiveWidthPx { get; init; }
     public int? DesktopEffectiveHeightPx { get; init; }
+    public int? ActiveSignalWidthPx { get; init; }
+    public int? ActiveSignalHeightPx { get; init; }
+    public double? ActiveSignalRefreshHz { get; init; }
     public int? RefreshRateHz { get; init; }
     public string? Orientation { get; init; }
     public int? ScalePercent { get; init; }
@@ -110,6 +116,22 @@ public sealed record MonitorDisplayInfo
     public int? EdidRawByteLength { get; init; }
     public int? ColorDepthBits { get; init; }
     public string? HdrStatus { get; init; }
+    public string? ConnectedGpuName { get; init; }
+    public int? PhysicalWidthCm { get; init; }
+    public int? PhysicalHeightCm { get; init; }
+    public double? DiagonalInches { get; init; }
+    public int? BitsPerColorChannel { get; init; }
+    public int? PixelClockKHz { get; init; }
+    public int? HTotal { get; init; }
+    public int? VTotal { get; init; }
+    public int? HFrontPorch { get; init; }
+    public int? HSyncWidth { get; init; }
+    public string? HPolarity { get; init; }
+    public int? VFrontPorch { get; init; }
+    public int? VSyncWidth { get; init; }
+    public string? VPolarity { get; init; }
+    public string? ScanType { get; init; }
+    public string? SupportedModesSummary { get; init; }
 }
 
 public sealed record DisplaySnapshotDto
@@ -207,6 +229,11 @@ public sealed record BatteryUnitInfo
     public string? PowerAdapterInfo { get; init; }
 }
 
+public sealed record DevicePowerPolicyItem(
+    string InstanceName,
+    bool? AllowPowerOff,
+    bool? AllowWake);
+
 public sealed record PowerAndBatterySnapshotDto
 {
     public string? ActivePowerPlanName { get; init; }
@@ -218,4 +245,5 @@ public sealed record PowerAndBatterySnapshotDto
     public ImmutableDictionary<string, string> PowerManagementSettings { get; init; } = ImmutableDictionary<string, string>.Empty;
     public string PlatformLimitationCode { get; init; } = "DESKTOP_PSU_NOT_READABLE_VIA_WINDOWS_API";
     public ImmutableArray<PowerSettingItem> PowerSettings { get; init; } = ImmutableArray<PowerSettingItem>.Empty;
+    public ImmutableArray<DevicePowerPolicyItem> DevicePowerPolicies { get; init; } = ImmutableArray<DevicePowerPolicyItem>.Empty;
 }

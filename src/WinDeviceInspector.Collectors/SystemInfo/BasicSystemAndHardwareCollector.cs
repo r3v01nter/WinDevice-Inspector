@@ -129,7 +129,7 @@ public sealed class BasicSystemAndHardwareCollector : IDiagnosticCollectorModule
         var dimmMultiRes = await _client.QueryClassRowsAsync(
             @"\\.\root\cimv2",
             "Win32_PhysicalMemory",
-            ["DeviceLocator", "BankLabel", "Manufacturer", "PartNumber", "SerialNumber", "Capacity", "ConfiguredClockSpeed", "Speed", "SMBIOSMemoryType"],
+            ["DeviceLocator", "BankLabel", "Manufacturer", "PartNumber", "SerialNumber", "Capacity", "ConfiguredClockSpeed", "Speed", "SMBIOSMemoryType", "ConfiguredVoltage", "MinVoltage", "MaxVoltage", "FormFactor"],
             PerQueryTimeout,
             cancellationToken).ConfigureAwait(false);
 
@@ -211,6 +211,13 @@ public sealed class BasicSystemAndHardwareCollector : IDiagnosticCollectorModule
                 };
                 var devLoc = RowStr(row, "DeviceLocator");
                 var sm = smbiosDimms.FirstOrDefault(s => !string.IsNullOrWhiteSpace(devLoc) && string.Equals(s.DeviceLocator, devLoc, StringComparison.OrdinalIgnoreCase));
+                var ffCode = RowUInt(row, "FormFactor");
+                var ffLabel = ffCode switch
+                {
+                    8 => "DIMM",
+                    12 => "SODIMM",
+                    _ => ffCode?.ToString()
+                };
                 dimms.Add(new MemoryDimmInfo
                 {
                     DeviceLocator = devLoc ?? sm?.DeviceLocator,
@@ -221,7 +228,11 @@ public sealed class BasicSystemAndHardwareCollector : IDiagnosticCollectorModule
                     CapacityBytes = RowULong(row, "Capacity"),
                     ConfiguredClockSpeedMhz = RowUInt(row, "ConfiguredClockSpeed") ?? sm?.ConfiguredClockSpeedMhz,
                     SpeedMhz = RowUInt(row, "Speed") ?? sm?.SpeedMhz,
-                    MemoryTypeLabel = memTypeLabel ?? sm?.MemoryTypeLabel
+                    MemoryTypeLabel = memTypeLabel ?? sm?.MemoryTypeLabel,
+                    ConfiguredVoltageMv = RowUInt(row, "ConfiguredVoltage"),
+                    MinVoltageMv = RowUInt(row, "MinVoltage"),
+                    MaxVoltageMv = RowUInt(row, "MaxVoltage"),
+                    FormFactorLabel = ffLabel
                 });
             }
         }

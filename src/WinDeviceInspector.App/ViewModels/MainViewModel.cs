@@ -9,6 +9,7 @@ using System.Windows.Media;
 using WinDeviceInspector.App.Helpers;
 using WinDeviceInspector.App.Localization;
 using WinDeviceInspector.App.Startup;
+using WinDeviceInspector.Core.Classification;
 using WinDeviceInspector.Core.Interfaces;
 using WinDeviceInspector.Core.Models;
 using WinDeviceInspector.Persistence;
@@ -102,7 +103,9 @@ public sealed record MemoryDimmRow(
     string PartNumber,
     string Capacity,
     string SpeedMHz,
-    string MemoryType);
+    string MemoryType,
+    string FormFactor,
+    string Voltage);
 
 public sealed record RuntimeGridRow(
     string Category,
@@ -223,6 +226,8 @@ public sealed class NetworkAdapterRow : INotifyPropertyChanged
     public required string InterfaceType { get; init; }
     public required string Mac { get; init; }
     public required string SpeedDisplay { get; init; }
+    public required string DataUsageDisplay { get; init; }
+    public required bool IsFilterOrVirtualSubInterface { get; init; }
     public required string DhcpDisplay { get; init; }
     public required string MtuDisplay { get; init; }
     public required string NetworkCategory { get; init; }
@@ -277,20 +282,177 @@ public sealed record NetworkRouteRow(
     string InterfaceIndexText,
     string MetricText);
 
+public sealed record DisplayTimingRow(
+    string Axis,
+    string Total,
+    string Active,
+    string FrontPorch,
+    string SyncWidth,
+    string Polarity);
+
+public sealed class DisplayMonitorCard : INotifyPropertyChanged
+{
+    private bool _isSelected;
+    public required string HeaderTitle { get; init; }
+    public required string CardSubtitle { get; init; }
+    public required string FriendlyName { get; init; }
+    public required string ConnectedGpuName { get; init; }
+    public required string DesktopModeText { get; init; }
+    public required string ActiveSignalModeText { get; init; }
+    public required string RefreshRateText { get; init; }
+    public required string ColorDepthText { get; init; }
+    public required string HdrStatusText { get; init; }
+    public required string OutputInterfaceText { get; init; }
+    public required string PhysicalSizeText { get; init; }
+    public required string EdidIdentityText { get; init; }
+    public required string PixelClockText { get; init; }
+    public required string ScanTypeText { get; init; }
+    public required string SupportedModesText { get; init; }
+    public required bool IsPrimary { get; init; }
+    public required ImmutableArray<DisplayTimingRow> TimingRows { get; init; }
+
+    public bool IsSelected
+    {
+        get => _isSelected;
+        set
+        {
+            if (_isSelected == value) return;
+            _isSelected = value;
+            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(IsSelected)));
+        }
+    }
+
+    public event PropertyChangedEventHandler? PropertyChanged;
+}
+
 public sealed record EventLogRow(
     string Topic,
     string TimeUtc,
     string Level,
     string Provider,
     string EventId,
-    string Message);
+    string Message)
+{
+    public string MessagePreview
+    {
+        get
+        {
+            if (string.IsNullOrWhiteSpace(Message)) return "-";
+            var single = Message.Replace("\r\n", " ").Replace("\n", " ").Trim();
+            return single.Length > 120 ? single[..120] + "..." : single;
+        }
+    }
+}
+
+public sealed class EventTopicCard : INotifyPropertyChanged
+{
+    private bool _isSelected;
+    public required string TopicKey { get; init; }
+    public required string Title { get; init; }
+    public required string CountBadge { get; init; }
+    public required string Subtitle { get; init; }
+    public required bool HasErrors { get; init; }
+    public required ImmutableArray<EventLogRow> Events { get; init; }
+
+    public bool IsSelected
+    {
+        get => _isSelected;
+        set
+        {
+            if (_isSelected == value) return;
+            _isSelected = value;
+            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(IsSelected)));
+        }
+    }
+
+    public event PropertyChangedEventHandler? PropertyChanged;
+}
 
 public sealed record SystemHealthRow(
     string Category,
     string Name,
     string Status,
     string Detail,
-    string Source);
+    string Source)
+{
+    public string DetailPreview
+    {
+        get
+        {
+            if (string.IsNullOrWhiteSpace(Detail)) return "-";
+            var single = Detail.Replace("\r\n", " ").Replace("\n", " ").Trim();
+            return single.Length > 120 ? single[..120] + "..." : single;
+        }
+    }
+}
+
+public sealed class SystemHealthTopicCard : INotifyPropertyChanged
+{
+    private bool _isSelected;
+    public required string TopicKey { get; init; }
+    public required string Title { get; init; }
+    public required string CountBadge { get; init; }
+    public required string Subtitle { get; init; }
+    public required ImmutableArray<SystemHealthRow> Rows { get; init; }
+
+    public bool IsSelected
+    {
+        get => _isSelected;
+        set
+        {
+            if (_isSelected == value) return;
+            _isSelected = value;
+            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(IsSelected)));
+        }
+    }
+
+    public event PropertyChangedEventHandler? PropertyChanged;
+}
+
+public sealed class AudioDeviceCard : INotifyPropertyChanged
+{
+    private bool _isSelected;
+    public required string KindBadge { get; init; } // 播放设备 | 麦克风/录音 | 声卡控制器
+    public required string Name { get; init; }
+    public required string Subtitle { get; init; }
+    public required string Status { get; init; }
+    public required string DefaultBadge { get; init; }
+    public required string FormatText { get; init; }
+    public required string ManufacturerOrDriver { get; init; }
+    public required string DeviceId { get; init; }
+
+    public bool IsSelected
+    {
+        get => _isSelected;
+        set
+        {
+            if (_isSelected == value) return;
+            _isSelected = value;
+            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(IsSelected)));
+        }
+    }
+
+    public event PropertyChangedEventHandler? PropertyChanged;
+}
+
+public sealed record AudioPeripheralRow(
+    string Bucket,
+    string Kind,
+    string Name,
+    string Status,
+    string SpecOrSpeed,
+    string ManufacturerOrFormat,
+    string DeviceId)
+{
+    public string DeviceIdPreview
+    {
+        get
+        {
+            if (string.IsNullOrWhiteSpace(DeviceId)) return "-";
+            return DeviceId.Length > 48 ? DeviceId[..48] + "..." : DeviceId;
+        }
+    }
+}
 
 public sealed record ModuleStatusRow(
     string ChapterLabel,
@@ -329,7 +491,8 @@ public sealed class MainViewModel : INotifyPropertyChanged
     private readonly IPortableReportStore _store;
     private readonly ILocalScanHistoryStore _historyStore;
     private readonly UserSettingsStore _settingsStore;
-    private readonly PortablePathInfo _paths;
+    private PortablePathInfo _paths;
+    private readonly string _defaultReportsDirectory;
     private readonly ExecutionPrivilegeLevel _privilege;
     private readonly ElevationAttemptResult _elevationResult;
     private readonly Func<string, string, Task<string?>> _fallbackPrompt;
@@ -339,6 +502,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
     private readonly List<DeviceInventoryRow> _allDevices = [];
     private readonly List<RuntimeGridRow> _allRuntimes = [];
     private readonly List<NetworkPortRow> _allNetworkPorts = [];
+    private readonly List<NetworkAdapterRow> _allNetworkAdapters = [];
 
     private CancellationTokenSource? _cts;
     private int _selectedNavIndex;
@@ -379,12 +543,39 @@ public sealed class MainViewModel : INotifyPropertyChanged
     private LoadedTxtChapter? _selectedReportChapter;
     private string _loadedReportBanner = string.Empty;
     private string _loadedReportMeta = string.Empty;
+    private string _activeContextBadgeText = string.Empty;
     private NetworkAdapterRow? _selectedNetworkAdapter;
+    private bool _showVirtualNetworkAdapters;
+    private bool _filterPortsBySelectedAdapter;
     private string _portSearchText = string.Empty;
     private string _portStateFilter = "All";
     private string _networkProxySummary = "-";
     private string _networkVpnSummary = "-";
+    private string _networkFirewallSummary = "-";
+    private string _networkHostsAndRouteSummary = "-";
     private string _networkPortsNote = string.Empty;
+    private string _attentionSummaryHeader = string.Empty;
+    private NetworkPortRow? _selectedNetworkPort;
+    private EventLogRow? _selectedEventLogRow;
+    private string _eventLogSummaryText = string.Empty;
+    private EventTopicCard? _selectedEventTopicCard;
+    private SystemHealthRow? _selectedSystemHealthRow;
+    private SystemHealthTopicCard? _selectedSystemHealthTopicCard;
+    private string _systemHealthSummaryText = string.Empty;
+    private AudioDeviceCard? _selectedAudioDeviceCard;
+    private AudioPeripheralRow? _selectedAudioPeripheralRow;
+    private DefaultAudioSummary _defaultPlaybackSummary = AudioPageOrganizer.Organize(null).DefaultPlayback;
+    private DefaultAudioSummary _defaultRecordingSummary = AudioPageOrganizer.Organize(null).DefaultRecording;
+    private int _audioGridColumns = 3;
+    private string _activePlaybackHeaderText = "0 个";
+    private string _activeRecordingHeaderText = "0 个";
+    private string _disabledAudioHeaderText = "已禁用设备 (0)";
+    private string _disconnectedAudioHeaderText = "已断开 / 不存在的端点 (0)";
+    private string _unknownAudioHeaderText = "无法识别或状态未知的端点 (0)";
+    private string _audioControllersHeaderText = "声卡控制器与驱动 (0)";
+    private string _peripheralsHeaderText = "USB 与鼠标 / 键盘 / HID 外设 (0)";
+    private DisplayMonitorCard? _selectedDisplayMonitor;
+    private string _audioDefaultSummaryText = "-";
 
     // Overview real-data fields (strictly empty before first scan — never fabricated)
     private bool _hasScanSnapshot;
@@ -434,6 +625,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
         _historyStore = historyStore;
         _settingsStore = settingsStore;
         _paths = paths;
+        _defaultReportsDirectory = paths.ReportsDirectory;
         _privilege = privilege;
         _elevationResult = elevationResult;
         _fallbackPrompt = fallbackPrompt;
@@ -530,10 +722,27 @@ public sealed class MainViewModel : INotifyPropertyChanged
     public ObservableCollection<SmartAttributeGridRow> SelectedDiskSmartRows { get; }
     public ObservableCollection<DeviceCategoryNode> DeviceCategoryNodes { get; }
     public ObservableCollection<NetworkAdapterRow> NetworkAdapterRows { get; }
+    public ObservableCollection<NetworkAdapterRow> ConnectedNetworkAdapters { get; } = new();
+    public ObservableCollection<NetworkAdapterRow> OtherNetworkAdapters { get; } = new();
     public ObservableCollection<NetworkAdapterBindingInfo> SelectedAdapterBindings { get; } = new();
     public ObservableCollection<NetworkAdapterAdvancedProperty> SelectedAdapterAdvancedProps { get; } = new();
     public ObservableCollection<NetworkPortRow> FilteredNetworkPorts { get; } = new();
     public ObservableCollection<NetworkRouteRow> NetworkRouteRows { get; } = new();
+    public ObservableCollection<DisplayMonitorCard> DisplayMonitorCards { get; } = new();
+    public ObservableCollection<DisplayTimingRow> SelectedDisplayTimingRows { get; } = new();
+    public ObservableCollection<EventTopicCard> EventTopicCards { get; } = new();
+    public ObservableCollection<EventLogRow> FilteredEventLogRows { get; } = new();
+    public ObservableCollection<SystemHealthTopicCard> SystemHealthTopicCards { get; } = new();
+    public ObservableCollection<SystemHealthRow> FilteredSystemHealthRows { get; } = new();
+    public ObservableCollection<AudioDeviceCard> AudioDeviceCards { get; } = new();
+    public ObservableCollection<AudioDeviceCard> ActivePlaybackCards { get; } = new();
+    public ObservableCollection<AudioDeviceCard> ActiveRecordingCards { get; } = new();
+    public ObservableCollection<AudioDeviceCard> DisabledAudioCards { get; } = new();
+    public ObservableCollection<AudioDeviceCard> DisconnectedAudioCards { get; } = new();
+    public ObservableCollection<AudioDeviceCard> UnknownAudioCards { get; } = new();
+    public ObservableCollection<AudioDeviceCard> AudioControllerCards { get; } = new();
+    public ObservableCollection<AudioPeripheralRow> FilteredAudioPeripheralRows { get; } = new();
+    public ObservableCollection<string> OverviewAttentionItems { get; } = new();
     public LocalizedOption<string>[] PortFilterOptions { get; }
 
     public NetworkAdapterRow? SelectedNetworkAdapter
@@ -555,6 +764,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
             OnPropertyChanged();
             OnPropertyChanged(nameof(HasSelectedNetworkAdapter));
             OnPropertyChanged(nameof(ShowNetworkEmptyHint));
+            if (_filterPortsBySelectedAdapter) ApplyPortFilter();
             OnPropertyChanged(nameof(SelectedAdapterIsWlan));
         }
     }
@@ -594,7 +804,238 @@ public sealed class MainViewModel : INotifyPropertyChanged
 
     public string NetworkProxySummary { get => _networkProxySummary; private set { if (_networkProxySummary != value) { _networkProxySummary = value; OnPropertyChanged(); } } }
     public string NetworkVpnSummary { get => _networkVpnSummary; private set { if (_networkVpnSummary != value) { _networkVpnSummary = value; OnPropertyChanged(); } } }
+    public string NetworkFirewallSummary { get => _networkFirewallSummary; private set { if (_networkFirewallSummary != value) { _networkFirewallSummary = value; OnPropertyChanged(); } } }
+    public string NetworkHostsAndRouteSummary { get => _networkHostsAndRouteSummary; private set { if (_networkHostsAndRouteSummary != value) { _networkHostsAndRouteSummary = value; OnPropertyChanged(); } } }
+    public string AttentionSummaryHeader { get => _attentionSummaryHeader; private set { if (_attentionSummaryHeader != value) { _attentionSummaryHeader = value; OnPropertyChanged(); } } }
+    public bool HasAttentionItems => OverviewAttentionItems.Count > 0;
     public string NetworkPortsNote { get => _networkPortsNote; private set { if (_networkPortsNote != value) { _networkPortsNote = value; OnPropertyChanged(); } } }
+    public string OtherNetworkAdaptersHeader => T($"未连接 / 虚拟 / 筛选器接口 ({OtherNetworkAdapters.Count} 项 · 点击展开)", $"Disconnected / Virtual / Filter Interfaces ({OtherNetworkAdapters.Count} · Click to expand)");
+
+    public NetworkPortRow? SelectedNetworkPort
+    {
+        get => _selectedNetworkPort;
+        set
+        {
+            if (Equals(_selectedNetworkPort, value)) return;
+            _selectedNetworkPort = value;
+            OnPropertyChanged();
+            OnPropertyChanged(nameof(SelectedNetworkPortDetail));
+        }
+    }
+
+    public string SelectedNetworkPortDetail => _selectedNetworkPort is { } p
+        ? $"{p.Protocol}  |  {p.State}  |  本地: {p.LocalEndpoint}  →  远程: {p.RemoteEndpoint}\n进程: {p.ProcessName} (PID {p.PidText})  |  路径: {p.ProcessPath}"
+        : T("点击上方任意端口或连接行，可在此查看完整进程路径与端点详情。", "Select any port or connection row above to view full process path & endpoint details.");
+
+    public EventLogRow? SelectedEventLogRow
+    {
+        get => _selectedEventLogRow;
+        set
+        {
+            if (Equals(_selectedEventLogRow, value)) return;
+            _selectedEventLogRow = value;
+            OnPropertyChanged();
+            OnPropertyChanged(nameof(SelectedEventLogDetail));
+        }
+    }
+
+    public string SelectedEventLogDetail => _selectedEventLogRow is { } ev
+        ? $"[{ev.Topic}] {ev.TimeUtc}  |  {ev.Level}  |  来源: {ev.Provider}  |  Event ID: {ev.EventId}\n\n{ev.Message}"
+        : T("点击上方任意事件记录，可在此展开查看完整错误描述与堆栈。", "Select any event row above to inspect the full message.");
+
+    public string EventLogSummaryText { get => _eventLogSummaryText; private set { if (_eventLogSummaryText != value) { _eventLogSummaryText = value; OnPropertyChanged(); } } }
+
+    public EventTopicCard? SelectedEventTopicCard
+    {
+        get => _selectedEventTopicCard;
+        set
+        {
+            if (ReferenceEquals(_selectedEventTopicCard, value)) return;
+            _selectedEventTopicCard = value;
+            foreach (var c in EventTopicCards)
+                c.IsSelected = ReferenceEquals(c, value);
+            FilteredEventLogRows.Clear();
+            if (value is not null)
+            {
+                foreach (var ev in value.Events)
+                    FilteredEventLogRows.Add(ev);
+            }
+            SelectedEventLogRow = FilteredEventLogRows.FirstOrDefault();
+            OnPropertyChanged();
+        }
+    }
+
+    public void SelectEventTopicCard(EventTopicCard? card)
+    {
+        if (card is not null) SelectedEventTopicCard = card;
+    }
+
+    public SystemHealthRow? SelectedSystemHealthRow
+    {
+        get => _selectedSystemHealthRow;
+        set
+        {
+            if (Equals(_selectedSystemHealthRow, value)) return;
+            _selectedSystemHealthRow = value;
+            OnPropertyChanged();
+            OnPropertyChanged(nameof(SelectedSystemHealthDetail));
+        }
+    }
+
+    public string SelectedSystemHealthDetail => _selectedSystemHealthRow is { } row
+        ? $"[{row.Category}] {row.Name}  |  状态: {row.Status}  |  来源: {row.Source}\n\n{row.Detail}"
+        : T("点击上方任意健康/启动项记录，可在此展开查看完整路径、命令或状态详情。", "Select any row above to inspect the full path, command, or status detail.");
+
+    public string SystemHealthSummaryText
+    {
+        get => _systemHealthSummaryText;
+        private set
+        {
+            if (_systemHealthSummaryText == value) return;
+            _systemHealthSummaryText = value;
+            OnPropertyChanged();
+        }
+    }
+
+    public SystemHealthTopicCard? SelectedSystemHealthTopicCard
+    {
+        get => _selectedSystemHealthTopicCard;
+        set
+        {
+            if (ReferenceEquals(_selectedSystemHealthTopicCard, value)) return;
+            _selectedSystemHealthTopicCard = value;
+            foreach (var c in SystemHealthTopicCards)
+                c.IsSelected = ReferenceEquals(c, value);
+            FilteredSystemHealthRows.Clear();
+            if (value is not null)
+            {
+                foreach (var r in value.Rows)
+                    FilteredSystemHealthRows.Add(r);
+            }
+            SelectedSystemHealthRow = FilteredSystemHealthRows.FirstOrDefault();
+            OnPropertyChanged();
+        }
+    }
+
+    public void SelectSystemHealthTopicCard(SystemHealthTopicCard? card)
+    {
+        if (card is not null) SelectedSystemHealthTopicCard = card;
+    }
+
+    public AudioDeviceCard? SelectedAudioDeviceCard
+    {
+        get => _selectedAudioDeviceCard;
+        set
+        {
+            if (ReferenceEquals(_selectedAudioDeviceCard, value)) return;
+            _selectedAudioDeviceCard = value;
+            foreach (var c in AudioDeviceCards)
+                c.IsSelected = ReferenceEquals(c, value);
+            OnPropertyChanged();
+            OnPropertyChanged(nameof(HasSelectedAudioDeviceCard));
+        }
+    }
+
+    public bool HasSelectedAudioDeviceCard => _selectedAudioDeviceCard is not null;
+
+    public DefaultAudioSummary DefaultPlaybackSummary
+    {
+        get => _defaultPlaybackSummary;
+        private set { if (!Equals(_defaultPlaybackSummary, value)) { _defaultPlaybackSummary = value; OnPropertyChanged(); } }
+    }
+
+    public DefaultAudioSummary DefaultRecordingSummary
+    {
+        get => _defaultRecordingSummary;
+        private set { if (!Equals(_defaultRecordingSummary, value)) { _defaultRecordingSummary = value; OnPropertyChanged(); } }
+    }
+
+    public int AudioGridColumns
+    {
+        get => _audioGridColumns;
+        set { if (_audioGridColumns != value) { _audioGridColumns = value; OnPropertyChanged(); } }
+    }
+
+    public string ActivePlaybackHeaderText { get => _activePlaybackHeaderText; private set { if (_activePlaybackHeaderText != value) { _activePlaybackHeaderText = value; OnPropertyChanged(); } } }
+    public string ActiveRecordingHeaderText { get => _activeRecordingHeaderText; private set { if (_activeRecordingHeaderText != value) { _activeRecordingHeaderText = value; OnPropertyChanged(); } } }
+    public string DisabledAudioHeaderText { get => _disabledAudioHeaderText; private set { if (_disabledAudioHeaderText != value) { _disabledAudioHeaderText = value; OnPropertyChanged(); } } }
+    public string DisconnectedAudioHeaderText { get => _disconnectedAudioHeaderText; private set { if (_disconnectedAudioHeaderText != value) { _disconnectedAudioHeaderText = value; OnPropertyChanged(); } } }
+    public string UnknownAudioHeaderText { get => _unknownAudioHeaderText; private set { if (_unknownAudioHeaderText != value) { _unknownAudioHeaderText = value; OnPropertyChanged(); } } }
+    public string AudioControllersHeaderText { get => _audioControllersHeaderText; private set { if (_audioControllersHeaderText != value) { _audioControllersHeaderText = value; OnPropertyChanged(); } } }
+    public string PeripheralsHeaderText { get => _peripheralsHeaderText; private set { if (_peripheralsHeaderText != value) { _peripheralsHeaderText = value; OnPropertyChanged(); } } }
+
+    public void SelectAudioDeviceCard(AudioDeviceCard? card)
+    {
+        if (card is not null) SelectedAudioDeviceCard = card;
+    }
+
+    public AudioPeripheralRow? SelectedAudioPeripheralRow
+    {
+        get => _selectedAudioPeripheralRow;
+        set
+        {
+            if (Equals(_selectedAudioPeripheralRow, value)) return;
+            _selectedAudioPeripheralRow = value;
+            OnPropertyChanged();
+            OnPropertyChanged(nameof(SelectedAudioPeripheralDetail));
+        }
+    }
+
+    public string SelectedAudioPeripheralDetail => _selectedAudioPeripheralRow is { } row
+        ? $"[{row.Kind}] {row.Name}  |  状态: {row.Status}\n规格/速率/驱动: {row.SpecOrSpeed}  |  厂商: {row.ManufacturerOrFormat}\n设备标识 (ID): {row.DeviceId}"
+        : T("点击上方任意 USB / 鼠标 / 键盘外设，可在此查看完整 VID_PID 与实例 ID。", "Select any USB / Mouse / Keyboard row above to inspect full VID_PID and instance ID.");
+
+    public bool ShowVirtualNetworkAdapters
+    {
+        get => _showVirtualNetworkAdapters;
+        set
+        {
+            if (_showVirtualNetworkAdapters == value) return;
+            _showVirtualNetworkAdapters = value;
+            OnPropertyChanged();
+            ApplyNetworkAdapterFilter();
+        }
+    }
+
+    public bool FilterPortsBySelectedAdapter
+    {
+        get => _filterPortsBySelectedAdapter;
+        set
+        {
+            if (_filterPortsBySelectedAdapter == value) return;
+            _filterPortsBySelectedAdapter = value;
+            OnPropertyChanged();
+            ApplyPortFilter();
+        }
+    }
+
+    public DisplayMonitorCard? SelectedDisplayMonitor
+    {
+        get => _selectedDisplayMonitor;
+        set
+        {
+            if (ReferenceEquals(_selectedDisplayMonitor, value)) return;
+            _selectedDisplayMonitor = value;
+            foreach (var c in DisplayMonitorCards)
+                c.IsSelected = ReferenceEquals(c, value);
+            SelectedDisplayTimingRows.Clear();
+            if (value is not null)
+            {
+                foreach (var r in value.TimingRows)
+                    SelectedDisplayTimingRows.Add(r);
+            }
+            OnPropertyChanged();
+            OnPropertyChanged(nameof(HasSelectedDisplayMonitor));
+            OnPropertyChanged(nameof(ShowDisplayEmptyHint));
+        }
+    }
+
+    public bool HasSelectedDisplayMonitor => _selectedDisplayMonitor is not null;
+    public bool ShowDisplayEmptyHint => DisplayMonitorCards.Count == 0;
+    public void SelectDisplayMonitor(DisplayMonitorCard? card)
+    {
+        if (card is not null) SelectedDisplayMonitor = card;
+    }
 
     public StorageDiskCard? SelectedStorageDisk
     {
@@ -639,7 +1080,10 @@ public sealed class MainViewModel : INotifyPropertyChanged
     public bool IsStorageDetailMode => !IsStorageTileMode && HasSelectedStorageDisk;
     public bool ShowStorageEmptyHint => StorageDiskCards.Count == 0;
     public bool SelectedDiskHasNoSmartAttributes => HasSelectedStorageDisk && SelectedDiskSmartRows.Count == 0;
-    public bool SelectedDiskHasNormalizedColumns => HasSelectedStorageDisk && SelectedDiskSmartRows.Any(r => r.Current != "-" || r.Worst != "-" || r.Threshold != "-");
+    public bool SelectedDiskHasNormalizedColumns =>
+        HasSelectedStorageDisk &&
+        !string.Equals(SelectedStorageDisk?.BusType, "NVMe", StringComparison.OrdinalIgnoreCase) &&
+        SelectedDiskSmartRows.Count(r => r.Current != "-" || r.Worst != "-" || r.Threshold != "-") >= 2;
     public bool UseHexSmartRaw
     {
         get => _useHexSmartRaw;
@@ -717,6 +1161,32 @@ public sealed class MainViewModel : INotifyPropertyChanged
 
     public string PortableRootDisplay => _paths.PortableRoot;
     public string ReportsDirDisplay => _paths.ReportsDirectory;
+
+    public void SetCustomReportsDirectory(string? dir)
+    {
+        if (string.IsNullOrWhiteSpace(dir)) return;
+        try
+        {
+            var full = Path.GetFullPath(dir.Trim());
+            Directory.CreateDirectory(full);
+            _paths = _paths with { ReportsDirectory = full };
+            OnPropertyChanged(nameof(ReportsDirDisplay));
+            SaveSettings();
+            StatusMessage = T($"报告输出目录已更改并保存：{full}", $"Reports directory updated & saved: {full}");
+        }
+        catch (Exception ex)
+        {
+            SettingsStatusNote = T($"无效目录或无写入权限：{ex.Message}", $"Invalid or unwritable directory: {ex.Message}");
+        }
+    }
+
+    public void ResetDefaultReportsDirectory()
+    {
+        _paths = _paths with { ReportsDirectory = _defaultReportsDirectory };
+        OnPropertyChanged(nameof(ReportsDirDisplay));
+        SaveSettings();
+        StatusMessage = T($"已恢复默认报告目录：{_defaultReportsDirectory}", $"Restored default reports directory: {_defaultReportsDirectory}");
+    }
     public string SettingsPathDisplay => UserSettingsStore.GetSettingsFilePath(_paths);
     public string SoftwareVersionDisplay => IsEnglishUi ? "v1.0.0 (TASK-0005 Release)" : "v1.0.0（TASK-0005 正式版）";
     public LoadedTxtChapter? SelectedReportChapter
@@ -828,6 +1298,8 @@ public sealed class MainViewModel : INotifyPropertyChanged
             OnPropertyChanged(nameof(IsHistoryVisible));
             OnPropertyChanged(nameof(IsSettingsVisible));
             OnPropertyChanged(nameof(IsSystemHealthVisible));
+            OnPropertyChanged(nameof(IsDisplayVisible));
+            OnPropertyChanged(nameof(IsAudioPeripheralsVisible));
         }
     }
 
@@ -843,6 +1315,32 @@ public sealed class MainViewModel : INotifyPropertyChanged
     public bool IsHistoryVisible => _selectedNavIndex == 9;
     public bool IsSettingsVisible => _selectedNavIndex == 10;
     public bool IsSystemHealthVisible => _selectedNavIndex == 11;
+    public bool IsDisplayVisible => _selectedNavIndex == 12;
+    public bool IsAudioPeripheralsVisible => _selectedNavIndex == 13;
+
+    public string ActiveContextBadgeText
+    {
+        get => string.IsNullOrEmpty(_activeContextBadgeText)
+            ? T("未扫描 / 未加载报告", "No Scan / Report Loaded")
+            : _activeContextBadgeText;
+        private set
+        {
+            if (_activeContextBadgeText == value) return;
+            _activeContextBadgeText = value;
+            OnPropertyChanged();
+        }
+    }
+
+    public string AudioDefaultSummaryText
+    {
+        get => _audioDefaultSummaryText;
+        private set
+        {
+            if (_audioDefaultSummaryText == value) return;
+            _audioDefaultSummaryText = value;
+            OnPropertyChanged();
+        }
+    }
 
     public bool IsBusy
     {
@@ -1148,6 +1646,11 @@ public sealed class MainViewModel : INotifyPropertyChanged
         _redactMacAddresses = loaded.RedactMacAddresses;
         _redactIpv4Addresses = loaded.RedactIpv4Addresses;
         _redactPnpUniqueInstances = loaded.RedactPnpUniqueInstances;
+        if (!string.IsNullOrWhiteSpace(loaded.CustomReportsDirectory))
+        {
+            _paths = _paths with { ReportsDirectory = loaded.CustomReportsDirectory };
+            OnPropertyChanged(nameof(ReportsDirDisplay));
+        }
         _applyThemeCallback(string.Equals(_themeMode, "SoftDark", StringComparison.OrdinalIgnoreCase));
         Ui.SetLanguage(string.Equals(_uiLanguage, "EnUs", StringComparison.OrdinalIgnoreCase));
         foreach (var m in Modules) m.NotifyLanguageChanged();
@@ -1172,7 +1675,8 @@ public sealed class MainViewModel : INotifyPropertyChanged
             RedactMacAddresses = RedactMacAddresses,
             RedactIpv4Addresses = RedactIpv4Addresses,
             RedactPnpUniqueInstances = RedactPnpUniqueInstances,
-            AllowIpv6AutoRedaction = false
+            AllowIpv6AutoRedaction = false,
+            CustomReportsDirectory = string.Equals(_paths.ReportsDirectory, _defaultReportsDirectory, StringComparison.OrdinalIgnoreCase) ? null : _paths.ReportsDirectory
         };
 
         var result = _settingsStore.Save(_paths, dto);
@@ -1331,6 +1835,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
                 var sha = Convert.ToHexString(SHA256.HashData(_lastRawBytes)).ToLowerInvariant();
                 LastSavedPath = save.SavedFilePath;
                 UpdateRawReportMetadata(outcome.Snapshot, _lastRawBytes, save.SavedFilePath);
+                LastScanSnapshotStore.TrySaveCompanionForReport(_paths, save.SavedFilePath, outcome.Snapshot, out _);
                 LoadTxtReportIntoReader(save.SavedFilePath, updateOverview: false);
                 StatusMessage = T($"原始报告已保存：{save.SavedFilePath}", $"Raw report saved: {save.SavedFilePath}");
 
@@ -1398,6 +1903,12 @@ public sealed class MainViewModel : INotifyPropertyChanged
     {
         HasScanSnapshot = true;
 
+        var modeText = snap.ScanMode == ScanMode.Full ? T("全面扫描", "Full Scan") : T("专项扫描", "Targeted Scan");
+        var privText = _privilege == ExecutionPrivilegeLevel.Administrator ? T("管理员", "Admin") : T("标准用户", "Standard");
+        ActiveContextBadgeText = T(
+            $"{snap.ComputerName} · {snap.StartedAtUtc.ToLocalTime():yyyy-MM-dd HH:mm:ss} · {modeText} [{privText} · 未脱敏原件]",
+            $"{snap.ComputerName} · {snap.StartedAtUtc.ToLocalTime():yyyy-MM-dd HH:mm:ss} · {modeText} [{privText} · Raw]");
+
         var basic = snap.ModuleResults.Select(r => r.ParsedData).OfType<BasicSystemSnapshotDto>().FirstOrDefault();
         var gpu = snap.ModuleResults.Select(r => r.ParsedData).OfType<GpuSnapshotDto>().FirstOrDefault();
         var storage = snap.ModuleResults.Select(r => r.ParsedData).OfType<StorageSnapshotDto>().FirstOrDefault();
@@ -1405,6 +1916,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
         var drv = snap.ModuleResults.Select(r => r.ParsedData).OfType<DriverSnapshotDto>().FirstOrDefault();
         var display = snap.ModuleResults.Select(r => r.ParsedData).OfType<DisplaySnapshotDto>().FirstOrDefault();
         var audio = snap.ModuleResults.Select(r => r.ParsedData).OfType<AudioSnapshotDto>().FirstOrDefault();
+        var usb = snap.ModuleResults.Select(r => r.ParsedData).OfType<UsbTopologySnapshotDto>().FirstOrDefault();
         var net = snap.ModuleResults.Select(r => r.ParsedData).OfType<NetworkSnapshotDto>().FirstOrDefault();
         var pwr = snap.ModuleResults.Select(r => r.ParsedData).OfType<PowerAndBatterySnapshotDto>().FirstOrDefault();
         var sec = snap.ModuleResults.Select(r => r.ParsedData).OfType<WindowsSecuritySnapshotDto>().FirstOrDefault();
@@ -1500,7 +2012,9 @@ public sealed class MainViewModel : INotifyPropertyChanged
                     PartNumber: m.PartNumber ?? "-",
                     Capacity: m.CapacityBytes is ulong b ? $"{b / (1024.0 * 1024 * 1024):F1} GB" : "-",
                     SpeedMHz: (m.ConfiguredClockSpeedMhz ?? m.SpeedMhz)?.ToString() ?? "-",
-                    MemoryType: m.MemoryTypeLabel ?? "-"));
+                    MemoryType: m.MemoryTypeLabel ?? "-",
+                    FormFactor: m.FormFactorLabel ?? "-",
+                    Voltage: m.ConfiguredVoltageMv.HasValue ? $"{m.ConfiguredVoltageMv.Value / 1000.0:0.00} V" : "-"));
             }
         }
 
@@ -1603,13 +2117,14 @@ public sealed class MainViewModel : INotifyPropertyChanged
         SelectedStorageDisk = StorageDiskCards.FirstOrDefault();
         OnPropertyChanged(nameof(ShowStorageEmptyHint));
 
+        _allNetworkAdapters.Clear();
         NetworkAdapterRows.Clear();
         _allNetworkPorts.Clear();
         FilteredNetworkPorts.Clear();
         NetworkRouteRows.Clear();
         if (net is not null)
         {
-            foreach (var a in net.Adapters.OrderByDescending(x => string.Equals(x.OperationalStatus, "Up", StringComparison.OrdinalIgnoreCase)).ThenBy(x => x.Name, StringComparer.OrdinalIgnoreCase))
+            foreach (var a in net.Adapters.OrderByDescending(x => string.Equals(x.OperationalStatus, "Up", StringComparison.OrdinalIgnoreCase)).ThenBy(x => x.IsFilterOrVirtualSubInterface).ThenBy(x => x.Name, StringComparer.OrdinalIgnoreCase))
             {
                 var v4Ips = a.Ipv4Addresses.IsEmpty ? "-" : string.Join(", ", a.Ipv4Addresses);
                 var linkLocalV6 = a.Ipv6Addresses.Where(x => x.StartsWith("fe80:", StringComparison.OrdinalIgnoreCase)).ToList();
@@ -1623,13 +2138,17 @@ public sealed class MainViewModel : INotifyPropertyChanged
                     ? $"{a.WlanRxMbps?.ToString() ?? "?"}/{a.WlanTxMbps?.ToString() ?? "?"} Mbps (Rx/Tx)"
                     : (a.SpeedBitsPerSecond is > 0 ? $"{a.SpeedBitsPerSecond.Value / 1_000_000} Mbps" : "-");
 
+                string dataUsageStr = (a.BytesReceived.HasValue || a.BytesSent.HasValue)
+                    ? $"接收 {FormatBytesHuman(a.BytesReceived ?? 0)} / 发送 {FormatBytesHuman(a.BytesSent ?? 0)}"
+                    : "-";
+
                 bool isWlan = !string.IsNullOrWhiteSpace(a.WlanSsid);
                 bool isUp = string.Equals(a.OperationalStatus, "Up", StringComparison.OrdinalIgnoreCase);
                 var subtitle = isWlan
                     ? $"{a.WlanSsid} · {(a.Ipv4Addresses.FirstOrDefault() ?? "-")}"
                     : $"{(isUp ? "已连接" : (a.OperationalStatus ?? "-"))} · {(a.Ipv4Addresses.FirstOrDefault() ?? "-")}";
 
-                NetworkAdapterRows.Add(new NetworkAdapterRow
+                _allNetworkAdapters.Add(new NetworkAdapterRow
                 {
                     Name = a.Name ?? a.Description ?? "-",
                     Description = a.Description ?? "-",
@@ -1638,6 +2157,8 @@ public sealed class MainViewModel : INotifyPropertyChanged
                     InterfaceType = isWlan ? (a.WlanProtocol ?? "WLAN") : (a.InterfaceType ?? "-"),
                     Mac = a.MacAddress ?? "-",
                     SpeedDisplay = speedStr,
+                    DataUsageDisplay = dataUsageStr,
+                    IsFilterOrVirtualSubInterface = a.IsFilterOrVirtualSubInterface,
                     DhcpDisplay = a.DhcpEnabled switch { true => T("自动 (DHCP)", "Automatic (DHCP)"), false => T("手动 (静态)", "Manual (Static)"), null => "-" },
                     MtuDisplay = a.Mtu?.ToString() ?? "-",
                     NetworkCategory = a.NetworkCategory ?? "-",
@@ -1694,9 +2215,94 @@ public sealed class MainViewModel : INotifyPropertyChanged
             NetworkVpnSummary = net.VpnConnections.IsEmpty
                 ? T("未检测到活动 VPN/隧道适配器", "No active VPN/Tunnel adapters detected")
                 : string.Join(" ; ", net.VpnConnections.Select(v => $"{v.Name} ({v.InterfaceDescription})"));
+
+            static string FwText(bool? b) => b switch { true => "开启", false => "关闭", null => "未知" };
+            NetworkFirewallSummary = $"防火墙状态：域={FwText(net.FirewallDomainEnabled)} · 专用={FwText(net.FirewallPrivateEnabled)} · 公用={FwText(net.FirewallPublicEnabled)}";
+
+            var defRoutes = net.Routes
+                .Where(r => string.Equals(r.DestinationPrefix, "0.0.0.0/0.0.0.0", StringComparison.OrdinalIgnoreCase) || string.Equals(r.DestinationPrefix, "0.0.0.0/0", StringComparison.OrdinalIgnoreCase))
+                .OrderBy(r => r.RouteMetric ?? int.MaxValue)
+                .Take(3)
+                .Select(r =>
+                {
+                    var nicName = net.Adapters.FirstOrDefault(a => a.InterfaceIndex == r.InterfaceIndex)?.Name ?? $"If#{r.InterfaceIndex}";
+                    return $"{nicName}→{r.NextHop}(Metric {r.RouteMetric})";
+                })
+                .ToList();
+            var defRouteText = defRoutes.Count > 0 ? string.Join(" | ", defRoutes) : T("无默认路由", "None");
+            var hostsText = net.HostsEntries.IsEmpty ? T("无自定义映射", "Default (no custom mappings)") : $"{net.HostsEntries.Length} 条 ({string.Join(", ", net.HostsEntries.Take(4))})";
+            NetworkHostsAndRouteSummary = $"默认路由优先级: {defRouteText}  |  Hosts: {hostsText}";
         }
-        SelectedNetworkAdapter = NetworkAdapterRows.FirstOrDefault();
+        ApplyNetworkAdapterFilter();
         ApplyPortFilter();
+
+        DisplayMonitorCards.Clear();
+        if (display is not null)
+        {
+            int idx = 1;
+            foreach (var d in display.Displays)
+            {
+                var resText = (d.CurrentWidthPx.HasValue && d.CurrentHeightPx.HasValue)
+                    ? $"{d.CurrentWidthPx} × {d.CurrentHeightPx}, {d.RefreshRateHz?.ToString() ?? "?"} Hz"
+                    : "-";
+                var deskText = (d.DesktopEffectiveWidthPx.HasValue && d.DesktopEffectiveHeightPx.HasValue)
+                    ? $"{d.DesktopEffectiveWidthPx} × {d.DesktopEffectiveHeightPx}, {d.RefreshRateHz?.ToString() ?? "?"} Hz"
+                    : resText;
+                var sigText = (d.ActiveSignalWidthPx.HasValue && d.ActiveSignalHeightPx.HasValue)
+                    ? $"{d.ActiveSignalWidthPx} × {d.ActiveSignalHeightPx}, {(d.ActiveSignalRefreshHz?.ToString("0.##") ?? d.RefreshRateHz?.ToString() ?? "?")} Hz"
+                    : resText;
+                var timings = ImmutableArray.CreateBuilder<DisplayTimingRow>();
+                if (d.HTotal.HasValue && d.CurrentWidthPx.HasValue)
+                {
+                    timings.Add(new DisplayTimingRow(
+                        "水平 (Horizontal)",
+                        d.HTotal.Value.ToString(),
+                        d.CurrentWidthPx.Value.ToString(),
+                        d.HFrontPorch?.ToString() ?? "-",
+                        d.HSyncWidth?.ToString() ?? "-",
+                        d.HPolarity ?? "-"));
+                }
+                if (d.VTotal.HasValue && d.CurrentHeightPx.HasValue)
+                {
+                    timings.Add(new DisplayTimingRow(
+                        "垂直 (Vertical)",
+                        d.VTotal.Value.ToString(),
+                        d.CurrentHeightPx.Value.ToString(),
+                        d.VFrontPorch?.ToString() ?? "-",
+                        d.VSyncWidth?.ToString() ?? "-",
+                        d.VPolarity ?? "-"));
+                }
+
+                var friendly = d.MonitorFriendlyName ?? d.DisplayDeviceName ?? $"Display {idx}";
+                var diagText = d.DiagonalInches.HasValue ? $"{d.DiagonalInches:0.0} 英寸 ({d.PhysicalWidthCm}×{d.PhysicalHeightCm} cm)" : "-";
+                var bpcText = d.BitsPerColorChannel.HasValue
+                    ? $"{d.BitsPerColorChannel} 位色深 (RGB · {(d.ColorDepthBits?.ToString() ?? "32")} bpp)"
+                    : (d.ColorDepthBits.HasValue ? $"{d.ColorDepthBits} bpp" : "-");
+
+                DisplayMonitorCards.Add(new DisplayMonitorCard
+                {
+                    HeaderTitle = $"显示器 {idx}: {friendly}{(d.IsPrimary ? " (主显示器)" : "")}",
+                    CardSubtitle = $"{resText} · {d.VideoOutputTechnologyRaw ?? "Display"}",
+                    FriendlyName = friendly,
+                    ConnectedGpuName = d.ConnectedGpuName ?? "-",
+                    DesktopModeText = deskText,
+                    ActiveSignalModeText = sigText,
+                    RefreshRateText = d.RefreshRateHz.HasValue ? $"{d.RefreshRateHz} Hz ({d.Orientation ?? "Landscape"})" : "-",
+                    ColorDepthText = bpcText,
+                    HdrStatusText = d.HdrStatus ?? "NotAvailable",
+                    OutputInterfaceText = d.VideoOutputTechnologyRaw ?? "-",
+                    PhysicalSizeText = diagText,
+                    EdidIdentityText = $"{d.EdidManufacturerId ?? "-"} / {d.EdidProductId ?? "-"} · SN: {d.EdidSerialNumber ?? "-"} ({d.EdidManufactureYear?.ToString() ?? "?"}W{d.EdidManufactureWeek?.ToString() ?? "?"})",
+                    PixelClockText = d.PixelClockKHz.HasValue ? $"{d.PixelClockKHz} KHz" : "-",
+                    ScanTypeText = d.ScanType ?? "-",
+                    SupportedModesText = d.SupportedModesSummary ?? "-",
+                    IsPrimary = d.IsPrimary,
+                    TimingRows = timings.ToImmutable()
+                });
+                idx++;
+            }
+        }
+        SelectedDisplayMonitor = DisplayMonitorCards.FirstOrDefault();
 
         EventLogRows.Clear();
         SystemHealthRows.Clear();
@@ -1754,7 +2360,177 @@ public sealed class MainViewModel : INotifyPropertyChanged
                     Detail: $"Exit={svc.ExitCode?.ToString() ?? T("未知/未提供", "Unknown/NotProvided")} | {svc.BinaryPath}",
                     Source: svc.DataSource));
             }
+            foreach (var stTask in winSys.ScheduledTasks)
+            {
+                SystemHealthRows.Add(new SystemHealthRow(
+                    Category: "Scheduled Task",
+                    Name: stTask.Name,
+                    Status: stTask.State,
+                    Detail: $"{stTask.TaskPath} | {stTask.ActionSummary ?? "-"}",
+                    Source: stTask.Author ?? "TaskScheduler"));
+            }
+            foreach (var hk in winSys.HijackAuditItems)
+            {
+                SystemHealthRows.Add(new SystemHealthRow(
+                    Category: "Hijack / Hook Audit",
+                    Name: hk.Name,
+                    Status: "Flagged",
+                    Detail: $"{hk.Category}: {hk.Value}",
+                    Source: hk.Location));
+            }
+            foreach (var upd in winSys.RecentUpdateTimeline)
+            {
+                SystemHealthRows.Add(new SystemHealthRow(
+                    Category: "Update / Driver Timeline",
+                    Name: upd.Title,
+                    Status: upd.DateText,
+                    Detail: upd.ResultText,
+                    Source: upd.Source));
+            }
+            if (!string.IsNullOrWhiteSpace(winSys.PagefileSummary))
+            {
+                SystemHealthRows.Add(new SystemHealthRow(
+                    Category: "Infrastructure Health",
+                    Name: "Pagefile",
+                    Status: "Recorded",
+                    Detail: winSys.PagefileSummary!,
+                    Source: "Registry/Filesystem"));
+            }
+            if (!string.IsNullOrWhiteSpace(winSys.HiberfilSummary))
+            {
+                SystemHealthRows.Add(new SystemHealthRow(
+                    Category: "Infrastructure Health",
+                    Name: "Hiberfil / Fast Startup",
+                    Status: "Recorded",
+                    Detail: winSys.HiberfilSummary!,
+                    Source: "Filesystem/Power"));
+            }
+            if (!string.IsNullOrWhiteSpace(winSys.EfiPartitionSummary))
+            {
+                SystemHealthRows.Add(new SystemHealthRow(
+                    Category: "Infrastructure Health",
+                    Name: "EFI System Partition",
+                    Status: "Recorded",
+                    Detail: winSys.EfiPartitionSummary!,
+                    Source: "Win32_Volume"));
+            }
+            if (!string.IsNullOrWhiteSpace(winSys.LastWakeSourceText))
+            {
+                SystemHealthRows.Add(new SystemHealthRow(
+                    Category: "Infrastructure Health",
+                    Name: "Last Wake Source",
+                    Status: "Recorded",
+                    Detail: winSys.LastWakeSourceText!,
+                    Source: "Power-Troubleshooter"));
+            }
         }
+
+        AudioDeviceCards.Clear();
+        ActivePlaybackCards.Clear();
+        ActiveRecordingCards.Clear();
+        DisabledAudioCards.Clear();
+        DisconnectedAudioCards.Clear();
+        UnknownAudioCards.Clear();
+        AudioControllerCards.Clear();
+
+        var orgAudio = AudioPageOrganizer.Organize(audio, IsEnglishUi);
+        DefaultPlaybackSummary = orgAudio.DefaultPlayback;
+        DefaultRecordingSummary = orgAudio.DefaultRecording;
+        AudioDefaultSummaryText = T(
+            $"默认播放: {orgAudio.DefaultPlayback.DeviceName} ({orgAudio.DefaultPlayback.Status})  |  默认录音: {orgAudio.DefaultRecording.DeviceName} ({orgAudio.DefaultRecording.Status})",
+            $"Default Playback: {orgAudio.DefaultPlayback.DeviceName} ({orgAudio.DefaultPlayback.Status})  |  Default Recording: {orgAudio.DefaultRecording.DeviceName} ({orgAudio.DefaultRecording.Status})");
+
+        AudioDeviceCard MakeAudioCard(OrganizedAudioEndpointItem ep)
+        {
+            var kindText = ep.Direction == "Render"
+                ? T("播放输出", "Playback")
+                : (ep.Direction == "Capture" ? T("麦克风录音", "Recording") : T("未知方向", "Unknown"));
+            var card = new AudioDeviceCard
+            {
+                KindBadge = kindText,
+                Name = ep.FriendlyName,
+                Subtitle = string.IsNullOrEmpty(ep.DefaultBadge) ? ep.EndpointState : $"{ep.DefaultBadge} · {ep.EndpointState}",
+                Status = ep.EndpointState,
+                DefaultBadge = string.IsNullOrEmpty(ep.DefaultBadge) ? "-" : ep.DefaultBadge,
+                FormatText = ep.FormatText,
+                ManufacturerOrDriver = ep.DriverOrSource != "-" ? ep.DriverOrSource : kindText,
+                DeviceId = ep.EndpointId
+            };
+            AudioDeviceCards.Add(card);
+            return card;
+        }
+
+        foreach (var ep in orgAudio.ActivePlayback) ActivePlaybackCards.Add(MakeAudioCard(ep));
+        foreach (var ep in orgAudio.ActiveRecording) ActiveRecordingCards.Add(MakeAudioCard(ep));
+        foreach (var ep in orgAudio.DisabledEndpoints) DisabledAudioCards.Add(MakeAudioCard(ep));
+        foreach (var ep in orgAudio.DisconnectedEndpoints) DisconnectedAudioCards.Add(MakeAudioCard(ep));
+        foreach (var ep in orgAudio.UnknownEndpoints) UnknownAudioCards.Add(MakeAudioCard(ep));
+
+        foreach (var c in orgAudio.Controllers)
+        {
+            var ctrlCard = new AudioDeviceCard
+            {
+                KindBadge = T("声卡控制器", "Controller"),
+                Name = c.Name ?? "-",
+                Subtitle = c.DeviceStatusRaw ?? "-",
+                Status = c.DeviceStatusRaw ?? "-",
+                DefaultBadge = T("硬件控制器", "Hardware"),
+                FormatText = c.DriverDateRaw ?? "-",
+                ManufacturerOrDriver = $"{c.Manufacturer ?? "-"} (v{c.DriverVersion ?? "-"})",
+                DeviceId = c.PnpInstanceId ?? "-"
+            };
+            AudioDeviceCards.Add(ctrlCard);
+            AudioControllerCards.Add(ctrlCard);
+        }
+
+        ActivePlaybackHeaderText = T($"共 {ActivePlaybackCards.Count} 个可用播放端点", $"{ActivePlaybackCards.Count} active playback endpoint(s)");
+        ActiveRecordingHeaderText = T($"共 {ActiveRecordingCards.Count} 个可用录音端点", $"{ActiveRecordingCards.Count} active recording endpoint(s)");
+        DisabledAudioHeaderText = T($"已禁用设备（{DisabledAudioCards.Count}）", $"Disabled Devices ({DisabledAudioCards.Count})");
+        DisconnectedAudioHeaderText = T($"已断开 / 不存在的端点（{DisconnectedAudioCards.Count}）", $"Disconnected / NotPresent Endpoints ({DisconnectedAudioCards.Count})");
+        UnknownAudioHeaderText = T($"无法识别或状态未知的端点（{UnknownAudioCards.Count}）", $"Unknown State Endpoints ({UnknownAudioCards.Count})");
+        AudioControllersHeaderText = T($"声卡控制器与驱动（{AudioControllerCards.Count}）", $"Audio Controllers & Drivers ({AudioControllerCards.Count})");
+
+        SelectedAudioDeviceCard = ActivePlaybackCards.FirstOrDefault()
+            ?? ActiveRecordingCards.FirstOrDefault()
+            ?? AudioDeviceCards.FirstOrDefault();
+
+        FilteredAudioPeripheralRows.Clear();
+        if (usb is not null)
+        {
+            foreach (var u in usb.Devices)
+            {
+                var vidPid = (!string.IsNullOrWhiteSpace(u.VendorId) || !string.IsNullOrWhiteSpace(u.ProductId))
+                    ? $"VID_{u.VendorId ?? "?"} & PID_{u.ProductId ?? "?"} ({u.DeviceInstanceId ?? "-"})"
+                    : u.DeviceInstanceId ?? "-";
+                FilteredAudioPeripheralRows.Add(new AudioPeripheralRow(
+                    Bucket: "USB",
+                    Kind: "USB",
+                    Name: u.Name ?? "-",
+                    Status: u.ConnectionState ?? "-",
+                    SpecOrSpeed: u.ProtocolOrSpeedInfo ?? "-",
+                    ManufacturerOrFormat: u.Manufacturer ?? "-",
+                    DeviceId: vidPid));
+            }
+        }
+        if (pnp is not null)
+        {
+            foreach (var d in pnp.Devices.Where(x =>
+                string.Equals(x.ClassName, "Mouse", StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(x.ClassName, "Keyboard", StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(x.ClassName, "HIDClass", StringComparison.OrdinalIgnoreCase)))
+            {
+                FilteredAudioPeripheralRows.Add(new AudioPeripheralRow(
+                    Bucket: "HID",
+                    Kind: d.ClassName ?? "HID",
+                    Name: d.Name ?? "-",
+                    Status: d.DeviceStatusRaw ?? "-",
+                    SpecOrSpeed: d.ProblemCode is > 0 ? $"ProblemCode={d.ProblemCode}" : (d.DriverVersion ?? "OK"),
+                    ManufacturerOrFormat: d.Manufacturer ?? "-",
+                    DeviceId: d.DeviceInstanceId ?? "-"));
+            }
+        }
+        PeripheralsHeaderText = T($"USB 与鼠标 / 键盘 / HID 外设（{FilteredAudioPeripheralRows.Count}）", $"USB, Mouse, Keyboard & HID Peripherals ({FilteredAudioPeripheralRows.Count})");
+        SelectedAudioPeripheralRow = FilteredAudioPeripheralRows.FirstOrDefault();
 
         if (gpu is not null)
         {
@@ -1828,6 +2604,124 @@ public sealed class MainViewModel : INotifyPropertyChanged
                 }
             }
         }
+
+        if (pwr is not null && !pwr.DevicePowerPolicies.IsEmpty)
+        {
+            int powerOffCount = pwr.DevicePowerPolicies.Count(x => x.AllowPowerOff == true);
+            int wakeCount = pwr.DevicePowerPolicies.Count(x => x.AllowWake == true);
+            SystemHealthRows.Add(new SystemHealthRow(
+                Category: "Device Power Policy",
+                Name: $"设备电源管理策略 ({pwr.DevicePowerPolicies.Length} 台设备)",
+                Status: "Recorded",
+                Detail: $"允许系统关闭以节能: {powerOffCount} 项 | 允许唤醒计算机: {wakeCount} 项",
+                Source: "root\\wmi (MSPower_DeviceEnable/WakeEnable)"));
+        }
+
+        SystemHealthTopicCards.Clear();
+        FilteredSystemHealthRows.Clear();
+        if (SystemHealthRows.Count > 0)
+        {
+            string BucketFor(string cat)
+            {
+                if (cat is "Pending Reboot" or "Infrastructure Health") return T("待重启与基础健康", "Reboot & Infra");
+                if (cat.StartsWith("Startup", StringComparison.OrdinalIgnoreCase) || cat == "Scheduled Task") return T("启动项与计划任务", "Startup & Tasks");
+                if (cat == "3rd-Party Auto Service") return T("第三方自启服务", "3rd-Party Services");
+                if (cat == "Hijack / Hook Audit") return T("劫持与注入审计", "Hijack Audits");
+                if (cat == "Update / Driver Timeline") return T("更新与驱动时间线", "Updates & Drivers");
+                if (cat is "PATH Conflict" or "Env Flag") return T("PATH 与环境变量", "PATH & Env");
+                return T("崩溃 / PCIe / 电源", "Crash / PCIe / Power");
+            }
+
+            SystemHealthTopicCards.Add(new SystemHealthTopicCard
+            {
+                TopicKey = "__ALL__",
+                Title = T("全部项目", "All Items"),
+                CountBadge = $"{SystemHealthRows.Count} 项",
+                Subtitle = string.Join(" · ", SystemHealthRows.GroupBy(x => BucketFor(x.Category)).Select(g => $"{g.Key}:{g.Count()}").Take(3)),
+                Rows = SystemHealthRows.ToImmutableArray()
+            });
+            foreach (var grp in SystemHealthRows.GroupBy(x => BucketFor(x.Category)))
+            {
+                var list = grp.ToImmutableArray();
+                SystemHealthTopicCards.Add(new SystemHealthTopicCard
+                {
+                    TopicKey = grp.Key,
+                    Title = grp.Key,
+                    CountBadge = $"{list.Length} 项",
+                    Subtitle = string.Join(" · ", list.GroupBy(x => x.Status).Select(g => $"{g.Key}:{g.Count()}").Take(3)),
+                    Rows = list
+                });
+            }
+        }
+        SelectedSystemHealthTopicCard = SystemHealthTopicCards.FirstOrDefault();
+        SystemHealthSummaryText = SystemHealthRows.Count > 0
+            ? T($"共采集 {SystemHealthRows.Count} 项启动与系统健康数据（点击上方分类卡片筛选，点击任意行可在底部查看完整路径/命令）", $"Collected {SystemHealthRows.Count} system health items (click category card to filter).")
+            : T("尚未采集启动与系统健康数据。", "No startup or system health data collected yet.");
+
+        SelectedEventLogRow = EventLogRows.FirstOrDefault();
+        EventTopicCards.Clear();
+        FilteredEventLogRows.Clear();
+        if (EventLogRows.Count > 0)
+        {
+            EventTopicCards.Add(new EventTopicCard
+            {
+                TopicKey = "__ALL__",
+                Title = T("全部事件", "All Events"),
+                CountBadge = $"{EventLogRows.Count} 条",
+                Subtitle = string.Join(" · ", EventLogRows.GroupBy(x => x.Level).Select(g => $"{g.Key}:{g.Count()}")),
+                HasErrors = EventLogRows.Any(x => x.Level.Contains("Crit", StringComparison.OrdinalIgnoreCase) || x.Level.Contains("Err", StringComparison.OrdinalIgnoreCase) || x.Level.Contains("Crash", StringComparison.OrdinalIgnoreCase)),
+                Events = EventLogRows.ToImmutableArray()
+            });
+            foreach (var grp in EventLogRows.GroupBy(x => x.Topic))
+            {
+                var list = grp.ToImmutableArray();
+                EventTopicCards.Add(new EventTopicCard
+                {
+                    TopicKey = grp.Key,
+                    Title = grp.Key,
+                    CountBadge = $"{list.Length} 条",
+                    Subtitle = string.Join(" · ", list.GroupBy(x => x.Level).Select(g => $"{g.Key}:{g.Count()}")),
+                    HasErrors = list.Any(x => x.Level.Contains("Crit", StringComparison.OrdinalIgnoreCase) || x.Level.Contains("Err", StringComparison.OrdinalIgnoreCase) || x.Level.Contains("Crash", StringComparison.OrdinalIgnoreCase)),
+                    Events = list
+                });
+            }
+        }
+        SelectedEventTopicCard = EventTopicCards.FirstOrDefault();
+        EventLogSummaryText = EventLogRows.Count > 0
+            ? T($"共采集 {EventLogRows.Count} 条系统错误与定向事件记录（点击上方主题卡片筛选，双击任意事件查看完整详情）", $"Collected {EventLogRows.Count} event records (click topic card to filter, double-click any row for details)")
+            : T("未发现近期严重系统错误或定向事件记录。", "No recent critical system errors or targeted events found.");
+
+        // Cross-Module Health & Anomaly Summary (Strictly factual observations across collected chapters)
+        OverviewAttentionItems.Clear();
+        if (pnp is not null)
+        {
+            foreach (var prob in pnp.Devices.Where(d => d.ProblemCode is > 0).Take(5))
+                OverviewAttentionItems.Add(T($"[设备异常] {prob.Name} (ProblemCode={prob.ProblemCode})", $"[Device Problem] {prob.Name} (Code={prob.ProblemCode})"));
+        }
+        if (storage is not null)
+        {
+            foreach (var dk in storage.PhysicalDisks)
+            {
+                if (dk.Smart.TemperatureCelsiusDeviceReported is >= 55)
+                    OverviewAttentionItems.Add(T($"[磁盘温度偏高] {dk.Model}: {dk.Smart.TemperatureCelsiusDeviceReported}°C", $"[Disk High Temp] {dk.Model}: {dk.Smart.TemperatureCelsiusDeviceReported}°C"));
+                var health = dk.Smart.DeviceReportedHealthStatus ?? dk.DeviceReportedHealth;
+                if (!string.IsNullOrWhiteSpace(health) && !health.Contains("Good", StringComparison.OrdinalIgnoreCase) && !health.Contains("Healthy", StringComparison.OrdinalIgnoreCase) && !health.Contains("Unknown", StringComparison.OrdinalIgnoreCase))
+                    OverviewAttentionItems.Add(T($"[磁盘健康异常] {dk.Model}: {health}", $"[Disk Health] {dk.Model}: {health}"));
+            }
+            foreach (var v in storage.Volumes.Where(v => v.IsDirty == true))
+                OverviewAttentionItems.Add(T($"[卷脏位标记] {v.DriveLetter ?? v.VolumePath} 存在 Dirty Bit，建议重启自检", $"[Volume Dirty Bit] {v.DriveLetter ?? v.VolumePath} is marked dirty"));
+        }
+        if (winSys?.PendingReboot?.IsRebootPending == true)
+            OverviewAttentionItems.Add(T("[系统待重启] 检测到 Windows 更新或组件安装待重启信号", "[Pending Reboot] Windows reboot pending signal detected"));
+        if (events is not null && !events.Minidumps.IsEmpty)
+            OverviewAttentionItems.Add(T($"[蓝屏转储] 检测到 {events.Minidumps.Length} 个 Minidump 崩溃转储文件", $"[BSOD Minidumps] Found {events.Minidumps.Length} dump file(s)"));
+        if (events is not null && !events.WerCrashes.IsEmpty)
+            OverviewAttentionItems.Add(T($"[应用崩溃] 检测到 {events.WerCrashes.Length} 条 WER 崩溃记录", $"[WER Crashes] Found {events.WerCrashes.Length} crash report(s)"));
+
+        AttentionSummaryHeader = OverviewAttentionItems.Count > 0
+            ? T($"跨模块体检关注项（共 {OverviewAttentionItems.Count} 项显性异常）", $"Cross-Module Attention Items ({OverviewAttentionItems.Count} findings)")
+            : T("跨模块体检：未发现显性硬件报错、磁盘高温或蓝屏记录", "Cross-Module Health: No explicit hardware errors, disk overheat, or BSOD found");
+        OnPropertyChanged(nameof(HasAttentionItems));
 
         ModuleStatusRows.Clear();
         foreach (var m in snap.ModuleResults.OrderBy(x => x.ChapterNumber).ThenBy(x => x.ModuleId, StringComparer.Ordinal))
@@ -2022,8 +2916,33 @@ public sealed class MainViewModel : INotifyPropertyChanged
     {
         FilteredNetworkPorts.Clear();
         var q = _portSearchText?.Trim() ?? string.Empty;
+
+        HashSet<string>? adapterIps = null;
+        if (_filterPortsBySelectedAdapter && _selectedNetworkAdapter is not null)
+        {
+            adapterIps = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            void AddIps(string? raw)
+            {
+                if (string.IsNullOrWhiteSpace(raw) || raw == "-") return;
+                foreach (var part in raw.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+                {
+                    var ip = part.Split('/')[0].Split('%')[0].Trim();
+                    if (!string.IsNullOrEmpty(ip)) adapterIps.Add(ip);
+                }
+            }
+            AddIps(_selectedNetworkAdapter.Ipv4);
+            AddIps(_selectedNetworkAdapter.Ipv6);
+            AddIps(_selectedNetworkAdapter.LinkLocalIpv6);
+        }
+
         foreach (var p in _allNetworkPorts)
         {
+            if (adapterIps is not null)
+            {
+                bool ipMatch = adapterIps.Any(ip => p.LocalEndpoint.Contains(ip, StringComparison.OrdinalIgnoreCase));
+                if (!ipMatch) continue;
+            }
+
             bool stateOk = _portStateFilter switch
             {
                 "LISTEN" => string.Equals(p.State, "LISTEN", StringComparison.OrdinalIgnoreCase),
@@ -2044,9 +2963,55 @@ public sealed class MainViewModel : INotifyPropertyChanged
             FilteredNetworkPorts.Add(p);
         }
 
-        NetworkPortsNote = T(
-            $"显示 {FilteredNetworkPorts.Count} / {_allNetworkPorts.Count} 个活动端口与连接（TCPv4/TCPv6/UDPv4/UDPv6）",
-            $"Showing {FilteredNetworkPorts.Count} / {_allNetworkPorts.Count} active ports & connections");
+        if (_filterPortsBySelectedAdapter && _selectedNetworkAdapter is not null)
+        {
+            NetworkPortsNote = T(
+                $"已按网卡 [{_selectedNetworkAdapter.Name}] IP 筛选：{FilteredNetworkPorts.Count} / {_allNetworkPorts.Count} 条",
+                $"Filtered by [{_selectedNetworkAdapter.Name}] IPs: {FilteredNetworkPorts.Count} / {_allNetworkPorts.Count}");
+        }
+        else
+        {
+            NetworkPortsNote = T(
+                $"全机所有接口连接汇总：{FilteredNetworkPorts.Count} / {_allNetworkPorts.Count} 条（勾选左侧可按选中网卡 IP 筛选）",
+                $"All host interfaces: {FilteredNetworkPorts.Count} / {_allNetworkPorts.Count} active ports (check left to filter by adapter)");
+        }
+    }
+
+    private void ApplyNetworkAdapterFilter()
+    {
+        var prevName = _selectedNetworkAdapter?.Name;
+        NetworkAdapterRows.Clear();
+        ConnectedNetworkAdapters.Clear();
+        OtherNetworkAdapters.Clear();
+
+        foreach (var a in _allNetworkAdapters)
+        {
+            if (a.IsUp && !a.IsFilterOrVirtualSubInterface)
+            {
+                ConnectedNetworkAdapters.Add(a);
+                NetworkAdapterRows.Add(a);
+            }
+            else
+            {
+                if (_showVirtualNetworkAdapters || !a.IsFilterOrVirtualSubInterface)
+                {
+                    OtherNetworkAdapters.Add(a);
+                    NetworkAdapterRows.Add(a);
+                }
+            }
+        }
+        OnPropertyChanged(nameof(OtherNetworkAdaptersHeader));
+        SelectedNetworkAdapter = (prevName is not null ? NetworkAdapterRows.FirstOrDefault(x => x.Name == prevName) : null)
+            ?? ConnectedNetworkAdapters.FirstOrDefault()
+            ?? NetworkAdapterRows.FirstOrDefault();
+    }
+
+    private static string FormatBytesHuman(long bytes)
+    {
+        if (bytes >= 1_073_741_824L) return $"{bytes / 1_073_741_824.0:0.00} GB";
+        if (bytes >= 1_048_576L) return $"{bytes / 1_048_576.0:0.0} MB";
+        if (bytes >= 1024L) return $"{bytes / 1024.0:0.0} KB";
+        return $"{bytes} B";
     }
 
     private void ApplyDeviceFilter()
@@ -2191,7 +3156,30 @@ public sealed class MainViewModel : INotifyPropertyChanged
             return false;
         }
 
-        ApplyLoadedTxtToReader(report, updateOverview);
+        var companion = updateOverview ? LastScanSnapshotStore.TryLoadCompanionForTxtReport(_paths, filePath) : null;
+        if (companion is not null)
+        {
+            _lastSnapshot = companion;
+            PopulateUiFromSnapshot(companion);
+            ApplyLoadedTxtToReader(report, updateOverview: false);
+            LoadedReportBanner = T(
+                $"已完整交互还原报告 · 计算机: {report.ComputerName} · 时间: {report.StartedLocal} · 模式: {report.ScanMode} · 文件: {report.FileName}",
+                $"Restored Full Interactive Report · Host: {report.ComputerName} · Time: {report.StartedLocal} · Mode: {report.ScanMode} · File: {report.FileName}");
+            StatusMessage = LoadedReportBanner;
+        }
+        else
+        {
+            ApplyLoadedTxtToReader(report, updateOverview);
+            if (updateOverview)
+            {
+                ClearInteractiveCollectionsForPlainTxtImport();
+                LoadedReportBanner = T(
+                    $"已导入纯文本报告（无伴随交互快照）· 已同步系统概述并清空旧缓存，请在「报告中心」浏览完整 15 章 · 文件: {report.FileName}",
+                    $"Imported Plain-Text Report (no companion snapshot) · Overview updated & stale cache cleared; read all 15 chapters in Reports · File: {report.FileName}");
+                StatusMessage = LoadedReportBanner;
+            }
+        }
+
         if (switchToReportsTab)
             SelectedNavIndex = 8;
         return true;
@@ -2203,6 +3191,17 @@ public sealed class MainViewModel : INotifyPropertyChanged
         ReportReaderChapters.Add(new LoadedTxtChapter(0, T("[00] 完整报告全文", "[00] Full Report Text"), report.FullText));
         foreach (var ch in report.Chapters)
             ReportReaderChapters.Add(ch);
+
+        bool isRedacted = report.FileName.Contains("Shareable", StringComparison.OrdinalIgnoreCase) ||
+                          report.FullText.Contains("[REDACTED", StringComparison.OrdinalIgnoreCase);
+        var redactionLabel = isRedacted ? T("已脱敏", "Redacted") : T("未脱敏原件", "Raw");
+        var modeLabel = report.ScanMode.Contains("Full", StringComparison.OrdinalIgnoreCase)
+            ? T("全面扫描", "Full Scan")
+            : (report.ScanMode.Contains("Targeted", StringComparison.OrdinalIgnoreCase) ? T("专项扫描", "Targeted Scan") : report.ScanMode);
+        var shortTime = DateTimeOffset.TryParse(report.StartedLocal, out var dto)
+            ? dto.LocalDateTime.ToString("yyyy-MM-dd HH:mm:ss")
+            : (report.StartedLocal.Length > 19 ? report.StartedLocal[..19] : report.StartedLocal);
+        ActiveContextBadgeText = $"{report.ComputerName} · {shortTime} · {modeLabel} [{redactionLabel}]";
 
         SelectedReportChapter = ReportReaderChapters.Count > 1 ? ReportReaderChapters[1] : ReportReaderChapters.FirstOrDefault();
         OnPropertyChanged(nameof(HasLoadedReportReader));
@@ -2238,6 +3237,169 @@ public sealed class MainViewModel : INotifyPropertyChanged
         }
     }
 
+    public string BuildAiDiagnosticBriefText()
+    {
+        var sb = new System.Text.StringBuilder();
+        sb.AppendLine("# WinDevice-Inspector AI Diagnostic Brief");
+        sb.AppendLine($"- **Host / OS**: {OverviewHostOs}");
+        sb.AppendLine($"- **CPU**: {OverviewCpu}");
+        sb.AppendLine($"- **GPU**: {OverviewGpu}");
+        sb.AppendLine($"- **RAM**: {OverviewMemory}");
+        sb.AppendLine($"- **Board / BIOS**: {OverviewMotherboard}");
+        sb.AppendLine($"- **Storage Summary**: {OverviewStorage}");
+        sb.AppendLine($"- **Display / Audio**: {OverviewDisplayAudio}");
+        sb.AppendLine($"- **Network**: {OverviewNetwork}");
+        sb.AppendLine($"- **Power / Security**: {OverviewPowerSecurity}");
+        sb.AppendLine($"- **Scan Summary**: {OverviewLastScanSummary}");
+        sb.AppendLine();
+
+        if (OverviewAttentionItems.Count > 0)
+        {
+            sb.AppendLine("## Attention Items");
+            foreach (var item in OverviewAttentionItems.Take(15))
+                sb.AppendLine($"- {item}");
+            sb.AppendLine();
+        }
+
+        if (StorageDiskCards.Count > 0)
+        {
+            sb.AppendLine("## Storage & SMART");
+            foreach (var d in StorageDiskCards)
+                sb.AppendLine($"- {d.HeaderTitle}: {d.HealthText} | {d.TempText} | {d.BusType} | {d.TransferMode} | Volumes: {d.DriveLettersText}");
+            sb.AppendLine();
+        }
+
+        if (ConnectedNetworkAdapters.Count > 0)
+        {
+            sb.AppendLine("## Connected Network Adapters");
+            foreach (var n in ConnectedNetworkAdapters.Take(8))
+                sb.AppendLine($"- {n.Name} ({n.InterfaceType}, {n.SpeedDisplay}): IPv4={n.Ipv4} | GW={n.Ipv4Gateway} | DNS={n.Ipv4Dns}");
+            sb.AppendLine($"- Proxy: {NetworkProxySummary}");
+            sb.AppendLine($"- VPN: {NetworkVpnSummary}");
+            sb.AppendLine($"- Firewall: {NetworkFirewallSummary}");
+            sb.AppendLine();
+        }
+
+        if (EventLogRows.Count > 0)
+        {
+            sb.AppendLine("## Top Recent Errors / Events (Max 8)");
+            foreach (var ev in EventLogRows.Take(8))
+                sb.AppendLine($"- [{ev.Level}] {ev.TimeUtc} | {ev.Provider} (ID={ev.EventId}): {ev.MessagePreview}");
+            sb.AppendLine();
+        }
+
+        if (SystemHealthRows.Count > 0)
+        {
+            sb.AppendLine("## System Health & Audits");
+            foreach (var h in SystemHealthRows.Where(r =>
+                r.Category is "Pending Reboot" or "Hijack / Hook Audit" or "Infrastructure Health" or "PCIe Link" or "PATH Conflict" or "BSOD Minidump" or "WER Crash").Take(15))
+            {
+                sb.AppendLine($"- [{h.Category}] {h.Name} ({h.Status}): {h.DetailPreview}");
+            }
+            var schedCount = SystemHealthRows.Count(r => r.Category == "Scheduled Task");
+            var updCount = SystemHealthRows.Count(r => r.Category == "Update / Driver Timeline");
+            if (schedCount > 0 || updCount > 0)
+                sb.AppendLine($"- Additional Health Items: {schedCount} enabled non-MS scheduled tasks, {updCount} recent update/driver timeline entries.");
+            sb.AppendLine();
+        }
+
+        if (DisplayMonitorCards.Count > 0 || AudioDeviceCards.Count > 0)
+        {
+            sb.AppendLine("## Display & Audio");
+            foreach (var m in DisplayMonitorCards)
+                sb.AppendLine($"- Monitor: {m.HeaderTitle} | GPU={m.ConnectedGpuName} | {m.OutputInterfaceText}");
+            if (DefaultPlaybackSummary.IsSet || DefaultRecordingSummary.IsSet)
+                sb.AppendLine($"- Audio Defaults: Playback={DefaultPlaybackSummary.DeviceName} ({DefaultPlaybackSummary.Status}) | Recording={DefaultRecordingSummary.DeviceName} ({DefaultRecordingSummary.Status})");
+            sb.AppendLine();
+        }
+
+        var problemDevs = _allDevices.Where(d => d.HasProblem).Take(10).ToList();
+        if (problemDevs.Count > 0 || _allRuntimes.Count > 0)
+        {
+            sb.AppendLine("## Devices & Runtimes");
+            if (_allRuntimes.Count > 0)
+                sb.AppendLine($"- Detected Runtimes & Toolchains: {_allRuntimes.Count} items");
+            foreach (var pd in problemDevs)
+                sb.AppendLine($"- [Device Problem] {pd.Name} ({pd.Category}): {pd.ErrorCodeText} | Driver={pd.DriverSummary}");
+            sb.AppendLine();
+        }
+
+        return sb.ToString();
+    }
+
+    private void ClearInteractiveCollectionsForPlainTxtImport()
+    {
+        _lastSnapshot = null;
+        _lastRawBytes = null;
+        _allDevices.Clear();
+        FilteredDevices.Clear();
+        DeviceCategoryNodes.Clear();
+        SelectedDeviceRow = null;
+        _allRuntimes.Clear();
+        FilteredRuntimes.Clear();
+        MemoryDimmRows.Clear();
+        StorageDiskRows.Clear();
+        StorageDiskCards.Clear();
+        SelectedDiskSmartRows.Clear();
+        SelectedStorageDisk = null;
+        _allNetworkAdapters.Clear();
+        NetworkAdapterRows.Clear();
+        ConnectedNetworkAdapters.Clear();
+        OtherNetworkAdapters.Clear();
+        SelectedNetworkAdapter = null;
+        _allNetworkPorts.Clear();
+        FilteredNetworkPorts.Clear();
+        NetworkRouteRows.Clear();
+        DisplayMonitorCards.Clear();
+        SelectedDisplayTimingRows.Clear();
+        SelectedDisplayMonitor = null;
+        EventLogRows.Clear();
+        EventTopicCards.Clear();
+        FilteredEventLogRows.Clear();
+        SelectedEventTopicCard = null;
+        SelectedEventLogRow = null;
+        SystemHealthRows.Clear();
+        SystemHealthTopicCards.Clear();
+        FilteredSystemHealthRows.Clear();
+        SelectedSystemHealthTopicCard = null;
+        SelectedSystemHealthRow = null;
+        AudioDeviceCards.Clear();
+        ActivePlaybackCards.Clear();
+        ActiveRecordingCards.Clear();
+        DisabledAudioCards.Clear();
+        DisconnectedAudioCards.Clear();
+        UnknownAudioCards.Clear();
+        AudioControllerCards.Clear();
+        SelectedAudioDeviceCard = null;
+        FilteredAudioPeripheralRows.Clear();
+        SelectedAudioPeripheralRow = null;
+        OverviewAttentionItems.Clear();
+        ModuleStatusRows.Clear();
+        DefaultPlaybackSummary = AudioPageOrganizer.Organize(null, IsEnglishUi).DefaultPlayback;
+        DefaultRecordingSummary = AudioPageOrganizer.Organize(null, IsEnglishUi).DefaultRecording;
+    }
+
+    public void CopyAiBriefToClipboard()
+    {
+        if (!HasScanSnapshot && OverviewRows.Count == 0)
+        {
+            StatusMessage = T("尚未执行扫描，无法生成 AI 诊断简报。", "No scan data available to build AI diagnostic brief.");
+            return;
+        }
+        var brief = BuildAiDiagnosticBriefText();
+        try
+        {
+            System.Windows.Clipboard.SetText(brief);
+            StatusMessage = T(
+                $"已复制 AI 诊断简报到剪贴板（{brief.Length} 字符，可直接粘贴给 AI 分析）",
+                $"Copied AI diagnostic brief to clipboard ({brief.Length} chars).");
+        }
+        catch (Exception ex)
+        {
+            StatusMessage = T($"复制剪贴板失败：{ex.Message}", $"Clipboard copy failed: {ex.Message}");
+        }
+    }
+
     public async Task RefreshHistoryAsync()
     {
         var loaded = await _historyStore.LoadHistoryAsync(_paths, CancellationToken.None);
@@ -2260,6 +3422,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
         _lastHistoryCount = loaded.Entries.Length;
         _lastHistoryQuarantined = loaded.CorruptIndexQuarantined;
         UpdateHistoryStatusNote(_lastHistoryCount, _lastHistoryQuarantined);
+        StatusMessage = T($"已刷新本地历史索引：共 {_lastHistoryCount} 条记录", $"Refreshed local history: {_lastHistoryCount} entries.");
         OnPropertyChanged(nameof(CanCompareHistory));
     }
 

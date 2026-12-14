@@ -225,6 +225,9 @@ public sealed record NetworkAdapterInfo
     public string? Manufacturer { get; init; }
     public string? DriverVersion { get; init; }
     public string? DriverDateRaw { get; init; }
+    public long? BytesReceived { get; init; }
+    public long? BytesSent { get; init; }
+    public bool IsFilterOrVirtualSubInterface { get; init; }
     public string? WlanSsid { get; init; }
     public string? WlanBssid { get; init; }
     public string? WlanProtocol { get; init; }
@@ -293,6 +296,10 @@ public sealed record NetworkSnapshotDto
     public ImmutableArray<DiagnosticEventRecord> RecentVpnFailures { get; init; } = ImmutableArray<DiagnosticEventRecord>.Empty;
     public CollectionItemStatus ConnectionsStatus { get; init; } = CollectionItemStatus.Unavailable;
     public CollectionItemStatus VpnStatus { get; init; } = CollectionItemStatus.NotFound;
+    public bool? FirewallDomainEnabled { get; init; }
+    public bool? FirewallPrivateEnabled { get; init; }
+    public bool? FirewallPublicEnabled { get; init; }
+    public ImmutableArray<string> HostsEntries { get; init; } = ImmutableArray<string>.Empty;
 }
 
 // ===================== Ch11 Windows System Settings =====================
@@ -376,6 +383,25 @@ public sealed record EnvVariableFlagItem
     public string? ValuePreview { get; init; }
 }
 
+public sealed record ScheduledTaskItem(
+    string Name,
+    string TaskPath,
+    string State,
+    string? Author,
+    string? ActionSummary);
+
+public sealed record HijackAuditItem(
+    string Category,
+    string Name,
+    string Value,
+    string Location);
+
+public sealed record UpdateTimelineItem(
+    string DateText,
+    string Title,
+    string ResultText,
+    string Source);
+
 public sealed record WindowsSystemSnapshotDto
 {
     public string? CultureName { get; init; }
@@ -395,6 +421,13 @@ public sealed record WindowsSystemSnapshotDto
     public PendingRebootStatus? PendingReboot { get; init; }
     public ImmutableArray<PathConflictItem> PathConflicts { get; init; } = ImmutableArray<PathConflictItem>.Empty;
     public ImmutableArray<EnvVariableFlagItem> EnvFlags { get; init; } = ImmutableArray<EnvVariableFlagItem>.Empty;
+    public ImmutableArray<ScheduledTaskItem> ScheduledTasks { get; init; } = ImmutableArray<ScheduledTaskItem>.Empty;
+    public ImmutableArray<HijackAuditItem> HijackAuditItems { get; init; } = ImmutableArray<HijackAuditItem>.Empty;
+    public ImmutableArray<UpdateTimelineItem> RecentUpdateTimeline { get; init; } = ImmutableArray<UpdateTimelineItem>.Empty;
+    public string? PagefileSummary { get; init; }
+    public string? HiberfilSummary { get; init; }
+    public string? EfiPartitionSummary { get; init; }
+    public string? LastWakeSourceText { get; init; }
 }
 
 // ===================== Ch12 Power Settings Extension =====================

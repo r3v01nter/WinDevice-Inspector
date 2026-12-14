@@ -48,6 +48,7 @@ public partial class ReportDiffWindow : Window
 
     private void ApplyFilter()
     {
+        if (DiffGrid is null || OnlyDiffCheckBox is null) return;
         bool onlyDiff = OnlyDiffCheckBox.IsChecked == true;
         DiffGrid.ItemsSource = onlyDiff
             ? _allRows.Where(r => r.Kind != "Same").ToList()

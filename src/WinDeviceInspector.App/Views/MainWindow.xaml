@@ -125,17 +125,40 @@
                             Content="{Binding Ui.ToolRefreshHistoryBtn}"
                             AutomationProperties.Name="{Binding Ui.ToolRefreshHistoryBtn}"
                             Padding="10,3"/>
+
+                    <Rectangle Width="1" Height="16" Fill="{DynamicResource HairlineBorderBrush}" Margin="5,0"/>
+
+                    <Button Style="{StaticResource ClassicToolbarButtonStyle}"
+                            Click="OnCopyAiBriefClick"
+                            Content="{Binding Ui.CopyAiBriefBtn}"
+                            AutomationProperties.Name="{Binding Ui.CopyAiBriefBtn}"
+                            Padding="10,3"/>
                 </StackPanel>
 
-                <!-- Text-only Language Switch Button (no globe icon) -->
-                <Button x:Name="LangSwitchButton"
-                        Grid.Column="1"
-                        Style="{StaticResource ClassicToolbarButtonStyle}"
-                        Click="OnToggleUiLanguageClick"
-                        ToolTip="{Binding Ui.LangSwitchBtnTooltip}"
-                        Content="{Binding Ui.LangSwitchBtnText}"
-                        FontWeight="SemiBold"
-                        Padding="10,3"/>
+                <!-- Active Report / Scan Context Badge + Text-only Language Switch Button -->
+                <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                    <Border Background="{DynamicResource CardSubtleBrush}"
+                            BorderBrush="{DynamicResource HairlineBorderBrush}"
+                            BorderThickness="1"
+                            Padding="8,3"
+                            Margin="0,0,6,0"
+                            VerticalAlignment="Center">
+                        <TextBlock Text="{Binding ActiveContextBadgeText}"
+                                   FontSize="11.5"
+                                   Foreground="{DynamicResource PrimaryTextBrush}"
+                                   VerticalAlignment="Center"
+                                   MaxWidth="640"
+                                   TextTrimming="CharacterEllipsis"
+                                   ToolTip="{Binding ActiveContextBadgeText}"/>
+                    </Border>
+                    <Button x:Name="LangSwitchButton"
+                            Style="{StaticResource ClassicToolbarButtonStyle}"
+                            Click="OnToggleUiLanguageClick"
+                            ToolTip="{Binding Ui.LangSwitchBtnTooltip}"
+                            Content="{Binding Ui.LangSwitchBtnText}"
+                            FontWeight="SemiBold"
+                            Padding="10,3"/>
+                </StackPanel>
             </Grid>
         </Border>
 
@@ -172,22 +195,42 @@
                         </TreeViewItem.Header>
                     </TreeViewItem>
                     <TreeViewItem Style="{StaticResource ClassicTreeViewItemStyle}"
-                                  Tag="1"
-                                  AutomationProperties.Name="{Binding Ui.NavMemory}">
-                        <TreeViewItem.Header>
-                            <StackPanel Orientation="Horizontal">
-                                <Image Source="{x:Static helpers:NativeSystemIconProvider.SystemBoardIcon}" Style="{StaticResource NativeIcon16Style}" Margin="0,0,6,0"/>
-                                <TextBlock Text="{Binding Ui.NavMemory}" VerticalAlignment="Center"/>
-                            </StackPanel>
-                        </TreeViewItem.Header>
-                    </TreeViewItem>
-                    <TreeViewItem Style="{StaticResource ClassicTreeViewItemStyle}"
                                   Tag="2"
                                   AutomationProperties.Name="{Binding Ui.NavRuntimes}">
                         <TreeViewItem.Header>
                             <StackPanel Orientation="Horizontal">
                                 <Image Source="{x:Static helpers:NativeSystemIconProvider.RuntimeIcon}" Style="{StaticResource NativeIcon16Style}" Margin="0,0,6,0"/>
                                 <TextBlock Text="{Binding Ui.NavRuntimes}" VerticalAlignment="Center"/>
+                            </StackPanel>
+                        </TreeViewItem.Header>
+                    </TreeViewItem>
+                </TreeViewItem>
+
+                <TreeViewItem Style="{StaticResource ClassicTreeViewItemStyle}" IsExpanded="True" AutomationProperties.Name="{Binding Ui.TreeSystemDiagGroup}">
+                    <TreeViewItem.Header>
+                        <StackPanel Orientation="Horizontal">
+                            <Image Source="{x:Static helpers:NativeSystemIconProvider.TabDiagnosticsIcon}" Style="{StaticResource NativeIcon16Style}" Margin="0,0,6,0"/>
+                            <TextBlock Text="{Binding Ui.TreeSystemDiagGroup}" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                        </StackPanel>
+                    </TreeViewItem.Header>
+                    <TreeViewItem x:Name="DiagTreeItem"
+                                  Style="{StaticResource ClassicTreeViewItemStyle}"
+                                  Tag="3"
+                                  AutomationProperties.Name="{Binding Ui.NavDiagnostics}">
+                        <TreeViewItem.Header>
+                            <StackPanel Orientation="Horizontal">
+                                <Image Source="{x:Static helpers:NativeSystemIconProvider.TabDiagnosticsIcon}" Style="{StaticResource NativeIcon16Style}" Margin="0,0,6,0"/>
+                                <TextBlock Text="{Binding Ui.NavDiagnostics}" VerticalAlignment="Center"/>
+                            </StackPanel>
+                        </TreeViewItem.Header>
+                    </TreeViewItem>
+                    <TreeViewItem Style="{StaticResource ClassicTreeViewItemStyle}"
+                                  Tag="7"
+                                  AutomationProperties.Name="{Binding Ui.NavEvents}">
+                        <TreeViewItem.Header>
+                            <StackPanel Orientation="Horizontal">
+                                <Image Source="{x:Static helpers:NativeSystemIconProvider.EventWarningIcon}" Style="{StaticResource NativeIcon16Style}" Margin="0,0,6,0"/>
+                                <TextBlock Text="{Binding Ui.NavEvents}" VerticalAlignment="Center"/>
                             </StackPanel>
                         </TreeViewItem.Header>
                     </TreeViewItem>
@@ -203,21 +246,20 @@
                     </TreeViewItem>
                 </TreeViewItem>
 
-                <TreeViewItem Style="{StaticResource ClassicTreeViewItemStyle}" IsExpanded="True" AutomationProperties.Name="{Binding Ui.TreeDiagDevicesGroup}">
+                <TreeViewItem Style="{StaticResource ClassicTreeViewItemStyle}" IsExpanded="True" AutomationProperties.Name="{Binding Ui.TreeHardwareDevicesGroup}">
                     <TreeViewItem.Header>
                         <StackPanel Orientation="Horizontal">
-                            <Image Source="{x:Static helpers:NativeSystemIconProvider.TabDiagnosticsIcon}" Style="{StaticResource NativeIcon16Style}" Margin="0,0,6,0"/>
-                            <TextBlock Text="{Binding Ui.TreeDiagDevicesGroup}" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                            <Image Source="{x:Static helpers:NativeSystemIconProvider.TabDevicesIcon}" Style="{StaticResource NativeIcon16Style}" Margin="0,0,6,0"/>
+                            <TextBlock Text="{Binding Ui.TreeHardwareDevicesGroup}" FontWeight="SemiBold" VerticalAlignment="Center"/>
                         </StackPanel>
                     </TreeViewItem.Header>
-                    <TreeViewItem x:Name="DiagTreeItem"
-                                  Style="{StaticResource ClassicTreeViewItemStyle}"
-                                  Tag="3"
-                                  AutomationProperties.Name="{Binding Ui.NavDiagnostics}">
+                    <TreeViewItem Style="{StaticResource ClassicTreeViewItemStyle}"
+                                  Tag="1"
+                                  AutomationProperties.Name="{Binding Ui.NavMemory}">
                         <TreeViewItem.Header>
                             <StackPanel Orientation="Horizontal">
-                                <Image Source="{x:Static helpers:NativeSystemIconProvider.TabDiagnosticsIcon}" Style="{StaticResource NativeIcon16Style}" Margin="0,0,6,0"/>
-                                <TextBlock Text="{Binding Ui.NavDiagnostics}" VerticalAlignment="Center"/>
+                                <Image Source="{x:Static helpers:NativeSystemIconProvider.SystemBoardIcon}" Style="{StaticResource NativeIcon16Style}" Margin="0,0,6,0"/>
+                                <TextBlock Text="{Binding Ui.NavMemory}" VerticalAlignment="Center"/>
                             </StackPanel>
                         </TreeViewItem.Header>
                     </TreeViewItem>
@@ -242,22 +284,32 @@
                         </TreeViewItem.Header>
                     </TreeViewItem>
                     <TreeViewItem Style="{StaticResource ClassicTreeViewItemStyle}"
+                                  Tag="12"
+                                  AutomationProperties.Name="{Binding Ui.NavDisplays}">
+                        <TreeViewItem.Header>
+                            <StackPanel Orientation="Horizontal">
+                                <Image Source="{x:Static helpers:NativeSystemIconProvider.GpuIcon}" Style="{StaticResource NativeIcon16Style}" Margin="0,0,6,0"/>
+                                <TextBlock Text="{Binding Ui.NavDisplays}" VerticalAlignment="Center"/>
+                            </StackPanel>
+                        </TreeViewItem.Header>
+                    </TreeViewItem>
+                    <TreeViewItem Style="{StaticResource ClassicTreeViewItemStyle}"
+                                  Tag="13"
+                                  AutomationProperties.Name="{Binding Ui.NavAudioPeripherals}">
+                        <TreeViewItem.Header>
+                            <StackPanel Orientation="Horizontal">
+                                <Image Source="{x:Static helpers:NativeSystemIconProvider.TabDevicesIcon}" Style="{StaticResource NativeIcon16Style}" Margin="0,0,6,0"/>
+                                <TextBlock Text="{Binding Ui.NavAudioPeripherals}" VerticalAlignment="Center"/>
+                            </StackPanel>
+                        </TreeViewItem.Header>
+                    </TreeViewItem>
+                    <TreeViewItem Style="{StaticResource ClassicTreeViewItemStyle}"
                                   Tag="6"
                                   AutomationProperties.Name="{Binding Ui.NavNetwork}">
                         <TreeViewItem.Header>
                             <StackPanel Orientation="Horizontal">
                                 <Image Source="{x:Static helpers:NativeSystemIconProvider.NetIcon}" Style="{StaticResource NativeIcon16Style}" Margin="0,0,6,0"/>
                                 <TextBlock Text="{Binding Ui.NavNetwork}" VerticalAlignment="Center"/>
-                            </StackPanel>
-                        </TreeViewItem.Header>
-                    </TreeViewItem>
-                    <TreeViewItem Style="{StaticResource ClassicTreeViewItemStyle}"
-                                  Tag="7"
-                                  AutomationProperties.Name="{Binding Ui.NavEvents}">
-                        <TreeViewItem.Header>
-                            <StackPanel Orientation="Horizontal">
-                                <Image Source="{x:Static helpers:NativeSystemIconProvider.EventWarningIcon}" Style="{StaticResource NativeIcon16Style}" Margin="0,0,6,0"/>
-                                <TextBlock Text="{Binding Ui.NavEvents}" VerticalAlignment="Center"/>
                             </StackPanel>
                         </TreeViewItem.Header>
                     </TreeViewItem>
@@ -321,6 +373,7 @@
                         <Grid.RowDefinitions>
                             <RowDefinition Height="Auto"/>
                             <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="Auto"/>
                             <RowDefinition Height="*"/>
                         </Grid.RowDefinitions>
 
@@ -358,7 +411,25 @@
                             <TextBlock Text="{Binding Ui.OverviewEmptyHint}" Foreground="{DynamicResource WarningBrush}" TextWrapping="Wrap"/>
                         </Border>
 
-                        <DataGrid Grid.Row="2"
+                        <Border Grid.Row="2"
+                                Visibility="{Binding HasScanSnapshot, Converter={StaticResource BoolToVis}}"
+                                Background="{DynamicResource CardSubtleBrush}"
+                                BorderBrush="{DynamicResource HairlineBorderBrush}"
+                                BorderThickness="0,0,0,1"
+                                Padding="10,6">
+                            <StackPanel>
+                                <TextBlock Text="{Binding AttentionSummaryHeader}" FontWeight="SemiBold" Foreground="{DynamicResource AccentBrush}"/>
+                                <ItemsControl ItemsSource="{Binding OverviewAttentionItems}" Margin="0,3,0,0">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <TextBlock Text="{Binding}" Foreground="{DynamicResource WarningBrush}" FontSize="11.5" Margin="8,1,0,0"/>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                            </StackPanel>
+                        </Border>
+
+                        <DataGrid Grid.Row="3"
                                   Style="{StaticResource ClassicDataGridStyle}"
                                   BorderThickness="0"
                                   ItemsSource="{Binding OverviewRows}">
@@ -382,7 +453,7 @@
                         </DataGrid>
                     </Grid>
 
-                    <!-- 1: Memory DIMM Table -->
+                    <!-- 1: Memory DIMM Spec Cards (Always-Expanded Disk-Detail Style, No Horizontal Scroll) -->
                     <Grid Visibility="{Binding IsMemoryVisible, Converter={StaticResource BoolToVis}}">
                         <Grid.RowDefinitions>
                             <RowDefinition Height="Auto"/>
@@ -394,20 +465,72 @@
                                 <TextBlock Text="{Binding Ui.NavMemory}" FontWeight="SemiBold" VerticalAlignment="Center"/>
                             </StackPanel>
                         </Border>
-                        <DataGrid Grid.Row="1"
-                                  Style="{StaticResource ClassicDataGridStyle}"
-                                  BorderThickness="0"
-                                  ItemsSource="{Binding MemoryDimmRows}">
-                            <DataGrid.Columns>
-                                <DataGridTextColumn Header="Slot" Binding="{Binding Slot}" Width="140" ElementStyle="{StaticResource DataGridTextCellLeftStyle}"/>
-                                <DataGridTextColumn Header="Bank" Binding="{Binding Bank}" Width="120" ElementStyle="{StaticResource DataGridTextCellLeftStyle}"/>
-                                <DataGridTextColumn Header="Manufacturer" Binding="{Binding Manufacturer}" Width="160" ElementStyle="{StaticResource DataGridTextCellLeftStyle}"/>
-                                <DataGridTextColumn Header="Part Number" Binding="{Binding PartNumber}" Width="180" ElementStyle="{StaticResource DataGridTextCellLeftStyle}"/>
-                                <DataGridTextColumn Header="Capacity" Binding="{Binding Capacity}" Width="100" ElementStyle="{StaticResource DataGridTextCellRightStyle}"/>
-                                <DataGridTextColumn Header="Speed (MHz)" Binding="{Binding SpeedMHz}" Width="100" ElementStyle="{StaticResource DataGridTextCellRightStyle}"/>
-                                <DataGridTextColumn Header="Type" Binding="{Binding MemoryType}" Width="*" ElementStyle="{StaticResource DataGridTextCellLeftStyle}"/>
-                            </DataGrid.Columns>
-                        </DataGrid>
+                        <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Padding="12,10">
+                            <ItemsControl ItemsSource="{Binding MemoryDimmRows}">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <Border Background="{DynamicResource CardSurfaceBrush}"
+                                                BorderBrush="{DynamicResource HairlineBorderBrush}"
+                                                BorderThickness="1"
+                                                Padding="14,10"
+                                                Margin="0,0,0,10">
+                                            <StackPanel>
+                                                <TextBlock FontSize="14.5" FontWeight="Bold" Margin="0,0,0,8">
+                                                    <Run Text="{Binding Slot, Mode=OneWay}"/>
+                                                    <Run Text="  ·  "/>
+                                                    <Run Text="{Binding Capacity, Mode=OneWay}"/>
+                                                    <Run Text=" "/>
+                                                    <Run Text="{Binding MemoryType, Mode=OneWay}"/>
+                                                    <Run Text=" ("/>
+                                                    <Run Text="{Binding SpeedMHz, Mode=OneWay}"/>
+                                                    <Run Text=" MHz)"/>
+                                                </TextBlock>
+                                                <Grid>
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="125"/>
+                                                        <ColumnDefinition Width="*"/>
+                                                        <ColumnDefinition Width="22"/>
+                                                        <ColumnDefinition Width="125"/>
+                                                        <ColumnDefinition Width="*"/>
+                                                    </Grid.ColumnDefinitions>
+                                                    <Grid.RowDefinitions>
+                                                        <RowDefinition Height="Auto"/>
+                                                        <RowDefinition Height="Auto"/>
+                                                        <RowDefinition Height="Auto"/>
+                                                        <RowDefinition Height="Auto"/>
+                                                    </Grid.RowDefinitions>
+
+                                                    <TextBlock Grid.Row="0" Grid.Column="0" Text="{Binding Data.Ui.MemSlotLabel, Source={StaticResource VmProxy}}" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,2"/>
+                                                    <TextBox Grid.Row="0" Grid.Column="1" Style="{StaticResource SelectableValueTextStyle}" Text="{Binding Slot, Mode=OneWay}" Margin="0,2"/>
+                                                    <TextBlock Grid.Row="1" Grid.Column="0" Text="{Binding Data.Ui.MemBankLabel, Source={StaticResource VmProxy}}" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,2"/>
+                                                    <TextBox Grid.Row="1" Grid.Column="1" Style="{StaticResource SelectableValueTextStyle}" Text="{Binding Bank, Mode=OneWay}" Margin="0,2"/>
+                                                    <TextBlock Grid.Row="2" Grid.Column="0" Text="{Binding Data.Ui.MemManufacturerLabel, Source={StaticResource VmProxy}}" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,2"/>
+                                                    <TextBox Grid.Row="2" Grid.Column="1" Style="{StaticResource SelectableValueTextStyle}" Text="{Binding Manufacturer, Mode=OneWay}" Margin="0,2"/>
+                                                    <TextBlock Grid.Row="3" Grid.Column="0" Text="{Binding Data.Ui.MemPartLabel, Source={StaticResource VmProxy}}" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,2"/>
+                                                    <TextBox Grid.Row="3" Grid.Column="1" Style="{StaticResource SelectableValueTextStyle}" Text="{Binding PartNumber, Mode=OneWay}" FontWeight="SemiBold" Margin="0,2"/>
+
+                                                    <TextBlock Grid.Row="0" Grid.Column="3" Text="{Binding Data.Ui.MemCapacityLabel, Source={StaticResource VmProxy}}" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,2"/>
+                                                    <TextBox Grid.Row="0" Grid.Column="4" Style="{StaticResource SelectableValueTextStyle}" Text="{Binding Capacity, Mode=OneWay}" FontWeight="SemiBold" Margin="0,2"/>
+                                                    <TextBlock Grid.Row="1" Grid.Column="3" Text="{Binding Data.Ui.MemSpeedLabel, Source={StaticResource VmProxy}}" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,2"/>
+                                                    <TextBox Grid.Row="1" Grid.Column="4" Style="{StaticResource SelectableValueTextStyle}" Text="{Binding SpeedMHz, StringFormat={}{0} MHz, Mode=OneWay}" Margin="0,2"/>
+                                                    <TextBlock Grid.Row="2" Grid.Column="3" Text="{Binding Data.Ui.MemTypeFormLabel, Source={StaticResource VmProxy}}" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,2"/>
+                                                    <TextBox Grid.Row="2" Grid.Column="4" Style="{StaticResource SelectableValueTextStyle}" Margin="0,2">
+                                                        <TextBox.Text>
+                                                            <MultiBinding StringFormat="{}{0} · {1}">
+                                                                <Binding Path="MemoryType" Mode="OneWay"/>
+                                                                <Binding Path="FormFactor" Mode="OneWay"/>
+                                                            </MultiBinding>
+                                                        </TextBox.Text>
+                                                    </TextBox>
+                                                    <TextBlock Grid.Row="3" Grid.Column="3" Text="{Binding Data.Ui.MemVoltageLabel, Source={StaticResource VmProxy}}" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,2"/>
+                                                    <TextBox Grid.Row="3" Grid.Column="4" Style="{StaticResource SelectableValueTextStyle}" Text="{Binding Voltage, Mode=OneWay}" Margin="0,2"/>
+                                                </Grid>
+                                            </StackPanel>
+                                        </Border>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </ScrollViewer>
                     </Grid>
 
                     <!-- 2: Runtimes & Toolchains -->
@@ -1071,11 +1194,9 @@
                         </Grid>
                     </Grid>
 
-                    <!-- 6: Network & Current Connections (Windows Settings + Active Ports + Bindings) -->
+                    <!-- 6: Network & Current Connections (Scrollable + Connected/Expandable Other + Interactive Port Detail) -->
                     <Grid Visibility="{Binding IsNetworkVisible, Converter={StaticResource BoolToVis}}">
                         <Grid.RowDefinitions>
-                            <RowDefinition Height="Auto"/>
-                            <RowDefinition Height="Auto"/>
                             <RowDefinition Height="Auto"/>
                             <RowDefinition Height="*"/>
                         </Grid.RowDefinitions>
@@ -1086,71 +1207,106 @@
                                     <TextBlock Text="{Binding Ui.NavNetwork}" FontWeight="SemiBold" VerticalAlignment="Center"/>
                                 </StackPanel>
                                 <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                                    <CheckBox IsChecked="{Binding ShowVirtualNetworkAdapters, Mode=TwoWay}"
+                                              Content="显示虚拟/筛选器接口"
+                                              VerticalAlignment="Center"
+                                              Margin="0,0,10,0"/>
                                     <Button Style="{StaticResource ClassicMiniButtonStyle}" Content="Windows 网络设置" Click="OnOpenWindowsNetworkSettingsClick" Margin="0,0,6,0"/>
                                     <Button Style="{StaticResource ClassicMiniButtonStyle}" Content="适配器选项 (ncpa.cpl)" Click="OnOpenNcpaCplClick"/>
                                 </StackPanel>
                             </Grid>
                         </Border>
 
-                        <!-- Adapter Selector Strip -->
-                        <Border Grid.Row="1"
-                                Background="{DynamicResource CardSubtleBrush}"
-                                BorderBrush="{DynamicResource HairlineBorderBrush}"
-                                BorderThickness="0,0,0,1"
-                                Padding="6,6">
-                            <ItemsControl ItemsSource="{Binding NetworkAdapterRows}">
-                                <ItemsControl.ItemsPanel>
-                                    <ItemsPanelTemplate>
-                                        <WrapPanel Orientation="Horizontal"/>
-                                    </ItemsPanelTemplate>
-                                </ItemsControl.ItemsPanel>
-                                <ItemsControl.ItemTemplate>
-                                    <DataTemplate>
-                                        <Button Click="OnSelectNetworkAdapterClick"
-                                                Tag="{Binding}"
-                                                Padding="10,5"
-                                                Margin="0,0,6,4"
-                                                Cursor="Hand">
-                                            <Button.Style>
-                                                <Style TargetType="Button" BasedOn="{StaticResource ClassicActionButtonStyle}">
-                                                    <Setter Property="Background" Value="{DynamicResource CardSurfaceBrush}"/>
-                                                    <Setter Property="BorderBrush" Value="{DynamicResource HairlineBorderBrush}"/>
-                                                    <Style.Triggers>
-                                                        <DataTrigger Binding="{Binding IsSelected}" Value="True">
-                                                            <Setter Property="Background" Value="{DynamicResource AccentSoftBrush}"/>
-                                                            <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}"/>
-                                                        </DataTrigger>
-                                                    </Style.Triggers>
-                                                </Style>
-                                            </Button.Style>
-                                            <StackPanel>
-                                                <StackPanel Orientation="Horizontal">
-                                                    <Ellipse Width="7" Height="7" VerticalAlignment="Center" Margin="0,0,5,0">
-                                                        <Ellipse.Style>
-                                                            <Style TargetType="Ellipse">
-                                                                <Setter Property="Fill" Value="{DynamicResource SecondaryTextBrush}"/>
+                        <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
+                            <StackPanel>
+                                <!-- Connected Adapter Selector Strip -->
+                                <Border Background="{DynamicResource CardSubtleBrush}"
+                                        BorderBrush="{DynamicResource HairlineBorderBrush}"
+                                        BorderThickness="0,0,0,1"
+                                        Padding="8,6">
+                                    <StackPanel>
+                                        <TextBlock Text="已连接的网络适配器" FontWeight="SemiBold" FontSize="11.5" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,0,0,4"/>
+                                        <ItemsControl ItemsSource="{Binding ConnectedNetworkAdapters}">
+                                            <ItemsControl.ItemsPanel>
+                                                <ItemsPanelTemplate>
+                                                    <WrapPanel Orientation="Horizontal"/>
+                                                </ItemsPanelTemplate>
+                                            </ItemsControl.ItemsPanel>
+                                            <ItemsControl.ItemTemplate>
+                                                <DataTemplate>
+                                                    <Button Click="OnSelectNetworkAdapterClick"
+                                                            Tag="{Binding}"
+                                                            Padding="10,5"
+                                                            Margin="0,0,6,4"
+                                                            Cursor="Hand">
+                                                        <Button.Style>
+                                                            <Style TargetType="Button" BasedOn="{StaticResource ClassicActionButtonStyle}">
+                                                                <Setter Property="Background" Value="{DynamicResource CardSurfaceBrush}"/>
+                                                                <Setter Property="BorderBrush" Value="{DynamicResource HairlineBorderBrush}"/>
                                                                 <Style.Triggers>
-                                                                    <DataTrigger Binding="{Binding IsUp}" Value="True">
-                                                                        <Setter Property="Fill" Value="#107C10"/>
+                                                                    <DataTrigger Binding="{Binding IsSelected}" Value="True">
+                                                                        <Setter Property="Background" Value="{DynamicResource AccentSoftBrush}"/>
+                                                                        <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}"/>
                                                                     </DataTrigger>
                                                                 </Style.Triggers>
                                                             </Style>
-                                                        </Ellipse.Style>
-                                                    </Ellipse>
-                                                    <TextBlock Text="{Binding Name}" FontWeight="SemiBold" FontSize="12"/>
-                                                    <TextBlock Text="{Binding SpeedDisplay, StringFormat=' · {0}'}" Foreground="{DynamicResource SecondaryTextBrush}" FontSize="11" VerticalAlignment="Center"/>
-                                                </StackPanel>
-                                                <TextBlock Text="{Binding CardSubtitle}" Foreground="{DynamicResource SecondaryTextBrush}" FontSize="11" Margin="12,1,0,0"/>
-                                            </StackPanel>
-                                        </Button>
-                                    </DataTemplate>
-                                </ItemsControl.ItemTemplate>
-                            </ItemsControl>
-                        </Border>
+                                                        </Button.Style>
+                                                        <StackPanel>
+                                                            <StackPanel Orientation="Horizontal">
+                                                                <Ellipse Width="7" Height="7" Fill="#107C10" VerticalAlignment="Center" Margin="0,0,5,0"/>
+                                                                <TextBlock Text="{Binding Name}" FontWeight="SemiBold" FontSize="12"/>
+                                                                <TextBlock Text="{Binding SpeedDisplay, StringFormat=' · {0}'}" Foreground="{DynamicResource SecondaryTextBrush}" FontSize="11" VerticalAlignment="Center"/>
+                                                            </StackPanel>
+                                                            <TextBlock Text="{Binding CardSubtitle}" Foreground="{DynamicResource SecondaryTextBrush}" FontSize="11" Margin="12,1,0,0"/>
+                                                        </StackPanel>
+                                                    </Button>
+                                                </DataTemplate>
+                                            </ItemsControl.ItemTemplate>
+                                        </ItemsControl>
+
+                                        <!-- Collapsible Disconnected / Virtual / Filter Adapters -->
+                                        <Expander Header="{Binding OtherNetworkAdaptersHeader}" IsExpanded="False" Margin="0,4,0,0">
+                                            <ScrollViewer MaxHeight="140" VerticalScrollBarVisibility="Auto" Margin="0,4,0,0">
+                                                <ItemsControl ItemsSource="{Binding OtherNetworkAdapters}">
+                                                    <ItemsControl.ItemsPanel>
+                                                        <ItemsPanelTemplate>
+                                                            <WrapPanel Orientation="Horizontal"/>
+                                                        </ItemsPanelTemplate>
+                                                    </ItemsControl.ItemsPanel>
+                                                    <ItemsControl.ItemTemplate>
+                                                        <DataTemplate>
+                                                            <Button Click="OnSelectNetworkAdapterClick"
+                                                                    Tag="{Binding}"
+                                                                    Padding="8,4"
+                                                                    Margin="0,0,6,4"
+                                                                    Cursor="Hand">
+                                                                <Button.Style>
+                                                                    <Style TargetType="Button" BasedOn="{StaticResource ClassicActionButtonStyle}">
+                                                                        <Setter Property="Background" Value="{DynamicResource CardSurfaceBrush}"/>
+                                                                        <Setter Property="BorderBrush" Value="{DynamicResource HairlineBorderBrush}"/>
+                                                                        <Style.Triggers>
+                                                                            <DataTrigger Binding="{Binding IsSelected}" Value="True">
+                                                                                <Setter Property="Background" Value="{DynamicResource AccentSoftBrush}"/>
+                                                                                <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}"/>
+                                                                            </DataTrigger>
+                                                                        </Style.Triggers>
+                                                                    </Style>
+                                                                </Button.Style>
+                                                                <StackPanel>
+                                                                    <TextBlock Text="{Binding Name}" FontWeight="SemiBold" FontSize="11.5"/>
+                                                                    <TextBlock Text="{Binding CardSubtitle}" Foreground="{DynamicResource SecondaryTextBrush}" FontSize="10.5"/>
+                                                                </StackPanel>
+                                                            </Button>
+                                                        </DataTemplate>
+                                                    </ItemsControl.ItemTemplate>
+                                                </ItemsControl>
+                                            </ScrollViewer>
+                                        </Expander>
+                                    </StackPanel>
+                                </Border>
 
                         <!-- Selected Adapter Windows Settings Style Details -->
-                        <Border Grid.Row="2"
-                                Visibility="{Binding HasSelectedNetworkAdapter, Converter={StaticResource BoolToVis}}"
+                        <Border Visibility="{Binding HasSelectedNetworkAdapter, Converter={StaticResource BoolToVis}}"
                                 Background="{DynamicResource CardSurfaceBrush}"
                                 BorderBrush="{DynamicResource HairlineBorderBrush}"
                                 BorderThickness="0,0,0,1"
@@ -1210,8 +1366,15 @@
                                 </TextBox>
                                 <TextBlock Grid.Row="6" Grid.Column="0" Text="链接速度：" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,2"/>
                                 <TextBox Grid.Row="6" Grid.Column="1" Style="{StaticResource SelectableValueTextStyle}" Text="{Binding SpeedDisplay, Mode=OneWay}" Margin="0,2"/>
-                                <TextBlock Grid.Row="7" Grid.Column="0" Text="物理地址 (MAC)：" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,2"/>
-                                <TextBox Grid.Row="7" Grid.Column="1" Style="{StaticResource SelectableValueTextStyle}" Text="{Binding Mac, Mode=OneWay}" Margin="0,2"/>
+                                <TextBlock Grid.Row="7" Grid.Column="0" Text="MAC / 数据流量：" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,2"/>
+                                <TextBox Grid.Row="7" Grid.Column="1" Style="{StaticResource SelectableValueTextStyle}" Margin="0,2">
+                                    <TextBox.Text>
+                                        <MultiBinding StringFormat="{}{0}  ({1})">
+                                            <Binding Path="Mac" Mode="OneWay"/>
+                                            <Binding Path="DataUsageDisplay" Mode="OneWay"/>
+                                        </MultiBinding>
+                                    </TextBox.Text>
+                                </TextBox>
 
                                 <!-- Right Column: IP / DHCP / DNS / Gateway -->
                                 <TextBlock Grid.Row="0" Grid.Column="3" Text="IP 分配：" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,2"/>
@@ -1248,46 +1411,58 @@
                         </Border>
 
                         <!-- Bottom 3-Tab Panel: Active Ports, Bindings & Advanced, Routes/Proxy/VPN -->
-                        <TabControl Grid.Row="3" Background="{DynamicResource CardSurfaceBrush}" BorderThickness="0" Padding="0">
-                            <TabItem Header="正在使用的端口与连接 (TCP/UDP)">
+                        <TabControl MinHeight="340" Background="{DynamicResource CardSurfaceBrush}" BorderThickness="0" Padding="0">
+                            <TabItem Header="{Binding Ui.NetPortsTabHeader}">
                                 <Grid>
                                     <Grid.RowDefinitions>
                                         <RowDefinition Height="Auto"/>
-                                        <RowDefinition Height="*"/>
+                                        <RowDefinition Height="240"/>
+                                        <RowDefinition Height="Auto"/>
                                     </Grid.RowDefinitions>
                                     <Border Grid.Row="0" Background="{DynamicResource CardSubtleBrush}" BorderBrush="{DynamicResource HairlineBorderBrush}" BorderThickness="0,0,0,1" Padding="6,4">
                                         <Grid>
                                             <StackPanel Orientation="Horizontal">
-                                                <ComboBox Width="170"
+                                                <ComboBox Width="155"
                                                           ItemsSource="{Binding PortFilterOptions}"
                                                           DisplayMemberPath="Display"
                                                           SelectedValuePath="Value"
                                                           SelectedValue="{Binding PortStateFilter, Mode=TwoWay}"
                                                           Height="22"
                                                           Margin="0,0,6,0"/>
-                                                <TextBox Width="220"
+                                                <TextBox Width="180"
                                                          Style="{StaticResource ClassicTextBoxStyle}"
                                                          Text="{Binding PortSearchText, UpdateSourceTrigger=PropertyChanged}"
-                                                         ToolTip="过滤端口、IP、进程名或 PID..."/>
+                                                         Margin="0,0,8,0"/>
+                                                <CheckBox IsChecked="{Binding FilterPortsBySelectedAdapter, Mode=TwoWay}"
+                                                          Content="{Binding Ui.NetFilterBySelectedChk}"
+                                                          VerticalAlignment="Center"/>
                                             </StackPanel>
                                             <TextBlock Text="{Binding NetworkPortsNote}" Foreground="{DynamicResource SecondaryTextBrush}" HorizontalAlignment="Right" VerticalAlignment="Center"/>
                                         </Grid>
                                     </Border>
-                                    <DataGrid Grid.Row="1" Style="{StaticResource ClassicDataGridStyle}" BorderThickness="0" ItemsSource="{Binding FilteredNetworkPorts}">
+                                    <DataGrid Grid.Row="1" Style="{StaticResource ClassicDataGridStyle}" BorderThickness="0"
+                                              ItemsSource="{Binding FilteredNetworkPorts}"
+                                              SelectedItem="{Binding SelectedNetworkPort, Mode=TwoWay}">
                                         <DataGrid.Columns>
-                                            <DataGridTextColumn Header="协议" Binding="{Binding Protocol}" Width="65" ElementStyle="{StaticResource DataGridTextCellLeftStyle}"/>
-                                            <DataGridTextColumn Header="本地地址:端口" Binding="{Binding LocalEndpoint}" Width="190" ElementStyle="{StaticResource DataGridTextCellLeftStyle}"/>
-                                            <DataGridTextColumn Header="远程地址:端口" Binding="{Binding RemoteEndpoint}" Width="190" ElementStyle="{StaticResource DataGridTextCellLeftStyle}"/>
-                                            <DataGridTextColumn Header="状态" Binding="{Binding State}" Width="105" ElementStyle="{StaticResource DataGridTextCellLeftStyle}"/>
+                                            <DataGridTextColumn Header="{Binding Data.Ui.ColNetProto, Source={StaticResource VmProxy}}" Binding="{Binding Protocol}" Width="65" ElementStyle="{StaticResource DataGridTextCellLeftStyle}"/>
+                                            <DataGridTextColumn Header="{Binding Data.Ui.ColNetLocal, Source={StaticResource VmProxy}}" Binding="{Binding LocalEndpoint}" Width="190" ElementStyle="{StaticResource DataGridTextCellLeftStyle}"/>
+                                            <DataGridTextColumn Header="{Binding Data.Ui.ColNetRemote, Source={StaticResource VmProxy}}" Binding="{Binding RemoteEndpoint}" Width="190" ElementStyle="{StaticResource DataGridTextCellLeftStyle}"/>
+                                            <DataGridTextColumn Header="{Binding Data.Ui.ColNetState, Source={StaticResource VmProxy}}" Binding="{Binding State}" Width="105" ElementStyle="{StaticResource DataGridTextCellLeftStyle}"/>
                                             <DataGridTextColumn Header="PID" Binding="{Binding PidText}" Width="65" ElementStyle="{StaticResource DataGridTextCellRightStyle}"/>
-                                            <DataGridTextColumn Header="进程名" Binding="{Binding ProcessName}" Width="145" ElementStyle="{StaticResource DataGridTextCellLeftStyle}"/>
-                                            <DataGridTextColumn Header="进程路径" Binding="{Binding ProcessPath}" Width="*" ElementStyle="{StaticResource DataGridTextCellLeftStyle}"/>
+                                            <DataGridTextColumn Header="{Binding Data.Ui.ColNetProcess, Source={StaticResource VmProxy}}" Binding="{Binding ProcessName}" Width="145" ElementStyle="{StaticResource DataGridTextCellLeftStyle}"/>
+                                            <DataGridTextColumn Header="{Binding Data.Ui.ColNetProcessPath, Source={StaticResource VmProxy}}" Binding="{Binding ProcessPath}" Width="*" ElementStyle="{StaticResource DataGridTextCellLeftStyle}"/>
                                         </DataGrid.Columns>
                                     </DataGrid>
+                                    <Border Grid.Row="2" Background="{DynamicResource CardSubtleBrush}" BorderBrush="{DynamicResource HairlineBorderBrush}" BorderThickness="0,1,0,0" Padding="8,6">
+                                        <TextBox Style="{StaticResource SelectableValueTextStyle}"
+                                                 Text="{Binding SelectedNetworkPortDetail, Mode=OneWay}"
+                                                 TextWrapping="Wrap"
+                                                 FontSize="11.5"/>
+                                    </Border>
                                 </Grid>
                             </TabItem>
 
-                            <TabItem Header="适配器绑定与高级设置">
+                            <TabItem Header="{Binding Ui.NetBindingsTabHeader}">
                                 <Grid>
                                     <Grid.ColumnDefinitions>
                                         <ColumnDefinition Width="*"/>
@@ -1300,13 +1475,13 @@
                                             <RowDefinition Height="*"/>
                                         </Grid.RowDefinitions>
                                         <Border Grid.Row="0" Background="{DynamicResource CardSubtleBrush}" BorderBrush="{DynamicResource HairlineBorderBrush}" BorderThickness="0,0,0,1" Padding="8,4">
-                                            <TextBlock Text="此连接使用下列项目（协议与筛选器绑定）" FontWeight="SemiBold"/>
+                                            <TextBlock Text="{Binding Ui.NetBindingsLeftHeader}" FontWeight="SemiBold"/>
                                         </Border>
                                         <DataGrid Grid.Row="1" Style="{StaticResource ClassicDataGridStyle}" BorderThickness="0" ItemsSource="{Binding SelectedAdapterBindings}">
                                             <DataGrid.Columns>
-                                                <DataGridCheckBoxColumn Header="启用" Binding="{Binding Enabled, Mode=OneWay}" Width="50" IsReadOnly="True"/>
-                                                <DataGridTextColumn Header="项目名称" Binding="{Binding DisplayName}" Width="*" ElementStyle="{StaticResource DataGridTextCellLeftStyle}"/>
-                                                <DataGridTextColumn Header="组件 ID" Binding="{Binding ComponentId}" Width="130" ElementStyle="{StaticResource DataGridTextCellLeftStyle}"/>
+                                                <DataGridCheckBoxColumn Header="Enabled" Binding="{Binding Enabled, Mode=OneWay}" Width="58" IsReadOnly="True"/>
+                                                <DataGridTextColumn Header="Item" Binding="{Binding DisplayName}" Width="*" ElementStyle="{StaticResource DataGridTextCellLeftStyle}"/>
+                                                <DataGridTextColumn Header="Component ID" Binding="{Binding ComponentId}" Width="130" ElementStyle="{StaticResource DataGridTextCellLeftStyle}"/>
                                             </DataGrid.Columns>
                                         </DataGrid>
                                     </Grid>
@@ -1317,7 +1492,7 @@
                                             <RowDefinition Height="*"/>
                                         </Grid.RowDefinitions>
                                         <Border Grid.Row="0" Background="{DynamicResource CardSubtleBrush}" BorderBrush="{DynamicResource HairlineBorderBrush}" BorderThickness="0,0,0,1" Padding="8,4">
-                                            <TextBlock Text="适配器高级属性（驱动参数）" FontWeight="SemiBold"/>
+                                            <TextBlock Text="{Binding Ui.NetBindingsRightHeader}" FontWeight="SemiBold"/>
                                         </Border>
                                         <DataGrid Grid.Row="1" Style="{StaticResource ClassicDataGridStyle}" BorderThickness="0" ItemsSource="{Binding SelectedAdapterAdvancedProps}">
                                             <DataGrid.Columns>
@@ -1333,15 +1508,21 @@
                                 <Grid>
                                     <Grid.RowDefinitions>
                                         <RowDefinition Height="Auto"/>
-                                        <RowDefinition Height="*"/>
+                                        <RowDefinition Height="260"/>
                                     </Grid.RowDefinitions>
-                                    <Border Grid.Row="0" Background="{DynamicResource CardSubtleBrush}" BorderBrush="{DynamicResource HairlineBorderBrush}" BorderThickness="0,0,0,1" Padding="8,6">
-                                        <StackPanel>
-                                            <TextBox Style="{StaticResource SelectableValueTextStyle}" Text="{Binding NetworkProxySummary, Mode=OneWay}" FontWeight="SemiBold"/>
-                                            <TextBox Style="{StaticResource SelectableValueTextStyle}" Text="{Binding NetworkVpnSummary, Mode=OneWay}" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,2,0,0"/>
-                                        </StackPanel>
-                                    </Border>
-                                    <DataGrid Grid.Row="1" Style="{StaticResource ClassicDataGridStyle}" BorderThickness="0" ItemsSource="{Binding NetworkRouteRows}">
+                                    <ScrollViewer Grid.Row="0" MaxHeight="95" VerticalScrollBarVisibility="Auto" Background="{DynamicResource CardSubtleBrush}">
+                                        <Border BorderBrush="{DynamicResource HairlineBorderBrush}" BorderThickness="0,0,0,1" Padding="8,6">
+                                            <StackPanel>
+                                                <TextBox Style="{StaticResource SelectableValueTextStyle}" Text="{Binding NetworkProxySummary, Mode=OneWay}" FontWeight="SemiBold" TextWrapping="Wrap"/>
+                                                <TextBox Style="{StaticResource SelectableValueTextStyle}" Text="{Binding NetworkVpnSummary, Mode=OneWay}" Foreground="{DynamicResource SecondaryTextBrush}" TextWrapping="Wrap" Margin="0,2,0,0"/>
+                                                <TextBox Style="{StaticResource SelectableValueTextStyle}" Text="{Binding NetworkFirewallSummary, Mode=OneWay}" Foreground="{DynamicResource AccentBrush}" TextWrapping="Wrap" Margin="0,2,0,0"/>
+                                                <TextBox Style="{StaticResource SelectableValueTextStyle}" Text="{Binding NetworkHostsAndRouteSummary, Mode=OneWay}" Foreground="{DynamicResource SecondaryTextBrush}" TextWrapping="Wrap" Margin="0,2,0,0"/>
+                                            </StackPanel>
+                                        </Border>
+                                    </ScrollViewer>
+                                    <DataGrid Grid.Row="1" Style="{StaticResource ClassicDataGridStyle}" BorderThickness="0"
+                                              VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto"
+                                              ItemsSource="{Binding NetworkRouteRows}">
                                         <DataGrid.Columns>
                                             <DataGridTextColumn Header="目标网络 (Destination/Mask)" Binding="{Binding Destination}" Width="240" ElementStyle="{StaticResource DataGridTextCellLeftStyle}"/>
                                             <DataGridTextColumn Header="下一跳 (NextHop)" Binding="{Binding NextHop}" Width="160" ElementStyle="{StaticResource DataGridTextCellLeftStyle}"/>
@@ -1352,33 +1533,226 @@
                                 </Grid>
                             </TabItem>
                         </TabControl>
+                            </StackPanel>
+                        </ScrollViewer>
                     </Grid>
 
-                    <!-- 7: Event & Error Logs -->
-                    <Grid Visibility="{Binding IsEventsVisible, Converter={StaticResource BoolToVis}}">
+                    <!-- 12: Displays & Monitors (Windows Advanced Display Settings + EDID Timing) -->
+                    <Grid Visibility="{Binding IsDisplayVisible, Converter={StaticResource BoolToVis}}">
                         <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="Auto"/>
                             <RowDefinition Height="Auto"/>
                             <RowDefinition Height="*"/>
                         </Grid.RowDefinitions>
                         <Border Grid.Row="0" Style="{StaticResource ClassicSectionHeaderStyle}">
                             <StackPanel Orientation="Horizontal">
-                                <Image Source="{x:Static helpers:NativeSystemIconProvider.EventWarningIcon}" Style="{StaticResource NativeIcon16Style}" Margin="0,0,6,0"/>
-                                <TextBlock Text="{Binding Ui.NavEvents}" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                                <Image Source="{x:Static helpers:NativeSystemIconProvider.GpuIcon}" Style="{StaticResource NativeIcon16Style}" Margin="0,0,6,0"/>
+                                <TextBlock Text="{Binding Ui.NavDisplays}" FontWeight="SemiBold" VerticalAlignment="Center"/>
                             </StackPanel>
                         </Border>
-                        <DataGrid Grid.Row="1"
+
+                        <!-- Monitor Selector Cards -->
+                        <Border Grid.Row="1"
+                                Background="{DynamicResource CardSubtleBrush}"
+                                BorderBrush="{DynamicResource HairlineBorderBrush}"
+                                BorderThickness="0,0,0,1"
+                                Padding="6,6">
+                            <ItemsControl ItemsSource="{Binding DisplayMonitorCards}">
+                                <ItemsControl.ItemsPanel>
+                                    <ItemsPanelTemplate>
+                                        <WrapPanel Orientation="Horizontal"/>
+                                    </ItemsPanelTemplate>
+                                </ItemsControl.ItemsPanel>
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <Button Click="OnSelectDisplayMonitorClick"
+                                                Tag="{Binding}"
+                                                Padding="10,5"
+                                                Margin="0,0,6,4"
+                                                Cursor="Hand">
+                                            <Button.Style>
+                                                <Style TargetType="Button" BasedOn="{StaticResource ClassicActionButtonStyle}">
+                                                    <Setter Property="Background" Value="{DynamicResource CardSurfaceBrush}"/>
+                                                    <Setter Property="BorderBrush" Value="{DynamicResource HairlineBorderBrush}"/>
+                                                    <Style.Triggers>
+                                                        <DataTrigger Binding="{Binding IsSelected}" Value="True">
+                                                            <Setter Property="Background" Value="{DynamicResource AccentSoftBrush}"/>
+                                                            <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}"/>
+                                                        </DataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </Button.Style>
+                                            <StackPanel>
+                                                <TextBlock Text="{Binding HeaderTitle}" FontWeight="SemiBold" FontSize="12"/>
+                                                <TextBlock Text="{Binding CardSubtitle}" Foreground="{DynamicResource SecondaryTextBrush}" FontSize="11" Margin="0,1,0,0"/>
+                                            </StackPanel>
+                                        </Button>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </Border>
+
+                        <!-- Monitor Detail Card -->
+                        <Border Grid.Row="2"
+                                Visibility="{Binding HasSelectedDisplayMonitor, Converter={StaticResource BoolToVis}}"
+                                Background="{DynamicResource CardSurfaceBrush}"
+                                BorderBrush="{DynamicResource HairlineBorderBrush}"
+                                BorderThickness="0,0,0,1"
+                                Padding="12,8">
+                            <Grid DataContext="{Binding SelectedDisplayMonitor}">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="125"/>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="18"/>
+                                    <ColumnDefinition Width="125"/>
+                                    <ColumnDefinition Width="*"/>
+                                </Grid.ColumnDefinitions>
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="Auto"/>
+                                    <RowDefinition Height="Auto"/>
+                                    <RowDefinition Height="Auto"/>
+                                    <RowDefinition Height="Auto"/>
+                                    <RowDefinition Height="Auto"/>
+                                    <RowDefinition Height="Auto"/>
+                                </Grid.RowDefinitions>
+
+                                <TextBlock Grid.Row="0" Grid.Column="0" Text="显示器型号：" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,2"/>
+                                <TextBox Grid.Row="0" Grid.Column="1" Style="{StaticResource SelectableValueTextStyle}" Text="{Binding FriendlyName, Mode=OneWay}" FontWeight="SemiBold" Margin="0,2"/>
+                                <TextBlock Grid.Row="1" Grid.Column="0" Text="已连接到 GPU：" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,2"/>
+                                <TextBox Grid.Row="1" Grid.Column="1" Style="{StaticResource SelectableValueTextStyle}" Text="{Binding ConnectedGpuName, Mode=OneWay}" Margin="0,2"/>
+                                <TextBlock Grid.Row="2" Grid.Column="0" Text="桌面模式：" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,2"/>
+                                <TextBox Grid.Row="2" Grid.Column="1" Style="{StaticResource SelectableValueTextStyle}" Text="{Binding DesktopModeText, Mode=OneWay}" Margin="0,2"/>
+                                <TextBlock Grid.Row="3" Grid.Column="0" Text="活动信号模式：" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,2"/>
+                                <TextBox Grid.Row="3" Grid.Column="1" Style="{StaticResource SelectableValueTextStyle}" Text="{Binding ActiveSignalModeText, Mode=OneWay}" Margin="0,2"/>
+                                <TextBlock Grid.Row="4" Grid.Column="0" Text="刷新率 / 方向：" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,2"/>
+                                <TextBox Grid.Row="4" Grid.Column="1" Style="{StaticResource SelectableValueTextStyle}" Text="{Binding RefreshRateText, Mode=OneWay}" Margin="0,2"/>
+                                <TextBlock Grid.Row="5" Grid.Column="0" Text="支持分辨率：" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,2"/>
+                                <TextBox Grid.Row="5" Grid.Column="1" Style="{StaticResource SelectableValueTextStyle}" Text="{Binding SupportedModesText, Mode=OneWay}" TextWrapping="Wrap" Margin="0,2"/>
+
+                                <TextBlock Grid.Row="0" Grid.Column="3" Text="连接接口：" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,2"/>
+                                <TextBox Grid.Row="0" Grid.Column="4" Style="{StaticResource SelectableValueTextStyle}" Text="{Binding OutputInterfaceText, Mode=OneWay}" FontWeight="SemiBold" Margin="0,2"/>
+                                <TextBlock Grid.Row="1" Grid.Column="3" Text="位深度 / 色彩：" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,2"/>
+                                <TextBox Grid.Row="1" Grid.Column="4" Style="{StaticResource SelectableValueTextStyle}" Text="{Binding ColorDepthText, Mode=OneWay}" Margin="0,2"/>
+                                <TextBlock Grid.Row="2" Grid.Column="3" Text="物理尺寸：" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,2"/>
+                                <TextBox Grid.Row="2" Grid.Column="4" Style="{StaticResource SelectableValueTextStyle}" Text="{Binding PhysicalSizeText, Mode=OneWay}" Margin="0,2"/>
+                                <TextBlock Grid.Row="3" Grid.Column="3" Text="像素时钟 / 扫描：" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,2"/>
+                                <TextBox Grid.Row="3" Grid.Column="4" Style="{StaticResource SelectableValueTextStyle}" Margin="0,2">
+                                    <TextBox.Text>
+                                        <MultiBinding StringFormat="{}{0} · {1}">
+                                            <Binding Path="PixelClockText" Mode="OneWay"/>
+                                            <Binding Path="ScanTypeText" Mode="OneWay"/>
+                                        </MultiBinding>
+                                    </TextBox.Text>
+                                </TextBox>
+                                <TextBlock Grid.Row="4" Grid.Column="3" Text="EDID 识别信息：" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,2"/>
+                                <TextBox Grid.Row="4" Grid.Column="4" Style="{StaticResource SelectableValueTextStyle}" Text="{Binding EdidIdentityText, Mode=OneWay}" Margin="0,2"/>
+                                <TextBlock Grid.Row="5" Grid.Column="3" Text="HDR 色彩空间：" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,2"/>
+                                <TextBox Grid.Row="5" Grid.Column="4" Style="{StaticResource SelectableValueTextStyle}" Text="{Binding HdrStatusText, Mode=OneWay}" Margin="0,2"/>
+                            </Grid>
+                        </Border>
+
+                        <!-- EDID Timing Table -->
+                        <Grid Grid.Row="3">
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="*"/>
+                            </Grid.RowDefinitions>
+                            <Border Grid.Row="0" Background="{DynamicResource CardSubtleBrush}" BorderBrush="{DynamicResource HairlineBorderBrush}" BorderThickness="0,0,0,1" Padding="10,5">
+                                <TextBlock Text="EDID 详细时序信息（水平 / 垂直像素与同步参数）" FontWeight="SemiBold"/>
+                            </Border>
+                            <DataGrid Grid.Row="1" Style="{StaticResource ClassicDataGridStyle}" BorderThickness="0" ItemsSource="{Binding SelectedDisplayTimingRows}">
+                                <DataGrid.Columns>
+                                    <DataGridTextColumn Header="时序信息" Binding="{Binding Axis}" Width="160" ElementStyle="{StaticResource DataGridTextCellLeftStyle}"/>
+                                    <DataGridTextColumn Header="总计 (Total)" Binding="{Binding Total}" Width="120" ElementStyle="{StaticResource DataGridTextCellRightStyle}"/>
+                                    <DataGridTextColumn Header="有效显示 (Active)" Binding="{Binding Active}" Width="130" ElementStyle="{StaticResource DataGridTextCellRightStyle}"/>
+                                    <DataGridTextColumn Header="前沿 (Front Porch)" Binding="{Binding FrontPorch}" Width="140" ElementStyle="{StaticResource DataGridTextCellRightStyle}"/>
+                                    <DataGridTextColumn Header="同步宽度 (Sync Width)" Binding="{Binding SyncWidth}" Width="150" ElementStyle="{StaticResource DataGridTextCellRightStyle}"/>
+                                    <DataGridTextColumn Header="极性 (Polarity)" Binding="{Binding Polarity}" Width="120" ElementStyle="{StaticResource DataGridTextCellLeftStyle}"/>
+                                </DataGrid.Columns>
+                            </DataGrid>
+                        </Grid>
+                    </Grid>
+
+                    <!-- 7: Event & Error Logs (Storage-Style Topic Cards + Summary List + Double-Click Popup) -->
+                    <Grid Visibility="{Binding IsEventsVisible, Converter={StaticResource BoolToVis}}">
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="*"/>
+                            <RowDefinition Height="Auto"/>
+                        </Grid.RowDefinitions>
+                        <Border Grid.Row="0" Style="{StaticResource ClassicSectionHeaderStyle}">
+                            <Grid>
+                                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                    <Image Source="{x:Static helpers:NativeSystemIconProvider.EventWarningIcon}" Style="{StaticResource NativeIcon16Style}" Margin="0,0,6,0"/>
+                                    <TextBlock Text="{Binding Ui.NavEvents}" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                                </StackPanel>
+                                <Button Style="{StaticResource ClassicMiniButtonStyle}"
+                                        Content="查看选中事件详情..."
+                                        Click="OnOpenSelectedEventDetailClick"
+                                        HorizontalAlignment="Right"/>
+                            </Grid>
+                        </Border>
+                        <Border Grid.Row="1" Background="{DynamicResource CardSubtleBrush}" BorderBrush="{DynamicResource HairlineBorderBrush}" BorderThickness="0,0,0,1" Padding="8,6">
+                            <ItemsControl ItemsSource="{Binding EventTopicCards}">
+                                <ItemsControl.ItemsPanel>
+                                    <ItemsPanelTemplate>
+                                        <WrapPanel Orientation="Horizontal"/>
+                                    </ItemsPanelTemplate>
+                                </ItemsControl.ItemsPanel>
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <Button Click="OnSelectEventTopicCardClick" Tag="{Binding}" Padding="10,5" Margin="0,0,6,4" Cursor="Hand">
+                                            <Button.Style>
+                                                <Style TargetType="Button" BasedOn="{StaticResource ClassicActionButtonStyle}">
+                                                    <Setter Property="Background" Value="{DynamicResource CardSurfaceBrush}"/>
+                                                    <Setter Property="BorderBrush" Value="{DynamicResource HairlineBorderBrush}"/>
+                                                    <Style.Triggers>
+                                                        <DataTrigger Binding="{Binding IsSelected}" Value="True">
+                                                            <Setter Property="Background" Value="{DynamicResource AccentSoftBrush}"/>
+                                                            <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}"/>
+                                                        </DataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </Button.Style>
+                                            <StackPanel>
+                                                <StackPanel Orientation="Horizontal">
+                                                    <TextBlock Text="{Binding Title}" FontWeight="SemiBold" FontSize="12"/>
+                                                    <TextBlock Text="{Binding CountBadge, StringFormat=' · {0}'}" Foreground="{DynamicResource AccentBrush}" FontWeight="SemiBold" FontSize="11.5" VerticalAlignment="Center"/>
+                                                </StackPanel>
+                                                <TextBlock Text="{Binding Subtitle}" Foreground="{DynamicResource SecondaryTextBrush}" FontSize="11" Margin="0,1,0,0"/>
+                                            </StackPanel>
+                                        </Button>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </Border>
+                        <Border Grid.Row="2" Background="{DynamicResource CardSurfaceBrush}" BorderBrush="{DynamicResource HairlineBorderBrush}" BorderThickness="0,0,0,1" Padding="8,4">
+                            <TextBlock Text="{Binding EventLogSummaryText}" Foreground="{DynamicResource SecondaryTextBrush}"/>
+                        </Border>
+                        <DataGrid Grid.Row="3"
                                   Style="{StaticResource ClassicDataGridStyle}"
                                   BorderThickness="0"
-                                  ItemsSource="{Binding EventLogRows}">
+                                  ItemsSource="{Binding FilteredEventLogRows}"
+                                  SelectedItem="{Binding SelectedEventLogRow, Mode=TwoWay}"
+                                  MouseDoubleClick="OnEventRowDoubleClick">
                             <DataGrid.Columns>
-                                <DataGridTextColumn Header="Topic" Binding="{Binding Topic}" Width="110" ElementStyle="{StaticResource DataGridTextCellLeftStyle}"/>
-                                <DataGridTextColumn Header="Time (UTC)" Binding="{Binding TimeUtc}" Width="155" ElementStyle="{StaticResource DataGridTextCellLeftStyle}"/>
-                                <DataGridTextColumn Header="Level" Binding="{Binding Level}" Width="90" ElementStyle="{StaticResource DataGridTextCellLeftStyle}"/>
-                                <DataGridTextColumn Header="Provider" Binding="{Binding Provider}" Width="170" ElementStyle="{StaticResource DataGridTextCellLeftStyle}"/>
+                                <DataGridTextColumn Header="级别" Binding="{Binding Level}" Width="90" ElementStyle="{StaticResource DataGridTextCellLeftStyle}"/>
+                                <DataGridTextColumn Header="时间 (UTC)" Binding="{Binding TimeUtc}" Width="145" ElementStyle="{StaticResource DataGridTextCellLeftStyle}"/>
+                                <DataGridTextColumn Header="事件来源" Binding="{Binding Provider}" Width="180" ElementStyle="{StaticResource DataGridTextCellLeftStyle}"/>
                                 <DataGridTextColumn Header="Event ID" Binding="{Binding EventId}" Width="75" ElementStyle="{StaticResource DataGridTextCellRightStyle}"/>
-                                <DataGridTextColumn Header="Message" Binding="{Binding Message}" Width="420" ElementStyle="{StaticResource DataGridTextCellLeftStyle}"/>
+                                <DataGridTextColumn Header="摘要（双击展开全文）" Binding="{Binding MessagePreview}" Width="*" ElementStyle="{StaticResource DataGridTextCellLeftStyle}"/>
                             </DataGrid.Columns>
                         </DataGrid>
+                        <Border Grid.Row="4" Background="{DynamicResource CardSubtleBrush}" BorderBrush="{DynamicResource HairlineBorderBrush}" BorderThickness="0,1,0,0" Padding="10,8">
+                            <TextBox Style="{StaticResource SelectableValueTextStyle}"
+                                     Text="{Binding SelectedEventLogDetail, Mode=OneWay}"
+                                     TextWrapping="Wrap"
+                                     MaxHeight="120"
+                                     VerticalScrollBarVisibility="Auto"/>
+                        </Border>
                     </Grid>
 
                     <!-- 8: Report Output Center -->
@@ -1632,7 +2006,7 @@
                                         <CheckBox IsChecked="{Binding RedactMacAddresses, Mode=TwoWay}" Content="{Binding Ui.ChkRedactMac}" Margin="0,3"/>
                                         <CheckBox IsChecked="{Binding RedactIpv4Addresses, Mode=TwoWay}" Content="{Binding Ui.ChkRedactIpv4}" Margin="0,3"/>
                                         <CheckBox IsChecked="{Binding RedactPnpUniqueInstances, Mode=TwoWay}" Content="{Binding Ui.ChkRedactPnp}" Margin="0,3"/>
-                                        <CheckBox IsChecked="True" IsEnabled="False" Content="{Binding Ui.ChkIpv6Locked}" Margin="0,3"/>
+                                        <CheckBox IsChecked="False" IsEnabled="False" Content="{Binding Ui.ChkIpv6Locked}" Margin="0,3"/>
                                     </StackPanel>
                                 </Border>
 
@@ -1655,8 +2029,17 @@
                                         </Grid.RowDefinitions>
                                         <TextBlock Grid.Row="0" Grid.Column="0" Text="{Binding Ui.LabelPortableRoot}" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,2"/>
                                         <TextBox Grid.Row="0" Grid.Column="1" Style="{StaticResource SelectableValueTextStyle}" Text="{Binding PortableRootDisplay, Mode=OneWay}" Margin="0,2"/>
-                                        <TextBlock Grid.Row="1" Grid.Column="0" Text="{Binding Ui.LabelReportsDir}" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,2"/>
-                                        <TextBox Grid.Row="1" Grid.Column="1" Style="{StaticResource SelectableValueTextStyle}" Text="{Binding ReportsDirDisplay, Mode=OneWay}" Margin="0,2"/>
+                                        <TextBlock Grid.Row="1" Grid.Column="0" Text="{Binding Ui.LabelReportsDir}" Foreground="{DynamicResource SecondaryTextBrush}" VerticalAlignment="Center" Margin="0,2"/>
+                                        <Grid Grid.Row="1" Grid.Column="1" Margin="0,2">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*"/>
+                                                <ColumnDefinition Width="Auto"/>
+                                                <ColumnDefinition Width="Auto"/>
+                                            </Grid.ColumnDefinitions>
+                                            <TextBox Grid.Column="0" Style="{StaticResource SelectableValueTextStyle}" Text="{Binding ReportsDirDisplay, Mode=OneWay}" VerticalAlignment="Center"/>
+                                            <Button Grid.Column="1" Style="{StaticResource ClassicMiniButtonStyle}" Content="{Binding Ui.BrowseDirBtn}" Click="OnBrowseReportsDirClick" Margin="6,0,4,0"/>
+                                            <Button Grid.Column="2" Style="{StaticResource ClassicMiniButtonStyle}" Content="{Binding Ui.ResetDefaultBtn}" Click="OnResetReportsDirClick"/>
+                                        </Grid>
                                         <TextBlock Grid.Row="2" Grid.Column="0" Text="{Binding Ui.LabelSettingsFile}" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,2"/>
                                         <TextBox Grid.Row="2" Grid.Column="1" Style="{StaticResource SelectableValueTextStyle}" Text="{Binding SettingsPathDisplay, Mode=OneWay}" Margin="0,2"/>
                                     </Grid>
@@ -1664,11 +2047,14 @@
                             </StackPanel>
                         </ScrollViewer>
                     </Grid>
-                    <!-- 11: Startup, Reboot, PATH Conflicts & System Health -->
+                    <!-- 11: Startup, Reboot, PATH Conflicts & System Health (Category Cards + Summary Grid + Expandable Detail) -->
                     <Grid Visibility="{Binding IsSystemHealthVisible, Converter={StaticResource BoolToVis}}">
                         <Grid.RowDefinitions>
                             <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="Auto"/>
                             <RowDefinition Height="*"/>
+                            <RowDefinition Height="Auto"/>
                         </Grid.RowDefinitions>
                         <Border Grid.Row="0" Style="{StaticResource ClassicSectionHeaderStyle}">
                             <StackPanel Orientation="Horizontal">
@@ -1676,18 +2062,275 @@
                                 <TextBlock Text="{Binding Ui.NavSystemHealth}" FontWeight="SemiBold" VerticalAlignment="Center"/>
                             </StackPanel>
                         </Border>
-                        <DataGrid Grid.Row="1"
+                        <Border Grid.Row="1" Background="{DynamicResource CardSubtleBrush}" BorderBrush="{DynamicResource HairlineBorderBrush}" BorderThickness="0,0,0,1" Padding="8,6">
+                            <ItemsControl ItemsSource="{Binding SystemHealthTopicCards}">
+                                <ItemsControl.ItemsPanel>
+                                    <ItemsPanelTemplate>
+                                        <WrapPanel Orientation="Horizontal"/>
+                                    </ItemsPanelTemplate>
+                                </ItemsControl.ItemsPanel>
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <Button Click="OnSelectSystemHealthTopicCardClick" Tag="{Binding}" Padding="10,5" Margin="0,0,6,4" Cursor="Hand">
+                                            <Button.Style>
+                                                <Style TargetType="Button" BasedOn="{StaticResource ClassicActionButtonStyle}">
+                                                    <Setter Property="Background" Value="{DynamicResource CardSurfaceBrush}"/>
+                                                    <Setter Property="BorderBrush" Value="{DynamicResource HairlineBorderBrush}"/>
+                                                    <Style.Triggers>
+                                                        <DataTrigger Binding="{Binding IsSelected}" Value="True">
+                                                            <Setter Property="Background" Value="{DynamicResource AccentSoftBrush}"/>
+                                                            <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}"/>
+                                                        </DataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </Button.Style>
+                                            <StackPanel>
+                                                <StackPanel Orientation="Horizontal">
+                                                    <TextBlock Text="{Binding Title}" FontWeight="SemiBold" FontSize="12"/>
+                                                    <TextBlock Text="{Binding CountBadge, StringFormat=' · {0}'}" Foreground="{DynamicResource AccentBrush}" FontWeight="SemiBold" FontSize="11.5" VerticalAlignment="Center"/>
+                                                </StackPanel>
+                                                <TextBlock Text="{Binding Subtitle}" Foreground="{DynamicResource SecondaryTextBrush}" FontSize="11" Margin="0,1,0,0"/>
+                                            </StackPanel>
+                                        </Button>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </Border>
+                        <Border Grid.Row="2" Background="{DynamicResource CardSurfaceBrush}" BorderBrush="{DynamicResource HairlineBorderBrush}" BorderThickness="0,0,0,1" Padding="8,4">
+                            <TextBlock Text="{Binding SystemHealthSummaryText}" Foreground="{DynamicResource SecondaryTextBrush}"/>
+                        </Border>
+                        <DataGrid Grid.Row="3"
                                   Style="{StaticResource ClassicDataGridStyle}"
                                   BorderThickness="0"
-                                  ItemsSource="{Binding SystemHealthRows}">
+                                  ItemsSource="{Binding FilteredSystemHealthRows}"
+                                  SelectedItem="{Binding SelectedSystemHealthRow, Mode=TwoWay}">
                             <DataGrid.Columns>
-                                <DataGridTextColumn Header="Category" Binding="{Binding Category}" Width="165" ElementStyle="{StaticResource DataGridTextCellLeftStyle}"/>
-                                <DataGridTextColumn Header="Name" Binding="{Binding Name}" Width="210" ElementStyle="{StaticResource DataGridTextCellLeftStyle}"/>
-                                <DataGridTextColumn Header="Status" Binding="{Binding Status}" Width="105" ElementStyle="{StaticResource DataGridStatusCellStyle}"/>
-                                <DataGridTextColumn Header="Detail" Binding="{Binding Detail}" Width="420" ElementStyle="{StaticResource DataGridTextCellLeftStyle}"/>
-                                <DataGridTextColumn Header="Source" Binding="{Binding Source}" Width="150" ElementStyle="{StaticResource DataGridTextCellLeftStyle}"/>
+                                <DataGridTextColumn Header="{Binding Data.Ui.ColHealthCategory, Source={StaticResource VmProxy}}" Binding="{Binding Category}" Width="155" ElementStyle="{StaticResource DataGridTextCellLeftStyle}"/>
+                                <DataGridTextColumn Header="{Binding Data.Ui.ColHealthName, Source={StaticResource VmProxy}}" Binding="{Binding Name}" Width="210" ElementStyle="{StaticResource DataGridTextCellLeftStyle}"/>
+                                <DataGridTextColumn Header="{Binding Data.Ui.ColHealthStatus, Source={StaticResource VmProxy}}" Binding="{Binding Status}" Width="110" ElementStyle="{StaticResource DataGridStatusCellStyle}"/>
+                                <DataGridTextColumn Header="{Binding Data.Ui.ColHealthSummary, Source={StaticResource VmProxy}}" Binding="{Binding DetailPreview}" Width="*" ElementStyle="{StaticResource DataGridTextCellLeftStyle}"/>
+                                <DataGridTextColumn Header="{Binding Data.Ui.ColHealthSource, Source={StaticResource VmProxy}}" Binding="{Binding Source}" Width="145" ElementStyle="{StaticResource DataGridTextCellLeftStyle}"/>
                             </DataGrid.Columns>
                         </DataGrid>
+                        <Border Grid.Row="4" Background="{DynamicResource CardSubtleBrush}" BorderBrush="{DynamicResource HairlineBorderBrush}" BorderThickness="0,1,0,0" Padding="10,8">
+                            <TextBox Style="{StaticResource SelectableValueTextStyle}"
+                                     Text="{Binding SelectedSystemHealthDetail, Mode=OneWay}"
+                                     TextWrapping="Wrap"
+                                     MaxHeight="120"
+                                     VerticalScrollBarVisibility="Auto"/>
+                        </Border>
+                    </Grid>
+
+                    <!-- 13: Audio & Peripherals (Default Summary + Separated Playback/Recording Responsive Grids + Collapsed Non-Active Expanders) -->
+                    <Grid Visibility="{Binding IsAudioPeripheralsVisible, Converter={StaticResource BoolToVis}}"
+                          SizeChanged="OnAudioPageSizeChanged">
+                        <Grid.Resources>
+                            <DataTemplate x:Key="AudioCardItemTemplate">
+                                <Button Click="OnSelectAudioDeviceCardClick" Tag="{Binding}" Margin="0,0,8,8" Padding="10,8"
+                                        HorizontalContentAlignment="Stretch" VerticalContentAlignment="Top" Cursor="Hand" Height="82">
+                                    <Button.Style>
+                                        <Style TargetType="Button" BasedOn="{StaticResource ClassicActionButtonStyle}">
+                                            <Setter Property="Background" Value="{DynamicResource CardSurfaceBrush}"/>
+                                            <Setter Property="BorderBrush" Value="{DynamicResource HairlineBorderBrush}"/>
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding IsSelected}" Value="True">
+                                                    <Setter Property="Background" Value="{DynamicResource AccentSoftBrush}"/>
+                                                    <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}"/>
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </Button.Style>
+                                    <Grid>
+                                        <Grid.RowDefinitions>
+                                            <RowDefinition Height="Auto"/>
+                                            <RowDefinition Height="*"/>
+                                            <RowDefinition Height="Auto"/>
+                                        </Grid.RowDefinitions>
+                                        <DockPanel Grid.Row="0" Margin="0,0,0,4">
+                                            <Border DockPanel.Dock="Left" Background="{DynamicResource ChipSurfaceBrush}" Padding="5,1" Margin="0,0,4,0">
+                                                <TextBlock Text="{Binding DefaultBadge}" FontSize="10.5" FontWeight="SemiBold" Foreground="{DynamicResource AccentBrush}"/>
+                                            </Border>
+                                            <Border DockPanel.Dock="Right" Background="{DynamicResource CardSubtleBrush}" BorderBrush="{DynamicResource HairlineBorderBrush}" BorderThickness="1" Padding="5,1">
+                                                <TextBlock Text="{Binding Status}" FontSize="10.5" Foreground="{DynamicResource SecondaryTextBrush}"/>
+                                            </Border>
+                                            <TextBlock Text="{Binding KindBadge}" FontSize="10.5" Foreground="{DynamicResource SecondaryTextBrush}" VerticalAlignment="Center"/>
+                                        </DockPanel>
+                                        <TextBlock Grid.Row="1" Text="{Binding Name}" FontWeight="SemiBold" FontSize="12.5"
+                                                   TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" ToolTip="{Binding Name}" VerticalAlignment="Center"/>
+                                        <TextBlock Grid.Row="2" Text="{Binding FormatText}" FontSize="11" Foreground="{DynamicResource SecondaryTextBrush}"
+                                                   TextTrimming="CharacterEllipsis" ToolTip="{Binding ManufacturerOrDriver}"/>
+                                    </Grid>
+                                </Button>
+                            </DataTemplate>
+                        </Grid.Resources>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="*"/>
+                            <RowDefinition Height="Auto"/>
+                        </Grid.RowDefinitions>
+                        <Border Grid.Row="0" Style="{StaticResource ClassicSectionHeaderStyle}">
+                            <StackPanel Orientation="Horizontal">
+                                <Image Source="{x:Static helpers:NativeSystemIconProvider.TabDevicesIcon}" Style="{StaticResource NativeIcon16Style}" Margin="0,0,6,0"/>
+                                <TextBlock Text="{Binding Ui.NavAudioPeripherals}" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                            </StackPanel>
+                        </Border>
+                        <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Padding="12,10">
+                            <StackPanel>
+                                <!-- 1. Default Playback & Default Recording Overview -->
+                                <Grid Margin="0,0,0,12">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="10"/>
+                                        <ColumnDefinition Width="*"/>
+                                    </Grid.ColumnDefinitions>
+                                    <Border Grid.Column="0" Background="{DynamicResource CardSurfaceBrush}" BorderBrush="{DynamicResource AccentBrush}" BorderThickness="1" Padding="12,8" DataContext="{Binding DefaultPlaybackSummary}">
+                                        <StackPanel>
+                                            <DockPanel Margin="0,0,0,4">
+                                                <TextBlock Text="{Binding Data.Ui.AudioDefPlayTitle, Source={StaticResource VmProxy}}" FontWeight="SemiBold" Foreground="{DynamicResource SecondaryTextBrush}"/>
+                                                <Border DockPanel.Dock="Right" Background="{DynamicResource ChipSurfaceBrush}" Padding="6,1">
+                                                    <TextBlock Text="{Binding Status}" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource AccentBrush}"/>
+                                                </Border>
+                                            </DockPanel>
+                                            <TextBlock Text="{Binding DeviceName}" FontSize="13.5" FontWeight="Bold" TextTrimming="CharacterEllipsis" ToolTip="{Binding DeviceName}"/>
+                                            <TextBlock Text="{Binding DriverOrSource}" FontSize="11.5" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,3,0,0" TextTrimming="CharacterEllipsis"/>
+                                        </StackPanel>
+                                    </Border>
+                                    <Border Grid.Column="2" Background="{DynamicResource CardSurfaceBrush}" BorderBrush="{DynamicResource AccentBrush}" BorderThickness="1" Padding="12,8" DataContext="{Binding DefaultRecordingSummary}">
+                                        <StackPanel>
+                                            <DockPanel Margin="0,0,0,4">
+                                                <TextBlock Text="{Binding Data.Ui.AudioDefRecTitle, Source={StaticResource VmProxy}}" FontWeight="SemiBold" Foreground="{DynamicResource SecondaryTextBrush}"/>
+                                                <Border DockPanel.Dock="Right" Background="{DynamicResource ChipSurfaceBrush}" Padding="6,1">
+                                                    <TextBlock Text="{Binding Status}" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource AccentBrush}"/>
+                                                </Border>
+                                            </DockPanel>
+                                            <TextBlock Text="{Binding DeviceName}" FontSize="13.5" FontWeight="Bold" TextTrimming="CharacterEllipsis" ToolTip="{Binding DeviceName}"/>
+                                            <TextBlock Text="{Binding DriverOrSource}" FontSize="11.5" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,3,0,0" TextTrimming="CharacterEllipsis"/>
+                                        </StackPanel>
+                                    </Border>
+                                </Grid>
+
+                                <!-- 2. Active Playback Endpoints -->
+                                <DockPanel Margin="0,0,0,6">
+                                    <TextBlock Text="{Binding Ui.AudioActivePlayHeader}" FontWeight="SemiBold" FontSize="13"/>
+                                    <TextBlock Text="{Binding ActivePlaybackHeaderText}" DockPanel.Dock="Right" Foreground="{DynamicResource SecondaryTextBrush}" HorizontalAlignment="Right"/>
+                                </DockPanel>
+                                <ItemsControl ItemsSource="{Binding ActivePlaybackCards}" ItemTemplate="{StaticResource AudioCardItemTemplate}" Margin="0,0,0,10">
+                                    <ItemsControl.ItemsPanel>
+                                        <ItemsPanelTemplate>
+                                            <UniformGrid Columns="{Binding Data.AudioGridColumns, Source={StaticResource VmProxy}}"/>
+                                        </ItemsPanelTemplate>
+                                    </ItemsControl.ItemsPanel>
+                                </ItemsControl>
+
+                                <!-- 3. Active Recording Endpoints -->
+                                <DockPanel Margin="0,4,0,6">
+                                    <TextBlock Text="{Binding Ui.AudioActiveRecHeader}" FontWeight="SemiBold" FontSize="13"/>
+                                    <TextBlock Text="{Binding ActiveRecordingHeaderText}" DockPanel.Dock="Right" Foreground="{DynamicResource SecondaryTextBrush}" HorizontalAlignment="Right"/>
+                                </DockPanel>
+                                <ItemsControl ItemsSource="{Binding ActiveRecordingCards}" ItemTemplate="{StaticResource AudioCardItemTemplate}" Margin="0,0,0,10">
+                                    <ItemsControl.ItemsPanel>
+                                        <ItemsPanelTemplate>
+                                            <UniformGrid Columns="{Binding Data.AudioGridColumns, Source={StaticResource VmProxy}}"/>
+                                        </ItemsPanelTemplate>
+                                    </ItemsControl.ItemsPanel>
+                                </ItemsControl>
+
+                                <!-- 4. Collapsed Non-Active / Hardware / Peripherals Expanders -->
+                                <Expander Header="{Binding DisabledAudioHeaderText}" IsExpanded="False" Margin="0,4,0,4">
+                                    <ItemsControl ItemsSource="{Binding DisabledAudioCards}" ItemTemplate="{StaticResource AudioCardItemTemplate}" Margin="0,6,0,0">
+                                        <ItemsControl.ItemsPanel>
+                                            <ItemsPanelTemplate>
+                                                <UniformGrid Columns="{Binding Data.AudioGridColumns, Source={StaticResource VmProxy}}"/>
+                                            </ItemsPanelTemplate>
+                                        </ItemsControl.ItemsPanel>
+                                    </ItemsControl>
+                                </Expander>
+                                <Expander Header="{Binding DisconnectedAudioHeaderText}" IsExpanded="False" Margin="0,4,0,4">
+                                    <ItemsControl ItemsSource="{Binding DisconnectedAudioCards}" ItemTemplate="{StaticResource AudioCardItemTemplate}" Margin="0,6,0,0">
+                                        <ItemsControl.ItemsPanel>
+                                            <ItemsPanelTemplate>
+                                                <UniformGrid Columns="{Binding Data.AudioGridColumns, Source={StaticResource VmProxy}}"/>
+                                            </ItemsPanelTemplate>
+                                        </ItemsControl.ItemsPanel>
+                                    </ItemsControl>
+                                </Expander>
+                                <Expander Header="{Binding UnknownAudioHeaderText}" IsExpanded="False" Margin="0,4,0,4">
+                                    <ItemsControl ItemsSource="{Binding UnknownAudioCards}" ItemTemplate="{StaticResource AudioCardItemTemplate}" Margin="0,6,0,0">
+                                        <ItemsControl.ItemsPanel>
+                                            <ItemsPanelTemplate>
+                                                <UniformGrid Columns="{Binding Data.AudioGridColumns, Source={StaticResource VmProxy}}"/>
+                                            </ItemsPanelTemplate>
+                                        </ItemsControl.ItemsPanel>
+                                    </ItemsControl>
+                                </Expander>
+                                <Expander Header="{Binding AudioControllersHeaderText}" IsExpanded="False" Margin="0,4,0,4">
+                                    <ItemsControl ItemsSource="{Binding AudioControllerCards}" ItemTemplate="{StaticResource AudioCardItemTemplate}" Margin="0,6,0,0">
+                                        <ItemsControl.ItemsPanel>
+                                            <ItemsPanelTemplate>
+                                                <UniformGrid Columns="{Binding Data.AudioGridColumns, Source={StaticResource VmProxy}}"/>
+                                            </ItemsPanelTemplate>
+                                        </ItemsControl.ItemsPanel>
+                                    </ItemsControl>
+                                </Expander>
+                                <Expander Header="{Binding PeripheralsHeaderText}" IsExpanded="False" Margin="0,4,0,4">
+                                    <StackPanel Margin="0,6,0,0">
+                                        <DataGrid Style="{StaticResource ClassicDataGridStyle}"
+                                                  BorderThickness="1"
+                                                  MaxHeight="240"
+                                                  ItemsSource="{Binding FilteredAudioPeripheralRows}"
+                                                  SelectedItem="{Binding SelectedAudioPeripheralRow, Mode=TwoWay}">
+                                            <DataGrid.Columns>
+                                                <DataGridTextColumn Header="{Binding Data.Ui.ColPeriphKind, Source={StaticResource VmProxy}}" Binding="{Binding Kind}" Width="85" ElementStyle="{StaticResource DataGridTextCellLeftStyle}"/>
+                                                <DataGridTextColumn Header="{Binding Data.Ui.ColPeriphName, Source={StaticResource VmProxy}}" Binding="{Binding Name}" Width="230" ElementStyle="{StaticResource DataGridTextCellLeftStyle}"/>
+                                                <DataGridTextColumn Header="{Binding Data.Ui.ColPeriphStatus, Source={StaticResource VmProxy}}" Binding="{Binding Status}" Width="85" ElementStyle="{StaticResource DataGridStatusCellStyle}"/>
+                                                <DataGridTextColumn Header="{Binding Data.Ui.ColPeriphSpec, Source={StaticResource VmProxy}}" Binding="{Binding SpecOrSpeed}" Width="200" ElementStyle="{StaticResource DataGridTextCellLeftStyle}"/>
+                                                <DataGridTextColumn Header="{Binding Data.Ui.ColPeriphVendor, Source={StaticResource VmProxy}}" Binding="{Binding ManufacturerOrFormat}" Width="125" ElementStyle="{StaticResource DataGridTextCellLeftStyle}"/>
+                                                <DataGridTextColumn Header="{Binding Data.Ui.ColPeriphIdSummary, Source={StaticResource VmProxy}}" Binding="{Binding DeviceIdPreview}" Width="*" ElementStyle="{StaticResource DataGridTextCellLeftStyle}"/>
+                                            </DataGrid.Columns>
+                                        </DataGrid>
+                                        <Border Background="{DynamicResource CardSubtleBrush}" BorderBrush="{DynamicResource HairlineBorderBrush}" BorderThickness="1,0,1,1" Padding="8,6">
+                                            <TextBox Style="{StaticResource SelectableValueTextStyle}" Text="{Binding SelectedAudioPeripheralDetail, Mode=OneWay}" TextWrapping="Wrap"/>
+                                        </Border>
+                                    </StackPanel>
+                                </Expander>
+                            </StackPanel>
+                        </ScrollViewer>
+
+                        <!-- Selected Audio Device Spec Panel -->
+                        <Border Grid.Row="2"
+                                Visibility="{Binding HasSelectedAudioDeviceCard, Converter={StaticResource BoolToVis}}"
+                                Background="{DynamicResource CardSurfaceBrush}"
+                                BorderBrush="{DynamicResource HairlineBorderBrush}"
+                                BorderThickness="0,1,0,0"
+                                Padding="12,8">
+                            <Grid DataContext="{Binding SelectedAudioDeviceCard}">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="115"/>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="20"/>
+                                    <ColumnDefinition Width="115"/>
+                                    <ColumnDefinition Width="*"/>
+                                </Grid.ColumnDefinitions>
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="Auto"/>
+                                    <RowDefinition Height="Auto"/>
+                                    <RowDefinition Height="Auto"/>
+                                </Grid.RowDefinitions>
+                                <TextBlock Grid.Row="0" Grid.Column="0" Text="{Binding Data.Ui.AudioSelDeviceLabel, Source={StaticResource VmProxy}}" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,2"/>
+                                <TextBox Grid.Row="0" Grid.Column="1" Style="{StaticResource SelectableValueTextStyle}" Text="{Binding Name, Mode=OneWay}" FontWeight="SemiBold" Margin="0,2"/>
+                                <TextBlock Grid.Row="1" Grid.Column="0" Text="{Binding Data.Ui.AudioSelTypeStatusLabel, Source={StaticResource VmProxy}}" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,2"/>
+                                <TextBox Grid.Row="1" Grid.Column="1" Style="{StaticResource SelectableValueTextStyle}" Text="{Binding Subtitle, Mode=OneWay}" Margin="0,2"/>
+                                <TextBlock Grid.Row="2" Grid.Column="0" Text="{Binding Data.Ui.AudioSelEndpointIdLabel, Source={StaticResource VmProxy}}" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,2"/>
+                                <TextBox Grid.Row="2" Grid.Column="1" Style="{StaticResource SelectableValueTextStyle}" Text="{Binding DeviceId, Mode=OneWay}" Margin="0,2"/>
+
+                                <TextBlock Grid.Row="0" Grid.Column="3" Text="{Binding Data.Ui.AudioSelDefaultLabel, Source={StaticResource VmProxy}}" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,2"/>
+                                <TextBox Grid.Row="0" Grid.Column="4" Style="{StaticResource SelectableValueTextStyle}" Text="{Binding DefaultBadge, Mode=OneWay}" FontWeight="SemiBold" Margin="0,2"/>
+                                <TextBlock Grid.Row="1" Grid.Column="3" Text="{Binding Data.Ui.AudioSelFormatLabel, Source={StaticResource VmProxy}}" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,2"/>
+                                <TextBox Grid.Row="1" Grid.Column="4" Style="{StaticResource SelectableValueTextStyle}" Text="{Binding FormatText, Mode=OneWay}" Margin="0,2"/>
+                                <TextBlock Grid.Row="2" Grid.Column="3" Text="{Binding Data.Ui.AudioSelSourceLabel, Source={StaticResource VmProxy}}" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,2"/>
+                                <TextBox Grid.Row="2" Grid.Column="4" Style="{StaticResource SelectableValueTextStyle}" Text="{Binding ManufacturerOrDriver, Mode=OneWay}" Margin="0,2"/>
+                            </Grid>
+                        </Border>
                     </Grid>
                 </Grid>
             </Border>

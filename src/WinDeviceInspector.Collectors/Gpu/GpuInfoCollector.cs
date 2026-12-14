@@ -39,7 +39,7 @@ public sealed partial class GpuInfoCollector : IDiagnosticCollectorModule
         var vcOutcome = await _cimClient.QueryClassRowsAsync(
             @"\\.\root\cimv2",
             "Win32_VideoController",
-            ["Name", "AdapterCompatibility", "PNPDeviceID", "DriverVersion", "DriverDate", "InstalledDisplayDrivers", "InfFilename", "Status", "Availability", "ConfigManagerErrorCode"],
+            ["Name", "AdapterCompatibility", "PNPDeviceID", "DriverVersion", "DriverDate", "InstalledDisplayDrivers", "InfFilename", "Status", "Availability", "ConfigManagerErrorCode", "VideoProcessor", "AdapterDACType", "AdapterRAM"],
             TimeSpan.FromSeconds(6),
             cancellationToken).ConfigureAwait(false);
 
@@ -143,6 +143,9 @@ public sealed partial class GpuInfoCollector : IDiagnosticCollectorModule
                 IsVirtualAdapter = isVirtual,
                 AdapterTypeClassification = isVirtual ? "VirtualDisplayAdapter" : (!string.IsNullOrWhiteSpace(ven) ? "PciHardwareAdapter" : "HardwareOrOtherAdapter"),
                 PcieLinkSummary = isVirtual ? null : _cfgMgr.GetPcieLinkSummary(pnpId),
+                VideoProcessor = GetStr(row, "VideoProcessor"),
+                AdapterDacType = GetStr(row, "AdapterDACType"),
+                AdapterRamBytes = row.TryGetValue("AdapterRAM", out var ramObj) && ramObj is not null && ulong.TryParse(ramObj.ToString(), out var ramBytes) ? ramBytes : null,
                 DataSource = "CIMv2 (Win32_VideoController, Win32_PnPSignedDriver) + CfgMgr32"
             });
 

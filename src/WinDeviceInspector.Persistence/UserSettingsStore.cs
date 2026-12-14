@@ -20,6 +20,7 @@ public sealed record UserAppSettings
     /// TASK-0003-AUDIT-R7 安全门禁：在独立审计通过前强制保持 false。
     /// </summary>
     public bool AllowIpv6AutoRedaction { get; init; } = false;
+    public string? CustomReportsDirectory { get; init; }
 
     public RedactionPolicy ToRedactionPolicy() => new()
     {

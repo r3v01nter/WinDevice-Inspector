@@ -163,6 +163,8 @@ public sealed class BilingualTxtReportGenerator : ITxtReportGenerator
                 var oid = reg?.FindByIdentity("GPU", $"gpu:{a.PnpDeviceId ?? a.Name ?? i.ToString()}") ?? $"GPU-{i + 1:D2}";
                 Line($"  [{oid}] {Val(a.Name)} | Type={a.AdapterTypeClassification} | Manufacturer={Val(a.Manufacturer)}");
                 Line($"      PCI: VID={Val(a.PciVendorId)} PID={Val(a.PciDeviceId)} Subsys={Val(a.SubsystemId)} Rev={Val(a.RevisionId)}{(string.IsNullOrWhiteSpace(a.PcieLinkSummary) ? string.Empty : $" | {a.PcieLinkSummary}")} | PnP={Val(a.PnpDeviceId)}");
+                if (!string.IsNullOrWhiteSpace(a.VideoProcessor) || a.AdapterRamBytes.HasValue)
+                    Line($"      GPU Specs: VideoProcessor={Val(a.VideoProcessor)} | DAC={Val(a.AdapterDacType)} | VRAMBytes={a.AdapterRamBytes?.ToString() ?? Val(null)}");
                 Line($"      Driver: Provider={Val(a.DriverProvider)} Ver={Val(a.DriverVersion)} Date={Val(a.DriverDateRaw)} INF={Val(a.InfName)} | Status={Val(a.DeviceStatusRaw)} ProblemCode={a.ProblemCode?.ToString() ?? "None"}");
             }
         }
@@ -187,7 +189,7 @@ public sealed class BilingualTxtReportGenerator : ITxtReportGenerator
             for (int i = 0; i < basic.MemoryModules.Length; i++)
             {
                 var d = basic.MemoryModules[i];
-                Line($"  [RAM-{i + 1:D2}] Slot={Val(d.DeviceLocator)} Bank={Val(d.BankLabel)} | CapacityBytes={d.CapacityBytes?.ToString() ?? Val(null)} | SpeedMHz={d.ConfiguredClockSpeedMhz?.ToString() ?? d.SpeedMhz?.ToString() ?? Val(null)} | Type={Val(d.MemoryTypeLabel)} | Mfg={Val(d.Manufacturer)} | Part={Val(d.PartNumber)} | Serial={Val(d.SerialNumber)}");
+                Line($"  [RAM-{i + 1:D2}] Slot={Val(d.DeviceLocator)} Bank={Val(d.BankLabel)} | CapacityBytes={d.CapacityBytes?.ToString() ?? Val(null)} | SpeedMHz={d.ConfiguredClockSpeedMhz?.ToString() ?? d.SpeedMhz?.ToString() ?? Val(null)} | Type={Val(d.MemoryTypeLabel)} Form={Val(d.FormFactorLabel)} VoltageMv={d.ConfiguredVoltageMv?.ToString() ?? Val(null)} | Mfg={Val(d.Manufacturer)} | Part={Val(d.PartNumber)} | Serial={Val(d.SerialNumber)}");
             }
         }
         Line();
@@ -309,6 +311,9 @@ public sealed class BilingualTxtReportGenerator : ITxtReportGenerator
                     Line($"      Advanced({a.AdvancedProperties.Length}): {string.Join("; ", a.AdvancedProperties.Select(p => $"{p.DisplayName}={p.DisplayValue}"))}");
             }
             Line($"  [Proxy] System({FormatStatus(net.Proxy.SystemProxyStatus)}): Enabled={BoolText(net.Proxy.SystemProxyEnabled)} Server={Val(net.Proxy.SystemProxyServer)} PAC={Val(net.Proxy.AutoConfigUrl)} | WinHTTP({FormatStatus(net.Proxy.WinHttpProxyStatus)}): Server={Val(net.Proxy.WinHttpProxyServer)}");
+            Line($"  [Firewall] Domain={BoolText(net.FirewallDomainEnabled)} Private={BoolText(net.FirewallPrivateEnabled)} Public={BoolText(net.FirewallPublicEnabled)}");
+            if (!net.HostsEntries.IsEmpty)
+                Line($"  [Hosts] ActiveEntries={net.HostsEntries.Length}: {string.Join(" ; ", net.HostsEntries.Take(16))}");
             Line($"  [VPN] Status={FormatStatus(net.VpnStatus)} Count={net.VpnConnections.Length}");
             foreach (var v in net.VpnConnections)
                 Line($"      [NET-VPN] {Val(v.Name)} | Status={Val(v.ConnectionStatus)} | Interface={Val(v.InterfaceDescription)} | IPs=[{string.Join(", ", v.AssignedIps)}]");
@@ -356,6 +361,16 @@ public sealed class BilingualTxtReportGenerator : ITxtReportGenerator
             Line($"  [Dev & Proxy Env Flags] Count={winSys.EnvFlags.Length}");
             foreach (var ef in winSys.EnvFlags)
                 Line($"      [Env] {ef.Name} = {Val(ef.ValuePreview)}");
+            Line($"  [Infrastructure Health] Pagefile={Val(winSys.PagefileSummary)} | Hiberfil={Val(winSys.HiberfilSummary)} | EFI={Val(winSys.EfiPartitionSummary)} | LastWake={Val(winSys.LastWakeSourceText)}");
+            Line($"  [Scheduled Tasks (Non-Microsoft)] Count={winSys.ScheduledTasks.Length}");
+            foreach (var st in winSys.ScheduledTasks)
+                Line($"      [Task] {st.TaskPath} | State={st.State} Author={Val(st.Author)} | Action={Val(st.ActionSummary)}");
+            Line($"  [Hijack / Hook Audits] Count={winSys.HijackAuditItems.Length}");
+            foreach (var hj in winSys.HijackAuditItems)
+                Line($"      [Audit] [{hj.Category}] {hj.Name} = {hj.Value} ({hj.Location})");
+            Line($"  [Update & Driver Timeline] Count={winSys.RecentUpdateTimeline.Length}");
+            foreach (var ut in winSys.RecentUpdateTimeline)
+                Line($"      [Timeline] {ut.DateText} | {ut.Title} | {ut.ResultText} ({ut.Source})");
         }
         Line();
 

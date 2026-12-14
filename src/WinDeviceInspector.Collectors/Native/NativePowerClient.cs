@@ -294,6 +294,49 @@ public sealed class NativePowerClient : IPowerQueryClient
         }
         notes.Add("NOTE:DESKTOP_PSU_UNREADABLE");
 
+        // Query Device Power Management Policies (MSPower_DeviceEnable / MSPower_DeviceWakeEnable, best-effort)
+        var devPowerList = ImmutableArray.CreateBuilder<DevicePowerPolicyItem>();
+        try
+        {
+            var enableOutcome = await _cimClient.QueryClassRowsAsync(
+                @"\\.\root\wmi",
+                "MSPower_DeviceEnable",
+                ["InstanceName", "Enable"],
+                TimeSpan.FromSeconds(3),
+                cancellationToken).ConfigureAwait(false);
+            var wakeOutcome = await _cimClient.QueryClassRowsAsync(
+                @"\\.\root\wmi",
+                "MSPower_DeviceWakeEnable",
+                ["InstanceName", "Enable"],
+                TimeSpan.FromSeconds(3),
+                cancellationToken).ConfigureAwait(false);
+
+            var wakeMap = new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase);
+            if (wakeOutcome.Succeeded)
+            {
+                foreach (var r in wakeOutcome.Rows)
+                {
+                    var inst = GetStr(r, "InstanceName");
+                    if (!string.IsNullOrWhiteSpace(inst) && r.TryGetValue("Enable", out var wObj) && wObj is bool wb)
+                        wakeMap[inst] = wb;
+                }
+            }
+
+            if (enableOutcome.Succeeded)
+            {
+                foreach (var r in enableOutcome.Rows.Take(64))
+                {
+                    var inst = GetStr(r, "InstanceName");
+                    if (string.IsNullOrWhiteSpace(inst)) continue;
+                    bool? en = r.TryGetValue("Enable", out var eObj) && eObj is bool eb ? eb : null;
+                    bool? wk = wakeMap.TryGetValue(inst, out var wVal) ? wVal : null;
+                    devPowerList.Add(new DevicePowerPolicyItem(inst, en, wk));
+                }
+            }
+        }
+        catch (OperationCanceledException) { throw; }
+        catch { }
+
         var dto = new PowerAndBatterySnapshotDto
         {
             ActivePowerPlanName = schemeName,
@@ -303,7 +346,8 @@ public sealed class NativePowerClient : IPowerQueryClient
             BatteryPresence = batteryPresence,
             Batteries = batteries.ToImmutable(),
             PowerManagementSettings = settings.ToImmutable(),
-            PowerSettings = powerSettings.ToImmutable()
+            PowerSettings = powerSettings.ToImmutable(),
+            DevicePowerPolicies = devPowerList.ToImmutable()
         };
 
         var anyPrimarySucceeded = schemeSucceeded || spsSucceeded || (batOutcome.Succeeded && batOutcome.Rows.Count > 0);

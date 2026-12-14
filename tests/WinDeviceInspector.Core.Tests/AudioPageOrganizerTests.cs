@@ -1,0 +1,103 @@
+using System.Collections.Immutable;
+using WinDeviceInspector.Core.Classification;
+using WinDeviceInspector.Core.Models;
+using Xunit;
+
+namespace WinDeviceInspector.Core.Tests;
+
+public sealed class AudioPageOrganizerTests
+{
+    [Fact]
+    public void Organize_SeparatesRenderAndCapture_AndSortsDefaultFirst()
+    {
+        var dto = new AudioSnapshotDto
+        {
+            DefaultPlaybackEndpointName = "Speakers (USB)",
+            DefaultRecordingEndpointName = "Mic (USB)",
+            Endpoints = ImmutableArray.Create(
+                new AudioEndpointInfo { EndpointId = "r-2", FriendlyName = "Monitor HDMI", Direction = "Render", EndpointState = "Active", IsDefaultPlayback = false },
+                new AudioEndpointInfo { EndpointId = "r-1", FriendlyName = "Speakers (USB)", Direction = "Render", EndpointState = "Active", IsDefaultPlayback = true, FormatNote = "48000 Hz · 24 bit · 2 ch" },
+                new AudioEndpointInfo { EndpointId = "c-2", FriendlyName = "Line In", Direction = "Capture", EndpointState = "Active", IsDefaultRecording = false },
+                new AudioEndpointInfo { EndpointId = "c-1", FriendlyName = "Mic (USB)", Direction = "Capture", EndpointState = "Active", IsDefaultRecording = true }
+            )
+        };
+
+        var res = AudioPageOrganizer.Organize(dto);
+
+        Assert.True(res.DefaultPlayback.IsSet);
+        Assert.Equal("Speakers (USB)", res.DefaultPlayback.DeviceName);
+        Assert.Equal("Active", res.DefaultPlayback.Status);
+
+        Assert.True(res.DefaultRecording.IsSet);
+        Assert.Equal("Mic (USB)", res.DefaultRecording.DeviceName);
+
+        Assert.Equal(2, res.ActivePlayback.Length);
+        Assert.Equal("r-1", res.ActivePlayback[0].EndpointId);
+        Assert.Equal("r-2", res.ActivePlayback[1].EndpointId);
+
+        Assert.Equal(2, res.ActiveRecording.Length);
+        Assert.Equal("c-1", res.ActiveRecording[0].EndpointId);
+        Assert.Equal("c-2", res.ActiveRecording[1].EndpointId);
+    }
+
+    [Fact]
+    public void Organize_PreservesAllLowPriorityStatesWithoutConflation()
+    {
+        var dto = new AudioSnapshotDto
+        {
+            Endpoints = ImmutableArray.Create(
+                new AudioEndpointInfo { EndpointId = "e-dis", FriendlyName = "Disabled Speaker", Direction = "Render", EndpointState = "Disabled" },
+                new AudioEndpointInfo { EndpointId = "e-unp", FriendlyName = "Headphones", Direction = "Render", EndpointState = "Unplugged" },
+                new AudioEndpointInfo { EndpointId = "e-np", FriendlyName = "Old BT Headset", Direction = "Capture", EndpointState = "NotPresent" },
+                new AudioEndpointInfo { EndpointId = "e-unk", FriendlyName = "Mystery Audio", Direction = "Unknown", EndpointState = "Unknown" },
+                new AudioEndpointInfo { EndpointId = "e-act-unkdir", FriendlyName = "Active Unknown Dir", Direction = "Unknown", EndpointState = "Active" }
+            )
+        };
+
+        var res = AudioPageOrganizer.Organize(dto);
+
+        Assert.False(res.DefaultPlayback.IsSet);
+        Assert.False(res.DefaultRecording.IsSet);
+        Assert.Empty(res.ActivePlayback);
+        Assert.Empty(res.ActiveRecording);
+
+        Assert.Single(res.DisabledEndpoints);
+        Assert.Equal("Disabled", res.DisabledEndpoints[0].EndpointState);
+
+        Assert.Equal(2, res.DisconnectedEndpoints.Length);
+        Assert.Contains(res.DisconnectedEndpoints, x => x.EndpointId == "e-unp" && x.EndpointState == "Unplugged");
+        Assert.Contains(res.DisconnectedEndpoints, x => x.EndpointId == "e-np" && x.EndpointState == "NotPresent");
+
+        Assert.Equal(2, res.UnknownEndpoints.Length);
+        Assert.Contains(res.UnknownEndpoints, x => x.EndpointId == "e-unk" && x.EndpointState == "Unknown");
+        Assert.Contains(res.UnknownEndpoints, x => x.EndpointId == "e-act-unkdir");
+    }
+
+    [Fact]
+    public void Organize_NeverMergesDistinctEndpointIdsWithSameFriendlyName()
+    {
+        var dto = new AudioSnapshotDto
+        {
+            Endpoints = ImmutableArray.Create(
+                new AudioEndpointInfo { EndpointId = "{0.0.0.00000000}.{1111}", FriendlyName = "Realtek Digital Output", Direction = "Render", EndpointState = "Active" },
+                new AudioEndpointInfo { EndpointId = "{0.0.0.00000000}.{2222}", FriendlyName = "Realtek Digital Output", Direction = "Render", EndpointState = "Active" }
+            )
+        };
+
+        var res = AudioPageOrganizer.Organize(dto);
+
+        Assert.Equal(2, res.ActivePlayback.Length);
+        Assert.NotEqual(res.ActivePlayback[0].EndpointId, res.ActivePlayback[1].EndpointId);
+    }
+
+    [Theory]
+    [InlineData(1200, 3)]
+    [InlineData(920, 3)]
+    [InlineData(750, 2)]
+    [InlineData(580, 2)]
+    [InlineData(450, 1)]
+    public void ComputeResponsiveColumns_ReturnsExpectedColumns(double width, int expected)
+    {
+        Assert.Equal(expected, AudioPageOrganizer.ComputeResponsiveColumns(width));
+    }
+}

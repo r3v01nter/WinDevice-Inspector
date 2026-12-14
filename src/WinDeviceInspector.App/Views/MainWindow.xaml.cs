@@ -5,6 +5,7 @@ using Microsoft.Win32;
 using WinDeviceInspector.App.Helpers;
 using WinDeviceInspector.App.Startup;
 using WinDeviceInspector.App.ViewModels;
+using WinDeviceInspector.Core.Classification;
 using WinDeviceInspector.Collectors.Audio;
 using WinDeviceInspector.Collectors.Display;
 using WinDeviceInspector.Collectors.Drivers;
@@ -256,7 +257,11 @@ public partial class MainWindow : Window, IScanConfirmationGate
         MessageBox.Show(this, msg, _vm.Ui.AboutTitle, MessageBoxButton.OK, MessageBoxImage.Information);
     }
 
-    private void OnNavSettingsClick(object sender, RoutedEventArgs e) => _vm.SelectedNavIndex = 10;
+    private void OnNavSettingsClick(object sender, RoutedEventArgs e)
+    {
+        _vm.SelectedNavIndex = 10;
+        SelectTreeItemByIndex(10);
+    }
 
     private void OnClearRuntimeSearchClick(object sender, RoutedEventArgs e) => _vm.ClearRuntimeSearch();
 
@@ -288,10 +293,69 @@ public partial class MainWindow : Window, IScanConfirmationGate
     private void OnSelectAllModulesClick(object sender, RoutedEventArgs e) => _vm.SelectAllModules();
     private void OnClearAllModulesClick(object sender, RoutedEventArgs e) => _vm.ClearAllModules();
     private void OnSaveSettingsClick(object sender, RoutedEventArgs e) => _vm.SaveSettings();
+    private void OnBrowseReportsDirClick(object sender, RoutedEventArgs e)
+    {
+        var dlg = new Microsoft.Win32.OpenFolderDialog
+        {
+            Title = _vm.IsEnglishUi ? "Select Reports Output Folder" : "选择报告输出目录",
+            InitialDirectory = System.IO.Directory.Exists(_vm.ReportsDirDisplay) ? _vm.ReportsDirDisplay : _vm.PortableRootDisplay
+        };
+        if (dlg.ShowDialog(this) == true)
+            _vm.SetCustomReportsDirectory(dlg.FolderName);
+    }
+
+    private void OnResetReportsDirClick(object sender, RoutedEventArgs e) => _vm.ResetDefaultReportsDirectory();
     private void OnSelectNetworkAdapterClick(object sender, RoutedEventArgs e)
     {
         if (sender is FrameworkElement fe && fe.Tag is NetworkAdapterRow row)
             _vm.SelectNetworkAdapter(row);
+    }
+
+    private void OnSelectDisplayMonitorClick(object sender, RoutedEventArgs e)
+    {
+        if (sender is FrameworkElement fe && fe.Tag is DisplayMonitorCard card)
+            _vm.SelectDisplayMonitor(card);
+    }
+
+    private void OnSelectEventTopicCardClick(object sender, RoutedEventArgs e)
+    {
+        if (sender is FrameworkElement fe && fe.Tag is EventTopicCard card)
+            _vm.SelectEventTopicCard(card);
+    }
+
+    private void OnSelectSystemHealthTopicCardClick(object sender, RoutedEventArgs e)
+    {
+        if (sender is FrameworkElement fe && fe.Tag is SystemHealthTopicCard card)
+            _vm.SelectSystemHealthTopicCard(card);
+    }
+
+    private void OnSelectAudioDeviceCardClick(object sender, RoutedEventArgs e)
+    {
+        if (sender is FrameworkElement fe && fe.Tag is AudioDeviceCard card)
+            _vm.SelectAudioDeviceCard(card);
+    }
+
+    private void OnAudioPageSizeChanged(object sender, SizeChangedEventArgs e)
+    {
+        _vm.AudioGridColumns = AudioPageOrganizer.ComputeResponsiveColumns(e.NewSize.Width);
+    }
+
+    private void OnOpenSelectedEventDetailClick(object sender, RoutedEventArgs e)
+    {
+        if (_vm.SelectedEventLogRow is { } row)
+        {
+            var win = new EventDetailWindow(row, _vm.IsEnglishUi) { Owner = this };
+            win.ShowDialog();
+        }
+    }
+
+    private void OnEventRowDoubleClick(object sender, MouseButtonEventArgs e)
+    {
+        if (IsRowDoubleClick(sender, e) && _vm.SelectedEventLogRow is { } row)
+        {
+            var win = new EventDetailWindow(row, _vm.IsEnglishUi) { Owner = this };
+            win.ShowDialog();
+        }
     }
 
     private static void OpenSystemUriOrTool(string target)
@@ -335,6 +399,7 @@ public partial class MainWindow : Window, IScanConfirmationGate
     }
 
     private async void OnRefreshHistoryClick(object sender, RoutedEventArgs e) => await _vm.RefreshHistoryAsync();
+    private void OnCopyAiBriefClick(object sender, RoutedEventArgs e) => _vm.CopyAiBriefToClipboard();
     private void OnOpenHistoryClick(object sender, RoutedEventArgs e) => _vm.OpenSelectedHistoryTxt();
     private void OnLocateHistoryFileClick(object sender, RoutedEventArgs e) => _vm.LocateSelectedHistoryInExplorer();
     private async void OnDeleteHistoryClick(object sender, RoutedEventArgs e) => await _vm.DeleteSelectedHistoryAsync();

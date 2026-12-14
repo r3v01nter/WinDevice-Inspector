@@ -113,6 +113,21 @@ public sealed class NativeNetworkQueryClient : INetworkQueryClient
                 var macBytes = nic.GetPhysicalAddress().GetAddressBytes();
                 var macStr = macBytes.Length == 6 ? string.Join(":", macBytes.Select(b => b.ToString("X2"))) : null;
 
+                long? bytesRx = null;
+                long? bytesTx = null;
+                try
+                {
+                    var stats = nic.GetIPStatistics();
+                    if (stats.BytesReceived > 0 || stats.BytesSent > 0)
+                    {
+                        bytesRx = stats.BytesReceived;
+                        bytesTx = stats.BytesSent;
+                    }
+                }
+                catch { }
+
+                bool isFilterSub = IsFilterSubInterface(nic.Name, nic.Description);
+
                 cimDriverMeta.TryGetValue(nic.Name, out var drvMeta);
                 if (drvMeta is null && !string.IsNullOrWhiteSpace(nic.Description))
                     cimDriverMeta.TryGetValue(nic.Description, out drvMeta);
@@ -149,6 +164,9 @@ public sealed class NativeNetworkQueryClient : INetworkQueryClient
                     Manufacturer = drvMeta?.Manufacturer,
                     DriverVersion = drvMeta?.DriverVersion,
                     DriverDateRaw = drvMeta?.DriverDateRaw,
+                    BytesReceived = bytesRx,
+                    BytesSent = bytesTx,
+                    IsFilterOrVirtualSubInterface = isFilterSub,
                     WlanSsid = wlan?.Ssid,
                     WlanBssid = wlan?.Bssid,
                     WlanProtocol = wlan?.Protocol,
@@ -220,15 +238,32 @@ public sealed class NativeNetworkQueryClient : INetworkQueryClient
         // 4. Current TCP/UDP Connections & Listeners with PID (iphlpapi.dll v4+v6)
         var connStatus = QueryTcpUdpConnections(conns, errors, ct);
 
+        // 5. Windows Firewall Profile Status (Read-Only Registry)
+        var (fwDomain, fwPrivate, fwPublic) = QueryFirewallProfiles();
+
+        // 6. Active Hosts file mappings (Read-Only)
+        var hostsEntries = QueryHostsEntries();
+
+        // Sort Connections: ESTABLISHED first so active remote endpoints appear at the top!
+        var sortedConns = conns
+            .OrderBy(c => ConnectionSortOrder(c.State))
+            .ThenBy(c => c.ProcessName, StringComparer.OrdinalIgnoreCase)
+            .ThenBy(c => c.LocalEndpoint, StringComparer.Ordinal)
+            .ToImmutableArray();
+
         var dto = new NetworkSnapshotDto
         {
             Adapters = adapters.ToImmutableArray(),
             Routes = routes.ToImmutableArray(),
             Proxy = proxy,
-            ConnectionsAndListeners = conns.ToImmutableArray(),
+            ConnectionsAndListeners = sortedConns,
             VpnConnections = vpns.ToImmutableArray(),
             ConnectionsStatus = connStatus,
-            VpnStatus = vpns.Count > 0 ? CollectionItemStatus.Success : CollectionItemStatus.NotFound
+            VpnStatus = vpns.Count > 0 ? CollectionItemStatus.Success : CollectionItemStatus.NotFound,
+            FirewallDomainEnabled = fwDomain,
+            FirewallPrivateEnabled = fwPrivate,
+            FirewallPublicEnabled = fwPublic,
+            HostsEntries = hostsEntries
         };
 
         var overall = anySuccess
@@ -236,6 +271,75 @@ public sealed class NativeNetworkQueryClient : INetworkQueryClient
             : CollectionItemStatus.Failed;
 
         return new NetworkQueryOutcome(overall, dto, errors.ToImmutableArray());
+    }
+
+    private static int ConnectionSortOrder(string? state) => state switch
+    {
+        "ESTABLISHED" => 0,
+        "SYN_SENT" or "SYN_RCVD" => 1,
+        "CLOSE_WAIT" or "FIN_WAIT1" or "FIN_WAIT2" => 2,
+        "TIME_WAIT" => 3,
+        "LISTEN" => 4,
+        _ => 5
+    };
+
+    private static ImmutableArray<string> QueryHostsEntries()
+    {
+        try
+        {
+            var hostsPath = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.System), @"drivers\etc\hosts");
+            if (!File.Exists(hostsPath)) return ImmutableArray<string>.Empty;
+            var list = ImmutableArray.CreateBuilder<string>();
+            foreach (var raw in File.ReadLines(hostsPath))
+            {
+                var line = raw.Trim();
+                if (string.IsNullOrWhiteSpace(line) || line.StartsWith('#')) continue;
+                var hashIdx = line.IndexOf('#');
+                if (hashIdx > 0) line = line[..hashIdx].Trim();
+                if (!string.IsNullOrWhiteSpace(line))
+                {
+                    list.Add(line);
+                    if (list.Count >= 64) break;
+                }
+            }
+            return list.ToImmutable();
+        }
+        catch
+        {
+            return ImmutableArray<string>.Empty;
+        }
+    }
+
+    private static bool IsFilterSubInterface(string? name, string? desc)
+    {
+        var n = name ?? string.Empty;
+        var d = desc ?? string.Empty;
+        return n.Contains("WFP Native MAC Layer", StringComparison.OrdinalIgnoreCase)
+            || n.Contains("QoS Packet Scheduler", StringComparison.OrdinalIgnoreCase)
+            || n.Contains("Virtual WiFi Filter", StringComparison.OrdinalIgnoreCase)
+            || n.Contains("Native WiFi Filter", StringComparison.OrdinalIgnoreCase)
+            || n.Contains("WFP 802.3 MAC Layer", StringComparison.OrdinalIgnoreCase)
+            || n.Contains("内核调试器", StringComparison.OrdinalIgnoreCase)
+            || n.Contains("Kernel Debug", StringComparison.OrdinalIgnoreCase)
+            || d.Contains("WFP Native MAC Layer", StringComparison.OrdinalIgnoreCase)
+            || d.Contains("QoS Packet Scheduler", StringComparison.OrdinalIgnoreCase)
+            || d.Contains("Filter Driver", StringComparison.OrdinalIgnoreCase)
+            || d.Contains("WFP 802.3 MAC Layer", StringComparison.OrdinalIgnoreCase);
+    }
+
+    private static (bool? Domain, bool? Private, bool? Public) QueryFirewallProfiles()
+    {
+        static bool? ReadProfile(string subKey)
+        {
+            try
+            {
+                using var k = Registry.LocalMachine.OpenSubKey($@"SYSTEM\CurrentControlSet\Services\SharedAccess\Parameters\FirewallPolicy\{subKey}", false);
+                if (k?.GetValue("EnableFirewall") is int v) return v != 0;
+            }
+            catch { }
+            return null;
+        }
+        return (ReadProfile("DomainProfile"), ReadProfile("StandardProfile"), ReadProfile("PublicProfile"));
     }
 
     private static Dictionary<string, AdapterDriverMeta> QueryStandardCimv2AdapterMeta(List<CollectionErrorDetail> errors, CancellationToken ct)
@@ -596,7 +700,7 @@ public sealed class NativeNetworkQueryClient : INetworkQueryClient
             int count = Marshal.ReadInt32(buf);
             var rowSize = Marshal.SizeOf<MIB_TCPROW_OWNER_PID>();
             var ptr = IntPtr.Add(buf, 4);
-            for (int i = 0; i < Math.Min(count, 256); i++)
+            for (int i = 0; i < Math.Min(count, 1024); i++)
             {
                 ct.ThrowIfCancellationRequested();
                 var row = Marshal.PtrToStructure<MIB_TCPROW_OWNER_PID>(IntPtr.Add(ptr, i * rowSize));
@@ -633,7 +737,7 @@ public sealed class NativeNetworkQueryClient : INetworkQueryClient
             int count = Marshal.ReadInt32(buf);
             var rowSize = Marshal.SizeOf<MIB_TCP6ROW_OWNER_PID>();
             var ptr = IntPtr.Add(buf, 4);
-            for (int i = 0; i < Math.Min(count, 256); i++)
+            for (int i = 0; i < Math.Min(count, 1024); i++)
             {
                 ct.ThrowIfCancellationRequested();
                 var row = Marshal.PtrToStructure<MIB_TCP6ROW_OWNER_PID>(IntPtr.Add(ptr, i * rowSize));
@@ -672,7 +776,7 @@ public sealed class NativeNetworkQueryClient : INetworkQueryClient
             int count = Marshal.ReadInt32(buf);
             var rowSize = Marshal.SizeOf<MIB_UDPROW_OWNER_PID>();
             var ptr = IntPtr.Add(buf, 4);
-            for (int i = 0; i < Math.Min(count, 128); i++)
+            for (int i = 0; i < Math.Min(count, 256); i++)
             {
                 ct.ThrowIfCancellationRequested();
                 var row = Marshal.PtrToStructure<MIB_UDPROW_OWNER_PID>(IntPtr.Add(ptr, i * rowSize));
@@ -709,7 +813,7 @@ public sealed class NativeNetworkQueryClient : INetworkQueryClient
             int count = Marshal.ReadInt32(buf);
             var rowSize = Marshal.SizeOf<MIB_UDP6ROW_OWNER_PID>();
             var ptr = IntPtr.Add(buf, 4);
-            for (int i = 0; i < Math.Min(count, 128); i++)
+            for (int i = 0; i < Math.Min(count, 256); i++)
             {
                 ct.ThrowIfCancellationRequested();
                 var row = Marshal.PtrToStructure<MIB_UDP6ROW_OWNER_PID>(IntPtr.Add(ptr, i * rowSize));

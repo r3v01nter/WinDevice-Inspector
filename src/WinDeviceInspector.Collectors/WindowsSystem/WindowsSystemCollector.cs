@@ -110,6 +110,8 @@ public sealed class NativeWindowsSystemQueryClient : IWindowsSystemQueryClient
         errors.AddRange(runtimeOutcome.Errors);
         var runtimes = runtimeOutcome.Items;
 
+        var (pfSum, hbSum, efiSum, wakeSum) = SystemHealthAndStartupProbe.QueryInfrastructureHealth();
+
         var dto = new WindowsSystemSnapshotDto
         {
             CultureName = CultureInfo.CurrentCulture.Name,
@@ -128,7 +130,14 @@ public sealed class NativeWindowsSystemQueryClient : IWindowsSystemQueryClient
             NonMicrosoftAutoServices = SystemHealthAndStartupProbe.QueryNonMicrosoftAutoServices(errors, ct),
             PendingReboot = SystemHealthAndStartupProbe.QueryPendingReboot(errors),
             PathConflicts = SystemHealthAndStartupProbe.QueryPathConflicts(Environment.GetEnvironmentVariable("PATH"), errors, ct),
-            EnvFlags = SystemHealthAndStartupProbe.QueryEnvFlags()
+            EnvFlags = SystemHealthAndStartupProbe.QueryEnvFlags(),
+            ScheduledTasks = SystemHealthAndStartupProbe.QueryScheduledTasks(errors, ct),
+            HijackAuditItems = SystemHealthAndStartupProbe.QueryHijackAudits(errors),
+            RecentUpdateTimeline = SystemHealthAndStartupProbe.QueryUpdateAndDriverTimeline(errors, ct),
+            PagefileSummary = pfSum,
+            HiberfilSummary = hbSum,
+            EfiPartitionSummary = efiSum,
+            LastWakeSourceText = wakeSum
         };
 
         var overall = errors.Count == 0 ? CollectionItemStatus.Success : CollectionItemStatus.Partial;

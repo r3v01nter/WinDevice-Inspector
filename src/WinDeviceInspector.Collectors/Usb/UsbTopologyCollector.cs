@@ -118,7 +118,7 @@ public sealed partial class UsbTopologyCollector : IDiagnosticCollectorModule
                 ConnectionState = connState,
                 DeviceStatusRaw = GetStr(row, "Status"),
                 ProblemCode = GetInt(row, "ConfigManagerErrorCode") ?? (cfg is { Found: true } ? (int)cfg.ProblemCode : null),
-                ProtocolOrSpeedInfo = MapUsbProtocolHint(GetStr(row, "Name"), GetStr(row, "ProtocolSupported")),
+                ProtocolOrSpeedInfo = MapUsbProtocolHint(GetStr(row, "Name"), GetStr(row, "ProtocolSupported"), parentId, GetStringArray(row, "HardwareID")),
                 TopologyRelationNote = !string.IsNullOrWhiteSpace(parentId)
                     ? $"Parent={parentId}"
                     : "ParentUnknown (Windows API did not expose parent node)"
@@ -214,6 +214,20 @@ public sealed partial class UsbTopologyCollector : IDiagnosticCollectorModule
                 return "EHCI / USB 2.0 Controller (from controller descriptor)";
         }
         return !string.IsNullOrWhiteSpace(protoSupported) ? $"ProtocolSupported({protoSupported})" : null;
+    }
+
+    private static string? MapUsbProtocolHint(string? name, string? protoSupported, string? parentId, ImmutableArray<string> hwIds)
+    {
+        var baseHint = MapUsbProtocolHint(name, protoSupported);
+        if (!string.IsNullOrWhiteSpace(baseHint)) return baseHint;
+        var joined = string.Join(" ", hwIds);
+        if (joined.Contains("UASP", StringComparison.OrdinalIgnoreCase) || (name?.Contains("UASP", StringComparison.OrdinalIgnoreCase) ?? false))
+            return "UASP / USB 3.x SuperSpeed";
+        if (parentId?.Contains("ROOT_HUB30", StringComparison.OrdinalIgnoreCase) == true || joined.Contains("USB30", StringComparison.OrdinalIgnoreCase))
+            return "USB 3.x Root Hub";
+        if (parentId?.Contains("ROOT_HUB20", StringComparison.OrdinalIgnoreCase) == true)
+            return "USB 2.0 Root Hub";
+        return null;
     }
 
     private static string? GetStr(IReadOnlyDictionary<string, object?> r, string k) =>
