@@ -4,40 +4,37 @@ WinDevice Inspector 的统一交付管理入口。Google/Gemini 产出由项目�
 
 ## 当前活动任务
 
-- **任务**：[TASK-0007｜安全闭环与全软件 UI 体验升级](TASK-0007/TASK-0007_安全闭环与全软件UI体验升级综合任务书.md)
-- **任务目录总览**：[TASK-0007 README](TASK-0007/README.md)
-- **执行分支**：`delivery/TASK-0007-security-ui-comprehensive`
-- **基线分支**：`delivery/v1.2.0-rc2-security-closure`
-- **基线提交**：`39c28beec30fb10ad621fec89e7fefc7be684f80`
-- **当前状态**：综合任务书已建立，等待 Gemini / Antigravity 执行；完成后由 ChatGPT 独立审计。
-- **任务范围**：合并 TASK-0006 安全审计阻断项修复与全软件 UI/UX 优化；音频页重点补齐经典 Windows 设备管理器风格的设备图标。
-- **审计门禁**：TASK-0006 独立审计未通过；其原始交付继续保留。TASK-0007 未通过前，不得合并主分支或正式发布稳定版。
+- **任务**：[TASK-0008｜音频页面精修与残余验收闭环](TASK-0008/TASK-0008_音频页面精修与残余验收闭环任务书.md)
+- **任务目录总览**：[TASK-0008 README](TASK-0008/README.md)
+- **执行分支**：`delivery/TASK-0008-audio-ui-refinement`
+- **基线分支**：`delivery/TASK-0007-security-ui-comprehensive`
+- **基线提交**：`60e899e0bdb435a7dcd1db47f519389d806034af`
+- **当前状态**：TASK-0007 已提交，独立审查发现残余问题；TASK-0008 已建立，等待执行。
+- **任务范围**：音频设备卡片布局精修、图标加载可靠性、设备分类准确性、音频搜索/筛选/详情/复制、TASK-0007 安全测试断言与交付证据残余闭环。
+- **审计门禁**：TASK-0007 当前不视为全部通过；未完成独立审计前，不得合并 main 或发布正式稳定版。
 
 ## 当前交付状态
 
 - **INBOX**：唯一人工交付入口；每轮在 `待交付/` 下建立独立任务目录。
 - **TASK-0006-RC2**：[前序未通过交付材料](INBOX/待交付/TASK-0006-RC2/README.md)，保留用于审计追溯，不得覆盖或清理。
-- **TASK-0007**：[本轮收件目录](INBOX/待交付/TASK-0007/README.md)。
+- **TASK-0007**：[已提交交付材料](INBOX/待交付/TASK-0007/README.md)，审计残余项仍待闭环，不得清理或归档。
+- **TASK-0008**：[本轮收件目录](INBOX/待交付/TASK-0008/README.md)。
 - **REVIEW**：历史未通过材料、待核对材料、规划附件及既有审查材料分类保留。
 - **ARCHIVE**：仅存放已完成独立审查并获准归档的原始交付副本及审查回执。
-- **TASK-0005 / TASK-0006**：历史任务和审计材料继续保留。
 - **授权边界**：任务书发布不代表代码已修复、审计已通过、候选版已验收或正式发布获准。
 
 ## 固定入口
 
 - [唯一收件入口：INBOX/待交付](INBOX/README.md)
-- [TASK-0007 本轮交付目录](INBOX/待交付/TASK-0007/README.md)
+- [TASK-0008 本轮交付目录](INBOX/待交付/TASK-0008/README.md)
+- [TASK-0007 已提交交付目录](INBOX/待交付/TASK-0007/README.md)
 - [TASK-0006-RC2 前序未通过交付](INBOX/待交付/TASK-0006-RC2/README.md)
 - [审查暂存区](REVIEW/README.md)
 - [正式归档](ARCHIVE/README.md)
-- [TASK-0005 历史任务材料](TASK-0005/README.md)
-- [TASK-0006 前序任务与索引](TASK-0006/README.md)
 - [TASK-0007 当前任务与索引](TASK-0007/README.md)
 - [TASK-0007 综合执行任务书](TASK-0007/TASK-0007_安全闭环与全软件UI体验升级综合任务书.md)
-- [交付模板](TEMPLATES/README.md)
-- [项目当前任务](../docs/任务中心/当前任务.md)
-- [项目任务索引](../docs/任务中心/任务索引.md)
-- [项目审查索引](../docs/任务中心/审查索引.md)
+- [TASK-0008 当前任务与索引](TASK-0008/README.md)
+- [TASK-0008 执行任务书](TASK-0008/TASK-0008_音频页面精修与残余验收闭环任务书.md)
 
 ## 标准流程
 
@@ -72,7 +69,3 @@ WinDevice Inspector 的统一交付管理入口。Google/Gemini 产出由项目�
 ## 状态边界
 
 上传成功 ≠ 独立审查通过 ≠ 本机验证通过 ≠ 负责人最终验收 ≠ 已归档。归档只表示对应交付轮次的审查材料已被保存，不自动授予下一阶段执行权限。
-
-## 产品基线提醒
-
-项目负责人已确认：首版报告采用双语 TXT，设备/PnP 保持全面采集，其他模块按诊断价值精准采集。产品需求以[产品需求总纲](../docs/完整设备诊断与报告导出需求.md)和[当前任务](../docs/任务中心/当前任务.md)为准。
