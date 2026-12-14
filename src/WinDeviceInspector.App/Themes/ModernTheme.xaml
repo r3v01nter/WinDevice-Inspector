@@ -479,6 +479,59 @@
 
     <Style x:Key="DataGridStatusCellStyle" TargetType="TextBlock" BasedOn="{StaticResource DataGridTextCellLeftStyle}">
         <Setter Property="FontWeight" Value="SemiBold"/>
+        <Style.Triggers>
+            <Trigger Property="Text" Value="Success">
+                <Setter Property="Foreground" Value="{DynamicResource SuccessBrush}"/>
+            </Trigger>
+            <Trigger Property="Text" Value="Active">
+                <Setter Property="Foreground" Value="{DynamicResource SuccessBrush}"/>
+            </Trigger>
+            <Trigger Property="Text" Value="Nominal">
+                <Setter Property="Foreground" Value="{DynamicResource SuccessBrush}"/>
+            </Trigger>
+            <Trigger Property="Text" Value="Partial">
+                <Setter Property="Foreground" Value="{DynamicResource WarningBrush}"/>
+            </Trigger>
+            <Trigger Property="Text" Value="Disabled">
+                <Setter Property="Foreground" Value="{DynamicResource WarningBrush}"/>
+            </Trigger>
+            <Trigger Property="Text" Value="Unplugged">
+                <Setter Property="Foreground" Value="{DynamicResource WarningBrush}"/>
+            </Trigger>
+            <Trigger Property="Text" Value="ActionNeeded">
+                <Setter Property="Foreground" Value="{DynamicResource WarningBrush}"/>
+            </Trigger>
+            <Trigger Property="Text" Value="Downgraded">
+                <Setter Property="Foreground" Value="{DynamicResource WarningBrush}"/>
+            </Trigger>
+            <Trigger Property="Text" Value="Failed">
+                <Setter Property="Foreground" Value="{DynamicResource DangerBrush}"/>
+            </Trigger>
+            <Trigger Property="Text" Value="PermissionDenied">
+                <Setter Property="Foreground" Value="{DynamicResource DangerBrush}"/>
+            </Trigger>
+            <Trigger Property="Text" Value="SecurityRejected">
+                <Setter Property="Foreground" Value="{DynamicResource DangerBrush}"/>
+            </Trigger>
+            <Trigger Property="Text" Value="Flagged">
+                <Setter Property="Foreground" Value="{DynamicResource DangerBrush}"/>
+            </Trigger>
+            <Trigger Property="Text" Value="Unknown">
+                <Setter Property="Foreground" Value="{DynamicResource SecondaryTextBrush}"/>
+            </Trigger>
+            <Trigger Property="Text" Value="Unavailable">
+                <Setter Property="Foreground" Value="{DynamicResource SecondaryTextBrush}"/>
+            </Trigger>
+            <Trigger Property="Text" Value="NotFound">
+                <Setter Property="Foreground" Value="{DynamicResource SecondaryTextBrush}"/>
+            </Trigger>
+            <Trigger Property="Text" Value="NotRun">
+                <Setter Property="Foreground" Value="{DynamicResource SecondaryTextBrush}"/>
+            </Trigger>
+            <Trigger Property="Text" Value="NotPresent">
+                <Setter Property="Foreground" Value="{DynamicResource SecondaryTextBrush}"/>
+            </Trigger>
+        </Style.Triggers>
     </Style>
 
     <Style x:Key="ClassicDataGridStyle" TargetType="DataGrid">

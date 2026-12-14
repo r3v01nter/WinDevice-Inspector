@@ -94,7 +94,8 @@ public sealed class LocalizedOption<T> : INotifyPropertyChanged
 public sealed record OverviewSummaryRow(
     ImageSource? Icon,
     string Field,
-    string Value);
+    string Value,
+    int TargetNavIndex = 0);
 
 public sealed record MemoryDimmRow(
     string Slot,
@@ -420,6 +421,8 @@ public sealed class AudioDeviceCard : INotifyPropertyChanged
     public required string FormatText { get; init; }
     public required string ManufacturerOrDriver { get; init; }
     public required string DeviceId { get; init; }
+    public ImageSource? DeviceIcon { get; init; }
+    public string IconTooltip { get; init; } = string.Empty;
 
     public bool IsSelected
     {
@@ -566,6 +569,9 @@ public sealed class MainViewModel : INotifyPropertyChanged
     private AudioPeripheralRow? _selectedAudioPeripheralRow;
     private DefaultAudioSummary _defaultPlaybackSummary = AudioPageOrganizer.Organize(null).DefaultPlayback;
     private DefaultAudioSummary _defaultRecordingSummary = AudioPageOrganizer.Organize(null).DefaultRecording;
+    private ImageSource? _defaultPlaybackIcon = NativeSystemIconProvider.GetAudioIcon(AudioIconKind.UnknownAudio);
+    private ImageSource? _defaultRecordingIcon = NativeSystemIconProvider.GetAudioIcon(AudioIconKind.UnknownAudio);
+    private OverviewSummaryRow? _selectedOverviewRow;
     private int _audioGridColumns = 3;
     private string _activePlaybackHeaderText = "0 个";
     private string _activeRecordingHeaderText = "0 个";
@@ -941,13 +947,47 @@ public sealed class MainViewModel : INotifyPropertyChanged
     public DefaultAudioSummary DefaultPlaybackSummary
     {
         get => _defaultPlaybackSummary;
-        private set { if (!Equals(_defaultPlaybackSummary, value)) { _defaultPlaybackSummary = value; OnPropertyChanged(); } }
+        private set
+        {
+            if (!Equals(_defaultPlaybackSummary, value))
+            {
+                _defaultPlaybackSummary = value;
+                DefaultPlaybackIcon = NativeSystemIconProvider.GetAudioIcon(value.IconKind);
+                OnPropertyChanged();
+            }
+        }
     }
 
     public DefaultAudioSummary DefaultRecordingSummary
     {
         get => _defaultRecordingSummary;
-        private set { if (!Equals(_defaultRecordingSummary, value)) { _defaultRecordingSummary = value; OnPropertyChanged(); } }
+        private set
+        {
+            if (!Equals(_defaultRecordingSummary, value))
+            {
+                _defaultRecordingSummary = value;
+                DefaultRecordingIcon = NativeSystemIconProvider.GetAudioIcon(value.IconKind);
+                OnPropertyChanged();
+            }
+        }
+    }
+
+    public ImageSource? DefaultPlaybackIcon
+    {
+        get => _defaultPlaybackIcon;
+        private set { if (!ReferenceEquals(_defaultPlaybackIcon, value)) { _defaultPlaybackIcon = value; OnPropertyChanged(); } }
+    }
+
+    public ImageSource? DefaultRecordingIcon
+    {
+        get => _defaultRecordingIcon;
+        private set { if (!ReferenceEquals(_defaultRecordingIcon, value)) { _defaultRecordingIcon = value; OnPropertyChanged(); } }
+    }
+
+    public OverviewSummaryRow? SelectedOverviewRow
+    {
+        get => _selectedOverviewRow;
+        set { if (!Equals(_selectedOverviewRow, value)) { _selectedOverviewRow = value; OnPropertyChanged(); } }
     }
 
     public int AudioGridColumns
@@ -1615,22 +1655,23 @@ public sealed class MainViewModel : INotifyPropertyChanged
     private void RebuildOverviewRows(int runtimeCount)
     {
         OverviewRows.Clear();
-        OverviewRows.Add(new OverviewSummaryRow(NativeSystemIconProvider.TabOverviewIcon, Ui.CardHostOs, OverviewHostOs));
-        OverviewRows.Add(new OverviewSummaryRow(NativeSystemIconProvider.CpuIcon, Ui.CardCpu, OverviewCpu));
-        OverviewRows.Add(new OverviewSummaryRow(NativeSystemIconProvider.GpuIcon, Ui.CardGpu, OverviewGpu));
-        OverviewRows.Add(new OverviewSummaryRow(NativeSystemIconProvider.SystemBoardIcon, Ui.CardMemory, OverviewMemory));
-        OverviewRows.Add(new OverviewSummaryRow(NativeSystemIconProvider.SystemBoardIcon, Ui.CardMotherboard, OverviewMotherboard));
-        OverviewRows.Add(new OverviewSummaryRow(NativeSystemIconProvider.DiskIcon, Ui.CardStorage, OverviewStorage));
-        OverviewRows.Add(new OverviewSummaryRow(NativeSystemIconProvider.AudioIcon, Ui.CardDisplayAudio, OverviewDisplayAudio));
-        OverviewRows.Add(new OverviewSummaryRow(NativeSystemIconProvider.UsbIcon, Ui.CardChipsetBt, OverviewChipsetBt));
-        OverviewRows.Add(new OverviewSummaryRow(NativeSystemIconProvider.NetIcon, Ui.CardNetwork, OverviewNetwork));
-        OverviewRows.Add(new OverviewSummaryRow(NativeSystemIconProvider.SecurityIcon, Ui.CardPowerSecurity, OverviewPowerSecurity));
+        OverviewRows.Add(new OverviewSummaryRow(NativeSystemIconProvider.TabOverviewIcon, Ui.CardHostOs, OverviewHostOs, 3));
+        OverviewRows.Add(new OverviewSummaryRow(NativeSystemIconProvider.CpuIcon, Ui.CardCpu, OverviewCpu, 3));
+        OverviewRows.Add(new OverviewSummaryRow(NativeSystemIconProvider.GpuIcon, Ui.CardGpu, OverviewGpu, 12));
+        OverviewRows.Add(new OverviewSummaryRow(NativeSystemIconProvider.SystemBoardIcon, Ui.CardMemory, OverviewMemory, 1));
+        OverviewRows.Add(new OverviewSummaryRow(NativeSystemIconProvider.SystemBoardIcon, Ui.CardMotherboard, OverviewMotherboard, 4));
+        OverviewRows.Add(new OverviewSummaryRow(NativeSystemIconProvider.DiskIcon, Ui.CardStorage, OverviewStorage, 5));
+        OverviewRows.Add(new OverviewSummaryRow(NativeSystemIconProvider.AudioIcon, Ui.CardDisplayAudio, OverviewDisplayAudio, 13));
+        OverviewRows.Add(new OverviewSummaryRow(NativeSystemIconProvider.UsbIcon, Ui.CardChipsetBt, OverviewChipsetBt, 4));
+        OverviewRows.Add(new OverviewSummaryRow(NativeSystemIconProvider.NetIcon, Ui.CardNetwork, OverviewNetwork, 6));
+        OverviewRows.Add(new OverviewSummaryRow(NativeSystemIconProvider.SecurityIcon, Ui.CardPowerSecurity, OverviewPowerSecurity, 11));
         OverviewRows.Add(new OverviewSummaryRow(
             NativeSystemIconProvider.RuntimeIcon,
             Ui.CardRuntimes,
             HasScanSnapshot
                 ? T($"已检出 {runtimeCount} 项 (VC++ / .NET / WebView2 / DirectX / Toolchain)", $"{runtimeCount} detected (VC++ / .NET / WebView2 / DirectX / Toolchain)")
-                : "-"));
+                : "-",
+            2));
     }
 
     private void LoadPersistedSettings()
@@ -2387,12 +2428,21 @@ public sealed class MainViewModel : INotifyPropertyChanged
                     Detail: upd.ResultText,
                     Source: upd.Source));
             }
+            if (winSys.ScheduledTasksFailedCount > 0 || winSys.ScheduledTasksStatus != CollectionItemStatus.Success)
+            {
+                SystemHealthRows.Add(new SystemHealthRow(
+                    Category: "Scheduled Task",
+                    Name: "TaskScheduler Probe Status",
+                    Status: winSys.ScheduledTasksStatus.ToString(),
+                    Detail: $"Enumerated={winSys.ScheduledTasks.Length} | Failed={winSys.ScheduledTasksFailedCount}",
+                    Source: "Schedule.Service"));
+            }
             if (!string.IsNullOrWhiteSpace(winSys.PagefileSummary))
             {
                 SystemHealthRows.Add(new SystemHealthRow(
                     Category: "Infrastructure Health",
                     Name: "Pagefile",
-                    Status: "Recorded",
+                    Status: winSys.PagefileStatus.ToString(),
                     Detail: winSys.PagefileSummary!,
                     Source: "Registry/Filesystem"));
             }
@@ -2401,7 +2451,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
                 SystemHealthRows.Add(new SystemHealthRow(
                     Category: "Infrastructure Health",
                     Name: "Hiberfil / Fast Startup",
-                    Status: "Recorded",
+                    Status: winSys.HiberfilStatus.ToString(),
                     Detail: winSys.HiberfilSummary!,
                     Source: "Filesystem/Power"));
             }
@@ -2410,18 +2460,18 @@ public sealed class MainViewModel : INotifyPropertyChanged
                 SystemHealthRows.Add(new SystemHealthRow(
                     Category: "Infrastructure Health",
                     Name: "EFI System Partition",
-                    Status: "Recorded",
+                    Status: winSys.EfiPartitionStatus.ToString(),
                     Detail: winSys.EfiPartitionSummary!,
-                    Source: "Win32_Volume"));
+                    Source: "MSFT_Partition(GPT)"));
             }
             if (!string.IsNullOrWhiteSpace(winSys.LastWakeSourceText))
             {
                 SystemHealthRows.Add(new SystemHealthRow(
                     Category: "Infrastructure Health",
                     Name: "Last Wake Source",
-                    Status: "Recorded",
+                    Status: winSys.LastWakeSourceStatus.ToString(),
                     Detail: winSys.LastWakeSourceText!,
-                    Source: "Power-Troubleshooter"));
+                    Source: "wevtapi:Power-Troubleshooter"));
             }
         }
 
@@ -2454,7 +2504,9 @@ public sealed class MainViewModel : INotifyPropertyChanged
                 DefaultBadge = string.IsNullOrEmpty(ep.DefaultBadge) ? "-" : ep.DefaultBadge,
                 FormatText = ep.FormatText,
                 ManufacturerOrDriver = ep.DriverOrSource != "-" ? ep.DriverOrSource : kindText,
-                DeviceId = ep.EndpointId
+                DeviceId = ep.EndpointId,
+                DeviceIcon = NativeSystemIconProvider.GetAudioIcon(ep.IconKind),
+                IconTooltip = $"{ep.IconKind} ({kindText})"
             };
             AudioDeviceCards.Add(card);
             return card;
@@ -2477,7 +2529,9 @@ public sealed class MainViewModel : INotifyPropertyChanged
                 DefaultBadge = T("硬件控制器", "Hardware"),
                 FormatText = c.DriverDateRaw ?? "-",
                 ManufacturerOrDriver = $"{c.Manufacturer ?? "-"} (v{c.DriverVersion ?? "-"})",
-                DeviceId = c.PnpInstanceId ?? "-"
+                DeviceId = c.PnpInstanceId ?? "-",
+                DeviceIcon = NativeSystemIconProvider.GetAudioIcon(AudioIconKind.AudioController),
+                IconTooltip = "AudioController"
             };
             AudioDeviceCards.Add(ctrlCard);
             AudioControllerCards.Add(ctrlCard);

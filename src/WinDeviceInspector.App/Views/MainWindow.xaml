@@ -298,7 +298,7 @@
                                   AutomationProperties.Name="{Binding Ui.NavAudioPeripherals}">
                         <TreeViewItem.Header>
                             <StackPanel Orientation="Horizontal">
-                                <Image Source="{x:Static helpers:NativeSystemIconProvider.TabDevicesIcon}" Style="{StaticResource NativeIcon16Style}" Margin="0,0,6,0"/>
+                                <Image Source="{x:Static helpers:NativeSystemIconProvider.AudioIcon}" Style="{StaticResource NativeIcon16Style}" Margin="0,0,6,0"/>
                                 <TextBlock Text="{Binding Ui.NavAudioPeripherals}" VerticalAlignment="Center"/>
                             </StackPanel>
                         </TreeViewItem.Header>
@@ -432,7 +432,10 @@
                         <DataGrid Grid.Row="3"
                                   Style="{StaticResource ClassicDataGridStyle}"
                                   BorderThickness="0"
-                                  ItemsSource="{Binding OverviewRows}">
+                                  ItemsSource="{Binding OverviewRows}"
+                                  SelectedItem="{Binding SelectedOverviewRow, Mode=TwoWay}"
+                                  MouseDoubleClick="OnOverviewRowDoubleClick"
+                                  ToolTip="双击任意摘要行可跳转到对应详情页面">
                             <DataGrid.Columns>
                                 <DataGridTemplateColumn Width="28" CanUserResize="False">
                                     <DataGridTemplateColumn.CellTemplate>
@@ -2155,8 +2158,17 @@
                                             </Border>
                                             <TextBlock Text="{Binding KindBadge}" FontSize="10.5" Foreground="{DynamicResource SecondaryTextBrush}" VerticalAlignment="Center"/>
                                         </DockPanel>
-                                        <TextBlock Grid.Row="1" Text="{Binding Name}" FontWeight="SemiBold" FontSize="12.5"
-                                                   TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" ToolTip="{Binding Name}" VerticalAlignment="Center"/>
+                                        <DockPanel Grid.Row="1" VerticalAlignment="Center">
+                                            <Image DockPanel.Dock="Left"
+                                                   Source="{Binding DeviceIcon}"
+                                                   Width="18" Height="18"
+                                                   Margin="0,0,7,0"
+                                                   RenderOptions.BitmapScalingMode="HighQuality"
+                                                   ToolTip="{Binding IconTooltip}"
+                                                   VerticalAlignment="Center"/>
+                                            <TextBlock Text="{Binding Name}" FontWeight="SemiBold" FontSize="12.5"
+                                                       TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" ToolTip="{Binding Name}" VerticalAlignment="Center"/>
+                                        </DockPanel>
                                         <TextBlock Grid.Row="2" Text="{Binding FormatText}" FontSize="11" Foreground="{DynamicResource SecondaryTextBrush}"
                                                    TextTrimming="CharacterEllipsis" ToolTip="{Binding ManufacturerOrDriver}"/>
                                     </Grid>
@@ -2170,7 +2182,7 @@
                         </Grid.RowDefinitions>
                         <Border Grid.Row="0" Style="{StaticResource ClassicSectionHeaderStyle}">
                             <StackPanel Orientation="Horizontal">
-                                <Image Source="{x:Static helpers:NativeSystemIconProvider.TabDevicesIcon}" Style="{StaticResource NativeIcon16Style}" Margin="0,0,6,0"/>
+                                <Image Source="{x:Static helpers:NativeSystemIconProvider.AudioIcon}" Style="{StaticResource NativeIcon16Style}" Margin="0,0,6,0"/>
                                 <TextBlock Text="{Binding Ui.NavAudioPeripherals}" FontWeight="SemiBold" VerticalAlignment="Center"/>
                             </StackPanel>
                         </Border>
@@ -2184,28 +2196,44 @@
                                         <ColumnDefinition Width="*"/>
                                     </Grid.ColumnDefinitions>
                                     <Border Grid.Column="0" Background="{DynamicResource CardSurfaceBrush}" BorderBrush="{DynamicResource AccentBrush}" BorderThickness="1" Padding="12,8" DataContext="{Binding DefaultPlaybackSummary}">
-                                        <StackPanel>
-                                            <DockPanel Margin="0,0,0,4">
-                                                <TextBlock Text="{Binding Data.Ui.AudioDefPlayTitle, Source={StaticResource VmProxy}}" FontWeight="SemiBold" Foreground="{DynamicResource SecondaryTextBrush}"/>
-                                                <Border DockPanel.Dock="Right" Background="{DynamicResource ChipSurfaceBrush}" Padding="6,1">
-                                                    <TextBlock Text="{Binding Status}" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource AccentBrush}"/>
-                                                </Border>
-                                            </DockPanel>
-                                            <TextBlock Text="{Binding DeviceName}" FontSize="13.5" FontWeight="Bold" TextTrimming="CharacterEllipsis" ToolTip="{Binding DeviceName}"/>
-                                            <TextBlock Text="{Binding DriverOrSource}" FontSize="11.5" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,3,0,0" TextTrimming="CharacterEllipsis"/>
-                                        </StackPanel>
+                                        <DockPanel>
+                                            <Image DockPanel.Dock="Left"
+                                                   Source="{Binding Data.DefaultPlaybackIcon, Source={StaticResource VmProxy}}"
+                                                   Width="24" Height="24"
+                                                   Margin="0,0,10,0"
+                                                   RenderOptions.BitmapScalingMode="HighQuality"
+                                                   VerticalAlignment="Center"/>
+                                            <StackPanel>
+                                                <DockPanel Margin="0,0,0,4">
+                                                    <TextBlock Text="{Binding Data.Ui.AudioDefPlayTitle, Source={StaticResource VmProxy}}" FontWeight="SemiBold" Foreground="{DynamicResource SecondaryTextBrush}"/>
+                                                    <Border DockPanel.Dock="Right" Background="{DynamicResource ChipSurfaceBrush}" Padding="6,1">
+                                                        <TextBlock Text="{Binding Status}" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource AccentBrush}"/>
+                                                    </Border>
+                                                </DockPanel>
+                                                <TextBlock Text="{Binding DeviceName}" FontSize="13.5" FontWeight="Bold" TextTrimming="CharacterEllipsis" ToolTip="{Binding DeviceName}"/>
+                                                <TextBlock Text="{Binding DriverOrSource}" FontSize="11.5" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,3,0,0" TextTrimming="CharacterEllipsis"/>
+                                            </StackPanel>
+                                        </DockPanel>
                                     </Border>
                                     <Border Grid.Column="2" Background="{DynamicResource CardSurfaceBrush}" BorderBrush="{DynamicResource AccentBrush}" BorderThickness="1" Padding="12,8" DataContext="{Binding DefaultRecordingSummary}">
-                                        <StackPanel>
-                                            <DockPanel Margin="0,0,0,4">
-                                                <TextBlock Text="{Binding Data.Ui.AudioDefRecTitle, Source={StaticResource VmProxy}}" FontWeight="SemiBold" Foreground="{DynamicResource SecondaryTextBrush}"/>
-                                                <Border DockPanel.Dock="Right" Background="{DynamicResource ChipSurfaceBrush}" Padding="6,1">
-                                                    <TextBlock Text="{Binding Status}" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource AccentBrush}"/>
-                                                </Border>
-                                            </DockPanel>
-                                            <TextBlock Text="{Binding DeviceName}" FontSize="13.5" FontWeight="Bold" TextTrimming="CharacterEllipsis" ToolTip="{Binding DeviceName}"/>
-                                            <TextBlock Text="{Binding DriverOrSource}" FontSize="11.5" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,3,0,0" TextTrimming="CharacterEllipsis"/>
-                                        </StackPanel>
+                                        <DockPanel>
+                                            <Image DockPanel.Dock="Left"
+                                                   Source="{Binding Data.DefaultRecordingIcon, Source={StaticResource VmProxy}}"
+                                                   Width="24" Height="24"
+                                                   Margin="0,0,10,0"
+                                                   RenderOptions.BitmapScalingMode="HighQuality"
+                                                   VerticalAlignment="Center"/>
+                                            <StackPanel>
+                                                <DockPanel Margin="0,0,0,4">
+                                                    <TextBlock Text="{Binding Data.Ui.AudioDefRecTitle, Source={StaticResource VmProxy}}" FontWeight="SemiBold" Foreground="{DynamicResource SecondaryTextBrush}"/>
+                                                    <Border DockPanel.Dock="Right" Background="{DynamicResource ChipSurfaceBrush}" Padding="6,1">
+                                                        <TextBlock Text="{Binding Status}" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource AccentBrush}"/>
+                                                    </Border>
+                                                </DockPanel>
+                                                <TextBlock Text="{Binding DeviceName}" FontSize="13.5" FontWeight="Bold" TextTrimming="CharacterEllipsis" ToolTip="{Binding DeviceName}"/>
+                                                <TextBlock Text="{Binding DriverOrSource}" FontSize="11.5" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,3,0,0" TextTrimming="CharacterEllipsis"/>
+                                            </StackPanel>
+                                        </DockPanel>
                                     </Border>
                                 </Grid>
 

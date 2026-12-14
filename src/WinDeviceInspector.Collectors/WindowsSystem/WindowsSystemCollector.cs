@@ -110,7 +110,8 @@ public sealed class NativeWindowsSystemQueryClient : IWindowsSystemQueryClient
         errors.AddRange(runtimeOutcome.Errors);
         var runtimes = runtimeOutcome.Items;
 
-        var (pfSum, hbSum, efiSum, wakeSum) = SystemHealthAndStartupProbe.QueryInfrastructureHealth(errors);
+        var infra = SystemHealthAndStartupProbe.QueryInfrastructureHealthWithStatus(errors);
+        var schedOutcome = SystemHealthAndStartupProbe.QueryScheduledTasksWithStatus(errors, ct);
 
         var dto = new WindowsSystemSnapshotDto
         {
@@ -131,13 +132,19 @@ public sealed class NativeWindowsSystemQueryClient : IWindowsSystemQueryClient
             PendingReboot = SystemHealthAndStartupProbe.QueryPendingReboot(errors),
             PathConflicts = SystemHealthAndStartupProbe.QueryPathConflicts(Environment.GetEnvironmentVariable("PATH"), errors, ct),
             EnvFlags = SystemHealthAndStartupProbe.QueryEnvFlags(),
-            ScheduledTasks = SystemHealthAndStartupProbe.QueryScheduledTasks(errors, ct),
+            ScheduledTasks = schedOutcome.Items,
+            ScheduledTasksStatus = schedOutcome.Status,
+            ScheduledTasksFailedCount = schedOutcome.FailedCount,
             HijackAuditItems = SystemHealthAndStartupProbe.QueryHijackAudits(errors),
             RecentUpdateTimeline = SystemHealthAndStartupProbe.QueryUpdateAndDriverTimeline(errors, ct),
-            PagefileSummary = pfSum,
-            HiberfilSummary = hbSum,
-            EfiPartitionSummary = efiSum,
-            LastWakeSourceText = wakeSum
+            PagefileSummary = infra.Pagefile,
+            PagefileStatus = infra.PagefileStatus,
+            HiberfilSummary = infra.Hiberfil,
+            HiberfilStatus = infra.HiberfilStatus,
+            EfiPartitionSummary = infra.EfiPartition,
+            EfiPartitionStatus = infra.EfiPartitionStatus,
+            LastWakeSourceText = infra.LastWake,
+            LastWakeSourceStatus = infra.LastWakeStatus
         };
 
         var overall = errors.Count == 0 ? CollectionItemStatus.Success : CollectionItemStatus.Partial;

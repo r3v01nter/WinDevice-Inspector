@@ -340,6 +340,15 @@ public partial class MainWindow : Window, IScanConfirmationGate
         _vm.AudioGridColumns = AudioPageOrganizer.ComputeResponsiveColumns(e.NewSize.Width);
     }
 
+    private void OnOverviewRowDoubleClick(object sender, MouseButtonEventArgs e)
+    {
+        if (IsRowDoubleClick(sender, e) && _vm.SelectedOverviewRow is { } row && row.TargetNavIndex != 0)
+        {
+            _vm.SelectedNavIndex = row.TargetNavIndex;
+            SelectTreeItemByIndex(row.TargetNavIndex);
+        }
+    }
+
     private void OnOpenSelectedEventDetailClick(object sender, RoutedEventArgs e)
     {
         if (_vm.SelectedEventLogRow is { } row)

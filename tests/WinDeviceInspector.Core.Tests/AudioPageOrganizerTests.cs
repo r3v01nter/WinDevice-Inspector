@@ -138,4 +138,22 @@ public sealed class AudioPageOrganizerTests
         Assert.False(rEmpty.DefaultRecording.IsSet);
         Assert.Empty(rEmpty.ActivePlayback);
     }
+
+    [Theory]
+    [InlineData("Speakers (Realtek(R) Audio)", "Render", AudioIconKind.Speakers)]
+    [InlineData("扬声器 (HECATE G1500 BAR)", "Render", AudioIconKind.Speakers)]
+    [InlineData("Headphones (Sony WH-1000XM5)", "Render", AudioIconKind.Headphones)]
+    [InlineData("DELL U2723QE (AMD High Definition Audio)", "Render", AudioIconKind.DisplayAudio)]
+    [InlineData("HDMI Output (NVIDIA)", "Render", AudioIconKind.DisplayAudio)]
+    [InlineData("USB Audio DAC", "Render", AudioIconKind.UsbAudio)]
+    [InlineData("Headset (AirPods Pro Hands-Free AG Audio)", "Capture", AudioIconKind.BluetoothAudio)]
+    [InlineData("Microphone (Blue Yeti)", "Capture", AudioIconKind.Microphone)]
+    [InlineData("线路输入 (Realtek)", "Capture", AudioIconKind.LineIn)]
+    [InlineData("Generic Output Device", "Render", AudioIconKind.GenericPlayback)]
+    [InlineData("Generic Capture Device", "Capture", AudioIconKind.GenericRecording)]
+    [InlineData("Unknown Node", "Unknown", AudioIconKind.UnknownAudio)]
+    public void ClassifyEndpointIconKind_MapsAllDeviceCategories(string name, string direction, AudioIconKind expected)
+    {
+        Assert.Equal(expected, AudioPageOrganizer.ClassifyEndpointIconKind(name, direction));
+    }
 }

@@ -267,36 +267,62 @@ public static class SystemHealthAndStartupProbe
     private static string? ScrubActionSecrets(string? action) =>
         string.IsNullOrWhiteSpace(action) ? action : SecretArgRe.Replace(action, "$1<REDACTED_SECRET>");
 
-    public static ImmutableArray<ScheduledTaskItem> QueryScheduledTasks(List<CollectionErrorDetail> errors, CancellationToken ct = default)
+    public sealed record ScheduledTasksQueryOutcome(
+        ImmutableArray<ScheduledTaskItem> Items,
+        CollectionItemStatus Status,
+        int FailedCount);
+
+    public sealed record InfrastructureHealthOutcome(
+        string? Pagefile, CollectionItemStatus PagefileStatus,
+        string? Hiberfil, CollectionItemStatus HiberfilStatus,
+        string? EfiPartition, CollectionItemStatus EfiPartitionStatus,
+        string? LastWake, CollectionItemStatus LastWakeStatus);
+
+    public static ImmutableArray<ScheduledTaskItem> QueryScheduledTasks(List<CollectionErrorDetail> errors, CancellationToken ct = default) =>
+        QueryScheduledTasksWithStatus(errors, ct).Items;
+
+    public static ScheduledTasksQueryOutcome QueryScheduledTasksWithStatus(List<CollectionErrorDetail> errors, CancellationToken ct = default)
     {
         var list = ImmutableArray.CreateBuilder<ScheduledTaskItem>();
+        int failedCount = 0;
         object? svcObj = null;
         object? rootObj = null;
         try
         {
             var tType = Type.GetTypeFromProgID("Schedule.Service");
-            if (tType is null) return ImmutableArray<ScheduledTaskItem>.Empty;
+            if (tType is null)
+                return new ScheduledTasksQueryOutcome(ImmutableArray<ScheduledTaskItem>.Empty, CollectionItemStatus.Unsupported, 0);
+
             svcObj = Activator.CreateInstance(tType);
-            if (svcObj is null) return ImmutableArray<ScheduledTaskItem>.Empty;
+            if (svcObj is null)
+                return new ScheduledTasksQueryOutcome(ImmutableArray<ScheduledTaskItem>.Empty, CollectionItemStatus.Unavailable, 0);
+
             dynamic svc = svcObj;
             svc.Connect();
             rootObj = svc.GetFolder("\\");
-            EnumTaskFolder(rootObj, list, ct);
+            EnumTaskFolder(rootObj, list, errors, ref failedCount, ct);
         }
         catch (OperationCanceledException) { throw; }
         catch (Exception ex)
         {
+            failedCount++;
             RecordError(errors, "TaskScheduler:Schedule.Service", ex);
+            var errStatus = NativeErrorClassifier.ClassifyException(NativeApiNamespace.Win32, ex);
+            return new ScheduledTasksQueryOutcome(list.ToImmutable(), list.Count > 0 ? CollectionItemStatus.Partial : errStatus, failedCount);
         }
         finally
         {
             SafeReleaseCom(rootObj);
             SafeReleaseCom(svcObj);
         }
-        return list.ToImmutable();
+
+        var status = failedCount == 0
+            ? CollectionItemStatus.Success
+            : (list.Count > 0 ? CollectionItemStatus.Partial : CollectionItemStatus.Failed);
+        return new ScheduledTasksQueryOutcome(list.ToImmutable(), status, failedCount);
     }
 
-    private static void EnumTaskFolder(dynamic folder, ImmutableArray<ScheduledTaskItem>.Builder list, CancellationToken ct)
+    private static void EnumTaskFolder(dynamic folder, ImmutableArray<ScheduledTaskItem>.Builder list, List<CollectionErrorDetail> errors, ref int failedCount, CancellationToken ct)
     {
         if (list.Count >= 64) return;
         ct.ThrowIfCancellationRequested();
@@ -316,15 +342,26 @@ public static class SystemHealthAndStartupProbe
                 {
                     if (list.Count >= 64) break;
                     ct.ThrowIfCancellationRequested();
-                    bool enabled = false;
-                    try { enabled = (bool)task.Enabled; } catch { }
+                    bool enabled;
+                    try { enabled = (bool)task.Enabled; }
+                    catch (Exception ex)
+                    {
+                        failedCount++;
+                        RecordError(errors, $"TaskScheduler:TaskEnabled({folderPath})", ex);
+                        continue;
+                    }
                     if (!enabled) continue;
 
                     string name = task.Name ?? "-";
                     string path = task.Path ?? folderPath;
                     int stateInt = 0;
-                    try { stateInt = (int)task.State; } catch { }
-                    string state = stateInt switch { 1 => "Disabled", 2 => "Queued", 3 => "Ready", 4 => "Running", _ => stateInt.ToString() };
+                    try { stateInt = (int)task.State; }
+                    catch (Exception ex)
+                    {
+                        failedCount++;
+                        RecordError(errors, $"TaskScheduler:TaskState({path})", ex);
+                    }
+                    string state = stateInt switch { 1 => "Disabled", 2 => "Queued", 3 => "Ready", 4 => "Running", _ => "Unknown" };
                     string? author = null;
                     string? action = null;
                     try
@@ -346,7 +383,11 @@ public static class SystemHealthAndStartupProbe
                             finally { SafeReleaseCom(act); }
                         }
                     }
-                    catch { }
+                    catch (Exception ex)
+                    {
+                        failedCount++;
+                        RecordError(errors, $"TaskScheduler:TaskDefinition({path})", ex);
+                    }
                     list.Add(new ScheduledTaskItem(name, path, state, author, action));
                 }
                 finally
@@ -358,7 +399,11 @@ public static class SystemHealthAndStartupProbe
             }
         }
         catch (OperationCanceledException) { throw; }
-        catch { }
+        catch (Exception ex)
+        {
+            failedCount++;
+            RecordError(errors, $"TaskScheduler:GetTasks({folderPath})", ex);
+        }
         finally { SafeReleaseCom(tasksObj); }
 
         object? subFoldersObj = null;
@@ -370,13 +415,17 @@ public static class SystemHealthAndStartupProbe
                 try
                 {
                     if (list.Count >= 64) break;
-                    EnumTaskFolder(sub, list, ct);
+                    EnumTaskFolder(sub, list, errors, ref failedCount, ct);
                 }
                 finally { SafeReleaseCom(sub); }
             }
         }
         catch (OperationCanceledException) { throw; }
-        catch { }
+        catch (Exception ex)
+        {
+            failedCount++;
+            RecordError(errors, $"TaskScheduler:GetFolders({folderPath})", ex);
+        }
         finally { SafeReleaseCom(subFoldersObj); }
     }
 
@@ -462,9 +511,10 @@ public static class SystemHealthAndStartupProbe
         return list.ToImmutable();
     }
 
-    public static (string? Pagefile, string? Hiberfil, string? EfiPartition, string? LastWake) QueryInfrastructureHealth(List<CollectionErrorDetail>? errors = null)
+    public static InfrastructureHealthOutcome QueryInfrastructureHealthWithStatus(List<CollectionErrorDetail>? errors = null)
     {
         string? pagefile = null;
+        CollectionItemStatus pfStatus = CollectionItemStatus.NotFound;
         try
         {
             var sysDrive = Path.GetPathRoot(Environment.SystemDirectory) ?? "C:\\";
@@ -473,87 +523,144 @@ public static class SystemHealthAndStartupProbe
             {
                 var len = new FileInfo(pfPath).Length;
                 pagefile = $"{pfPath} ({len / (1024.0 * 1024 * 1024):0.00} GB)";
+                pfStatus = CollectionItemStatus.Success;
             }
             else
             {
                 using var mm = Registry.LocalMachine.OpenSubKey(@"SYSTEM\CurrentControlSet\Control\Session Manager\Memory Management", false);
                 if (mm?.GetValue("PagingFiles") is string[] pfArr && pfArr.Length > 0)
-                    pagefile = string.Join(", ", pfArr);
-            }
-        }
-        catch (Exception ex)
-        {
-            if (errors is not null) RecordError(errors, "Infrastructure:Pagefile", ex);
-            pagefile = "Unavailable";
-        }
-
-        string? hiberfil = null;
-        try
-        {
-            var sysDrive = Path.GetPathRoot(Environment.SystemDirectory) ?? "C:\\";
-            var hbPath = Path.Combine(sysDrive, "hiberfil.sys");
-            hiberfil = File.Exists(hbPath)
-                ? $"{hbPath} ({new FileInfo(hbPath).Length / (1024.0 * 1024 * 1024):0.00} GB)"
-                : "未启用 / 不存在";
-        }
-        catch (Exception ex)
-        {
-            if (errors is not null) RecordError(errors, "Infrastructure:Hiberfil", ex);
-            hiberfil = "Unavailable";
-        }
-
-        string? efi = null;
-        try
-        {
-            using var searcher = new System.Management.ManagementObjectSearcher("SELECT Label, FileSystem, Capacity, FreeSpace, DriveLetter FROM Win32_Volume WHERE FileSystem='FAT32'");
-            foreach (System.Management.ManagementBaseObject obj in searcher.Get())
-            {
-                if (obj["DriveLetter"] is not null) continue;
-                if (ulong.TryParse(obj["Capacity"]?.ToString(), out var cap) && cap > 0 && cap <= 1_073_741_824UL)
                 {
-                    ulong free = ulong.TryParse(obj["FreeSpace"]?.ToString(), out var f) ? f : 0;
-                    efi = $"EFI 系统分区: 总计 {cap / (1024 * 1024)} MB · 可用 {free / (1024 * 1024)} MB";
-                    break;
+                    pagefile = string.Join(", ", pfArr);
+                    pfStatus = CollectionItemStatus.Success;
                 }
             }
         }
         catch (Exception ex)
         {
-            if (errors is not null) RecordError(errors, "Infrastructure:EFI", ex);
-            efi = "Unavailable";
+            if (errors is not null) RecordError(errors, "Infrastructure:Pagefile", ex);
+            pfStatus = NativeErrorClassifier.ClassifyException(NativeApiNamespace.Win32, ex);
+            pagefile = pfStatus.ToString();
+        }
+
+        string? hiberfil = null;
+        CollectionItemStatus hbStatus = CollectionItemStatus.NotFound;
+        try
+        {
+            var sysDrive = Path.GetPathRoot(Environment.SystemDirectory) ?? "C:\\";
+            var hbPath = Path.Combine(sysDrive, "hiberfil.sys");
+            if (File.Exists(hbPath))
+            {
+                hiberfil = $"{hbPath} ({new FileInfo(hbPath).Length / (1024.0 * 1024 * 1024):0.00} GB)";
+                hbStatus = CollectionItemStatus.Success;
+            }
+            else
+            {
+                hiberfil = "NotFound / Disabled";
+                hbStatus = CollectionItemStatus.NotFound;
+            }
+        }
+        catch (Exception ex)
+        {
+            if (errors is not null) RecordError(errors, "Infrastructure:Hiberfil", ex);
+            hbStatus = NativeErrorClassifier.ClassifyException(NativeApiNamespace.Win32, ex);
+            hiberfil = hbStatus.ToString();
+        }
+
+        // Authoritative UEFI GPT EFI System Partition Type GUID check via MSFT_Partition (no FAT32/size guessing)
+        string? efi = null;
+        CollectionItemStatus efiStatus = CollectionItemStatus.NotFound;
+        try
+        {
+            const string espGuid = "{c12a7328-f81f-11d2-ba4b-00a0c93ec93b}";
+            using var searcher = new System.Management.ManagementObjectSearcher(
+                @"root\Microsoft\Windows\Storage",
+                $"SELECT DiskNumber, PartitionNumber, GptType, Size FROM MSFT_Partition WHERE GptType='{espGuid}'");
+            foreach (System.Management.ManagementBaseObject obj in searcher.Get())
+            {
+                var diskNum = obj["DiskNumber"]?.ToString() ?? "?";
+                var partNum = obj["PartitionNumber"]?.ToString() ?? "?";
+                ulong sizeBytes = ulong.TryParse(obj["Size"]?.ToString(), out var s) ? s : 0;
+                efi = $"EFI System Partition (GPT Type {espGuid}): Disk #{diskNum} Partition #{partNum} · {sizeBytes / (1024 * 1024)} MB";
+                efiStatus = CollectionItemStatus.Success;
+                break;
+            }
+            if (efiStatus == CollectionItemStatus.NotFound)
+                efi = "NotFound (No GPT ESP GUID {c12a7328-...} detected)";
+        }
+        catch (Exception ex)
+        {
+            if (errors is not null) RecordError(errors, "Infrastructure:EFI(MSFT_Partition)", ex);
+            efiStatus = NativeErrorClassifier.ClassifyException(NativeApiNamespace.ComOrWmi, ex);
+            efi = $"{efiStatus} (MSFT_Partition inaccessible)";
         }
 
         string? lastWake = null;
+        CollectionItemStatus wakeStatus = CollectionItemStatus.NotFound;
         try
         {
             var q = EvtQuery(IntPtr.Zero, "System", "*[System[Provider[@Name='Microsoft-Windows-Power-Troubleshooter'] and EventID=1]]", 0x1 | 0x200);
-            if (q != IntPtr.Zero)
+            if (q == IntPtr.Zero)
+            {
+                int w32 = System.Runtime.InteropServices.Marshal.GetLastWin32Error();
+                wakeStatus = w32 == 5 || w32 == 1314 ? CollectionItemStatus.PermissionDenied : CollectionItemStatus.Failed;
+                if (errors is not null)
+                    errors.Add(new CollectionErrorDetail { DataSource = "EventLog:Power-Troubleshooter", ErrorCode = $"Win32_{w32}", RawErrorMessage = $"EvtQuery failed (Win32={w32})." });
+                lastWake = $"{wakeStatus} (Win32={w32})";
+            }
+            else
             {
                 try
                 {
                     var events = new IntPtr[1];
-                    if (EvtNext(q, 1, events, 2000, 0, out int returned) && returned > 0 && events[0] != IntPtr.Zero)
+                    if (EvtNext(q, 1, events, 2000, 0, out int returned))
                     {
-                        try
+                        if (returned > 0 && events[0] != IntPtr.Zero)
                         {
-                            EvtRender(IntPtr.Zero, events[0], 1, 0, null, out int bufUsed, out _);
-                            if (bufUsed > 0)
+                            try
                             {
-                                var sb = new System.Text.StringBuilder(bufUsed / 2 + 2);
-                                if (EvtRender(IntPtr.Zero, events[0], 1, sb.Capacity * 2, sb, out _, out _))
+                                EvtRender(IntPtr.Zero, events[0], 1, 0, null, out int bufUsed, out _);
+                                if (bufUsed > 0)
                                 {
-                                    var xml = System.Xml.Linq.XDocument.Parse(sb.ToString());
-                                    var timeStr = xml.Descendants().FirstOrDefault(e => e.Name.LocalName == "TimeCreated")?.Attribute("SystemTime")?.Value;
-                                    var wakeSource = xml.Descendants().FirstOrDefault(e => e.Name.LocalName == "Data" && string.Equals(e.Attribute("Name")?.Value, "WakeSourceText", StringComparison.OrdinalIgnoreCase))?.Value;
-                                    if (DateTime.TryParse(timeStr, out var dt))
-                                        timeStr = dt.ToLocalTime().ToString("yyyy-MM-dd HH:mm:ss");
-                                    lastWake = $"{timeStr ?? "-"} · WakeSource={wakeSource ?? "Power-Troubleshooter EventID=1"}";
+                                    var sb = new System.Text.StringBuilder(bufUsed / 2 + 2);
+                                    if (EvtRender(IntPtr.Zero, events[0], 1, sb.Capacity * 2, sb, out _, out _))
+                                    {
+                                        var xml = System.Xml.Linq.XDocument.Parse(sb.ToString());
+                                        var timeStr = xml.Descendants().FirstOrDefault(e => e.Name.LocalName == "TimeCreated")?.Attribute("SystemTime")?.Value;
+                                        var wakeSource = xml.Descendants().FirstOrDefault(e => e.Name.LocalName == "Data" && string.Equals(e.Attribute("Name")?.Value, "WakeSourceText", StringComparison.OrdinalIgnoreCase))?.Value;
+                                        if (DateTime.TryParse(timeStr, out var dt))
+                                            timeStr = dt.ToLocalTime().ToString("yyyy-MM-dd HH:mm:ss");
+                                        lastWake = $"{timeStr ?? "-"} · WakeSource={wakeSource ?? "Power-Troubleshooter EventID=1"}";
+                                        wakeStatus = CollectionItemStatus.Success;
+                                    }
+                                    else
+                                    {
+                                        int w32 = System.Runtime.InteropServices.Marshal.GetLastWin32Error();
+                                        wakeStatus = CollectionItemStatus.Failed;
+                                        if (errors is not null)
+                                            errors.Add(new CollectionErrorDetail { DataSource = "EventLog:Power-Troubleshooter", ErrorCode = $"Win32_{w32}", RawErrorMessage = $"EvtRender failed (Win32={w32})." });
+                                    }
                                 }
                             }
+                            finally
+                            {
+                                EvtClose(events[0]);
+                            }
                         }
-                        finally
+                    }
+                    else
+                    {
+                        int w32 = System.Runtime.InteropServices.Marshal.GetLastWin32Error();
+                        if (w32 == 259 || w32 == 0) // ERROR_NO_MORE_ITEMS
                         {
-                            EvtClose(events[0]);
+                            wakeStatus = CollectionItemStatus.NotFound;
+                            lastWake = "NotFound (No Power-Troubleshooter EventID=1)";
+                        }
+                        else
+                        {
+                            wakeStatus = w32 == 5 || w32 == 1314 ? CollectionItemStatus.PermissionDenied : CollectionItemStatus.Failed;
+                            if (errors is not null)
+                                errors.Add(new CollectionErrorDetail { DataSource = "EventLog:Power-Troubleshooter", ErrorCode = $"Win32_{w32}", RawErrorMessage = $"EvtNext failed (Win32={w32})." });
+                            lastWake = $"{wakeStatus} (Win32={w32})";
                         }
                     }
                 }
@@ -563,9 +670,14 @@ public static class SystemHealthAndStartupProbe
                 }
             }
         }
-        catch { }
+        catch (Exception ex)
+        {
+            if (errors is not null) RecordError(errors, "EventLog:Power-Troubleshooter", ex);
+            wakeStatus = NativeErrorClassifier.ClassifyException(NativeApiNamespace.Win32, ex);
+            lastWake = wakeStatus.ToString();
+        }
 
-        return (pagefile, hiberfil, efi, lastWake);
+        return new InfrastructureHealthOutcome(pagefile, pfStatus, hiberfil, hbStatus, efi, efiStatus, lastWake, wakeStatus);
     }
 
     [System.Runtime.InteropServices.DllImport("wevtapi.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode, SetLastError = true)]

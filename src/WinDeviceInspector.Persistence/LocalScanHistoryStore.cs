@@ -239,7 +239,7 @@ public sealed class LocalScanHistoryStore : ILocalScanHistoryStore
         int FailedFileCount,
         string? Note);
 
-    private sealed record NtDirEntry(string Name, uint FileAttributes, long LastWriteTime);
+    private sealed record NtDirEntry(string Name, uint FileAttributes, long LastWriteTime, long FileId);
 
     internal static RebuildTxtOutcome RebuildFromTxtFilesCore(
         PortablePathInfo paths,
@@ -342,6 +342,11 @@ public sealed class LocalScanHistoryStore : ILocalScanHistoryStore
             bool isDir = (entry.FileAttributes & (uint)FileAttributes.Directory) != 0;
             string relEntry = string.IsNullOrEmpty(currentRelDir) ? entry.Name : Path.Combine(currentRelDir, entry.Name);
 
+            if (entry.FileId == 0)
+            {
+                return (HistoryLoadStatus.SecurityRejected, isDir ? 0 : 1, $"Enumerated object identity (FileId) unavailable for '{relEntry}'.");
+            }
+
             if (isDir)
             {
                 using var subHandle = OpenOrCreateRelativeNt(
@@ -366,9 +371,14 @@ public sealed class LocalScanHistoryStore : ILocalScanHistoryStore
                 }
 
                 var finalSub = TryGetFinalPath(subHandle);
-                if (finalSub is null || !finalSub.StartsWith(chain.RootPrefix, StringComparison.OrdinalIgnoreCase) || !TryGetFileIdInfo(subHandle, out _))
+                if (finalSub is null || !finalSub.StartsWith(chain.RootPrefix, StringComparison.OrdinalIgnoreCase) || !TryGetFileIdInfo(subHandle, out var subId))
                 {
                     return (HistoryLoadStatus.SecurityRejected, 0, $"Subdirectory '{relEntry}' escapes PortableRoot or identity unavailable.");
+                }
+
+                if (subId.FileIdLow != (ulong)entry.FileId || subId.VolumeSerialNumber != chain.TargetEntry.ObjectIdentity.VolumeSerialNumber)
+                {
+                    return (HistoryLoadStatus.SecurityRejected, 0, $"Subdirectory object identity mismatch between enumeration and open for '{relEntry}' (enum=0x{entry.FileId:X16}, open=0x{subId.FileIdLow:X16}).");
                 }
 
                 if (!chain.VerifyChainUnchanged(out var subChainErr))
@@ -425,9 +435,14 @@ public sealed class LocalScanHistoryStore : ILocalScanHistoryStore
                 }
 
                 var finalFile = TryGetFinalPath(fileHandle);
-                if (finalFile is null || !finalFile.StartsWith(chain.RootPrefix, StringComparison.OrdinalIgnoreCase))
+                if (finalFile is null || !finalFile.StartsWith(chain.RootPrefix, StringComparison.OrdinalIgnoreCase) || !TryGetFileIdInfo(fileHandle, out var openFileId))
                 {
-                    return (HistoryLoadStatus.SecurityRejected, 1, $"Resolved path for '{relEntry}' escapes PortableRoot.");
+                    return (HistoryLoadStatus.SecurityRejected, 1, $"Resolved path or object identity unavailable for '{relEntry}'.");
+                }
+
+                if (openFileId.FileIdLow != (ulong)entry.FileId || openFileId.VolumeSerialNumber != chain.TargetEntry.ObjectIdentity.VolumeSerialNumber)
+                {
+                    return (HistoryLoadStatus.SecurityRejected, 1, $"File object identity mismatch between enumeration and open for '{relEntry}' (enum=0x{entry.FileId:X16}, open=0x{openFileId.FileIdLow:X16}).");
                 }
 
                 byte[] bytes;
@@ -1298,7 +1313,7 @@ public sealed class LocalScanHistoryStore : ILocalScanHistoryStore
         return Encoding.UTF8.GetString(bytes, offset, bytes.Length - offset);
     }
 
-    private static HistoryLoadStatus ClassifyNtStatus(int ntStatus, bool isDeleteLockOperation)
+    internal static HistoryLoadStatus ClassifyNtStatus(int ntStatus, bool isDeleteLockOperation)
     {
         return ntStatus switch
         {
@@ -1334,7 +1349,7 @@ public sealed class LocalScanHistoryStore : ILocalScanHistoryStore
                     out IO_STATUS_BLOCK ioStatus,
                     buffer,
                     bufferSize,
-                    1 /* FileDirectoryInformation */,
+                    37 /* FileIdBothDirectoryInformation */,
                     ReturnSingleEntry: false,
                     IntPtr.Zero,
                     restartScan);
@@ -1354,20 +1369,24 @@ public sealed class LocalScanHistoryStore : ILocalScanHistoryStore
                 while (true)
                 {
                     IntPtr entryPtr = IntPtr.Add(buffer, offset);
-                    var info = Marshal.PtrToStructure<FILE_DIRECTORY_INFORMATION>(entryPtr);
-                    int nameByteLen = (int)info.FileNameLength;
+                    uint nextOffset = (uint)Marshal.ReadInt32(entryPtr, 0);
+                    long lastWriteTime = Marshal.ReadInt64(entryPtr, 24);
+                    uint fileAttributes = (uint)Marshal.ReadInt32(entryPtr, 56);
+                    int nameByteLen = Marshal.ReadInt32(entryPtr, 60);
+                    long fileId = Marshal.ReadInt64(entryPtr, 96);
+
                     if (nameByteLen > 0)
                     {
-                        string name = Marshal.PtrToStringUni(IntPtr.Add(entryPtr, 64), nameByteLen / 2);
+                        string name = Marshal.PtrToStringUni(IntPtr.Add(entryPtr, 104), nameByteLen / 2);
                         if (name is not "." and not "..")
                         {
-                            entries.Add(new NtDirEntry(name, info.FileAttributes, info.LastWriteTime));
+                            entries.Add(new NtDirEntry(name, fileAttributes, lastWriteTime, fileId));
                         }
                     }
 
-                    if (info.NextEntryOffset == 0)
+                    if (nextOffset == 0)
                         break;
-                    offset += (int)info.NextEntryOffset;
+                    offset += (int)nextOffset;
                 }
             }
 

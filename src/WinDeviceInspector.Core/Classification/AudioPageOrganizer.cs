@@ -3,6 +3,21 @@ using WinDeviceInspector.Core.Models;
 
 namespace WinDeviceInspector.Core.Classification;
 
+public enum AudioIconKind
+{
+    Speakers = 0,
+    Headphones = 1,
+    DisplayAudio = 2,
+    UsbAudio = 3,
+    BluetoothAudio = 4,
+    Microphone = 5,
+    LineIn = 6,
+    AudioController = 7,
+    GenericPlayback = 8,
+    GenericRecording = 9,
+    UnknownAudio = 10
+}
+
 public sealed record OrganizedAudioEndpointItem
 {
     public required string EndpointId { get; init; }
@@ -14,6 +29,7 @@ public sealed record OrganizedAudioEndpointItem
     public required string FormatText { get; init; }
     public required string DriverOrSource { get; init; }
     public required string PhysicalGroupKey { get; init; }
+    public AudioIconKind IconKind { get; init; } = AudioIconKind.UnknownAudio;
 }
 
 public sealed record DefaultAudioSummary
@@ -25,6 +41,7 @@ public sealed record DefaultAudioSummary
     public required string DriverOrSource { get; init; }
     public required string DefaultBadge { get; init; }
     public required string EndpointId { get; init; }
+    public AudioIconKind IconKind { get; init; } = AudioIconKind.UnknownAudio;
 }
 
 public sealed record OrganizedAudioPageResult
@@ -111,7 +128,8 @@ public static class AudioPageOrganizer
                     : (ep.IsDefaultRecording ? T("默认录音设备", "Default Recording") : string.Empty),
                 FormatText = fmt,
                 DriverOrSource = matchedDriver,
-                PhysicalGroupKey = stableGroupKey
+                PhysicalGroupKey = stableGroupKey,
+                IconKind = ClassifyEndpointIconKind(ep.FriendlyName, dir, ep.EndpointId)
             };
 
             if (ep.IsDefaultPlayback && isPlay && defPlayItem is null)
@@ -188,7 +206,8 @@ public static class AudioPageOrganizer
                 DeviceType = T("播放设备 (Render)", "Playback (Render)"),
                 DriverOrSource = defPlayItem.DriverOrSource != "-" ? defPlayItem.DriverOrSource : defPlayItem.FormatText,
                 DefaultBadge = T("默认播放设备", "Default Playback"),
-                EndpointId = defPlayItem.EndpointId
+                EndpointId = defPlayItem.EndpointId,
+                IconKind = defPlayItem.IconKind
             }
             : CreateUnsetSummary(T("播放设备 (Render)", "Playback (Render)"), T, isEnglish);
 
@@ -201,7 +220,8 @@ public static class AudioPageOrganizer
                 DeviceType = T("录音设备 (Capture)", "Recording (Capture)"),
                 DriverOrSource = defRecItem.DriverOrSource != "-" ? defRecItem.DriverOrSource : defRecItem.FormatText,
                 DefaultBadge = T("默认录音设备", "Default Recording"),
-                EndpointId = defRecItem.EndpointId
+                EndpointId = defRecItem.EndpointId,
+                IconKind = defRecItem.IconKind
             }
             : CreateUnsetSummary(T("录音设备 (Capture)", "Recording (Capture)"), T, isEnglish);
 
@@ -228,6 +248,54 @@ public static class AudioPageOrganizer
         DefaultBadge = t("未设置", "Not Set"),
         EndpointId = "-"
     };
+
+    public static AudioIconKind ClassifyEndpointIconKind(string? friendlyName, string? direction, string? endpointId = null)
+    {
+        var name = friendlyName ?? string.Empty;
+        bool isPlay = string.Equals(direction, "Render", StringComparison.OrdinalIgnoreCase);
+        bool isRec = string.Equals(direction, "Capture", StringComparison.OrdinalIgnoreCase);
+
+        if (ContainsAny(name, "Bluetooth", "Hands-Free", "A2DP", "蓝牙", "BTH"))
+            return AudioIconKind.BluetoothAudio;
+
+        if (ContainsAny(name, "Headphone", "Headset", "Earphone", "Earbud", "AirPods", "耳机", "耳麦", "头戴"))
+            return AudioIconKind.Headphones;
+
+        if (ContainsAny(name, "HDMI", "DisplayPort", "(DP)", "DP Audio", " DP ", "NVIDIA High Definition", "AMD High Definition", "Display Audio", "显示器"))
+            return AudioIconKind.DisplayAudio;
+
+        if (isRec)
+        {
+            if (ContainsAny(name, "Line In", "Line-In", "Stereo Mix", "Aux", "线路输入", "立体声混音"))
+                return AudioIconKind.LineIn;
+            if (ContainsAny(name, "Microphone", "Mic", "麦克风", "话筒", "阵列"))
+                return AudioIconKind.Microphone;
+            if (ContainsAny(name, "USB"))
+                return AudioIconKind.UsbAudio;
+            return AudioIconKind.GenericRecording;
+        }
+
+        if (isPlay)
+        {
+            if (ContainsAny(name, "Speaker", "Soundbar", "扬声器", "音箱", "Realtek(R) Audio", "HECATE"))
+                return AudioIconKind.Speakers;
+            if (ContainsAny(name, "USB"))
+                return AudioIconKind.UsbAudio;
+            return AudioIconKind.GenericPlayback;
+        }
+
+        return AudioIconKind.UnknownAudio;
+    }
+
+    private static bool ContainsAny(string text, params string[] tokens)
+    {
+        foreach (var t in tokens)
+        {
+            if (text.Contains(t, StringComparison.OrdinalIgnoreCase))
+                return true;
+        }
+        return false;
+    }
 
     private static string MatchControllerDriver(string? endpointName, ImmutableArray<AudioDeviceInfo> controllers)
     {

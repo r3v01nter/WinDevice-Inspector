@@ -6,6 +6,8 @@ using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 
+using WinDeviceInspector.Core.Classification;
+
 namespace WinDeviceInspector.App.Helpers;
 
 /// <summary>
@@ -80,6 +82,27 @@ public static class NativeSystemIconProvider
     public static ImageSource? DiskIcon => GetDeviceClassIcon("4d36e967-e325-11ce-bfc1-08002be10318", "Storage");
     public static ImageSource? NetIcon => GetDeviceClassIcon("4d36e972-e325-11ce-bfc1-08002be10318", "Network");
     public static ImageSource? AudioIcon => GetDeviceClassIcon("4d36e96c-e325-11ce-bfc1-08002be10318", "Audio");
+    public static ImageSource? AudioEndpointIcon => GetDeviceClassIcon("c166523c-fe0c-4a94-a586-f1a80cfbbf3e", "AudioEndpoint");
+    public static ImageSource? BluetoothAudioIcon => GetDeviceClassIcon("e0cbf06c-cd8b-4647-bb8a-263b43f0f974", "Bluetooth");
+
+    /// <summary>
+    /// Maps organized audio endpoints and controllers to authentic Windows Device Manager / mmres.dll 16x16 icons
+    /// with a guaranteed non-null fallback chain.
+    /// </summary>
+    public static ImageSource? GetAudioIcon(AudioIconKind kind) => kind switch
+    {
+        AudioIconKind.Speakers => GetDllIcon("mmres.dll", 0) ?? AudioEndpointIcon ?? AudioIcon ?? TabDevicesIcon,
+        AudioIconKind.UsbAudio => GetDllIcon("mmres.dll", 1) ?? UsbIcon ?? AudioEndpointIcon ?? AudioIcon,
+        AudioIconKind.Headphones => GetDllIcon("mmres.dll", 2) ?? GetDllIcon("ddores.dll", 12) ?? AudioEndpointIcon ?? AudioIcon,
+        AudioIconKind.DisplayAudio => GetDllIcon("mmres.dll", 3) ?? GpuIcon ?? AudioEndpointIcon ?? AudioIcon,
+        AudioIconKind.Microphone => GetDllIcon("mmres.dll", 4) ?? GetDllIcon("ddores.dll", 14) ?? AudioEndpointIcon ?? AudioIcon,
+        AudioIconKind.LineIn => GetDllIcon("mmres.dll", 5) ?? AudioEndpointIcon ?? AudioIcon,
+        AudioIconKind.BluetoothAudio => BluetoothAudioIcon ?? AudioEndpointIcon ?? AudioIcon,
+        AudioIconKind.AudioController => AudioIcon ?? TabDevicesIcon,
+        AudioIconKind.GenericPlayback => AudioEndpointIcon ?? GetDllIcon("mmres.dll", 0) ?? AudioIcon,
+        AudioIconKind.GenericRecording => GetDllIcon("mmres.dll", 4) ?? AudioEndpointIcon ?? AudioIcon,
+        _ => AudioEndpointIcon ?? AudioIcon ?? TabDevicesIcon
+    };
     public static ImageSource? UsbIcon => GetDeviceClassIcon("36fc9e60-c465-11cf-8056-444553540000", "USB");
     public static ImageSource? BatteryIcon => GetDeviceClassIcon("72631e54-78a4-11d0-bcf7-00aa00b7b32a", "Battery");
     public static ImageSource? SecurityIcon => GetDeviceClassIcon("d94ee5d8-d189-4994-83d2-f68d7d41b0e6", "Security");

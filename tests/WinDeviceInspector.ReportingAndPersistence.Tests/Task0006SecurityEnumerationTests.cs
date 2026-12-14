@@ -14,6 +14,9 @@ namespace WinDeviceInspector.ReportingAndPersistence.Tests;
 
 public sealed class Task0006SecurityEnumerationTests
 {
+    private const int HResultSharingViolation = unchecked((int)0x80070020);
+    private const int HResultAccessDenied = unchecked((int)0x80070005);
+
     private readonly ITestOutputHelper _output;
 
     public Task0006SecurityEnumerationTests(ITestOutputHelper output)
@@ -23,6 +26,9 @@ public sealed class Task0006SecurityEnumerationTests
 
     private static string Sha256Hex(byte[] data) =>
         Convert.ToHexString(SHA256.HashData(data)).ToLowerInvariant();
+
+    private static bool IsExpectedLockBlockHResult(int hr) =>
+        hr == HResultSharingViolation || hr == HResultAccessDenied;
 
     private static (string Sandbox, string Ancestor, string Root, string ReportsDir, string SentinelPath, byte[] SentinelBytes, string SentinelSha) CreateTestSandbox()
     {
@@ -72,7 +78,7 @@ public sealed class Task0006SecurityEnumerationTests
     }
 
     [Fact]
-    public void R7_T01_MoveReportsDirectoryDuringEnumeration_BlockedByDeleteLock_SentinelUntouched()
+    public void R7_T01_MoveReportsDirectoryDuringEnumeration_BlockedBySharingViolation_SentinelUntouched()
     {
         var (sandbox, _, root, reportsDir, sentinelPath, sentinelBytes, sentinelSha) = CreateTestSandbox();
         try
@@ -80,12 +86,17 @@ public sealed class Task0006SecurityEnumerationTests
             var paths = MakePaths(root, reportsDir);
             using var enumStarted = new ManualResetEventSlim(false);
             using var attackDone = new ManualResetEventSlim(false);
+            bool attackAttempted = false;
             bool moveSucceeded = false;
             int moveHResult = 0;
+            string? exType = null;
+            DateTimeOffset startedUtc = default, endedUtc = default;
 
             var attackThread = new Thread(() =>
             {
-                enumStarted.Wait();
+                if (!enumStarted.Wait(TimeSpan.FromSeconds(5))) return;
+                attackAttempted = true;
+                startedUtc = DateTimeOffset.UtcNow;
                 try
                 {
                     Directory.Move(reportsDir, Path.Combine(sandbox, "moved_reports"));
@@ -94,9 +105,11 @@ public sealed class Task0006SecurityEnumerationTests
                 catch (Exception ex)
                 {
                     moveHResult = ex.HResult;
+                    exType = ex.GetType().Name;
                 }
                 finally
                 {
+                    endedUtc = DateTimeOffset.UtcNow;
                     attackDone.Set();
                 }
             }) { IsBackground = true };
@@ -108,20 +121,21 @@ public sealed class Task0006SecurityEnumerationTests
                 duringEnumBarrier: () =>
                 {
                     enumStarted.Set();
-                    attackDone.Wait(TimeSpan.FromSeconds(5));
+                    Assert.True(attackDone.Wait(TimeSpan.FromSeconds(5)), "Attack thread timed out at barrier.");
                 });
 
-            attackThread.Join(TimeSpan.FromSeconds(5));
-
-            _output.WriteLine($"R7-T01: MoveSucceeded={moveSucceeded}, HResult=0x{moveHResult:X8}, RebuildStatus={outcome.Status}, Count={outcome.Entries.Count}");
-            Assert.False(moveSucceeded);
-            Assert.NotEqual(0, moveHResult);
+            Assert.True(attackThread.Join(TimeSpan.FromSeconds(5)), "Attack thread did not exit in time.");
+            Assert.True(attackAttempted, "Attack was not executed.");
+            Assert.False(moveSucceeded, "Directory.Move should have been blocked by delete-lock.");
+            Assert.True(IsExpectedLockBlockHResult(moveHResult), $"Expected ERROR_SHARING_VIOLATION (0x80070020), got 0x{moveHResult:X8} ({exType}).");
             Assert.Equal(HistoryLoadStatus.Success, outcome.Status);
             Assert.Single(outcome.Entries);
 
             byte[] after = File.ReadAllBytes(sentinelPath);
             Assert.Equal(sentinelBytes.Length, after.Length);
             Assert.Equal(sentinelSha, Sha256Hex(after));
+
+            _output.WriteLine($"R7-T01 PASS: Attempted={attackAttempted}, Outcome=BlockedBySharingViolation, Ex={exType}, HResult=0x{moveHResult:X8}, Start={startedUtc:O}, End={endedUtc:O}");
         }
         finally
         {
@@ -130,7 +144,7 @@ public sealed class Task0006SecurityEnumerationTests
     }
 
     [Fact]
-    public void R7_T02_MoveParentAndAncestorDuringEnumeration_BlockedByAncestorChainLock()
+    public void R7_T02_MoveParentAndAncestorDuringEnumeration_BlockedBySharingViolation()
     {
         var (sandbox, ancestor, root, reportsDir, sentinelPath, sentinelBytes, sentinelSha) = CreateTestSandbox();
         try
@@ -138,13 +152,14 @@ public sealed class Task0006SecurityEnumerationTests
             var paths = MakePaths(root, reportsDir);
             using var enumStarted = new ManualResetEventSlim(false);
             using var attackDone = new ManualResetEventSlim(false);
-            bool parentMoveSucceeded = false;
-            bool ancestorMoveSucceeded = false;
+            bool parentAttempted = false, ancestorAttempted = false;
+            bool parentMoveSucceeded = false, ancestorMoveSucceeded = false;
             int parentHr = 0, ancestorHr = 0;
 
             var attackThread = new Thread(() =>
             {
-                enumStarted.Wait();
+                if (!enumStarted.Wait(TimeSpan.FromSeconds(5))) return;
+                parentAttempted = true;
                 try
                 {
                     Directory.Move(root, Path.Combine(sandbox, "moved_root"));
@@ -152,6 +167,7 @@ public sealed class Task0006SecurityEnumerationTests
                 }
                 catch (Exception ex) { parentHr = ex.HResult; }
 
+                ancestorAttempted = true;
                 try
                 {
                     Directory.Move(ancestor, Path.Combine(sandbox, "moved_ancestor"));
@@ -169,18 +185,21 @@ public sealed class Task0006SecurityEnumerationTests
                 duringEnumBarrier: () =>
                 {
                     enumStarted.Set();
-                    attackDone.Wait(TimeSpan.FromSeconds(5));
+                    Assert.True(attackDone.Wait(TimeSpan.FromSeconds(5)), "Attack thread timed out.");
                 });
 
-            attackThread.Join(TimeSpan.FromSeconds(5));
-
-            _output.WriteLine($"R7-T02: ParentMove={parentMoveSucceeded} (0x{parentHr:X8}), AncestorMove={ancestorMoveSucceeded} (0x{ancestorHr:X8}), Status={outcome.Status}");
+            Assert.True(attackThread.Join(TimeSpan.FromSeconds(5)), "Attack thread join timed out.");
+            Assert.True(parentAttempted && ancestorAttempted);
             Assert.False(parentMoveSucceeded);
             Assert.False(ancestorMoveSucceeded);
+            Assert.True(IsExpectedLockBlockHResult(parentHr), $"Parent move unexpected HResult=0x{parentHr:X8}");
+            Assert.True(IsExpectedLockBlockHResult(ancestorHr), $"Ancestor move unexpected HResult=0x{ancestorHr:X8}");
             Assert.Equal(HistoryLoadStatus.Success, outcome.Status);
 
             byte[] after = File.ReadAllBytes(sentinelPath);
             Assert.Equal(sentinelSha, Sha256Hex(after));
+
+            _output.WriteLine($"R7-T02 PASS: ParentHR=0x{parentHr:X8}, AncestorHR=0x{ancestorHr:X8}");
         }
         finally
         {
@@ -189,14 +208,35 @@ public sealed class Task0006SecurityEnumerationTests
     }
 
     [Fact]
-    public void R7_T03_RaceBetweenEnumerationAndFileOpen_FailsClosedAndNeverReadsSentinel()
+    public void R7_T03_RaceBetweenEnumerationAndFileOpen_ObjectReplacementAndJunctionFailClosed()
     {
         var (sandbox, _, root, reportsDir, sentinelPath, sentinelBytes, sentinelSha) = CreateTestSandbox();
         try
         {
             var paths = MakePaths(root, reportsDir);
 
-            // Case A: File vanishes between NtQueryDirectoryFile and OpenOrCreateRelativeNt -> SecurityRejected
+            // Case A: File object replaced in-place (new FileId) between NtQueryDirectoryFile and OpenOrCreateRelativeNt -> FileId mismatch -> SecurityRejected
+            var outcomeReplaced = LocalScanHistoryStore.RebuildFromTxtFilesCore(
+                paths,
+                CancellationToken.None,
+                beforeFileOpenBarrier: rel =>
+                {
+                    string target = Path.Combine(root, rel);
+                    string backup = Path.Combine(reportsDir, "renamed_away.bak");
+                    File.Move(target, backup);
+                    File.WriteAllText(target, "ScanId: REPLACED_ATTACKER\r\nScanMode: Full\r\nPrivilege: StandardUser\r\n");
+                });
+
+            _output.WriteLine($"R7-T03a (FileId replacement): Status={outcomeReplaced.Status}, Note={outcomeReplaced.Note}");
+            Assert.Equal(HistoryLoadStatus.SecurityRejected, outcomeReplaced.Status);
+            Assert.Contains("identity mismatch", outcomeReplaced.Note ?? string.Empty, StringComparison.OrdinalIgnoreCase);
+            Assert.Empty(outcomeReplaced.Entries);
+
+            // Clean up replacement artifact for Case B
+            var bak = Path.Combine(reportsDir, "renamed_away.bak");
+            if (File.Exists(bak)) File.Delete(bak);
+
+            // Case B: File vanishes between NtQueryDirectoryFile and OpenOrCreateRelativeNt -> SecurityRejected
             var outcomeVanished = LocalScanHistoryStore.RebuildFromTxtFilesCore(
                 paths,
                 CancellationToken.None,
@@ -206,11 +246,11 @@ public sealed class Task0006SecurityEnumerationTests
                     if (File.Exists(target)) File.Delete(target);
                 });
 
-            _output.WriteLine($"R7-T03 (vanished): Status={outcomeVanished.Status}, Note={outcomeVanished.Note}");
+            _output.WriteLine($"R7-T03b (vanished): Status={outcomeVanished.Status}, Note={outcomeVanished.Note}");
             Assert.Equal(HistoryLoadStatus.SecurityRejected, outcomeVanished.Status);
             Assert.Empty(outcomeVanished.Entries);
 
-            // Case B: Junction directory inside Reports pointing outside -> SecurityRejected during enumeration
+            // Case C: Junction directory inside Reports pointing outside -> SecurityRejected during enumeration
             string outsideDir = Path.Combine(sandbox, "OutsideDir");
             Directory.CreateDirectory(outsideDir);
             File.WriteAllText(Path.Combine(outsideDir, "secret.txt"), "ScanId: SECRET\r\n");
@@ -230,7 +270,7 @@ public sealed class Task0006SecurityEnumerationTests
             }
 
             var outcomeJunction = LocalScanHistoryStore.RebuildFromTxtFilesCore(paths, CancellationToken.None);
-            _output.WriteLine($"R7-T03 (junction): Status={outcomeJunction.Status}, Note={outcomeJunction.Note}");
+            _output.WriteLine($"R7-T03c (junction): Status={outcomeJunction.Status}, Note={outcomeJunction.Note}");
             Assert.Equal(HistoryLoadStatus.SecurityRejected, outcomeJunction.Status);
             Assert.Empty(outcomeJunction.Entries);
 
@@ -251,7 +291,6 @@ public sealed class Task0006SecurityEnumerationTests
         {
             var paths = MakePaths(root, reportsDir);
 
-            // Pre-open Reports with DELETE access so any opener omitting FILE_SHARE_DELETE gets STATUS_SHARING_VIOLATION (0xC0000043)
             using var conflictingHandle = CreateFileW(
                 reportsDir,
                 0x00010000 | 0x00000001 | 0x00100000, // DELETE | FILE_LIST_DIRECTORY | SYNCHRONIZE
@@ -265,6 +304,7 @@ public sealed class Task0006SecurityEnumerationTests
             var rebuild = LocalScanHistoryStore.RebuildFromTxtFilesCore(paths, CancellationToken.None);
             _output.WriteLine($"R7-T04: RebuildStatus={rebuild.Status}, Note={rebuild.Note}");
             Assert.Equal(HistoryLoadStatus.SecurityRejected, rebuild.Status);
+            Assert.Contains("0xC0000043", rebuild.Note ?? string.Empty, StringComparison.OrdinalIgnoreCase);
             Assert.Empty(rebuild.Entries);
 
             var store = new LocalScanHistoryStore();
@@ -285,7 +325,6 @@ public sealed class Task0006SecurityEnumerationTests
         var (sandbox, _, root, reportsDir, _, _, _) = CreateTestSandbox();
         try
         {
-            // 1. NotFound: Reports missing -> HistoryLoadStatus.NotFound, empty list
             var absentPaths = MakePaths(root, Path.Combine(root, "NonExistentReports"));
             var store = new LocalScanHistoryStore();
             var absentLoaded = await store.LoadHistoryAsync(absentPaths, CancellationToken.None);
@@ -293,7 +332,6 @@ public sealed class Task0006SecurityEnumerationTests
             Assert.False(absentLoaded.SecurityRejected);
             Assert.Empty(absentLoaded.Entries);
 
-            // 2. PermissionDenied (0xC0000022) & IoFailure (0xC000000E)
             var paths = MakePaths(root, reportsDir);
             var permOutcome = LocalScanHistoryStore.RebuildFromTxtFilesCore(
                 paths, CancellationToken.None, injectedOpenFailureNtStatus: _ => unchecked((int)0xC0000022));
@@ -307,7 +345,6 @@ public sealed class Task0006SecurityEnumerationTests
             Assert.Equal(1, ioOutcome.FailedFileCount);
             Assert.Empty(ioOutcome.Entries);
 
-            // 3. Cancellation propagation
             using var cts = new CancellationTokenSource();
             cts.Cancel();
             await Assert.ThrowsAnyAsync<OperationCanceledException>(
@@ -320,31 +357,48 @@ public sealed class Task0006SecurityEnumerationTests
     }
 
     [Fact]
-    public void R7_T06_ConcurrentStress_40Rounds_NeverEscapesOrLeaks()
+    public void WP02_ClassifyNtStatus_MapsErrorCodesAccurately()
+    {
+        Assert.Equal(HistoryLoadStatus.NotFound, LocalScanHistoryStore.ClassifyNtStatus(unchecked((int)0xC0000034), false));
+        Assert.Equal(HistoryLoadStatus.NotFound, LocalScanHistoryStore.ClassifyNtStatus(unchecked((int)0xC000003A), false));
+        Assert.Equal(HistoryLoadStatus.PermissionDenied, LocalScanHistoryStore.ClassifyNtStatus(unchecked((int)0xC0000022), false));
+        Assert.Equal(HistoryLoadStatus.SecurityRejected, LocalScanHistoryStore.ClassifyNtStatus(unchecked((int)0xC0000043), true));
+        Assert.Equal(HistoryLoadStatus.IoFailure, LocalScanHistoryStore.ClassifyNtStatus(unchecked((int)0xC0000043), false));
+        Assert.Equal(HistoryLoadStatus.IoFailure, LocalScanHistoryStore.ClassifyNtStatus(unchecked((int)0xC000000E), false));
+    }
+
+    [Fact]
+    public void R7_T06_ConcurrentStress_50Rounds_StrictSharingViolationAssertions()
     {
         var (sandbox, _, root, reportsDir, sentinelPath, sentinelBytes, sentinelSha) = CreateTestSandbox();
         try
         {
             var paths = MakePaths(root, reportsDir);
-            int blockedMoves = 0;
+            int blockedByExpectedSharingViolation = 0;
+            const int totalRounds = 50;
 
-            for (int round = 1; round <= 40; round++)
+            for (int round = 1; round <= totalRounds; round++)
             {
                 using var barrier = new ManualResetEventSlim(false);
                 using var attackerDone = new ManualResetEventSlim(false);
+                bool attackAttempted = false;
                 bool moveSucceeded = false;
+                int hr = 0;
 
                 var attacker = new Thread(() =>
                 {
-                    barrier.Wait();
+                    if (!barrier.Wait(TimeSpan.FromSeconds(3))) return;
+                    attackAttempted = true;
                     try
                     {
                         Directory.Move(reportsDir, Path.Combine(sandbox, $"moved_{round}"));
                         moveSucceeded = true;
                     }
-                    catch
+                    catch (IOException ex)
                     {
-                        Interlocked.Increment(ref blockedMoves);
+                        hr = ex.HResult;
+                        if (IsExpectedLockBlockHResult(hr))
+                            Interlocked.Increment(ref blockedByExpectedSharingViolation);
                     }
                     finally
                     {
@@ -359,20 +413,22 @@ public sealed class Task0006SecurityEnumerationTests
                     duringEnumBarrier: () =>
                     {
                         barrier.Set();
-                        attackerDone.Wait(TimeSpan.FromSeconds(3));
+                        Assert.True(attackerDone.Wait(TimeSpan.FromSeconds(3)), $"Round {round}: attacker timed out.");
                     });
 
-                attacker.Join(TimeSpan.FromSeconds(3));
-                Assert.False(moveSucceeded);
+                Assert.True(attacker.Join(TimeSpan.FromSeconds(3)), $"Round {round}: thread join timed out.");
+                Assert.True(attackAttempted, $"Round {round}: attack not attempted.");
+                Assert.False(moveSucceeded, $"Round {round}: move unexpectedly succeeded.");
+                Assert.True(IsExpectedLockBlockHResult(hr), $"Round {round}: unexpected HResult=0x{hr:X8}");
                 Assert.Equal(HistoryLoadStatus.Success, res.Status);
                 Assert.Single(res.Entries);
             }
 
-            Assert.Equal(40, blockedMoves);
+            Assert.Equal(totalRounds, blockedByExpectedSharingViolation);
             byte[] after = File.ReadAllBytes(sentinelPath);
             Assert.Equal(sentinelBytes.Length, after.Length);
             Assert.Equal(sentinelSha, Sha256Hex(after));
-            _output.WriteLine($"R7-T06: 40/40 rounds passed, BlockedMoves={blockedMoves}, SentinelSHA={sentinelSha}");
+            _output.WriteLine($"R7-T06 PASS: {totalRounds}/{totalRounds} rounds blocked by expected SharingViolation (0x80070020), SentinelSHA={sentinelSha}");
         }
         finally
         {

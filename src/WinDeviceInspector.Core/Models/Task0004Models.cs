@@ -425,9 +425,15 @@ public sealed record WindowsSystemSnapshotDto
     public ImmutableArray<HijackAuditItem> HijackAuditItems { get; init; } = ImmutableArray<HijackAuditItem>.Empty;
     public ImmutableArray<UpdateTimelineItem> RecentUpdateTimeline { get; init; } = ImmutableArray<UpdateTimelineItem>.Empty;
     public string? PagefileSummary { get; init; }
+    public CollectionItemStatus PagefileStatus { get; init; } = CollectionItemStatus.NotRun;
     public string? HiberfilSummary { get; init; }
+    public CollectionItemStatus HiberfilStatus { get; init; } = CollectionItemStatus.NotRun;
     public string? EfiPartitionSummary { get; init; }
+    public CollectionItemStatus EfiPartitionStatus { get; init; } = CollectionItemStatus.NotRun;
     public string? LastWakeSourceText { get; init; }
+    public CollectionItemStatus LastWakeSourceStatus { get; init; } = CollectionItemStatus.NotRun;
+    public CollectionItemStatus ScheduledTasksStatus { get; init; } = CollectionItemStatus.NotRun;
+    public int ScheduledTasksFailedCount { get; init; }
 }
 
 // ===================== Ch12 Power Settings Extension =====================
