@@ -100,4 +100,42 @@ public sealed class AudioPageOrganizerTests
     {
         Assert.Equal(expected, AudioPageOrganizer.ComputeResponsiveColumns(width));
     }
+
+    [Fact]
+    public void Organize_EmptyEndpointId_IsDeterministicAndDoesNotMergeSameNames()
+    {
+        var dto = new AudioSnapshotDto
+        {
+            Endpoints = ImmutableArray.Create(
+                new AudioEndpointInfo { EndpointId = null, FriendlyName = "USB Audio", Direction = "Render", EndpointState = "Active" },
+                new AudioEndpointInfo { EndpointId = "", FriendlyName = "USB Audio", Direction = "Render", EndpointState = "Active" },
+                new AudioEndpointInfo { EndpointId = null, FriendlyName = "USB Audio", Direction = "Capture", EndpointState = "Active" }
+            )
+        };
+
+        var r1 = AudioPageOrganizer.Organize(dto);
+        var r2 = AudioPageOrganizer.Organize(dto);
+
+        Assert.Equal(2, r1.ActivePlayback.Length);
+        Assert.Single(r1.ActiveRecording);
+        Assert.Equal(r1.ActivePlayback[0].PhysicalGroupKey, r2.ActivePlayback[0].PhysicalGroupKey);
+        Assert.Equal(r1.ActivePlayback[1].PhysicalGroupKey, r2.ActivePlayback[1].PhysicalGroupKey);
+        Assert.NotEqual(r1.ActivePlayback[0].PhysicalGroupKey, r1.ActivePlayback[1].PhysicalGroupKey);
+        Assert.Equal(r1.ActiveRecording[0].PhysicalGroupKey, r2.ActiveRecording[0].PhysicalGroupKey);
+    }
+
+    [Fact]
+    public void Organize_NullOrEmpty_ReturnsUnsetDefaultsAndEmptyLists()
+    {
+        var rNull = AudioPageOrganizer.Organize(null);
+        Assert.False(rNull.DefaultPlayback.IsSet);
+        Assert.False(rNull.DefaultRecording.IsSet);
+        Assert.Empty(rNull.ActivePlayback);
+        Assert.Empty(rNull.ActiveRecording);
+
+        var rEmpty = AudioPageOrganizer.Organize(new AudioSnapshotDto());
+        Assert.False(rEmpty.DefaultPlayback.IsSet);
+        Assert.False(rEmpty.DefaultRecording.IsSet);
+        Assert.Empty(rEmpty.ActivePlayback);
+    }
 }

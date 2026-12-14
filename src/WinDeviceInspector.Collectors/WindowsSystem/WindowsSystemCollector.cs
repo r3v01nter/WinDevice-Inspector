@@ -110,7 +110,7 @@ public sealed class NativeWindowsSystemQueryClient : IWindowsSystemQueryClient
         errors.AddRange(runtimeOutcome.Errors);
         var runtimes = runtimeOutcome.Items;
 
-        var (pfSum, hbSum, efiSum, wakeSum) = SystemHealthAndStartupProbe.QueryInfrastructureHealth();
+        var (pfSum, hbSum, efiSum, wakeSum) = SystemHealthAndStartupProbe.QueryInfrastructureHealth(errors);
 
         var dto = new WindowsSystemSnapshotDto
         {

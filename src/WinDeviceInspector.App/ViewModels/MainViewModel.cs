@@ -3421,8 +3421,18 @@ public sealed class MainViewModel : INotifyPropertyChanged
             : null;
         _lastHistoryCount = loaded.Entries.Length;
         _lastHistoryQuarantined = loaded.CorruptIndexQuarantined;
-        UpdateHistoryStatusNote(_lastHistoryCount, _lastHistoryQuarantined);
-        StatusMessage = T($"已刷新本地历史索引：共 {_lastHistoryCount} 条记录", $"Refreshed local history: {_lastHistoryCount} entries.");
+        if (loaded.Status is not (HistoryLoadStatus.Success or HistoryLoadStatus.NotFound) || loaded.SecurityRejected)
+        {
+            HistoryStatusNote = T(
+                $"历史记录加载受阻 ({loaded.Status})：{loaded.Note ?? "安全策略或读取失败"}",
+                $"History load blocked ({loaded.Status}): {loaded.Note ?? "Security or I/O failure"}");
+            StatusMessage = HistoryStatusNote;
+        }
+        else
+        {
+            UpdateHistoryStatusNote(_lastHistoryCount, _lastHistoryQuarantined);
+            StatusMessage = T($"已刷新本地历史索引：共 {_lastHistoryCount} 条记录", $"Refreshed local history: {_lastHistoryCount} entries.");
+        }
         OnPropertyChanged(nameof(CanCompareHistory));
     }
 

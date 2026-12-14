@@ -50,10 +50,11 @@ public sealed class Task0005R2SecurityAndDiffTests
             Assert.False(deleted);
             Assert.True(File.Exists(outsideFile));
 
-            // 4. LoadHistoryAsync (rebuild from TXT) must skip junctioned dir and only index valid in-root file
+            // 4. WP-02 fail-closed: LoadHistoryAsync (rebuild from TXT) must reject junctioned dir instead of silently indexing partial results
             var loaded = await store.LoadHistoryAsync(paths, CancellationToken.None);
-            Assert.Single(loaded.Entries);
-            Assert.Equal("valid_report.txt", loaded.Entries[0].FileName);
+            Assert.True(loaded.SecurityRejected);
+            Assert.Equal(HistoryLoadStatus.SecurityRejected, loaded.Status);
+            Assert.Empty(loaded.Entries);
 
             // 5. ReportDiffEngine.SafeLoadLines must also reject junctioned path
             var (diffLines, diffErr) = ReportDiffEngine.SafeLoadLines(Path.Combine(junctionPath, "secret_report.txt"), root, isEnglish: true);

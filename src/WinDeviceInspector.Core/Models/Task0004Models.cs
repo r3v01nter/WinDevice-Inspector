@@ -569,9 +569,22 @@ public sealed record ScanHistoryEntry
     public bool IsShareableCopy { get; init; }
 }
 
+public enum HistoryLoadStatus
+{
+    Success = 0,
+    NotFound = 1,
+    SecurityRejected = 2,
+    PermissionDenied = 3,
+    IoFailure = 4,
+    Cancelled = 5,
+    Partial = 6
+}
+
 public sealed record ScanHistoryLoadResult
 {
     public ImmutableArray<ScanHistoryEntry> Entries { get; init; } = ImmutableArray<ScanHistoryEntry>.Empty;
+    public HistoryLoadStatus Status { get; init; } = HistoryLoadStatus.Success;
+    public int FailedFileCount { get; init; }
     public bool IndexRebuiltFromTxt { get; init; }
     public bool CorruptIndexQuarantined { get; init; }
     public bool SecurityRejected { get; init; }

@@ -37,7 +37,7 @@ public sealed class LocalScanHistoryStore : ILocalScanHistoryStore
         {
             cancellationToken.ThrowIfCancellationRequested();
             var loaded = LoadOrRebuildCore(paths, cancellationToken);
-            if (loaded.SecurityRejected)
+            if (loaded.Status is not (HistoryLoadStatus.Success or HistoryLoadStatus.NotFound) || loaded.SecurityRejected)
                 return;
 
             var list = loaded.Entries
@@ -63,8 +63,8 @@ public sealed class LocalScanHistoryStore : ILocalScanHistoryStore
                 return false; // 拒绝路径穿越 / ReparsePoint
 
             var loaded = LoadOrRebuildCore(paths, cancellationToken);
-            if (loaded.SecurityRejected)
-                return false; // .wdi_history 或 index.json 存在越界链接，拒绝操作
+            if (loaded.Status is not (HistoryLoadStatus.Success or HistoryLoadStatus.NotFound) || loaded.SecurityRejected)
+                return false; // 历史加载失败或存在越界链接，拒绝操作
 
             var remaining = loaded.Entries
                 .Where(e => !string.Equals(e.RelativeReportPath, relativeReportPath, StringComparison.OrdinalIgnoreCase))
@@ -88,107 +88,372 @@ public sealed class LocalScanHistoryStore : ILocalScanHistoryStore
 
     private static ScanHistoryLoadResult LoadOrRebuildCore(PortablePathInfo paths, CancellationToken ct)
     {
-        // 1. Validate .wdi_history directory if it exists (reject Junction / Symlink / external target)
-        var rawHistoryPath = Path.Combine(paths.PortableRoot, HistoryDirName);
-        if (Directory.Exists(rawHistoryPath) || File.Exists(rawHistoryPath))
-        {
-            if (!IsExistingDirectorySafeInsideRoot(paths.PortableRoot, HistoryDirName, out var dirReason))
-            {
-                return new ScanHistoryLoadResult
-                {
-                    Entries = ImmutableArray<ScanHistoryEntry>.Empty,
-                    IndexRebuiltFromTxt = false,
-                    CorruptIndexQuarantined = false,
-                    SecurityRejected = true,
-                    Note = $"Security rejected .wdi_history directory: {dirReason}"
-                };
-            }
+        ct.ThrowIfCancellationRequested();
 
-            // 2. If index.json exists (even as a broken/target symlink), read strictly through handle-verified layer
-            var rawIndexPath = Path.Combine(rawHistoryPath, IndexFileName);
-            if (PathExistsIncludingReparsePoint(rawIndexPath))
+        // 1. Validate .wdi_history directory if it exists (reject Junction / Symlink / external target)
+        using (var histChain = OpenSafeDirectoryChainInsideRootCore(paths.PortableRoot, HistoryDirName, createMissingInsideRoot: false, out var histStatus, out _, out var histReason))
+        {
+            if (histChain is null)
             {
-                if (!TryReadAllBytesInsideRoot(paths.PortableRoot, RelativeIndexPath, out var indexBytes, out var readReason))
+                if (histStatus != HistoryLoadStatus.NotFound)
                 {
                     return new ScanHistoryLoadResult
                     {
                         Entries = ImmutableArray<ScanHistoryEntry>.Empty,
-                        IndexRebuiltFromTxt = false,
-                        CorruptIndexQuarantined = false,
-                        SecurityRejected = true,
-                        Note = $"Security rejected index.json read: {readReason}"
+                        Status = histStatus,
+                        SecurityRejected = histStatus == HistoryLoadStatus.SecurityRejected,
+                        Note = $"History directory rejected ({histStatus}): {histReason}"
                     };
                 }
-
-                try
+            }
+            else
+            {
+                // 2. .wdi_history exists and is locked inside PortableRoot: read index.json strictly through handle-verified layer
+                if (TryReadAllBytesInsideRootCore(paths.PortableRoot, RelativeIndexPath, out var indexBytes, out var readStatus, out var readReason))
                 {
-                    var json = DecodeUtf8StripBom(indexBytes);
-                    var parsed = JsonSerializer.Deserialize<List<ScanHistoryEntry>>(json, JsonOpts);
-                    if (parsed is not null)
+                    try
                     {
-                        var valid = parsed
-                            .Where(e => ResolveSafePathInsideRoot(paths.PortableRoot, e.RelativeReportPath) is { } fp && File.Exists(fp))
-                            .OrderByDescending(e => e.CreatedAtUtc)
-                            .ToImmutableArray();
-                        return new ScanHistoryLoadResult { Entries = valid, IndexRebuiltFromTxt = false, CorruptIndexQuarantined = false };
+                        var json = DecodeUtf8StripBom(indexBytes);
+                        var parsed = JsonSerializer.Deserialize<List<ScanHistoryEntry>>(json, JsonOpts);
+                        if (parsed is not null)
+                        {
+                            var valid = parsed
+                                .Where(e => ResolveSafePathInsideRoot(paths.PortableRoot, e.RelativeReportPath) is { } fp && File.Exists(fp))
+                                .OrderByDescending(e => e.CreatedAtUtc)
+                                .ToImmutableArray();
+                            return new ScanHistoryLoadResult
+                            {
+                                Entries = valid,
+                                Status = HistoryLoadStatus.Success,
+                                IndexRebuiltFromTxt = false,
+                                CorruptIndexQuarantined = false
+                            };
+                        }
+                    }
+                    catch (OperationCanceledException) { throw; }
+                    catch
+                    {
+                        // Corrupt JSON: quarantine safely inside verified .wdi_history, then rebuild via handle-relative enumeration
+                        var quarantineRel = Path.Combine(HistoryDirName, $"corrupt_index_{DateTimeOffset.UtcNow:yyyyMMdd_HHmmss_fff}.json");
+                        var quarantineFull = TryQuarantineCorruptIndexInsideRoot(paths.PortableRoot, RelativeIndexPath, quarantineRel, out _);
+                        var rebuildCorrupt = RebuildFromTxtFilesCore(paths, ct);
+                        if (rebuildCorrupt.Status is not (HistoryLoadStatus.Success or HistoryLoadStatus.NotFound))
+                        {
+                            return new ScanHistoryLoadResult
+                            {
+                                Entries = ImmutableArray<ScanHistoryEntry>.Empty,
+                                Status = rebuildCorrupt.Status,
+                                FailedFileCount = rebuildCorrupt.FailedFileCount,
+                                IndexRebuiltFromTxt = false,
+                                CorruptIndexQuarantined = quarantineFull is not null,
+                                SecurityRejected = rebuildCorrupt.Status == HistoryLoadStatus.SecurityRejected,
+                                QuarantinePath = quarantineFull,
+                                Note = $"Corrupt index quarantined, but TXT rebuild failed ({rebuildCorrupt.Status}): {rebuildCorrupt.Note}"
+                            };
+                        }
+
+                        if (!WriteIndexAtomic(paths, rebuildCorrupt.Entries, out var writeErr))
+                        {
+                            return new ScanHistoryLoadResult
+                            {
+                                Entries = ImmutableArray<ScanHistoryEntry>.Empty,
+                                Status = HistoryLoadStatus.SecurityRejected,
+                                IndexRebuiltFromTxt = false,
+                                CorruptIndexQuarantined = quarantineFull is not null,
+                                SecurityRejected = true,
+                                QuarantinePath = quarantineFull,
+                                Note = $"Corrupt index quarantined, but rebuilt index write rejected: {writeErr}"
+                            };
+                        }
+
+                        return new ScanHistoryLoadResult
+                        {
+                            Entries = rebuildCorrupt.Entries.ToImmutableArray(),
+                            Status = HistoryLoadStatus.Success,
+                            IndexRebuiltFromTxt = true,
+                            CorruptIndexQuarantined = quarantineFull is not null,
+                            QuarantinePath = quarantineFull,
+                            Note = "Corrupt history index was safely quarantined and rebuilt from TXT report files."
+                        };
                     }
                 }
-                catch
+                else if (readStatus != HistoryLoadStatus.NotFound)
                 {
-                    // Corrupt JSON: quarantine safely inside verified .wdi_history without touching external targets
-                    var quarantineRel = Path.Combine(HistoryDirName, $"corrupt_index_{DateTimeOffset.UtcNow:yyyyMMdd_HHmmss_fff}.json");
-                    var quarantineFull = TryQuarantineCorruptIndexInsideRoot(paths.PortableRoot, RelativeIndexPath, quarantineRel, out _);
-                    var rebuilt = RebuildFromTxtFiles(paths, ct);
-                    WriteIndexAtomic(paths, rebuilt);
                     return new ScanHistoryLoadResult
                     {
-                        Entries = rebuilt.ToImmutableArray(),
-                        IndexRebuiltFromTxt = true,
-                        CorruptIndexQuarantined = quarantineFull is not null,
-                        QuarantinePath = quarantineFull,
-                        Note = "Corrupt history index was safely quarantined and rebuilt from TXT report files."
+                        Entries = ImmutableArray<ScanHistoryEntry>.Empty,
+                        Status = readStatus,
+                        SecurityRejected = readStatus == HistoryLoadStatus.SecurityRejected,
+                        Note = $"index.json read failed ({readStatus}): {readReason}"
                     };
                 }
             }
         }
 
-        // 3. Index missing (and .wdi_history is absent or verified safe): rebuild from Reports/*.txt
-        var fresh = RebuildFromTxtFiles(paths, ct);
-        if (fresh.Count > 0 && !WriteIndexAtomic(paths, fresh, out var writeErr))
+        // 3. Index missing (and .wdi_history is absent or verified safe): rebuild strictly via handle-relative enumeration
+        var fresh = RebuildFromTxtFilesCore(paths, ct);
+        if (fresh.Status is not (HistoryLoadStatus.Success or HistoryLoadStatus.NotFound))
         {
             return new ScanHistoryLoadResult
             {
-                Entries = fresh.ToImmutableArray(),
-                IndexRebuiltFromTxt = true,
+                Entries = ImmutableArray<ScanHistoryEntry>.Empty,
+                Status = fresh.Status,
+                FailedFileCount = fresh.FailedFileCount,
+                IndexRebuiltFromTxt = false,
+                CorruptIndexQuarantined = false,
+                SecurityRejected = fresh.Status == HistoryLoadStatus.SecurityRejected,
+                Note = $"History rebuild failed ({fresh.Status}): {fresh.Note}"
+            };
+        }
+
+        if (fresh.Entries.Count > 0 && !WriteIndexAtomic(paths, fresh.Entries, out var writeErr2))
+        {
+            return new ScanHistoryLoadResult
+            {
+                Entries = ImmutableArray<ScanHistoryEntry>.Empty,
+                Status = HistoryLoadStatus.SecurityRejected,
+                IndexRebuiltFromTxt = false,
                 CorruptIndexQuarantined = false,
                 SecurityRejected = true,
-                Note = $"History index write rejected: {writeErr}"
+                Note = $"History index write rejected: {writeErr2}"
             };
         }
 
         return new ScanHistoryLoadResult
         {
-            Entries = fresh.ToImmutableArray(),
+            Entries = fresh.Entries.ToImmutableArray(),
+            Status = fresh.Status == HistoryLoadStatus.NotFound && fresh.Entries.Count == 0
+                ? HistoryLoadStatus.NotFound
+                : HistoryLoadStatus.Success,
             IndexRebuiltFromTxt = true,
             CorruptIndexQuarantined = false,
-            Note = "History index rebuilt from TXT report files."
+            Note = fresh.Status == HistoryLoadStatus.NotFound
+                ? "No Reports directory found; history is empty."
+                : "History index rebuilt from TXT report files."
         };
     }
 
-    private static List<ScanHistoryEntry> RebuildFromTxtFiles(PortablePathInfo paths, CancellationToken ct)
-    {
-        var list = new List<ScanHistoryEntry>();
-        if (!Directory.Exists(paths.ReportsDirectory))
-            return list;
+    internal sealed record RebuildTxtOutcome(
+        List<ScanHistoryEntry> Entries,
+        HistoryLoadStatus Status,
+        int FailedFileCount,
+        string? Note);
 
-        foreach (var file in EnumerateFilesSafely(paths.PortableRoot, paths.ReportsDirectory, "*.txt", ct))
+    private sealed record NtDirEntry(string Name, uint FileAttributes, long LastWriteTime);
+
+    internal static RebuildTxtOutcome RebuildFromTxtFilesCore(
+        PortablePathInfo paths,
+        CancellationToken ct,
+        Action? duringEnumBarrier = null,
+        Action<string>? beforeFileOpenBarrier = null,
+        Action? duringReadBarrier = null,
+        Func<string, int?>? injectedOpenFailureNtStatus = null)
+    {
+        ct.ThrowIfCancellationRequested();
+        var list = new List<ScanHistoryEntry>();
+
+        string relReports;
+        try
+        {
+            var fullRoot = Path.GetFullPath(paths.PortableRoot).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+            var fullRep = Path.GetFullPath(paths.ReportsDirectory).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+            if (!string.Equals(fullRep, fullRoot, StringComparison.OrdinalIgnoreCase) &&
+                !fullRep.StartsWith(fullRoot + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase))
+            {
+                return new RebuildTxtOutcome(list, HistoryLoadStatus.SecurityRejected, 0, "ReportsDirectory escapes PortableRoot.");
+            }
+            relReports = string.Equals(fullRep, fullRoot, StringComparison.OrdinalIgnoreCase)
+                ? string.Empty
+                : Path.GetRelativePath(fullRoot, fullRep);
+        }
+        catch (Exception ex)
+        {
+            return new RebuildTxtOutcome(list, HistoryLoadStatus.IoFailure, 0, ex.Message);
+        }
+
+        using var chain = OpenSafeDirectoryChainInsideRootCore(
+            paths.PortableRoot,
+            string.IsNullOrWhiteSpace(relReports) ? null : relReports,
+            createMissingInsideRoot: false,
+            out var openStatus,
+            out _,
+            out var openReason);
+
+        if (chain is null)
+        {
+            return new RebuildTxtOutcome(list, openStatus, 0, openReason);
+        }
+
+        var enumOutcome = EnumerateAndReadRecursiveNt(
+            chain,
+            chain.TargetHandle,
+            relReports,
+            list,
+            ct,
+            duringEnumBarrier,
+            beforeFileOpenBarrier,
+            duringReadBarrier,
+            injectedOpenFailureNtStatus);
+
+        if (enumOutcome.Status != HistoryLoadStatus.Success)
+        {
+            return new RebuildTxtOutcome(new List<ScanHistoryEntry>(), enumOutcome.Status, enumOutcome.FailedFileCount, enumOutcome.Note);
+        }
+
+        return new RebuildTxtOutcome(list.OrderByDescending(e => e.CreatedAtUtc).ToList(), HistoryLoadStatus.Success, 0, null);
+    }
+
+    private static (HistoryLoadStatus Status, int FailedFileCount, string? Note) EnumerateAndReadRecursiveNt(
+        SafeDirectoryChainHandle chain,
+        SafeFileHandle currentDirHandle,
+        string currentRelDir,
+        List<ScanHistoryEntry> results,
+        CancellationToken ct,
+        Action? duringEnumBarrier,
+        Action<string>? beforeFileOpenBarrier,
+        Action? duringReadBarrier,
+        Func<string, int?>? injectedOpenFailureNtStatus)
+    {
+        ct.ThrowIfCancellationRequested();
+
+        if (!EnumerateDirectoryEntriesNt(currentDirHandle, out var entries, out var enumStatus, out var enumErr))
+        {
+            return (enumStatus, 0, enumErr);
+        }
+
+        duringEnumBarrier?.Invoke();
+
+        if (!chain.VerifyChainUnchanged(out var chainErr))
+        {
+            return (HistoryLoadStatus.SecurityRejected, 0, chainErr);
+        }
+
+        foreach (var entry in entries)
         {
             ct.ThrowIfCancellationRequested();
-            try
+
+            bool isReparse = (entry.FileAttributes & (uint)FileAttributes.ReparsePoint) != 0;
+            if (isReparse)
             {
-                var relPath = Path.GetRelativePath(paths.PortableRoot, file);
-                if (!TryReadAllBytesInsideRoot(paths.PortableRoot, relPath, out var bytes, out _))
-                    continue;
+                var badRel = string.IsNullOrEmpty(currentRelDir) ? entry.Name : Path.Combine(currentRelDir, entry.Name);
+                return (HistoryLoadStatus.SecurityRejected, 1, $"ReparsePoint rejected during enumeration: '{badRel}'.");
+            }
+
+            bool isDir = (entry.FileAttributes & (uint)FileAttributes.Directory) != 0;
+            string relEntry = string.IsNullOrEmpty(currentRelDir) ? entry.Name : Path.Combine(currentRelDir, entry.Name);
+
+            if (isDir)
+            {
+                using var subHandle = OpenOrCreateRelativeNt(
+                    currentDirHandle,
+                    entry.Name,
+                    desiredAccess: 0x00000001 | 0x00000080 | 0x00100000, // FILE_LIST_DIRECTORY | FILE_READ_ATTRIBUTES | SYNCHRONIZE
+                    shareAccess: 0x00000001 | 0x00000002, // NO FILE_SHARE_DELETE
+                    fileAttributes: 0x10,
+                    createDisposition: 1, // FILE_OPEN
+                    createOptions: 0x00000001 | 0x00200000 | 0x00000020,
+                    out int subNtStatus);
+
+                if (subHandle is null || subHandle.IsInvalid)
+                {
+                    var st = ClassifyNtStatus(subNtStatus, isDeleteLockOperation: true);
+                    return (st, 0, $"Cannot safely open/lock subdirectory '{relEntry}' (NTSTATUS=0x{subNtStatus:X8}).");
+                }
+
+                if (IsHandleReparsePoint(subHandle))
+                {
+                    return (HistoryLoadStatus.SecurityRejected, 0, $"Subdirectory '{relEntry}' is a ReparsePoint.");
+                }
+
+                var finalSub = TryGetFinalPath(subHandle);
+                if (finalSub is null || !finalSub.StartsWith(chain.RootPrefix, StringComparison.OrdinalIgnoreCase) || !TryGetFileIdInfo(subHandle, out _))
+                {
+                    return (HistoryLoadStatus.SecurityRejected, 0, $"Subdirectory '{relEntry}' escapes PortableRoot or identity unavailable.");
+                }
+
+                if (!chain.VerifyChainUnchanged(out var subChainErr))
+                {
+                    return (HistoryLoadStatus.SecurityRejected, 0, subChainErr);
+                }
+
+                var childRes = EnumerateAndReadRecursiveNt(
+                    chain,
+                    subHandle,
+                    relEntry,
+                    results,
+                    ct,
+                    duringEnumBarrier: null,
+                    beforeFileOpenBarrier,
+                    duringReadBarrier,
+                    injectedOpenFailureNtStatus);
+
+                if (childRes.Status != HistoryLoadStatus.Success)
+                    return childRes;
+            }
+            else if (entry.Name.EndsWith(".txt", StringComparison.OrdinalIgnoreCase))
+            {
+                beforeFileOpenBarrier?.Invoke(relEntry);
+
+                int? injected = injectedOpenFailureNtStatus?.Invoke(relEntry);
+                if (injected.HasValue)
+                {
+                    var injStatus = ClassifyNtStatus(injected.Value, isDeleteLockOperation: false);
+                    return (injStatus, 1, $"Injected open failure for '{relEntry}' (NTSTATUS=0x{injected.Value:X8}).");
+                }
+
+                using var fileHandle = OpenOrCreateRelativeNt(
+                    currentDirHandle,
+                    entry.Name,
+                    desiredAccess: 0x80000000 | 0x00000080 | 0x00100000, // GENERIC_READ | FILE_READ_ATTRIBUTES | SYNCHRONIZE
+                    shareAccess: 0x00000001 | 0x00000002 | 0x00000004,
+                    fileAttributes: 0x80,
+                    createDisposition: 1, // FILE_OPEN
+                    createOptions: 0x00000040 | 0x00200000 | 0x00000020, // FILE_NON_DIRECTORY_FILE | FILE_OPEN_REPARSE_POINT | FILE_SYNCHRONOUS_IO_NONALERT
+                    out int fileNtStatus);
+
+                if (fileHandle is null || fileHandle.IsInvalid)
+                {
+                    var fStatus = ClassifyNtStatus(fileNtStatus, isDeleteLockOperation: false);
+                    if (fileNtStatus == unchecked((int)0xC0000034))
+                        fStatus = HistoryLoadStatus.SecurityRejected; // vanished between enumeration and open (race)
+                    return (fStatus, 1, $"Failed to open enumerated TXT '{relEntry}' (NTSTATUS=0x{fileNtStatus:X8}).");
+                }
+
+                if (IsHandleReparsePoint(fileHandle))
+                {
+                    return (HistoryLoadStatus.SecurityRejected, 1, $"TXT file '{relEntry}' is a ReparsePoint.");
+                }
+
+                var finalFile = TryGetFinalPath(fileHandle);
+                if (finalFile is null || !finalFile.StartsWith(chain.RootPrefix, StringComparison.OrdinalIgnoreCase))
+                {
+                    return (HistoryLoadStatus.SecurityRejected, 1, $"Resolved path for '{relEntry}' escapes PortableRoot.");
+                }
+
+                byte[] bytes;
+                try
+                {
+                    using var fs = new FileStream(fileHandle, FileAccess.Read, bufferSize: 4096, isAsync: false);
+                    using var ms = new MemoryStream();
+                    duringReadBarrier?.Invoke();
+                    ct.ThrowIfCancellationRequested();
+                    fs.CopyTo(ms);
+                    bytes = ms.ToArray();
+                }
+                catch (OperationCanceledException) { throw; }
+                catch (UnauthorizedAccessException ex)
+                {
+                    return (HistoryLoadStatus.PermissionDenied, 1, $"Permission denied reading '{relEntry}': {ex.Message}");
+                }
+                catch (IOException ex)
+                {
+                    return (HistoryLoadStatus.IoFailure, 1, $"I/O error reading '{relEntry}': {ex.Message}");
+                }
+
+                if (!chain.VerifyChainUnchanged(out var afterReadErr))
+                {
+                    return (HistoryLoadStatus.SecurityRejected, 1, afterReadErr);
+                }
 
                 var sha = Convert.ToHexString(SHA256.HashData(bytes)).ToLowerInvariant();
                 var text = bytes.Length >= 3 && bytes[0] == 0xEF && bytes[1] == 0xBB && bytes[2] == 0xBF
@@ -196,18 +461,17 @@ public sealed class LocalScanHistoryStore : ILocalScanHistoryStore
                     : Encoding.UTF8.GetString(bytes, 0, Math.Min(bytes.Length, 2048));
 
                 var lines = text.Split(["\r\n", "\n"], StringSplitOptions.None);
-                string scanId = ExtractHeaderValue(lines, "ScanId") ?? Path.GetFileNameWithoutExtension(file);
+                string scanId = ExtractHeaderValue(lines, "ScanId") ?? Path.GetFileNameWithoutExtension(entry.Name);
                 string mode = ExtractHeaderValue(lines, "ScanMode") ?? "Unknown";
                 string priv = ExtractHeaderValue(lines, "Privilege") ?? "Unknown";
                 bool isShare = text.Contains("[SHAREABLE COPY NOTICE", StringComparison.Ordinal);
-                var fi = new FileInfo(file);
 
-                list.Add(new ScanHistoryEntry
+                results.Add(new ScanHistoryEntry
                 {
                     ScanId = scanId,
-                    RelativeReportPath = relPath,
-                    FileName = fi.Name,
-                    CreatedAtUtc = fi.LastWriteTimeUtc,
+                    RelativeReportPath = relEntry,
+                    FileName = entry.Name,
+                    CreatedAtUtc = DateTimeOffset.FromFileTime(entry.LastWriteTime).ToUniversalTime(),
                     ScanModeText = mode,
                     PrivilegeText = priv,
                     Sha256Hex = sha,
@@ -215,10 +479,9 @@ public sealed class LocalScanHistoryStore : ILocalScanHistoryStore
                     IsShareableCopy = isShare
                 });
             }
-            catch { /* 跳过不可读的单文件，不中断整体重建 */ }
         }
 
-        return list.OrderByDescending(e => e.CreatedAtUtc).ToList();
+        return (HistoryLoadStatus.Success, 0, null);
     }
 
     private static string? ExtractHeaderValue(string[] lines, string key)
@@ -343,16 +606,29 @@ public sealed class LocalScanHistoryStore : ILocalScanHistoryStore
         string rootDir,
         string? relativeDir,
         bool createMissingInsideRoot,
+        out string? failureReason) =>
+        OpenSafeDirectoryChainInsideRootCore(rootDir, relativeDir, createMissingInsideRoot, out _, out _, out failureReason);
+
+    internal static SafeDirectoryChainHandle? OpenSafeDirectoryChainInsideRootCore(
+        string rootDir,
+        string? relativeDir,
+        bool createMissingInsideRoot,
+        out HistoryLoadStatus status,
+        out int ntStatusOut,
         out string? failureReason)
     {
+        status = HistoryLoadStatus.Success;
+        ntStatusOut = 0;
         failureReason = null;
         if (string.IsNullOrWhiteSpace(rootDir))
         {
+            status = HistoryLoadStatus.IoFailure;
             failureReason = "Invalid root directory path.";
             return null;
         }
         if (relativeDir is not null && Path.IsPathRooted(relativeDir))
         {
+            status = HistoryLoadStatus.SecurityRejected;
             failureReason = "Relative directory path cannot be rooted.";
             return null;
         }
@@ -371,12 +647,14 @@ public sealed class LocalScanHistoryStore : ILocalScanHistoryStore
                 !combined.StartsWith(rootPrefix, StringComparison.OrdinalIgnoreCase))
             {
                 failureReason = "Directory escapes PortableRoot.";
+                status = HistoryLoadStatus.SecurityRejected;
                 return null;
             }
 
             var driveRoot = Path.GetPathRoot(fullRoot);
             if (string.IsNullOrWhiteSpace(driveRoot))
             {
+                status = HistoryLoadStatus.IoFailure;
                 failureReason = "Cannot determine volume/drive root.";
                 return null;
             }
@@ -394,6 +672,7 @@ public sealed class LocalScanHistoryStore : ILocalScanHistoryStore
             if (anchorHandle.IsInvalid || IsHandleReparsePoint(anchorHandle))
             {
                 anchorHandle.Dispose();
+                status = HistoryLoadStatus.SecurityRejected;
                 failureReason = $"Cannot open drive root '{driveRoot}'.";
                 return null;
             }
@@ -401,6 +680,7 @@ public sealed class LocalScanHistoryStore : ILocalScanHistoryStore
             if (anchorFinal is null || !TryGetFileIdInfo(anchorHandle, out var anchorId))
             {
                 anchorHandle.Dispose();
+                status = HistoryLoadStatus.SecurityRejected;
                 failureReason = $"Cannot resolve drive root identity '{driveRoot}'.";
                 return null;
             }
@@ -436,6 +716,8 @@ public sealed class LocalScanHistoryStore : ILocalScanHistoryStore
                 if (nextHandle is null || nextHandle.IsInvalid)
                 {
                     nextHandle?.Dispose();
+                    ntStatusOut = ntStatus;
+                    status = ClassifyNtStatus(ntStatus, isDeleteLockOperation: true);
                     failureReason = $"Cannot lock ancestor/root directory '{seg}' against deletion/move (NTSTATUS=0x{ntStatus:X8}); failing closed.";
                     DisposeEntries(opened);
                     return null;
@@ -443,6 +725,7 @@ public sealed class LocalScanHistoryStore : ILocalScanHistoryStore
                 if (IsHandleReparsePoint(nextHandle))
                 {
                     nextHandle.Dispose();
+                    status = HistoryLoadStatus.SecurityRejected;
                     failureReason = $"Ancestor/root directory '{seg}' is a ReparsePoint/Junction/Symlink.";
                     DisposeEntries(opened);
                     return null;
@@ -451,6 +734,7 @@ public sealed class LocalScanHistoryStore : ILocalScanHistoryStore
                 if (finalSeg is null || !TryGetFileIdInfo(nextHandle, out var segId))
                 {
                     nextHandle.Dispose();
+                    status = HistoryLoadStatus.SecurityRejected;
                     failureReason = $"Cannot resolve identity for '{seg}'.";
                     DisposeEntries(opened);
                     return null;
@@ -485,6 +769,10 @@ public sealed class LocalScanHistoryStore : ILocalScanHistoryStore
                     if (nextHandle is null || nextHandle.IsInvalid)
                     {
                         nextHandle?.Dispose();
+                        ntStatusOut = ntStatus;
+                        status = (!createMissingInsideRoot && (ntStatus == unchecked((int)0xC0000034) || ntStatus == unchecked((int)0xC000003A)))
+                            ? HistoryLoadStatus.NotFound
+                            : ClassifyNtStatus(ntStatus, isDeleteLockOperation: true);
                         failureReason = $"Cannot safely open/create directory '{seg}' (NTSTATUS=0x{ntStatus:X8}).";
                         DisposeEntries(opened);
                         return null;
@@ -492,6 +780,7 @@ public sealed class LocalScanHistoryStore : ILocalScanHistoryStore
                     if (IsHandleReparsePoint(nextHandle))
                     {
                         nextHandle.Dispose();
+                        status = HistoryLoadStatus.SecurityRejected;
                         failureReason = $"Directory segment '{seg}' is a ReparsePoint/Junction/Symlink.";
                         DisposeEntries(opened);
                         return null;
@@ -500,6 +789,7 @@ public sealed class LocalScanHistoryStore : ILocalScanHistoryStore
                     if (finalSeg is null || !finalSeg.StartsWith(verifiedRootPrefix, StringComparison.OrdinalIgnoreCase) || !TryGetFileIdInfo(nextHandle, out var segId))
                     {
                         nextHandle.Dispose();
+                        status = HistoryLoadStatus.SecurityRejected;
                         failureReason = $"Directory '{seg}' escapes PortableRoot or identity unavailable.";
                         DisposeEntries(opened);
                         return null;
@@ -513,6 +803,7 @@ public sealed class LocalScanHistoryStore : ILocalScanHistoryStore
             var chain = new SafeDirectoryChainHandle(opened, rootEntry, opened[^1], allAncestorsDeleteLocked);
             if (!chain.VerifyChainUnchanged(out failureReason))
             {
+                status = HistoryLoadStatus.SecurityRejected;
                 chain.Dispose();
                 return null;
             }
@@ -521,6 +812,7 @@ public sealed class LocalScanHistoryStore : ILocalScanHistoryStore
         catch (Exception ex)
         {
             DisposeEntries(opened);
+            status = HistoryLoadStatus.IoFailure;
             failureReason = ex.Message;
             return null;
         }
@@ -845,20 +1137,31 @@ public sealed class LocalScanHistoryStore : ILocalScanHistoryStore
     }
 
     public static bool TryReadAllBytesInsideRoot(string rootDir, string relativePath, out byte[] bytes, out string? failureReason) =>
-        TryReadAllBytesInsideRootCore(rootDir, relativePath, out bytes, out failureReason);
+        TryReadAllBytesInsideRootCore(rootDir, relativePath, out bytes, out _, out failureReason);
 
     internal static bool TryReadAllBytesInsideRootCore(
         string rootDir,
         string relativePath,
         out byte[] bytes,
         out string? failureReason,
+        Action? duringReadBarrier = null) =>
+        TryReadAllBytesInsideRootCore(rootDir, relativePath, out bytes, out _, out failureReason, duringReadBarrier);
+
+    internal static bool TryReadAllBytesInsideRootCore(
+        string rootDir,
+        string relativePath,
+        out byte[] bytes,
+        out HistoryLoadStatus status,
+        out string? failureReason,
         Action? duringReadBarrier = null)
     {
         bytes = Array.Empty<byte>();
+        status = HistoryLoadStatus.Success;
         failureReason = null;
 
         if (string.IsNullOrWhiteSpace(rootDir) || string.IsNullOrWhiteSpace(relativePath) || Path.IsPathRooted(relativePath))
         {
+            status = HistoryLoadStatus.SecurityRejected;
             failureReason = "Invalid root or relative file path.";
             return false;
         }
@@ -869,11 +1172,12 @@ public sealed class LocalScanHistoryStore : ILocalScanHistoryStore
             var fileName = Path.GetFileName(relativePath);
             if (string.IsNullOrWhiteSpace(fileName))
             {
+                status = HistoryLoadStatus.IoFailure;
                 failureReason = "Invalid file name.";
                 return false;
             }
 
-            using var chain = OpenSafeDirectoryChainInsideRoot(rootDir, string.IsNullOrWhiteSpace(parentRel) ? null : parentRel, createMissingInsideRoot: false, out failureReason);
+            using var chain = OpenSafeDirectoryChainInsideRootCore(rootDir, string.IsNullOrWhiteSpace(parentRel) ? null : parentRel, createMissingInsideRoot: false, out status, out _, out failureReason);
             if (chain is null)
                 return false;
 
@@ -889,17 +1193,20 @@ public sealed class LocalScanHistoryStore : ILocalScanHistoryStore
 
             if (handle is null || handle.IsInvalid)
             {
+                status = ntStatus == unchecked((int)0xC0000034) ? HistoryLoadStatus.NotFound : ClassifyNtStatus(ntStatus, isDeleteLockOperation: false);
                 failureReason = $"File not found or access denied (NTSTATUS=0x{ntStatus:X8}).";
                 return false;
             }
             if (IsHandleReparsePoint(handle))
             {
+                status = HistoryLoadStatus.SecurityRejected;
                 failureReason = "Target is a reparse point / symlink.";
                 return false;
             }
             var finalFile = TryGetFinalPath(handle);
             if (finalFile is null || !finalFile.StartsWith(chain.RootPrefix, StringComparison.OrdinalIgnoreCase))
             {
+                status = HistoryLoadStatus.SecurityRejected;
                 failureReason = "Resolved final path escapes allowed root.";
                 return false;
             }
@@ -910,13 +1217,23 @@ public sealed class LocalScanHistoryStore : ILocalScanHistoryStore
             fs.CopyTo(ms);
 
             if (!chain.VerifyChainUnchanged(out failureReason))
+            {
+                status = HistoryLoadStatus.SecurityRejected;
                 return false;
+            }
 
             bytes = ms.ToArray();
             return true;
         }
+        catch (UnauthorizedAccessException ex)
+        {
+            status = HistoryLoadStatus.PermissionDenied;
+            failureReason = ex.Message;
+            return false;
+        }
         catch (Exception ex)
         {
+            status = HistoryLoadStatus.IoFailure;
             failureReason = ex.Message;
             return false;
         }
@@ -981,34 +1298,84 @@ public sealed class LocalScanHistoryStore : ILocalScanHistoryStore
         return Encoding.UTF8.GetString(bytes, offset, bytes.Length - offset);
     }
 
-    private static IEnumerable<string> EnumerateFilesSafely(string portableRoot, string dir, string pattern, CancellationToken ct)
+    private static HistoryLoadStatus ClassifyNtStatus(int ntStatus, bool isDeleteLockOperation)
     {
-        if (!Directory.Exists(dir)) yield break;
-        if ((File.GetAttributes(dir) & FileAttributes.ReparsePoint) != 0) yield break;
-
-        IEnumerable<string> files;
-        try { files = Directory.EnumerateFiles(dir, pattern, SearchOption.TopDirectoryOnly); }
-        catch { yield break; }
-
-        foreach (var f in files)
+        return ntStatus switch
         {
-            ct.ThrowIfCancellationRequested();
-            if ((File.GetAttributes(f) & FileAttributes.ReparsePoint) != 0) continue;
-            var rel = Path.GetRelativePath(portableRoot, f);
-            if (ResolveSafePathInsideRoot(portableRoot, rel) is not null)
-                yield return f;
+            unchecked((int)0xC0000034) or unchecked((int)0xC000003A) => HistoryLoadStatus.NotFound, // STATUS_OBJECT_NAME_NOT_FOUND / STATUS_OBJECT_PATH_NOT_FOUND
+            unchecked((int)0xC0000022) => HistoryLoadStatus.PermissionDenied, // STATUS_ACCESS_DENIED
+            unchecked((int)0xC0000043) => isDeleteLockOperation ? HistoryLoadStatus.SecurityRejected : HistoryLoadStatus.IoFailure, // STATUS_SHARING_VIOLATION
+            _ => HistoryLoadStatus.IoFailure
+        };
+    }
+
+    private static bool EnumerateDirectoryEntriesNt(
+        SafeFileHandle dirHandle,
+        out List<NtDirEntry> entries,
+        out HistoryLoadStatus status,
+        out string? failureReason)
+    {
+        entries = new List<NtDirEntry>();
+        status = HistoryLoadStatus.Success;
+        failureReason = null;
+
+        const uint bufferSize = 65536;
+        IntPtr buffer = Marshal.AllocHGlobal((int)bufferSize);
+        bool restartScan = true;
+        try
+        {
+            while (true)
+            {
+                int ntStatus = NtQueryDirectoryFile(
+                    dirHandle,
+                    IntPtr.Zero,
+                    IntPtr.Zero,
+                    IntPtr.Zero,
+                    out IO_STATUS_BLOCK ioStatus,
+                    buffer,
+                    bufferSize,
+                    1 /* FileDirectoryInformation */,
+                    ReturnSingleEntry: false,
+                    IntPtr.Zero,
+                    restartScan);
+                restartScan = false;
+
+                if (ntStatus == unchecked((int)0x80000006)) // STATUS_NO_MORE_FILES
+                    break;
+
+                if (ntStatus < 0)
+                {
+                    status = ClassifyNtStatus(ntStatus, isDeleteLockOperation: false);
+                    failureReason = $"NtQueryDirectoryFile failed (NTSTATUS=0x{ntStatus:X8}).";
+                    return false;
+                }
+
+                int offset = 0;
+                while (true)
+                {
+                    IntPtr entryPtr = IntPtr.Add(buffer, offset);
+                    var info = Marshal.PtrToStructure<FILE_DIRECTORY_INFORMATION>(entryPtr);
+                    int nameByteLen = (int)info.FileNameLength;
+                    if (nameByteLen > 0)
+                    {
+                        string name = Marshal.PtrToStringUni(IntPtr.Add(entryPtr, 64), nameByteLen / 2);
+                        if (name is not "." and not "..")
+                        {
+                            entries.Add(new NtDirEntry(name, info.FileAttributes, info.LastWriteTime));
+                        }
+                    }
+
+                    if (info.NextEntryOffset == 0)
+                        break;
+                    offset += (int)info.NextEntryOffset;
+                }
+            }
+
+            return true;
         }
-
-        IEnumerable<string> subDirs;
-        try { subDirs = Directory.EnumerateDirectories(dir, "*", SearchOption.TopDirectoryOnly); }
-        catch { yield break; }
-
-        foreach (var sd in subDirs)
+        finally
         {
-            ct.ThrowIfCancellationRequested();
-            if ((File.GetAttributes(sd) & FileAttributes.ReparsePoint) != 0) continue;
-            foreach (var child in EnumerateFilesSafely(portableRoot, sd, pattern, ct))
-                yield return child;
+            Marshal.FreeHGlobal(buffer);
         }
     }
 
@@ -1275,6 +1642,35 @@ public sealed class LocalScanHistoryStore : ILocalScanHistoryStore
     [return: MarshalAs(UnmanagedType.Bool)]
     private static extern bool SetFileInformationByHandle(
         SafeFileHandle hFile, int FileInformationClass, ref FILE_DISPOSITION_INFO lpFileInformation, uint dwBufferSize);
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct FILE_DIRECTORY_INFORMATION
+    {
+        public uint NextEntryOffset;
+        public uint FileIndex;
+        public long CreationTime;
+        public long LastAccessTime;
+        public long LastWriteTime;
+        public long ChangeTime;
+        public long EndOfFile;
+        public long AllocationSize;
+        public uint FileAttributes;
+        public uint FileNameLength;
+    }
+
+    [DllImport("ntdll.dll")]
+    private static extern int NtQueryDirectoryFile(
+        SafeFileHandle FileHandle,
+        IntPtr Event,
+        IntPtr ApcRoutine,
+        IntPtr ApcContext,
+        out IO_STATUS_BLOCK IoStatusBlock,
+        IntPtr FileInformation,
+        uint Length,
+        int FileInformationClass,
+        [MarshalAs(UnmanagedType.U1)] bool ReturnSingleEntry,
+        IntPtr FileName,
+        [MarshalAs(UnmanagedType.U1)] bool RestartScan);
 
     [DllImport("ntdll.dll")]
     private static extern int NtSetInformationFile(

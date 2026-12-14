@@ -252,23 +252,46 @@ public static class SystemHealthAndStartupProbe
         return list.ToImmutableArray();
     }
 
+    private static void SafeReleaseCom(object? comObj)
+    {
+        if (comObj is not null && System.Runtime.InteropServices.Marshal.IsComObject(comObj))
+        {
+            try { System.Runtime.InteropServices.Marshal.FinalReleaseComObject(comObj); } catch { }
+        }
+    }
+
+    private static readonly System.Text.RegularExpressions.Regex SecretArgRe = new(
+        @"(?i)(\b(?:password|passwd|pwd|token|secret|apikey|api_key|access_token)\s*[=:]\s*|\bBearer\s+)([^\s""']+|""[^""]*""|'[^']*')",
+        System.Text.RegularExpressions.RegexOptions.Compiled);
+
+    private static string? ScrubActionSecrets(string? action) =>
+        string.IsNullOrWhiteSpace(action) ? action : SecretArgRe.Replace(action, "$1<REDACTED_SECRET>");
+
     public static ImmutableArray<ScheduledTaskItem> QueryScheduledTasks(List<CollectionErrorDetail> errors, CancellationToken ct = default)
     {
         var list = ImmutableArray.CreateBuilder<ScheduledTaskItem>();
+        object? svcObj = null;
+        object? rootObj = null;
         try
         {
             var tType = Type.GetTypeFromProgID("Schedule.Service");
             if (tType is null) return ImmutableArray<ScheduledTaskItem>.Empty;
-            dynamic? svc = Activator.CreateInstance(tType);
-            if (svc is null) return ImmutableArray<ScheduledTaskItem>.Empty;
+            svcObj = Activator.CreateInstance(tType);
+            if (svcObj is null) return ImmutableArray<ScheduledTaskItem>.Empty;
+            dynamic svc = svcObj;
             svc.Connect();
-            var root = svc.GetFolder("\\");
-            EnumTaskFolder(root, list, ct);
+            rootObj = svc.GetFolder("\\");
+            EnumTaskFolder(rootObj, list, ct);
         }
         catch (OperationCanceledException) { throw; }
         catch (Exception ex)
         {
             RecordError(errors, "TaskScheduler:Schedule.Service", ex);
+        }
+        finally
+        {
+            SafeReleaseCom(rootObj);
+            SafeReleaseCom(svcObj);
         }
         return list.ToImmutable();
     }
@@ -281,53 +304,80 @@ public static class SystemHealthAndStartupProbe
         if (folderPath.StartsWith("\\Microsoft", StringComparison.OrdinalIgnoreCase))
             return;
 
+        object? tasksObj = null;
         try
         {
-            var tasks = folder.GetTasks(0);
-            foreach (dynamic task in tasks)
+            tasksObj = folder.GetTasks(0);
+            foreach (dynamic task in (System.Collections.IEnumerable)tasksObj!)
             {
-                if (list.Count >= 64) break;
-                ct.ThrowIfCancellationRequested();
-                bool enabled = false;
-                try { enabled = (bool)task.Enabled; } catch { }
-                if (!enabled) continue;
-
-                string name = task.Name ?? "-";
-                string path = task.Path ?? folderPath;
-                int stateInt = 0;
-                try { stateInt = (int)task.State; } catch { }
-                string state = stateInt switch { 1 => "Disabled", 2 => "Queued", 3 => "Ready", 4 => "Running", _ => stateInt.ToString() };
-                string? author = null;
-                string? action = null;
+                object? defObj = null;
+                object? actionsObj = null;
                 try
                 {
-                    var def = task.Definition;
-                    author = def.RegistrationInfo?.Author;
-                    foreach (dynamic act in def.Actions)
+                    if (list.Count >= 64) break;
+                    ct.ThrowIfCancellationRequested();
+                    bool enabled = false;
+                    try { enabled = (bool)task.Enabled; } catch { }
+                    if (!enabled) continue;
+
+                    string name = task.Name ?? "-";
+                    string path = task.Path ?? folderPath;
+                    int stateInt = 0;
+                    try { stateInt = (int)task.State; } catch { }
+                    string state = stateInt switch { 1 => "Disabled", 2 => "Queued", 3 => "Ready", 4 => "Running", _ => stateInt.ToString() };
+                    string? author = null;
+                    string? action = null;
+                    try
                     {
-                        if (act.Type == 0) // TASK_ACTION_EXEC
+                        defObj = task.Definition;
+                        dynamic def = defObj!;
+                        author = def.RegistrationInfo?.Author;
+                        actionsObj = def.Actions;
+                        foreach (dynamic act in (System.Collections.IEnumerable)actionsObj!)
                         {
-                            action = $"{act.Path} {act.Arguments}".Trim();
-                            break;
+                            try
+                            {
+                                if (act.Type == 0) // TASK_ACTION_EXEC
+                                {
+                                    action = ScrubActionSecrets($"{act.Path} {act.Arguments}".Trim());
+                                    break;
+                                }
+                            }
+                            finally { SafeReleaseCom(act); }
                         }
                     }
+                    catch { }
+                    list.Add(new ScheduledTaskItem(name, path, state, author, action));
                 }
-                catch { }
-                list.Add(new ScheduledTaskItem(name, path, state, author, action));
+                finally
+                {
+                    SafeReleaseCom(actionsObj);
+                    SafeReleaseCom(defObj);
+                    SafeReleaseCom(task);
+                }
             }
         }
+        catch (OperationCanceledException) { throw; }
         catch { }
+        finally { SafeReleaseCom(tasksObj); }
 
+        object? subFoldersObj = null;
         try
         {
-            var subFolders = folder.GetFolders(0);
-            foreach (dynamic sub in subFolders)
+            subFoldersObj = folder.GetFolders(0);
+            foreach (dynamic sub in (System.Collections.IEnumerable)subFoldersObj!)
             {
-                if (list.Count >= 64) break;
-                EnumTaskFolder(sub, list, ct);
+                try
+                {
+                    if (list.Count >= 64) break;
+                    EnumTaskFolder(sub, list, ct);
+                }
+                finally { SafeReleaseCom(sub); }
             }
         }
+        catch (OperationCanceledException) { throw; }
         catch { }
+        finally { SafeReleaseCom(subFoldersObj); }
     }
 
     public static ImmutableArray<HijackAuditItem> QueryHijackAudits(List<CollectionErrorDetail> errors)
@@ -374,7 +424,7 @@ public static class SystemHealthAndStartupProbe
             if (!string.IsNullOrWhiteSpace(lastOk))
                 list.Add(new UpdateTimelineItem(lastOk, "Windows Update 最近安装成功时间", "Success", "Registry:WindowsUpdate"));
         }
-        catch { }
+        catch (Exception ex) { RecordError(errors, "Registry:WindowsUpdate", ex); }
 
         try
         {
@@ -412,7 +462,7 @@ public static class SystemHealthAndStartupProbe
         return list.ToImmutable();
     }
 
-    public static (string? Pagefile, string? Hiberfil, string? EfiPartition, string? LastWake) QueryInfrastructureHealth()
+    public static (string? Pagefile, string? Hiberfil, string? EfiPartition, string? LastWake) QueryInfrastructureHealth(List<CollectionErrorDetail>? errors = null)
     {
         string? pagefile = null;
         try
@@ -431,7 +481,11 @@ public static class SystemHealthAndStartupProbe
                     pagefile = string.Join(", ", pfArr);
             }
         }
-        catch { }
+        catch (Exception ex)
+        {
+            if (errors is not null) RecordError(errors, "Infrastructure:Pagefile", ex);
+            pagefile = "Unavailable";
+        }
 
         string? hiberfil = null;
         try
@@ -442,7 +496,11 @@ public static class SystemHealthAndStartupProbe
                 ? $"{hbPath} ({new FileInfo(hbPath).Length / (1024.0 * 1024 * 1024):0.00} GB)"
                 : "未启用 / 不存在";
         }
-        catch { }
+        catch (Exception ex)
+        {
+            if (errors is not null) RecordError(errors, "Infrastructure:Hiberfil", ex);
+            hiberfil = "Unavailable";
+        }
 
         string? efi = null;
         try
@@ -459,7 +517,11 @@ public static class SystemHealthAndStartupProbe
                 }
             }
         }
-        catch { }
+        catch (Exception ex)
+        {
+            if (errors is not null) RecordError(errors, "Infrastructure:EFI", ex);
+            efi = "Unavailable";
+        }
 
         string? lastWake = null;
         try

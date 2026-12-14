@@ -80,8 +80,9 @@ public static class AudioPageOrganizer
         OrganizedAudioEndpointItem? defPlayItem = null;
         OrganizedAudioEndpointItem? defRecItem = null;
 
-        foreach (var ep in audio.Endpoints)
+        for (int idx = 0; idx < audio.Endpoints.Length; idx++)
         {
+            var ep = audio.Endpoints[idx];
             var dir = ep.Direction ?? "Unknown";
             var state = ep.EndpointState ?? "Unknown";
             bool isPlay = string.Equals(dir, "Render", StringComparison.OrdinalIgnoreCase);
@@ -95,9 +96,12 @@ public static class AudioPageOrganizer
                     : "-");
 
             var matchedDriver = MatchControllerDriver(ep.FriendlyName, audio.ControllersAndDevices);
+            var stableGroupKey = !string.IsNullOrWhiteSpace(ep.EndpointId)
+                ? ep.EndpointId!
+                : $"__EP_NO_ID__:{dir}:{state}:{idx}";
             var item = new OrganizedAudioEndpointItem
             {
-                EndpointId = ep.EndpointId ?? "-",
+                EndpointId = string.IsNullOrWhiteSpace(ep.EndpointId) ? "-" : ep.EndpointId!,
                 FriendlyName = string.IsNullOrWhiteSpace(ep.FriendlyName) ? T("(未命名端点)", "(Unnamed Endpoint)") : ep.FriendlyName!,
                 Direction = dir,
                 EndpointState = state,
@@ -107,7 +111,7 @@ public static class AudioPageOrganizer
                     : (ep.IsDefaultRecording ? T("默认录音设备", "Default Recording") : string.Empty),
                 FormatText = fmt,
                 DriverOrSource = matchedDriver,
-                PhysicalGroupKey = ep.EndpointId ?? Guid.NewGuid().ToString("N")
+                PhysicalGroupKey = stableGroupKey
             };
 
             if (ep.IsDefaultPlayback && isPlay && defPlayItem is null)
