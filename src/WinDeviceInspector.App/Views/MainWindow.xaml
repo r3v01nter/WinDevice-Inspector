@@ -2166,21 +2166,24 @@
                                                 <TextBlock Text="{Binding Status}" FontSize="10" Foreground="{DynamicResource SecondaryTextBrush}"/>
                                             </Border>
                                         </Grid>
-                                        <!-- Row 1: Body device icon + wrappable device name -->
-                                        <Grid Grid.Row="1" Margin="0,0,0,6" VerticalAlignment="Center">
+                                        <!-- Row 1: Body device icon + wrappable device name (top-aligned baseline) -->
+                                        <Grid Grid.Row="1" Margin="0,0,0,6" VerticalAlignment="Top">
                                             <Grid.ColumnDefinitions>
                                                 <ColumnDefinition Width="Auto"/>
                                                 <ColumnDefinition Width="*"/>
                                             </Grid.ColumnDefinitions>
                                             <Image Grid.Column="0"
                                                    Source="{Binding DeviceIcon}"
-                                                   Width="18" Height="18"
-                                                   Margin="0,1,8,0"
+                                                   Width="20" Height="20"
+                                                   Margin="0,0,8,0"
+                                                   UseLayoutRounding="True"
+                                                   SnapsToDevicePixels="True"
                                                    RenderOptions.BitmapScalingMode="HighQuality"
                                                    ToolTip="{Binding IconTooltip}"
                                                    VerticalAlignment="Top"/>
                                             <TextBlock Grid.Column="1" Text="{Binding Name}" FontWeight="SemiBold" FontSize="12.5"
-                                                       TextTrimming="CharacterEllipsis" TextWrapping="Wrap" MaxHeight="36" ToolTip="{Binding Name}" VerticalAlignment="Center"/>
+                                                       LineHeight="18"
+                                                       TextTrimming="CharacterEllipsis" TextWrapping="Wrap" MaxHeight="36" ToolTip="{Binding Name}" VerticalAlignment="Top"/>
                                         </Grid>
                                         <!-- Row 2: Bottom parameters & bus -->
                                         <TextBlock Grid.Row="2" Text="{Binding FormatAndBusSummary}" FontSize="11" Foreground="{DynamicResource SecondaryTextBrush}"

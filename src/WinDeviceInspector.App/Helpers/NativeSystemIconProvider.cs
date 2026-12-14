@@ -81,16 +81,20 @@ public static class NativeSystemIconProvider
     public static ImageSource? GpuIcon => GetDeviceClassIcon("4d36e968-e325-11ce-bfc1-08002be10318", "Display");
     public static ImageSource? DiskIcon => GetDeviceClassIcon("4d36e967-e325-11ce-bfc1-08002be10318", "Storage");
     public static ImageSource? NetIcon => GetDeviceClassIcon("4d36e972-e325-11ce-bfc1-08002be10318", "Network");
-    public static ImageSource? AudioIcon => GetDeviceClassIcon("4d36e96c-e325-11ce-bfc1-08002be10318", "Audio");
-    public static ImageSource? AudioEndpointIcon => GetDeviceClassIcon("c166523c-fe0c-4a94-a586-f1a80cfbbf3e", "AudioEndpoint");
-    public static ImageSource? BluetoothAudioIcon => GetDeviceClassIcon("e0cbf06c-cd8b-4647-bb8a-263b43f0f974", "Bluetooth");
+    public static ImageSource? AudioIcon => GetDeviceClassIcon("4d36e96c-e325-11ce-bfc1-08002be10318", "Audio", targetPixels: 32);
+    public static ImageSource? AudioEndpointIcon => GetDeviceClassIcon("c166523c-fe0c-4a94-a586-f1a80cfbbf3e", "AudioEndpoint", targetPixels: 32);
+    public static ImageSource? BluetoothAudioIcon => GetDeviceClassIcon("e0cbf06c-cd8b-4647-bb8a-263b43f0f974", "Bluetooth", targetPixels: 32);
 
     /// <summary>
-    /// Maps organized audio endpoints and controllers to authentic Windows Device Manager / mmres.dll 16x16 icons
-    /// with a guaranteed non-null-safe fallback chain.
+    /// Maps organized audio endpoints and controllers to authentic Windows Device Manager / mmres.dll 32x32 icons
+    /// (downscaled cleanly with HighQuality at 100%-200% DPI) with a guaranteed non-null-safe fallback chain.
     /// </summary>
     public static ImageSource? GetAudioIcon(AudioIconKind kind)
-        => GetAudioIconCore(kind, GetDllIcon, GetStockIcon, (guid, cat) => GetDeviceClassIcon(guid, cat));
+        => GetAudioIconCore(
+            kind,
+            (dll, idx) => GetDllIcon(dll, idx, targetPixels: 32),
+            GetStockIcon,
+            (guid, cat) => GetDeviceClassIcon(guid, cat, targetPixels: 32));
 
     internal static ImageSource? GetAudioIconCore(
         AudioIconKind kind,
@@ -135,11 +139,11 @@ public static class NativeSystemIconProvider
     /// Extracts the classic 16x16 Windows Device Manager icon for a PnP setup class GUID via setupapi.dll:SetupDiLoadClassIcon.
     /// Falls back safely to category GUID mapping or generic System Device class icon.
     /// </summary>
-    public static ImageSource? GetDeviceClassIcon(string? classGuid, string? category = null)
+    public static ImageSource? GetDeviceClassIcon(string? classGuid, string? category = null, int targetPixels = 16)
     {
         if (Guid.TryParse(classGuid?.Trim('{', '}'), out var parsed))
         {
-            var exact = GetOrAddClassIcon(parsed);
+            var exact = GetOrAddClassIcon(parsed, targetPixels);
             if (exact is not null)
                 return exact;
         }
@@ -148,15 +152,15 @@ public static class NativeSystemIconProvider
             CategoryFallbackClassGuids.TryGetValue(category.Trim(), out var mappedGuid) &&
             Guid.TryParse(mappedGuid, out var catGuid))
         {
-            var byCat = GetOrAddClassIcon(catGuid);
+            var byCat = GetOrAddClassIcon(catGuid, targetPixels);
             if (byCat is not null)
                 return byCat;
         }
 
         if (Guid.TryParse(GenericSystemClassGuid, out var fallbackGuid))
-            return GetOrAddClassIcon(fallbackGuid);
+            return GetOrAddClassIcon(fallbackGuid, targetPixels);
 
-        return GetStockIcon(12);
+        return GetStockIcon(12, small: targetPixels <= 16, targetPixels: targetPixels);
     }
 
     /// <summary>
@@ -198,13 +202,15 @@ public static class NativeSystemIconProvider
     }
 
     /// <summary>
-    /// Extracts a 16x16 icon by index from a System32 DLL (shell32.dll, imageres.dll, ddores.dll, mmres.dll).
+    /// Extracts a 16x16 or 32x32 icon by index from a System32 DLL (shell32.dll, imageres.dll, ddores.dll, mmres.dll).
+    /// Extracts large native icon when targetPixels &gt; 16 so high-DPI and 18-24px UI slots stay razor sharp.
     /// Never caches null values in ConcurrentDictionary.
     /// </summary>
-    public static ImageSource? GetDllIcon(string dllFileName, int iconIndex)
+    public static ImageSource? GetDllIcon(string dllFileName, int iconIndex, int targetPixels = 16)
     {
-        return GetOrLoadNonNull($"DLL:{dllFileName}:{iconIndex}", () =>
+        return GetOrLoadNonNull($"DLL:{dllFileName}:{iconIndex}:{targetPixels}", () =>
         {
+            var largeHandles = new IntPtr[1];
             var smallHandles = new IntPtr[1];
             try
             {
@@ -214,11 +220,19 @@ public static class NativeSystemIconProvider
                 if (!File.Exists(fullPath))
                     return null;
 
-                uint count = ExtractIconEx(fullPath, iconIndex, null, smallHandles, 1);
-                if (count == 0 || smallHandles[0] == IntPtr.Zero)
+                bool wantLarge = targetPixels > 16;
+                uint count = wantLarge
+                    ? ExtractIconEx(fullPath, iconIndex, largeHandles, smallHandles, 1)
+                    : ExtractIconEx(fullPath, iconIndex, null, smallHandles, 1);
+
+                IntPtr chosen = wantLarge && largeHandles[0] != IntPtr.Zero
+                    ? largeHandles[0]
+                    : smallHandles[0];
+
+                if (count == 0 || chosen == IntPtr.Zero)
                     return null;
 
-                return CreateFrozenBitmapSource(smallHandles[0], targetPixels: 16);
+                return CreateFrozenBitmapSource(chosen, targetPixels: targetPixels);
             }
             catch
             {
@@ -226,6 +240,11 @@ public static class NativeSystemIconProvider
             }
             finally
             {
+                if (largeHandles[0] != IntPtr.Zero)
+                {
+                    DestroyIcon(largeHandles[0]);
+                    largeHandles[0] = IntPtr.Zero;
+                }
                 if (smallHandles[0] != IntPtr.Zero)
                 {
                     DestroyIcon(smallHandles[0]);
@@ -235,9 +254,9 @@ public static class NativeSystemIconProvider
         });
     }
 
-    private static ImageSource? GetOrAddClassIcon(Guid classGuid)
+    private static ImageSource? GetOrAddClassIcon(Guid classGuid, int targetPixels = 16)
     {
-        return GetOrLoadNonNull($"CLASS:{classGuid:N}", () =>
+        return GetOrLoadNonNull($"CLASS:{classGuid:N}:{targetPixels}", () =>
         {
             IntPtr hIcon = IntPtr.Zero;
             try
@@ -246,7 +265,7 @@ public static class NativeSystemIconProvider
                 if (!SetupDiLoadClassIcon(ref g, out hIcon, out int _) || hIcon == IntPtr.Zero)
                     return null;
 
-                return CreateFrozenBitmapSource(hIcon, targetPixels: 16);
+                return CreateFrozenBitmapSource(hIcon, targetPixels: targetPixels);
             }
             catch
             {

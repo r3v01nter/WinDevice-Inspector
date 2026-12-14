@@ -77,6 +77,7 @@ public sealed class AudioUiAndIconReliabilityTests
             var icon = NativeSystemIconProvider.GetAudioIcon(kind);
             Assert.NotNull(icon);
             Assert.True(icon!.IsFrozen);
+            Assert.True(icon.Width >= 16 && icon.Height >= 16);
         }
     }
 
