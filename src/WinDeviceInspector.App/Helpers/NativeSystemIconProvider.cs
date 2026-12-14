@@ -139,7 +139,7 @@ public static class NativeSystemIconProvider
     /// Extracts the classic 16x16 Windows Device Manager icon for a PnP setup class GUID via setupapi.dll:SetupDiLoadClassIcon.
     /// Falls back safely to category GUID mapping or generic System Device class icon.
     /// </summary>
-    public static ImageSource? GetDeviceClassIcon(string? classGuid, string? category = null, int targetPixels = 16)
+    public static ImageSource? GetDeviceClassIcon(string? classGuid, string? category = null, int targetPixels = 32)
     {
         if (Guid.TryParse(classGuid?.Trim('{', '}'), out var parsed))
         {
@@ -167,7 +167,7 @@ public static class NativeSystemIconProvider
     /// Loads a 16x16 or 32x32 Windows stock icon via shell32.dll:SHGetStockIconInfo.
     /// Never caches null values in ConcurrentDictionary.
     /// </summary>
-    public static ImageSource? GetStockIcon(uint stockIconId, bool small = true, int targetPixels = 16)
+    public static ImageSource? GetStockIcon(uint stockIconId, bool small = false, int targetPixels = 32)
     {
         return GetOrLoadNonNull($"STOCK:{stockIconId}:{targetPixels}", () =>
         {
@@ -206,7 +206,7 @@ public static class NativeSystemIconProvider
     /// Extracts large native icon when targetPixels &gt; 16 so high-DPI and 18-24px UI slots stay razor sharp.
     /// Never caches null values in ConcurrentDictionary.
     /// </summary>
-    public static ImageSource? GetDllIcon(string dllFileName, int iconIndex, int targetPixels = 16)
+    public static ImageSource? GetDllIcon(string dllFileName, int iconIndex, int targetPixels = 32)
     {
         return GetOrLoadNonNull($"DLL:{dllFileName}:{iconIndex}:{targetPixels}", () =>
         {
@@ -254,7 +254,7 @@ public static class NativeSystemIconProvider
         });
     }
 
-    private static ImageSource? GetOrAddClassIcon(Guid classGuid, int targetPixels = 16)
+    private static ImageSource? GetOrAddClassIcon(Guid classGuid, int targetPixels = 32)
     {
         return GetOrLoadNonNull($"CLASS:{classGuid:N}:{targetPixels}", () =>
         {

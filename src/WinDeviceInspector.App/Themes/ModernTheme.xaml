@@ -128,13 +128,14 @@
         </Style.Triggers>
     </Style>
 
-    <!-- Native 16x16 Win32 Icon Image Style -->
+    <!-- Native Win32 Icon Image Style (32x32 source downscaled crisply) -->
     <Style x:Key="NativeIcon16Style" TargetType="Image">
         <Setter Property="Width" Value="16"/>
         <Setter Property="Height" Value="16"/>
         <Setter Property="Stretch" Value="Uniform"/>
+        <Setter Property="UseLayoutRounding" Value="True"/>
         <Setter Property="SnapsToDevicePixels" Value="True"/>
-        <Setter Property="RenderOptions.BitmapScalingMode" Value="NearestNeighbor"/>
+        <Setter Property="RenderOptions.BitmapScalingMode" Value="HighQuality"/>
     </Style>
 
     <!-- Flat Win32 Toolbar Button (AIDA64 / WinRAR / Device Manager style) -->
