@@ -14,6 +14,11 @@
     <Description>Offline Portable Read-Only Windows Device Diagnostic Tool</Description>
   </PropertyGroup>
   <ItemGroup>
+    <AssemblyAttribute Include="System.Runtime.CompilerServices.InternalsVisibleTo">
+      <_Parameter1>WinDeviceInspector.App.Tests</_Parameter1>
+    </AssemblyAttribute>
+  </ItemGroup>
+  <ItemGroup>
     <ProjectReference Include="..\WinDeviceInspector.Core\WinDeviceInspector.Core.csproj" />
     <ProjectReference Include="..\WinDeviceInspector.Engine\WinDeviceInspector.Engine.csproj" />
     <ProjectReference Include="..\WinDeviceInspector.Collectors\WinDeviceInspector.Collectors.csproj" />

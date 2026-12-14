@@ -28,6 +28,7 @@ public sealed class NativeCoreAudioClient : ICoreAudioQueryClient
     private const int EDataFlowRender = 0;
     private const int EDataFlowCapture = 1;
     private const int ERoleConsole = 0;
+    private const int ERoleCommunications = 2;
     private const int E_NOTFOUND = unchecked((int)0x80070490);
     private const uint DEVICE_STATE_ACTIVE = 0x00000001;
     private const uint DEVICE_STATE_DISABLED = 0x00000002;
@@ -38,6 +39,14 @@ public sealed class NativeCoreAudioClient : ICoreAudioQueryClient
 
     private static readonly PropertyKey PKEY_Device_FriendlyName =
         new(new Guid("a45c254e-df1c-4efd-8020-67d146a850e0"), 14);
+    private static readonly PropertyKey PKEY_DeviceInterface_FriendlyName =
+        new(new Guid("026e516e-b814-414b-83cd-856d6fef4822"), 2);
+    private static readonly PropertyKey PKEY_Device_ContainerId =
+        new(new Guid("8c7ed206-3f8a-4827-b3ab-ae9e1faefc6c"), 2);
+    private static readonly PropertyKey PKEY_Device_InstanceId =
+        new(new Guid("78c34fc8-104a-4aca-9ea4-524d52996e57"), 256);
+    private static readonly PropertyKey PKEY_AudioEndpoint_FormFactor =
+        new(new Guid("1da5d803-d492-4edd-8c23-e0c0ffee7f0e"), 0);
     private static readonly PropertyKey PKEY_AudioEngine_DeviceFormat =
         new(new Guid("f19f064d-082c-4e27-bc73-6882a1bb8e4c"), 0);
 
@@ -66,15 +75,17 @@ public sealed class NativeCoreAudioClient : ICoreAudioQueryClient
 
                 enumerator = (IMMDeviceEnumerator)Activator.CreateInstance(comType)!;
 
-                string? defaultRenderId = TryGetDefaultEndpointId(enumerator, EDataFlowRender, "Render", errors);
-                string? defaultCaptureId = TryGetDefaultEndpointId(enumerator, EDataFlowCapture, "Capture", errors);
+                string? defaultRenderId = TryGetDefaultEndpointId(enumerator, EDataFlowRender, ERoleConsole, "Render:Console", errors);
+                string? defaultCaptureId = TryGetDefaultEndpointId(enumerator, EDataFlowCapture, ERoleConsole, "Capture:Console", errors);
+                string? defaultCommRenderId = TryGetDefaultEndpointId(enumerator, EDataFlowRender, ERoleCommunications, "Render:Communications", errors);
+                string? defaultCommCaptureId = TryGetDefaultEndpointId(enumerator, EDataFlowCapture, ERoleCommunications, "Capture:Communications", errors);
 
                 var endpoints = ImmutableArray.CreateBuilder<AudioEndpointInfo>();
                 string? defaultRenderName = null;
                 string? defaultCaptureName = null;
 
-                bool renderOk = EnumerateFlow(enumerator, EDataFlowRender, "Render", defaultRenderId, endpoints, ref defaultRenderName, errors);
-                bool captureOk = EnumerateFlow(enumerator, EDataFlowCapture, "Capture", defaultCaptureId, endpoints, ref defaultCaptureName, errors);
+                bool renderOk = EnumerateFlow(enumerator, EDataFlowRender, "Render", defaultRenderId, defaultCommRenderId, endpoints, ref defaultRenderName, errors);
+                bool captureOk = EnumerateFlow(enumerator, EDataFlowCapture, "Capture", defaultCaptureId, defaultCommCaptureId, endpoints, ref defaultCaptureName, errors);
 
                 var errArr = errors.ToImmutable();
                 var anyFlowOk = renderOk || captureOk;
@@ -109,13 +120,14 @@ public sealed class NativeCoreAudioClient : ICoreAudioQueryClient
     private static string? TryGetDefaultEndpointId(
         IMMDeviceEnumerator enumerator,
         int flow,
+        int role,
         string flowLabel,
         ImmutableArray<CollectionErrorDetail>.Builder errors)
     {
         IMMDevice? dev = null;
         try
         {
-            var hr = enumerator.GetDefaultAudioEndpoint(flow, ERoleConsole, out dev);
+            var hr = enumerator.GetDefaultAudioEndpoint(flow, role, out dev);
             if (hr == 0 && dev is not null)
             {
                 var idHr = dev.GetId(out var id);
@@ -162,6 +174,7 @@ public sealed class NativeCoreAudioClient : ICoreAudioQueryClient
         int flow,
         string flowLabel,
         string? defaultId,
+        string? defaultCommId,
         ImmutableArray<AudioEndpointInfo>.Builder output,
         ref string? defaultFriendlyName,
         ImmutableArray<CollectionErrorDetail>.Builder errors)
@@ -228,6 +241,10 @@ public sealed class NativeCoreAudioClient : ICoreAudioQueryClient
 
                     var stHr = dev.GetState(out var state);
                     string? friendly = null;
+                    string? adapterName = null;
+                    string? containerId = null;
+                    string? pnpInstanceId = null;
+                    string? formFactor = null;
                     int? sampleRate = null;
                     int? bits = null;
                     int? channels = null;
@@ -237,6 +254,10 @@ public sealed class NativeCoreAudioClient : ICoreAudioQueryClient
                     if (propHr == 0 && store is not null)
                     {
                         friendly = TryReadStringProperty(store, PKEY_Device_FriendlyName);
+                        adapterName = TryReadStringProperty(store, PKEY_DeviceInterface_FriendlyName);
+                        pnpInstanceId = TryReadStringProperty(store, PKEY_Device_InstanceId);
+                        containerId = TryReadGuidProperty(store, PKEY_Device_ContainerId);
+                        formFactor = TryReadFormFactorProperty(store, PKEY_AudioEndpoint_FormFactor);
                         TryReadWaveFormat(store, PKEY_AudioEngine_DeviceFormat, out sampleRate, out bits, out channels);
                     }
                     else
@@ -253,6 +274,8 @@ public sealed class NativeCoreAudioClient : ICoreAudioQueryClient
 
                     bool isDefRender = flow == EDataFlowRender && !string.IsNullOrEmpty(defaultId) && string.Equals(id, defaultId, StringComparison.OrdinalIgnoreCase);
                     bool isDefCapture = flow == EDataFlowCapture && !string.IsNullOrEmpty(defaultId) && string.Equals(id, defaultId, StringComparison.OrdinalIgnoreCase);
+                    bool isDefCommRender = flow == EDataFlowRender && !string.IsNullOrEmpty(defaultCommId) && string.Equals(id, defaultCommId, StringComparison.OrdinalIgnoreCase);
+                    bool isDefCommCapture = flow == EDataFlowCapture && !string.IsNullOrEmpty(defaultCommId) && string.Equals(id, defaultCommId, StringComparison.OrdinalIgnoreCase);
                     if (isDefRender || isDefCapture) defaultFriendlyName = friendly ?? id;
 
                     output.Add(new AudioEndpointInfo
@@ -263,10 +286,17 @@ public sealed class NativeCoreAudioClient : ICoreAudioQueryClient
                         EndpointState = stHr == 0 ? MapState(state) : $"StateQueryFailed(0x{stHr:X8})",
                         IsDefaultPlayback = isDefRender,
                         IsDefaultRecording = isDefCapture,
+                        IsDefaultCommunicationsPlayback = isDefCommRender,
+                        IsDefaultCommunicationsRecording = isDefCommCapture,
                         SampleRateHz = sampleRate,
                         BitsPerSample = bits,
                         Channels = channels,
-                        FormatNote = sampleRate.HasValue ? null : (propNote ?? "NotAvailable")
+                        FormatNote = sampleRate.HasValue ? null : (propNote ?? "NotAvailable"),
+                        FormFactor = formFactor,
+                        PnpInstanceId = pnpInstanceId,
+                        ContainerId = containerId,
+                        AdapterOrControllerName = adapterName,
+                        ConnectionBusType = DeriveBusType(pnpInstanceId, formFactor)
                     });
                 }
                 finally
@@ -305,6 +335,82 @@ public sealed class NativeCoreAudioClient : ICoreAudioQueryClient
         {
             PropVariantClear(ref pv);
         }
+        return null;
+    }
+
+    private static string? TryReadGuidProperty(IPropertyStore store, PropertyKey key)
+    {
+        var pv = new PropVariant();
+        try
+        {
+            // VT_CLSID = 72
+            if (store.GetValue(ref key, out pv) == 0 && pv.vt == 72 && pv.ptrVal != IntPtr.Zero)
+            {
+                var guid = Marshal.PtrToStructure<Guid>(pv.ptrVal);
+                return guid == Guid.Empty ? null : guid.ToString("B");
+            }
+        }
+        catch { }
+        finally
+        {
+            PropVariantClear(ref pv);
+        }
+        return null;
+    }
+
+    private static string? TryReadFormFactorProperty(IPropertyStore store, PropertyKey key)
+    {
+        var pv = new PropVariant();
+        try
+        {
+            // VT_UI4 = 19, VT_I4 = 3
+            if (store.GetValue(ref key, out pv) == 0 && (pv.vt == 19 || pv.vt == 3))
+            {
+                uint ff = unchecked((uint)pv.ptrVal.ToInt64());
+                return ff switch
+                {
+                    0 => "RemoteNetworkDevice",
+                    1 => "Speakers",
+                    2 => "LineLevel",
+                    3 => "Headphones",
+                    4 => "Microphone",
+                    5 => "Headset",
+                    6 => "Handset",
+                    7 => "UnknownDigitalPassthrough",
+                    8 => "SPDIF",
+                    9 => "DigitalAudioDisplayDevice",
+                    10 => "UnknownFormFactor",
+                    _ => $"FormFactor({ff})"
+                };
+            }
+        }
+        catch { }
+        finally
+        {
+            PropVariantClear(ref pv);
+        }
+        return null;
+    }
+
+    private static string? DeriveBusType(string? pnpInstanceId, string? formFactor)
+    {
+        if (!string.IsNullOrWhiteSpace(pnpInstanceId))
+        {
+            if (pnpInstanceId.StartsWith("USB\\", StringComparison.OrdinalIgnoreCase) ||
+                pnpInstanceId.Contains("\\VID_", StringComparison.OrdinalIgnoreCase))
+                return "USB";
+            if (pnpInstanceId.StartsWith("BTH", StringComparison.OrdinalIgnoreCase))
+                return "Bluetooth";
+            if (pnpInstanceId.StartsWith("DISPLAY\\", StringComparison.OrdinalIgnoreCase))
+                return "HDMI/DisplayPort";
+            if (pnpInstanceId.StartsWith("HDAUDIO\\", StringComparison.OrdinalIgnoreCase) ||
+                pnpInstanceId.StartsWith("INTELAUDIO\\", StringComparison.OrdinalIgnoreCase))
+                return "HDAudio/Onboard";
+            if (pnpInstanceId.StartsWith("SWD\\", StringComparison.OrdinalIgnoreCase))
+                return "Software/Virtual";
+        }
+        if (string.Equals(formFactor, "DigitalAudioDisplayDevice", StringComparison.OrdinalIgnoreCase))
+            return "HDMI/DisplayPort";
         return null;
     }
 

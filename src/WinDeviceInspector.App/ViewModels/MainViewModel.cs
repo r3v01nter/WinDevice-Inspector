@@ -413,16 +413,44 @@ public sealed class SystemHealthTopicCard : INotifyPropertyChanged
 public sealed class AudioDeviceCard : INotifyPropertyChanged
 {
     private bool _isSelected;
-    public required string KindBadge { get; init; } // 播放设备 | 麦克风/录音 | 声卡控制器
+    public required string KindBadge { get; init; } // 播放输出 | 麦克风录音 | 声卡控制器
     public required string Name { get; init; }
     public required string Subtitle { get; init; }
     public required string Status { get; init; }
     public required string DefaultBadge { get; init; }
+    public bool HasDefaultBadge => !string.IsNullOrWhiteSpace(DefaultBadge);
     public required string FormatText { get; init; }
     public required string ManufacturerOrDriver { get; init; }
     public required string DeviceId { get; init; }
+    public string DirectionKey { get; init; } = "Unknown"; // Render | Capture | Controller
+    public string CategoryKey { get; init; } = nameof(AudioIconKind.UnknownAudio);
+    public string ConnectionBusType { get; init; } = "-";
+    public string ContainerId { get; init; } = "-";
+    public string PnpInstanceId { get; init; } = "-";
+    public string FormFactor { get; init; } = "-";
+    public string PhysicalAssociation { get; init; } = "-";
+    public string IconClassificationReason { get; init; } = "-";
+    public string CollectionStatus { get; init; } = "Success";
     public ImageSource? DeviceIcon { get; init; }
     public string IconTooltip { get; init; } = string.Empty;
+
+    public string FormatAndBusSummary =>
+        string.IsNullOrWhiteSpace(ConnectionBusType) || ConnectionBusType == "-"
+            ? FormatText
+            : $"{FormatText} · {ConnectionBusType}";
+
+    public string DiagnosticCopyText =>
+        $"Device: {Name}\r\n" +
+        $"Direction/Kind: {KindBadge} ({DirectionKey})\r\n" +
+        $"Status: {Status} | Collection: {CollectionStatus}\r\n" +
+        $"Default Role: {(HasDefaultBadge ? DefaultBadge : "None")}\r\n" +
+        $"Format: {FormatText}\r\n" +
+        $"Bus/FormFactor: {ConnectionBusType} / {FormFactor}\r\n" +
+        $"Controller/Source: {ManufacturerOrDriver}\r\n" +
+        $"Physical Association: {PhysicalAssociation}\r\n" +
+        $"Endpoint/Device ID: {DeviceId}\r\n" +
+        $"PnP Instance ID: {PnpInstanceId}\r\n" +
+        $"Container ID: {ContainerId}";
 
     public bool IsSelected
     {
@@ -740,6 +768,20 @@ public sealed class MainViewModel : INotifyPropertyChanged
     public ObservableCollection<EventLogRow> FilteredEventLogRows { get; } = new();
     public ObservableCollection<SystemHealthTopicCard> SystemHealthTopicCards { get; } = new();
     public ObservableCollection<SystemHealthRow> FilteredSystemHealthRows { get; } = new();
+    private readonly List<AudioDeviceCard> _allActivePlaybackCards = new();
+    private readonly List<AudioDeviceCard> _allActiveRecordingCards = new();
+    private readonly List<AudioDeviceCard> _allDisabledAudioCards = new();
+    private readonly List<AudioDeviceCard> _allDisconnectedAudioCards = new();
+    private readonly List<AudioDeviceCard> _allUnknownAudioCards = new();
+    private readonly List<AudioDeviceCard> _allAudioControllerCards = new();
+    private string _audioSearchQuery = string.Empty;
+    private string _audioDirectionFilter = "All";
+    private string _audioStateFilter = "All";
+    private string _audioCategoryFilter = "All";
+    private string _audioFilterStatusText = string.Empty;
+    private string _audioStatisticsText = string.Empty;
+    private bool _hasAudioScanAttempted;
+
     public ObservableCollection<AudioDeviceCard> AudioDeviceCards { get; } = new();
     public ObservableCollection<AudioDeviceCard> ActivePlaybackCards { get; } = new();
     public ObservableCollection<AudioDeviceCard> ActiveRecordingCards { get; } = new();
@@ -748,6 +790,163 @@ public sealed class MainViewModel : INotifyPropertyChanged
     public ObservableCollection<AudioDeviceCard> UnknownAudioCards { get; } = new();
     public ObservableCollection<AudioDeviceCard> AudioControllerCards { get; } = new();
     public ObservableCollection<AudioPeripheralRow> FilteredAudioPeripheralRows { get; } = new();
+
+    public string AudioSearchQuery
+    {
+        get => _audioSearchQuery;
+        set
+        {
+            var next = value ?? string.Empty;
+            if (_audioSearchQuery == next) return;
+            _audioSearchQuery = next;
+            OnPropertyChanged();
+            ApplyAudioFilters();
+        }
+    }
+
+    public string AudioDirectionFilter
+    {
+        get => _audioDirectionFilter;
+        set
+        {
+            var next = string.IsNullOrWhiteSpace(value) ? "All" : value;
+            if (_audioDirectionFilter == next) return;
+            _audioDirectionFilter = next;
+            OnPropertyChanged();
+            ApplyAudioFilters();
+        }
+    }
+
+    public string AudioStateFilter
+    {
+        get => _audioStateFilter;
+        set
+        {
+            var next = string.IsNullOrWhiteSpace(value) ? "All" : value;
+            if (_audioStateFilter == next) return;
+            _audioStateFilter = next;
+            OnPropertyChanged();
+            ApplyAudioFilters();
+        }
+    }
+
+    public string AudioCategoryFilter
+    {
+        get => _audioCategoryFilter;
+        set
+        {
+            var next = string.IsNullOrWhiteSpace(value) ? "All" : value;
+            if (_audioCategoryFilter == next) return;
+            _audioCategoryFilter = next;
+            OnPropertyChanged();
+            ApplyAudioFilters();
+        }
+    }
+
+    public string AudioFilterStatusText
+    {
+        get => _audioFilterStatusText;
+        private set { if (_audioFilterStatusText != value) { _audioFilterStatusText = value; OnPropertyChanged(); } }
+    }
+
+    public string AudioStatisticsText
+    {
+        get => _audioStatisticsText;
+        private set { if (_audioStatisticsText != value) { _audioStatisticsText = value; OnPropertyChanged(); } }
+    }
+
+    public void ClearAudioFilters()
+    {
+        _audioSearchQuery = string.Empty;
+        _audioDirectionFilter = "All";
+        _audioStateFilter = "All";
+        _audioCategoryFilter = "All";
+        OnPropertyChanged(nameof(AudioSearchQuery));
+        OnPropertyChanged(nameof(AudioDirectionFilter));
+        OnPropertyChanged(nameof(AudioStateFilter));
+        OnPropertyChanged(nameof(AudioCategoryFilter));
+        ApplyAudioFilters();
+    }
+
+    private void ApplyAudioFilters()
+    {
+        bool Matches(AudioDeviceCard c)
+        {
+            if (_audioDirectionFilter != "All" && !string.Equals(c.DirectionKey, _audioDirectionFilter, StringComparison.OrdinalIgnoreCase))
+                return false;
+            if (_audioStateFilter != "All")
+            {
+                if (_audioStateFilter == "Disconnected")
+                {
+                    if (!string.Equals(c.Status, "Unplugged", StringComparison.OrdinalIgnoreCase) &&
+                        !string.Equals(c.Status, "NotPresent", StringComparison.OrdinalIgnoreCase))
+                        return false;
+                }
+                else if (!string.Equals(c.Status, _audioStateFilter, StringComparison.OrdinalIgnoreCase))
+                {
+                    return false;
+                }
+            }
+            if (_audioCategoryFilter != "All" && !string.Equals(c.CategoryKey, _audioCategoryFilter, StringComparison.OrdinalIgnoreCase))
+                return false;
+            if (!string.IsNullOrWhiteSpace(_audioSearchQuery))
+            {
+                var q = _audioSearchQuery.Trim();
+                bool hit = c.Name.Contains(q, StringComparison.OrdinalIgnoreCase) ||
+                           c.DeviceId.Contains(q, StringComparison.OrdinalIgnoreCase) ||
+                           c.ManufacturerOrDriver.Contains(q, StringComparison.OrdinalIgnoreCase) ||
+                           c.ConnectionBusType.Contains(q, StringComparison.OrdinalIgnoreCase) ||
+                           c.KindBadge.Contains(q, StringComparison.OrdinalIgnoreCase);
+                if (!hit) return false;
+            }
+            return true;
+        }
+
+        static void Sync(ObservableCollection<AudioDeviceCard> target, List<AudioDeviceCard> source, Func<AudioDeviceCard, bool> pred)
+        {
+            target.Clear();
+            foreach (var item in source)
+            {
+                if (pred(item)) target.Add(item);
+            }
+        }
+
+        Sync(ActivePlaybackCards, _allActivePlaybackCards, Matches);
+        Sync(ActiveRecordingCards, _allActiveRecordingCards, Matches);
+        Sync(DisabledAudioCards, _allDisabledAudioCards, Matches);
+        Sync(DisconnectedAudioCards, _allDisconnectedAudioCards, Matches);
+        Sync(UnknownAudioCards, _allUnknownAudioCards, Matches);
+        Sync(AudioControllerCards, _allAudioControllerCards, Matches);
+
+        ActivePlaybackHeaderText = T($"共 {ActivePlaybackCards.Count} 个可用播放端点", $"{ActivePlaybackCards.Count} active playback endpoint(s)");
+        ActiveRecordingHeaderText = T($"共 {ActiveRecordingCards.Count} 个可用录音端点", $"{ActiveRecordingCards.Count} active recording endpoint(s)");
+        DisabledAudioHeaderText = T($"已禁用设备（{DisabledAudioCards.Count}）", $"Disabled Devices ({DisabledAudioCards.Count})");
+        DisconnectedAudioHeaderText = T($"已断开 / 不存在的端点（{DisconnectedAudioCards.Count}）", $"Disconnected / NotPresent Endpoints ({DisconnectedAudioCards.Count})");
+        UnknownAudioHeaderText = T($"无法识别或状态未知的端点（{UnknownAudioCards.Count}）", $"Unknown State Endpoints ({UnknownAudioCards.Count})");
+        AudioControllersHeaderText = T($"声卡控制器与驱动（{AudioControllerCards.Count}）", $"Audio Controllers & Drivers ({AudioControllerCards.Count})");
+
+        int totalEndpoints = _allActivePlaybackCards.Count + _allActiveRecordingCards.Count +
+                             _allDisabledAudioCards.Count + _allDisconnectedAudioCards.Count + _allUnknownAudioCards.Count;
+        int visibleEndpoints = ActivePlaybackCards.Count + ActiveRecordingCards.Count +
+                               DisabledAudioCards.Count + DisconnectedAudioCards.Count + UnknownAudioCards.Count;
+
+        if (!_hasAudioScanAttempted)
+        {
+            AudioFilterStatusText = T("尚未扫描音频设备（只读筛选将在扫描后启用）", "Not scanned yet");
+        }
+        else if (totalEndpoints == 0)
+        {
+            AudioFilterStatusText = T("当前快照未采集到音频端点（请检查系统音频服务或权限）", "No audio endpoints in current snapshot");
+        }
+        else if (visibleEndpoints == 0)
+        {
+            AudioFilterStatusText = T($"筛选结果为空（共 {totalEndpoints} 个端点被过滤，点击清除筛选恢复）", $"No matching endpoints ({totalEndpoints} filtered out)");
+        }
+        else
+        {
+            AudioFilterStatusText = T($"显示 {visibleEndpoints} / {totalEndpoints} 个端点（仅基于当前只读快照）", $"Showing {visibleEndpoints} / {totalEndpoints} endpoint(s) (read-only snapshot)");
+        }
+    }
     public ObservableCollection<string> OverviewAttentionItems { get; } = new();
     public LocalizedOption<string>[] PortFilterOptions { get; }
 
@@ -2476,16 +2675,18 @@ public sealed class MainViewModel : INotifyPropertyChanged
         }
 
         AudioDeviceCards.Clear();
-        ActivePlaybackCards.Clear();
-        ActiveRecordingCards.Clear();
-        DisabledAudioCards.Clear();
-        DisconnectedAudioCards.Clear();
-        UnknownAudioCards.Clear();
-        AudioControllerCards.Clear();
+        _allActivePlaybackCards.Clear();
+        _allActiveRecordingCards.Clear();
+        _allDisabledAudioCards.Clear();
+        _allDisconnectedAudioCards.Clear();
+        _allUnknownAudioCards.Clear();
+        _allAudioControllerCards.Clear();
+        _hasAudioScanAttempted = audio is not null;
 
         var orgAudio = AudioPageOrganizer.Organize(audio, IsEnglishUi);
         DefaultPlaybackSummary = orgAudio.DefaultPlayback;
         DefaultRecordingSummary = orgAudio.DefaultRecording;
+        AudioStatisticsText = orgAudio.Statistics.StatisticsNote;
         AudioDefaultSummaryText = T(
             $"默认播放: {orgAudio.DefaultPlayback.DeviceName} ({orgAudio.DefaultPlayback.Status})  |  默认录音: {orgAudio.DefaultRecording.DeviceName} ({orgAudio.DefaultRecording.Status})",
             $"Default Playback: {orgAudio.DefaultPlayback.DeviceName} ({orgAudio.DefaultPlayback.Status})  |  Default Recording: {orgAudio.DefaultRecording.DeviceName} ({orgAudio.DefaultRecording.Status})");
@@ -2495,28 +2696,40 @@ public sealed class MainViewModel : INotifyPropertyChanged
             var kindText = ep.Direction == "Render"
                 ? T("播放输出", "Playback")
                 : (ep.Direction == "Capture" ? T("麦克风录音", "Recording") : T("未知方向", "Unknown"));
+            var colStatus = ep.EndpointState.StartsWith("StateQueryFailed", StringComparison.OrdinalIgnoreCase)
+                ? "Partial"
+                : "Success";
             var card = new AudioDeviceCard
             {
                 KindBadge = kindText,
                 Name = ep.FriendlyName,
                 Subtitle = string.IsNullOrEmpty(ep.DefaultBadge) ? ep.EndpointState : $"{ep.DefaultBadge} · {ep.EndpointState}",
                 Status = ep.EndpointState,
-                DefaultBadge = string.IsNullOrEmpty(ep.DefaultBadge) ? "-" : ep.DefaultBadge,
+                DefaultBadge = ep.DefaultBadge,
                 FormatText = ep.FormatText,
                 ManufacturerOrDriver = ep.DriverOrSource != "-" ? ep.DriverOrSource : kindText,
                 DeviceId = ep.EndpointId,
+                DirectionKey = ep.Direction,
+                CategoryKey = ep.IconKind.ToString(),
+                ConnectionBusType = ep.ConnectionBusType ?? "-",
+                ContainerId = ep.ContainerId ?? "-",
+                PnpInstanceId = ep.PnpInstanceId ?? "-",
+                FormFactor = ep.FormFactor ?? "-",
+                PhysicalAssociation = ep.PhysicalDeviceAssociation,
+                IconClassificationReason = $"{ep.IconClassificationConfidence}: {ep.IconClassificationReason}",
+                CollectionStatus = colStatus,
                 DeviceIcon = NativeSystemIconProvider.GetAudioIcon(ep.IconKind),
-                IconTooltip = $"{ep.IconKind} ({kindText})"
+                IconTooltip = $"{ep.IconKind} ({ep.IconClassificationConfidence}: {ep.IconClassificationReason})"
             };
             AudioDeviceCards.Add(card);
             return card;
         }
 
-        foreach (var ep in orgAudio.ActivePlayback) ActivePlaybackCards.Add(MakeAudioCard(ep));
-        foreach (var ep in orgAudio.ActiveRecording) ActiveRecordingCards.Add(MakeAudioCard(ep));
-        foreach (var ep in orgAudio.DisabledEndpoints) DisabledAudioCards.Add(MakeAudioCard(ep));
-        foreach (var ep in orgAudio.DisconnectedEndpoints) DisconnectedAudioCards.Add(MakeAudioCard(ep));
-        foreach (var ep in orgAudio.UnknownEndpoints) UnknownAudioCards.Add(MakeAudioCard(ep));
+        foreach (var ep in orgAudio.ActivePlayback) _allActivePlaybackCards.Add(MakeAudioCard(ep));
+        foreach (var ep in orgAudio.ActiveRecording) _allActiveRecordingCards.Add(MakeAudioCard(ep));
+        foreach (var ep in orgAudio.DisabledEndpoints) _allDisabledAudioCards.Add(MakeAudioCard(ep));
+        foreach (var ep in orgAudio.DisconnectedEndpoints) _allDisconnectedAudioCards.Add(MakeAudioCard(ep));
+        foreach (var ep in orgAudio.UnknownEndpoints) _allUnknownAudioCards.Add(MakeAudioCard(ep));
 
         foreach (var c in orgAudio.Controllers)
         {
@@ -2526,23 +2739,24 @@ public sealed class MainViewModel : INotifyPropertyChanged
                 Name = c.Name ?? "-",
                 Subtitle = c.DeviceStatusRaw ?? "-",
                 Status = c.DeviceStatusRaw ?? "-",
-                DefaultBadge = T("硬件控制器", "Hardware"),
+                DefaultBadge = string.Empty,
                 FormatText = c.DriverDateRaw ?? "-",
                 ManufacturerOrDriver = $"{c.Manufacturer ?? "-"} (v{c.DriverVersion ?? "-"})",
                 DeviceId = c.PnpInstanceId ?? "-",
+                DirectionKey = "Controller",
+                CategoryKey = nameof(AudioIconKind.AudioController),
+                PnpInstanceId = c.PnpInstanceId ?? "-",
+                PhysicalAssociation = T("声卡控制器本体", "Audio Controller"),
+                IconClassificationReason = "Authoritative: AudioController",
+                CollectionStatus = c.ProblemCode.HasValue && c.ProblemCode.Value != 0 ? "Partial" : "Success",
                 DeviceIcon = NativeSystemIconProvider.GetAudioIcon(AudioIconKind.AudioController),
                 IconTooltip = "AudioController"
             };
             AudioDeviceCards.Add(ctrlCard);
-            AudioControllerCards.Add(ctrlCard);
+            _allAudioControllerCards.Add(ctrlCard);
         }
 
-        ActivePlaybackHeaderText = T($"共 {ActivePlaybackCards.Count} 个可用播放端点", $"{ActivePlaybackCards.Count} active playback endpoint(s)");
-        ActiveRecordingHeaderText = T($"共 {ActiveRecordingCards.Count} 个可用录音端点", $"{ActiveRecordingCards.Count} active recording endpoint(s)");
-        DisabledAudioHeaderText = T($"已禁用设备（{DisabledAudioCards.Count}）", $"Disabled Devices ({DisabledAudioCards.Count})");
-        DisconnectedAudioHeaderText = T($"已断开 / 不存在的端点（{DisconnectedAudioCards.Count}）", $"Disconnected / NotPresent Endpoints ({DisconnectedAudioCards.Count})");
-        UnknownAudioHeaderText = T($"无法识别或状态未知的端点（{UnknownAudioCards.Count}）", $"Unknown State Endpoints ({UnknownAudioCards.Count})");
-        AudioControllersHeaderText = T($"声卡控制器与驱动（{AudioControllerCards.Count}）", $"Audio Controllers & Drivers ({AudioControllerCards.Count})");
+        ApplyAudioFilters();
 
         SelectedAudioDeviceCard = ActivePlaybackCards.FirstOrDefault()
             ?? ActiveRecordingCards.FirstOrDefault()
@@ -3418,12 +3632,15 @@ public sealed class MainViewModel : INotifyPropertyChanged
         SelectedSystemHealthTopicCard = null;
         SelectedSystemHealthRow = null;
         AudioDeviceCards.Clear();
-        ActivePlaybackCards.Clear();
-        ActiveRecordingCards.Clear();
-        DisabledAudioCards.Clear();
-        DisconnectedAudioCards.Clear();
-        UnknownAudioCards.Clear();
-        AudioControllerCards.Clear();
+        _allActivePlaybackCards.Clear();
+        _allActiveRecordingCards.Clear();
+        _allDisabledAudioCards.Clear();
+        _allDisconnectedAudioCards.Clear();
+        _allUnknownAudioCards.Clear();
+        _allAudioControllerCards.Clear();
+        _hasAudioScanAttempted = false;
+        ApplyAudioFilters();
+        AudioStatisticsText = string.Empty;
         SelectedAudioDeviceCard = null;
         FilteredAudioPeripheralRows.Clear();
         SelectedAudioPeripheralRow = null;
@@ -3431,6 +3648,24 @@ public sealed class MainViewModel : INotifyPropertyChanged
         ModuleStatusRows.Clear();
         DefaultPlaybackSummary = AudioPageOrganizer.Organize(null, IsEnglishUi).DefaultPlayback;
         DefaultRecordingSummary = AudioPageOrganizer.Organize(null, IsEnglishUi).DefaultRecording;
+    }
+
+    public void CopyAudioDetailValue(string label, string? value)
+    {
+        if (string.IsNullOrWhiteSpace(value) || value == "-")
+        {
+            StatusMessage = T($"当前设备没有可复制的 {label}。", $"No {label} available to copy.");
+            return;
+        }
+        try
+        {
+            System.Windows.Clipboard.SetText(value);
+            StatusMessage = T($"已复制 {label} 到剪贴板。", $"Copied {label} to clipboard.");
+        }
+        catch (Exception ex)
+        {
+            StatusMessage = T($"剪贴板复制失败：{ex.Message}", $"Clipboard copy failed: {ex.Message}");
+        }
     }
 
     public void CopyAiBriefToClipboard()

@@ -18,6 +18,11 @@ public enum AudioIconKind
     UnknownAudio = 10
 }
 
+public sealed record AudioIconClassificationResult(
+    AudioIconKind Kind,
+    string Reason,
+    string Confidence); // Authoritative | BusOrInterface | NameHint | DirectionFallback
+
 public sealed record OrganizedAudioEndpointItem
 {
     public required string EndpointId { get; init; }
@@ -25,11 +30,20 @@ public sealed record OrganizedAudioEndpointItem
     public required string Direction { get; init; }
     public required string EndpointState { get; init; }
     public required bool IsDefault { get; init; }
+    public bool IsDefaultCommunications { get; init; }
     public required string DefaultBadge { get; init; }
     public required string FormatText { get; init; }
     public required string DriverOrSource { get; init; }
     public required string PhysicalGroupKey { get; init; }
     public AudioIconKind IconKind { get; init; } = AudioIconKind.UnknownAudio;
+    public string IconClassificationReason { get; init; } = string.Empty;
+    public string IconClassificationConfidence { get; init; } = "DirectionFallback";
+    public string? FormFactor { get; init; }
+    public string? PnpInstanceId { get; init; }
+    public string? ContainerId { get; init; }
+    public string? AdapterOrControllerName { get; init; }
+    public string? ConnectionBusType { get; init; }
+    public string PhysicalDeviceAssociation { get; init; } = "未确认关联";
 }
 
 public sealed record DefaultAudioSummary
@@ -42,6 +56,23 @@ public sealed record DefaultAudioSummary
     public required string DefaultBadge { get; init; }
     public required string EndpointId { get; init; }
     public AudioIconKind IconKind { get; init; } = AudioIconKind.UnknownAudio;
+    public bool IsCommunicationSet { get; init; }
+    public string CommunicationDeviceName { get; init; } = "-";
+    public string CommunicationStatus { get; init; } = "NotCollected";
+    public string CommunicationEndpointId { get; init; } = "-";
+    public string CommunicationRoleNote { get; init; } = "-";
+}
+
+public sealed record AudioStatisticsSummary
+{
+    public int TotalEndpoints { get; init; }
+    public int ActiveCount { get; init; }
+    public int DisabledCount { get; init; }
+    public int DisconnectedCount { get; init; }
+    public int UnknownCount { get; init; }
+    public int ConfirmedPhysicalDeviceCount { get; init; }
+    public int ControllerCount { get; init; }
+    public string StatisticsNote { get; init; } = string.Empty;
 }
 
 public sealed record OrganizedAudioPageResult
@@ -54,6 +85,7 @@ public sealed record OrganizedAudioPageResult
     public required ImmutableArray<OrganizedAudioEndpointItem> DisconnectedEndpoints { get; init; }
     public required ImmutableArray<OrganizedAudioEndpointItem> UnknownEndpoints { get; init; }
     public required ImmutableArray<AudioDeviceInfo> Controllers { get; init; }
+    public AudioStatisticsSummary Statistics { get; init; } = new();
 }
 
 /// <summary>
@@ -96,6 +128,8 @@ public static class AudioPageOrganizer
 
         OrganizedAudioEndpointItem? defPlayItem = null;
         OrganizedAudioEndpointItem? defRecItem = null;
+        OrganizedAudioEndpointItem? defCommPlayItem = null;
+        OrganizedAudioEndpointItem? defCommRecItem = null;
 
         for (int idx = 0; idx < audio.Endpoints.Length; idx++)
         {
@@ -105,17 +139,45 @@ public static class AudioPageOrganizer
             bool isPlay = string.Equals(dir, "Render", StringComparison.OrdinalIgnoreCase);
             bool isRec = string.Equals(dir, "Capture", StringComparison.OrdinalIgnoreCase);
             bool isDefault = (isPlay && ep.IsDefaultPlayback) || (isRec && ep.IsDefaultRecording);
+            bool isDefaultComm = (isPlay && ep.IsDefaultCommunicationsPlayback) || (isRec && ep.IsDefaultCommunicationsRecording);
 
             var fmt = !string.IsNullOrWhiteSpace(ep.FormatNote)
                 ? ep.FormatNote!
                 : (ep.SampleRateHz.HasValue
                     ? $"{ep.SampleRateHz} Hz · {ep.BitsPerSample ?? 16} bit · {ep.Channels ?? 2} ch"
-                    : "-");
+                    : T("格式不可用", "Format Unavailable"));
 
-            var matchedDriver = MatchControllerDriver(ep.FriendlyName, audio.ControllersAndDevices);
-            var stableGroupKey = !string.IsNullOrWhiteSpace(ep.EndpointId)
-                ? ep.EndpointId!
-                : $"__EP_NO_ID__:{dir}:{state}:{idx}";
+            var matchedDriver = !string.IsNullOrWhiteSpace(ep.AdapterOrControllerName)
+                ? ep.AdapterOrControllerName!
+                : MatchControllerDriver(ep.FriendlyName, audio.ControllersAndDevices);
+
+            var stableGroupKey = !string.IsNullOrWhiteSpace(ep.ContainerId)
+                ? ep.ContainerId!
+                : (!string.IsNullOrWhiteSpace(ep.EndpointId)
+                    ? ep.EndpointId!
+                    : $"__EP_NO_ID__:{dir}:{state}:{idx}");
+
+            var cls = ClassifyEndpointIcon(
+                ep.FriendlyName,
+                dir,
+                ep.EndpointId,
+                ep.FormFactor,
+                ep.PnpInstanceId,
+                ep.ConnectionBusType);
+
+            string badge = (isDefault, isDefaultComm, isPlay, isRec) switch
+            {
+                (true, true, true, _) => T("默认播放+通信", "Default + Comm"),
+                (true, false, true, _) => T("默认播放设备", "Default Playback"),
+                (false, true, true, _) => T("默认通信播放", "Default Comm Play"),
+                (true, true, _, true) => T("默认录音+通信", "Default + Comm"),
+                (true, false, _, true) => T("默认录音设备", "Default Recording"),
+                (false, true, _, true) => T("默认通信录音", "Default Comm Rec"),
+                _ => string.Empty
+            };
+
+            string association = ResolvePhysicalAssociation(ep, audio.ControllersAndDevices, T);
+
             var item = new OrganizedAudioEndpointItem
             {
                 EndpointId = string.IsNullOrWhiteSpace(ep.EndpointId) ? "-" : ep.EndpointId!,
@@ -123,19 +185,30 @@ public static class AudioPageOrganizer
                 Direction = dir,
                 EndpointState = state,
                 IsDefault = isDefault,
-                DefaultBadge = ep.IsDefaultPlayback
-                    ? T("默认播放设备", "Default Playback")
-                    : (ep.IsDefaultRecording ? T("默认录音设备", "Default Recording") : string.Empty),
+                IsDefaultCommunications = isDefaultComm,
+                DefaultBadge = badge,
                 FormatText = fmt,
                 DriverOrSource = matchedDriver,
                 PhysicalGroupKey = stableGroupKey,
-                IconKind = ClassifyEndpointIconKind(ep.FriendlyName, dir, ep.EndpointId)
+                IconKind = cls.Kind,
+                IconClassificationReason = cls.Reason,
+                IconClassificationConfidence = cls.Confidence,
+                FormFactor = ep.FormFactor,
+                PnpInstanceId = ep.PnpInstanceId,
+                ContainerId = ep.ContainerId,
+                AdapterOrControllerName = ep.AdapterOrControllerName,
+                ConnectionBusType = ep.ConnectionBusType,
+                PhysicalDeviceAssociation = association
             };
 
             if (ep.IsDefaultPlayback && isPlay && defPlayItem is null)
                 defPlayItem = item;
             if (ep.IsDefaultRecording && isRec && defRecItem is null)
                 defRecItem = item;
+            if (ep.IsDefaultCommunicationsPlayback && isPlay && defCommPlayItem is null)
+                defCommPlayItem = item;
+            if (ep.IsDefaultCommunicationsRecording && isRec && defCommRecItem is null)
+                defCommRecItem = item;
 
             if (string.Equals(state, "Active", StringComparison.OrdinalIgnoreCase))
             {
@@ -197,33 +270,41 @@ public static class AudioPageOrganizer
             .ThenBy(x => x.EndpointId, StringComparer.OrdinalIgnoreCase)
             .ToImmutableArray();
 
-        var defPlaySummary = defPlayItem is not null
-            ? new DefaultAudioSummary
-            {
-                IsSet = true,
-                DeviceName = defPlayItem.FriendlyName,
-                Status = defPlayItem.EndpointState,
-                DeviceType = T("播放设备 (Render)", "Playback (Render)"),
-                DriverOrSource = defPlayItem.DriverOrSource != "-" ? defPlayItem.DriverOrSource : defPlayItem.FormatText,
-                DefaultBadge = T("默认播放设备", "Default Playback"),
-                EndpointId = defPlayItem.EndpointId,
-                IconKind = defPlayItem.IconKind
-            }
-            : CreateUnsetSummary(T("播放设备 (Render)", "Playback (Render)"), T, isEnglish);
+        var defPlaySummary = BuildDefaultSummary(
+            defPlayItem,
+            defCommPlayItem,
+            T("播放设备 (Render)", "Playback (Render)"),
+            T("默认播放设备", "Default Playback"),
+            T,
+            isEnglish);
 
-        var defRecSummary = defRecItem is not null
-            ? new DefaultAudioSummary
-            {
-                IsSet = true,
-                DeviceName = defRecItem.FriendlyName,
-                Status = defRecItem.EndpointState,
-                DeviceType = T("录音设备 (Capture)", "Recording (Capture)"),
-                DriverOrSource = defRecItem.DriverOrSource != "-" ? defRecItem.DriverOrSource : defRecItem.FormatText,
-                DefaultBadge = T("默认录音设备", "Default Recording"),
-                EndpointId = defRecItem.EndpointId,
-                IconKind = defRecItem.IconKind
-            }
-            : CreateUnsetSummary(T("录音设备 (Capture)", "Recording (Capture)"), T, isEnglish);
+        var defRecSummary = BuildDefaultSummary(
+            defRecItem,
+            defCommRecItem,
+            T("录音设备 (Capture)", "Recording (Capture)"),
+            T("默认录音设备", "Default Recording"),
+            T,
+            isEnglish);
+
+        var confirmedContainers = audio.Endpoints
+            .Where(e => !string.IsNullOrWhiteSpace(e.ContainerId))
+            .Select(e => e.ContainerId!)
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .Count();
+
+        var stats = new AudioStatisticsSummary
+        {
+            TotalEndpoints = audio.Endpoints.Length,
+            ActiveCount = sortedPlayback.Length + sortedRecording.Length,
+            DisabledCount = sortedDisabled.Length,
+            DisconnectedCount = sortedDisconnected.Length,
+            UnknownCount = sortedUnknown.Length,
+            ConfirmedPhysicalDeviceCount = confirmedContainers,
+            ControllerCount = audio.ControllersAndDevices.Length,
+            StatisticsNote = T(
+                $"端点数={audio.Endpoints.Length}（按 EndpointId 独立计数不合并）；已确认物理容器={confirmedContainers}（仅依据 ContainerId 去重）；声卡控制器={audio.ControllersAndDevices.Length}",
+                $"Endpoints={audio.Endpoints.Length} (counted per EndpointId); Confirmed Physical Containers={confirmedContainers} (distinct ContainerId); Controllers={audio.ControllersAndDevices.Length}")
+        };
 
         return new OrganizedAudioPageResult
         {
@@ -234,8 +315,70 @@ public static class AudioPageOrganizer
             DisabledEndpoints = sortedDisabled,
             DisconnectedEndpoints = sortedDisconnected,
             UnknownEndpoints = sortedUnknown,
-            Controllers = audio.ControllersAndDevices
+            Controllers = audio.ControllersAndDevices,
+            Statistics = stats
         };
+    }
+
+    private static DefaultAudioSummary BuildDefaultSummary(
+        OrganizedAudioEndpointItem? defItem,
+        OrganizedAudioEndpointItem? commItem,
+        string deviceType,
+        string badge,
+        Func<string, string, string> t,
+        bool isEnglish)
+    {
+        if (defItem is null && commItem is null)
+            return CreateUnsetSummary(deviceType, t, isEnglish);
+
+        string commNote;
+        if (commItem is null)
+        {
+            commNote = t("默认通信角色：未设置 / 未采集", "Default Communications: Not Set / Not Collected");
+        }
+        else if (defItem is not null && string.Equals(defItem.EndpointId, commItem.EndpointId, StringComparison.OrdinalIgnoreCase))
+        {
+            commNote = t($"默认通信：{commItem.FriendlyName}（与主默认相同）", $"Default Comm: {commItem.FriendlyName} (Same as Console)");
+        }
+        else
+        {
+            commNote = t($"默认通信：{commItem.FriendlyName} ({commItem.EndpointState})", $"Default Comm: {commItem.FriendlyName} ({commItem.EndpointState})");
+        }
+
+        return new DefaultAudioSummary
+        {
+            IsSet = defItem is not null,
+            DeviceName = defItem?.FriendlyName ?? t("未设置主默认设备", "Console Default Not Set"),
+            Status = defItem?.EndpointState ?? "Unavailable",
+            DeviceType = deviceType,
+            DriverOrSource = defItem is null ? "-" : (defItem.DriverOrSource != "-" ? defItem.DriverOrSource : defItem.FormatText),
+            DefaultBadge = badge,
+            EndpointId = defItem?.EndpointId ?? "-",
+            IconKind = defItem?.IconKind ?? commItem?.IconKind ?? AudioIconKind.UnknownAudio,
+            IsCommunicationSet = commItem is not null,
+            CommunicationDeviceName = commItem?.FriendlyName ?? t("未设置 / 未采集", "Not Set / Not Collected"),
+            CommunicationStatus = commItem?.EndpointState ?? "NotCollected",
+            CommunicationEndpointId = commItem?.EndpointId ?? "-",
+            CommunicationRoleNote = commNote
+        };
+    }
+
+    private static string ResolvePhysicalAssociation(
+        AudioEndpointInfo ep,
+        ImmutableArray<AudioDeviceInfo> controllers,
+        Func<string, string, string> t)
+    {
+        if (!string.IsNullOrWhiteSpace(ep.PnpInstanceId) && !controllers.IsEmpty)
+        {
+            var pnpMatch = controllers.FirstOrDefault(c =>
+                !string.IsNullOrWhiteSpace(c.PnpInstanceId) &&
+                string.Equals(c.PnpInstanceId, ep.PnpInstanceId, StringComparison.OrdinalIgnoreCase));
+            if (pnpMatch is not null)
+                return t($"已关联控制器：{pnpMatch.Name ?? pnpMatch.PnpInstanceId}", $"Linked Controller: {pnpMatch.Name ?? pnpMatch.PnpInstanceId}");
+        }
+        if (!string.IsNullOrWhiteSpace(ep.ContainerId))
+            return t($"物理容器：{ep.ContainerId}", $"Physical Container: {ep.ContainerId}");
+        return t("未确认关联", "Unconfirmed");
     }
 
     private static DefaultAudioSummary CreateUnsetSummary(string deviceType, Func<string, string, string> t, bool isEnglish) => new()
@@ -246,45 +389,111 @@ public static class AudioPageOrganizer
         DeviceType = deviceType,
         DriverOrSource = "-",
         DefaultBadge = t("未设置", "Not Set"),
-        EndpointId = "-"
+        EndpointId = "-",
+        IsCommunicationSet = false,
+        CommunicationDeviceName = t("未设置 / 未采集", "Not Set / Not Collected"),
+        CommunicationStatus = "NotCollected",
+        CommunicationEndpointId = "-",
+        CommunicationRoleNote = t("默认通信角色：未设置 / 未采集", "Default Communications: Not Set / Not Collected")
     };
 
-    public static AudioIconKind ClassifyEndpointIconKind(string? friendlyName, string? direction, string? endpointId = null)
+    public static AudioIconKind ClassifyEndpointIconKind(
+        string? friendlyName,
+        string? direction,
+        string? endpointId = null,
+        string? formFactor = null,
+        string? pnpInstanceId = null,
+        string? connectionBusType = null)
+        => ClassifyEndpointIcon(friendlyName, direction, endpointId, formFactor, pnpInstanceId, connectionBusType).Kind;
+
+    /// <summary>
+    /// Priority-ordered endpoint icon classifier:
+    /// 1. Authoritative CoreAudio PKEY_AudioEndpoint_FormFactor
+    /// 2. Authoritative Bus/PnP InstanceId (Bluetooth / Display / USB)
+    /// 3. Generic, brand-free FriendlyName hints
+    /// 4. Direction fallback (GenericPlayback / GenericRecording / UnknownAudio)
+    /// </summary>
+    public static AudioIconClassificationResult ClassifyEndpointIcon(
+        string? friendlyName,
+        string? direction,
+        string? endpointId = null,
+        string? formFactor = null,
+        string? pnpInstanceId = null,
+        string? connectionBusType = null)
     {
         var name = friendlyName ?? string.Empty;
         bool isPlay = string.Equals(direction, "Render", StringComparison.OrdinalIgnoreCase);
         bool isRec = string.Equals(direction, "Capture", StringComparison.OrdinalIgnoreCase);
+        bool isBtBus = string.Equals(connectionBusType, "Bluetooth", StringComparison.OrdinalIgnoreCase) ||
+                       (!string.IsNullOrWhiteSpace(pnpInstanceId) && pnpInstanceId.StartsWith("BTH", StringComparison.OrdinalIgnoreCase));
+        bool isUsbBus = string.Equals(connectionBusType, "USB", StringComparison.OrdinalIgnoreCase) ||
+                        (!string.IsNullOrWhiteSpace(pnpInstanceId) && pnpInstanceId.StartsWith("USB\\", StringComparison.OrdinalIgnoreCase));
+        bool isDisplayBus = string.Equals(connectionBusType, "HDMI/DisplayPort", StringComparison.OrdinalIgnoreCase) ||
+                            (!string.IsNullOrWhiteSpace(pnpInstanceId) && pnpInstanceId.StartsWith("DISPLAY\\", StringComparison.OrdinalIgnoreCase));
 
-        if (ContainsAny(name, "Bluetooth", "Hands-Free", "A2DP", "蓝牙", "BTH"))
-            return AudioIconKind.BluetoothAudio;
+        // 1. Authoritative FormFactor
+        if (!string.IsNullOrWhiteSpace(formFactor))
+        {
+            if (string.Equals(formFactor, "DigitalAudioDisplayDevice", StringComparison.OrdinalIgnoreCase))
+                return new(AudioIconKind.DisplayAudio, "FormFactor=DigitalAudioDisplayDevice", "Authoritative");
+            if (string.Equals(formFactor, "Headphones", StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(formFactor, "Headset", StringComparison.OrdinalIgnoreCase))
+                return new(isBtBus ? AudioIconKind.BluetoothAudio : AudioIconKind.Headphones,
+                    isBtBus ? $"FormFactor={formFactor}+Bus=Bluetooth" : $"FormFactor={formFactor}", "Authoritative");
+            if (string.Equals(formFactor, "Microphone", StringComparison.OrdinalIgnoreCase))
+                return new(isBtBus ? AudioIconKind.BluetoothAudio : AudioIconKind.Microphone,
+                    isBtBus ? "FormFactor=Microphone+Bus=Bluetooth" : "FormFactor=Microphone", "Authoritative");
+            if (string.Equals(formFactor, "LineLevel", StringComparison.OrdinalIgnoreCase))
+                return new(AudioIconKind.LineIn, "FormFactor=LineLevel", "Authoritative");
+            if (string.Equals(formFactor, "Speakers", StringComparison.OrdinalIgnoreCase))
+            {
+                if (isBtBus) return new(AudioIconKind.BluetoothAudio, "FormFactor=Speakers+Bus=Bluetooth", "Authoritative");
+                if (isUsbBus) return new(AudioIconKind.UsbAudio, "FormFactor=Speakers+Bus=USB", "Authoritative");
+                return new(AudioIconKind.Speakers, "FormFactor=Speakers", "Authoritative");
+            }
+        }
 
+        // 2. Authoritative Bus/Interface
+        if (isBtBus)
+            return new(AudioIconKind.BluetoothAudio, "Bus=Bluetooth", "BusOrInterface");
+        if (isDisplayBus)
+            return new(AudioIconKind.DisplayAudio, "Bus=HDMI/DisplayPort", "BusOrInterface");
+
+        // 3. Generic, brand-free FriendlyName hints (weak hint only)
+        if (ContainsAny(name, "Bluetooth", "Hands-Free", "A2DP", "蓝牙"))
+            return new(AudioIconKind.BluetoothAudio, "NameHint=Bluetooth", "NameHint");
         if (ContainsAny(name, "Headphone", "Headset", "Earphone", "Earbud", "AirPods", "耳机", "耳麦", "头戴"))
-            return AudioIconKind.Headphones;
+            return new(AudioIconKind.Headphones, "NameHint=Headphones", "NameHint");
+        if (ContainsAny(name, "HDMI", "DisplayPort", "(DP)", "DP Audio", " DP ", "Display Audio", "NVIDIA High Definition", "AMD High Definition", "显示器音频"))
+            return new(AudioIconKind.DisplayAudio, "NameHint=DisplayAudio", "NameHint");
+        if (ContainsAny(name, "Line In", "Line-In", "Stereo Mix", "立体声混音", "线路输入"))
+            return new(AudioIconKind.LineIn, "NameHint=LineIn", "NameHint");
+        if (ContainsAny(name, "Microphone", "麦克风", "话筒", "阵列") || ContainsWholeWord(name, "Mic"))
+            return new(AudioIconKind.Microphone, "NameHint=Microphone", "NameHint");
+        if (ContainsAny(name, "Speaker", "Soundbar", "扬声器", "音箱"))
+            return new(AudioIconKind.Speakers, "NameHint=Speakers", "NameHint");
 
-        if (ContainsAny(name, "HDMI", "DisplayPort", "(DP)", "DP Audio", " DP ", "NVIDIA High Definition", "AMD High Definition", "Display Audio", "显示器"))
-            return AudioIconKind.DisplayAudio;
+        if (isUsbBus || ContainsAny(name, "USB Audio", "USB "))
+            return new(AudioIconKind.UsbAudio, isUsbBus ? "Bus=USB" : "NameHint=USB", isUsbBus ? "BusOrInterface" : "NameHint");
 
-        if (isRec)
+        // 4. Direction fallback
+        if (isRec) return new(AudioIconKind.GenericRecording, "Direction=Capture", "DirectionFallback");
+        if (isPlay) return new(AudioIconKind.GenericPlayback, "Direction=Render", "DirectionFallback");
+        return new(AudioIconKind.UnknownAudio, "Direction=Unknown", "DirectionFallback");
+    }
+
+    private static bool ContainsWholeWord(string text, string word)
+    {
+        int idx = 0;
+        while ((idx = text.IndexOf(word, idx, StringComparison.OrdinalIgnoreCase)) >= 0)
         {
-            if (ContainsAny(name, "Line In", "Line-In", "Stereo Mix", "Aux", "线路输入", "立体声混音"))
-                return AudioIconKind.LineIn;
-            if (ContainsAny(name, "Microphone", "Mic", "麦克风", "话筒", "阵列"))
-                return AudioIconKind.Microphone;
-            if (ContainsAny(name, "USB"))
-                return AudioIconKind.UsbAudio;
-            return AudioIconKind.GenericRecording;
+            bool leftOk = idx == 0 || !char.IsLetterOrDigit(text[idx - 1]);
+            int rightIdx = idx + word.Length;
+            bool rightOk = rightIdx >= text.Length || !char.IsLetterOrDigit(text[rightIdx]);
+            if (leftOk && rightOk) return true;
+            idx += word.Length;
         }
-
-        if (isPlay)
-        {
-            if (ContainsAny(name, "Speaker", "Soundbar", "扬声器", "音箱", "Realtek(R) Audio", "HECATE"))
-                return AudioIconKind.Speakers;
-            if (ContainsAny(name, "USB"))
-                return AudioIconKind.UsbAudio;
-            return AudioIconKind.GenericPlayback;
-        }
-
-        return AudioIconKind.UnknownAudio;
+        return false;
     }
 
     private static bool ContainsAny(string text, params string[] tokens)

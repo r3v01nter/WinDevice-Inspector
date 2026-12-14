@@ -156,4 +156,99 @@ public sealed class AudioPageOrganizerTests
     {
         Assert.Equal(expected, AudioPageOrganizer.ClassifyEndpointIconKind(name, direction));
     }
+
+    [Fact]
+    public void ClassifyEndpointIcon_PrioritizesAuthoritativeProperties_AndAvoidsBrandOrSubstringTraps()
+    {
+        // Brand-only name without Speaker/FormFactor must NOT be hard-classified as Speakers
+        var brandOnly = AudioPageOrganizer.ClassifyEndpointIcon("HECATE G1500 BAR", "Render");
+        Assert.Equal(AudioIconKind.GenericPlayback, brandOnly.Kind);
+        Assert.Equal("DirectionFallback", brandOnly.Confidence);
+
+        // Short substring traps: "Micro" != Microphone, "HeaDPhones" != DisplayAudio
+        Assert.Equal(AudioIconKind.GenericRecording, AudioPageOrganizer.ClassifyEndpointIconKind("Micro-Adapter", "Capture"));
+        Assert.Equal(AudioIconKind.Headphones, AudioPageOrganizer.ClassifyEndpointIconKind("HeaDPhones", "Render"));
+
+        // Authoritative FormFactor overrides weak FriendlyName
+        var usbHeadset = AudioPageOrganizer.ClassifyEndpointIcon(
+            "USB Audio Device", "Render",
+            formFactor: "Headphones",
+            pnpInstanceId: @"USB\VID_1234&PID_5678\0001",
+            connectionBusType: "USB");
+        Assert.Equal(AudioIconKind.Headphones, usbHeadset.Kind);
+        Assert.Equal("Authoritative", usbHeadset.Confidence);
+
+        // Bluetooth bus + Speakers FormFactor -> BluetoothAudio
+        var btSpeaker = AudioPageOrganizer.ClassifyEndpointIcon(
+            "Portable Device", "Render",
+            formFactor: "Speakers",
+            pnpInstanceId: @"BTHENUM\{0000110B}\0001",
+            connectionBusType: "Bluetooth");
+        Assert.Equal(AudioIconKind.BluetoothAudio, btSpeaker.Kind);
+        Assert.Equal("Authoritative", btSpeaker.Confidence);
+    }
+
+    [Fact]
+    public void Organize_HandlesCommunicationRoles_UnconfirmedAssociations_AndDistinctCounts()
+    {
+        var dto = new AudioSnapshotDto
+        {
+            Endpoints = ImmutableArray.Create(
+                new AudioEndpointInfo
+                {
+                    EndpointId = "ep-console",
+                    FriendlyName = "Speakers (Onboard)",
+                    Direction = "Render",
+                    EndpointState = "Active",
+                    IsDefaultPlayback = true,
+                    ContainerId = "{11111111-1111-1111-1111-111111111111}"
+                },
+                new AudioEndpointInfo
+                {
+                    EndpointId = "ep-comm",
+                    FriendlyName = "Headset (USB)",
+                    Direction = "Render",
+                    EndpointState = "Active",
+                    IsDefaultCommunicationsPlayback = true,
+                    ContainerId = "{22222222-2222-2222-2222-222222222222}"
+                },
+                new AudioEndpointInfo
+                {
+                    EndpointId = "ep-mic",
+                    FriendlyName = "Headset (USB)",
+                    Direction = "Capture",
+                    EndpointState = "Active",
+                    IsDefaultRecording = true,
+                    IsDefaultCommunicationsRecording = true,
+                    ContainerId = "{22222222-2222-2222-2222-222222222222}"
+                },
+                new AudioEndpointInfo
+                {
+                    EndpointId = "ep-no-container",
+                    FriendlyName = "Line In",
+                    Direction = "Capture",
+                    EndpointState = "Disabled"
+                }),
+            ControllersAndDevices = ImmutableArray.Create(
+                new AudioDeviceInfo { Name = "Realtek High Definition Audio", PnpInstanceId = @"HDAUDIO\FUNC_01" })
+        };
+
+        var res = AudioPageOrganizer.Organize(dto, isEnglish: true);
+        Assert.True(res.DefaultPlayback.IsSet);
+        Assert.True(res.DefaultPlayback.IsCommunicationSet);
+        Assert.Equal("Speakers (Onboard)", res.DefaultPlayback.DeviceName);
+        Assert.Equal("Headset (USB)", res.DefaultPlayback.CommunicationDeviceName);
+
+        Assert.True(res.DefaultRecording.IsSet);
+        Assert.True(res.DefaultRecording.IsCommunicationSet);
+        Assert.Contains("Same as Console", res.DefaultRecording.CommunicationRoleNote);
+
+        // Statistics: 4 endpoints, 2 distinct ContainerIds, 1 controller
+        Assert.Equal(4, res.Statistics.TotalEndpoints);
+        Assert.Equal(2, res.Statistics.ConfirmedPhysicalDeviceCount);
+        Assert.Equal(1, res.Statistics.ControllerCount);
+
+        // Unconfirmed association when no ContainerId / PnpInstanceId match
+        Assert.Equal("Unconfirmed", res.DisabledEndpoints[0].PhysicalDeviceAssociation);
+    }
 }

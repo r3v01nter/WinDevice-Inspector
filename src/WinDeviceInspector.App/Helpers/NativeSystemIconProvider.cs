@@ -21,7 +21,7 @@ public static class NativeSystemIconProvider
     private const uint ShgsiIcon = 0x00000100;
     private const uint ShgsiSmallIcon = 0x00000001;
 
-    private static readonly ConcurrentDictionary<string, ImageSource?> Cache = new(StringComparer.OrdinalIgnoreCase);
+    private static readonly ConcurrentDictionary<string, Lazy<ImageSource>> Cache = new(StringComparer.OrdinalIgnoreCase);
 
     private static readonly Dictionary<string, string> CategoryFallbackClassGuids = new(StringComparer.OrdinalIgnoreCase)
     {
@@ -87,22 +87,43 @@ public static class NativeSystemIconProvider
 
     /// <summary>
     /// Maps organized audio endpoints and controllers to authentic Windows Device Manager / mmres.dll 16x16 icons
-    /// with a guaranteed non-null fallback chain.
+    /// with a guaranteed non-null-safe fallback chain.
     /// </summary>
-    public static ImageSource? GetAudioIcon(AudioIconKind kind) => kind switch
+    public static ImageSource? GetAudioIcon(AudioIconKind kind)
+        => GetAudioIconCore(kind, GetDllIcon, GetStockIcon, (guid, cat) => GetDeviceClassIcon(guid, cat));
+
+    internal static ImageSource? GetAudioIconCore(
+        AudioIconKind kind,
+        Func<string, int, ImageSource?> dllLoader,
+        Func<uint, bool, int, ImageSource?> stockLoader,
+        Func<string?, string?, ImageSource?> classLoader)
     {
-        AudioIconKind.Speakers => GetDllIcon("mmres.dll", 0) ?? AudioEndpointIcon ?? AudioIcon ?? TabDevicesIcon,
-        AudioIconKind.UsbAudio => GetDllIcon("mmres.dll", 1) ?? UsbIcon ?? AudioEndpointIcon ?? AudioIcon,
-        AudioIconKind.Headphones => GetDllIcon("mmres.dll", 2) ?? GetDllIcon("ddores.dll", 12) ?? AudioEndpointIcon ?? AudioIcon,
-        AudioIconKind.DisplayAudio => GetDllIcon("mmres.dll", 3) ?? GpuIcon ?? AudioEndpointIcon ?? AudioIcon,
-        AudioIconKind.Microphone => GetDllIcon("mmres.dll", 4) ?? GetDllIcon("ddores.dll", 14) ?? AudioEndpointIcon ?? AudioIcon,
-        AudioIconKind.LineIn => GetDllIcon("mmres.dll", 5) ?? AudioEndpointIcon ?? AudioIcon,
-        AudioIconKind.BluetoothAudio => BluetoothAudioIcon ?? AudioEndpointIcon ?? AudioIcon,
-        AudioIconKind.AudioController => AudioIcon ?? TabDevicesIcon,
-        AudioIconKind.GenericPlayback => AudioEndpointIcon ?? GetDllIcon("mmres.dll", 0) ?? AudioIcon,
-        AudioIconKind.GenericRecording => GetDllIcon("mmres.dll", 4) ?? AudioEndpointIcon ?? AudioIcon,
-        _ => AudioEndpointIcon ?? AudioIcon ?? TabDevicesIcon
-    };
+        try
+        {
+            ImageSource? AudioEndpointFallback() => classLoader("c166523c-fe0c-4a94-a586-f1a80cfbbf3e", "AudioEndpoint");
+            ImageSource? AudioClassFallback() => classLoader("4d36e96c-e325-11ce-bfc1-08002be10318", "Audio");
+            ImageSource? GenericDeviceFallback() => stockLoader(12, true, 16) ?? classLoader(GenericSystemClassGuid, "System");
+
+            return kind switch
+            {
+                AudioIconKind.Speakers => dllLoader("mmres.dll", 0) ?? AudioEndpointFallback() ?? AudioClassFallback() ?? GenericDeviceFallback(),
+                AudioIconKind.UsbAudio => dllLoader("mmres.dll", 1) ?? classLoader("36fc9e60-c465-11cf-8056-444553540000", "USB") ?? AudioEndpointFallback() ?? AudioClassFallback() ?? GenericDeviceFallback(),
+                AudioIconKind.Headphones => dllLoader("mmres.dll", 2) ?? dllLoader("ddores.dll", 12) ?? AudioEndpointFallback() ?? AudioClassFallback() ?? GenericDeviceFallback(),
+                AudioIconKind.DisplayAudio => dllLoader("mmres.dll", 3) ?? classLoader("4d36e968-e325-11ce-bfc1-08002be10318", "Display") ?? AudioEndpointFallback() ?? AudioClassFallback() ?? GenericDeviceFallback(),
+                AudioIconKind.Microphone => dllLoader("mmres.dll", 4) ?? dllLoader("ddores.dll", 14) ?? AudioEndpointFallback() ?? AudioClassFallback() ?? GenericDeviceFallback(),
+                AudioIconKind.LineIn => dllLoader("mmres.dll", 5) ?? AudioEndpointFallback() ?? AudioClassFallback() ?? GenericDeviceFallback(),
+                AudioIconKind.BluetoothAudio => classLoader("e0cbf06c-cd8b-4647-bb8a-263b43f0f974", "Bluetooth") ?? AudioEndpointFallback() ?? AudioClassFallback() ?? GenericDeviceFallback(),
+                AudioIconKind.AudioController => AudioClassFallback() ?? GenericDeviceFallback(),
+                AudioIconKind.GenericPlayback => AudioEndpointFallback() ?? dllLoader("mmres.dll", 0) ?? AudioClassFallback() ?? GenericDeviceFallback(),
+                AudioIconKind.GenericRecording => dllLoader("mmres.dll", 4) ?? AudioEndpointFallback() ?? AudioClassFallback() ?? GenericDeviceFallback(),
+                _ => AudioEndpointFallback() ?? AudioClassFallback() ?? GenericDeviceFallback()
+            };
+        }
+        catch
+        {
+            return null;
+        }
+    }
     public static ImageSource? UsbIcon => GetDeviceClassIcon("36fc9e60-c465-11cf-8056-444553540000", "USB");
     public static ImageSource? BatteryIcon => GetDeviceClassIcon("72631e54-78a4-11d0-bcf7-00aa00b7b32a", "Battery");
     public static ImageSource? SecurityIcon => GetDeviceClassIcon("d94ee5d8-d189-4994-83d2-f68d7d41b0e6", "Security");
@@ -140,10 +161,11 @@ public static class NativeSystemIconProvider
 
     /// <summary>
     /// Loads a 16x16 or 32x32 Windows stock icon via shell32.dll:SHGetStockIconInfo.
+    /// Never caches null values in ConcurrentDictionary.
     /// </summary>
     public static ImageSource? GetStockIcon(uint stockIconId, bool small = true, int targetPixels = 16)
     {
-        return Cache.GetOrAdd($"STOCK:{stockIconId}:{targetPixels}", _ =>
+        return GetOrLoadNonNull($"STOCK:{stockIconId}:{targetPixels}", () =>
         {
             IntPtr hIcon = IntPtr.Zero;
             try
@@ -167,21 +189,27 @@ public static class NativeSystemIconProvider
             finally
             {
                 if (hIcon != IntPtr.Zero)
+                {
                     DestroyIcon(hIcon);
+                    hIcon = IntPtr.Zero;
+                }
             }
         });
     }
 
     /// <summary>
-    /// Extracts a 16x16 icon by index from a System32 DLL (shell32.dll, imageres.dll, ddores.dll).
+    /// Extracts a 16x16 icon by index from a System32 DLL (shell32.dll, imageres.dll, ddores.dll, mmres.dll).
+    /// Never caches null values in ConcurrentDictionary.
     /// </summary>
     public static ImageSource? GetDllIcon(string dllFileName, int iconIndex)
     {
-        return Cache.GetOrAdd($"DLL:{dllFileName}:{iconIndex}", _ =>
+        return GetOrLoadNonNull($"DLL:{dllFileName}:{iconIndex}", () =>
         {
             var smallHandles = new IntPtr[1];
             try
             {
+                if (string.IsNullOrWhiteSpace(dllFileName))
+                    return null;
                 var fullPath = Path.Combine(Environment.SystemDirectory, dllFileName);
                 if (!File.Exists(fullPath))
                     return null;
@@ -199,14 +227,17 @@ public static class NativeSystemIconProvider
             finally
             {
                 if (smallHandles[0] != IntPtr.Zero)
+                {
                     DestroyIcon(smallHandles[0]);
+                    smallHandles[0] = IntPtr.Zero;
+                }
             }
         });
     }
 
     private static ImageSource? GetOrAddClassIcon(Guid classGuid)
     {
-        return Cache.GetOrAdd($"CLASS:{classGuid:N}", _ =>
+        return GetOrLoadNonNull($"CLASS:{classGuid:N}", () =>
         {
             IntPtr hIcon = IntPtr.Zero;
             try
@@ -224,9 +255,41 @@ public static class NativeSystemIconProvider
             finally
             {
                 if (hIcon != IntPtr.Zero)
+                {
                     DestroyIcon(hIcon);
+                    hIcon = IntPtr.Zero;
+                }
             }
         });
+    }
+
+    internal static ImageSource? GetOrLoadNonNull(string cacheKey, Func<ImageSource?> loader, ConcurrentDictionary<string, Lazy<ImageSource>>? targetCache = null)
+    {
+        var dict = targetCache ?? Cache;
+        if (dict.TryGetValue(cacheKey, out var existing))
+        {
+            try { return existing.Value; }
+            catch { dict.TryRemove(cacheKey, out _); return null; }
+        }
+
+        ImageSource? loaded;
+        try
+        {
+            loaded = loader();
+        }
+        catch
+        {
+            return null;
+        }
+
+        if (loaded is null)
+            return null;
+
+        if (!loaded.IsFrozen && loaded.CanFreeze)
+            loaded.Freeze();
+
+        var lazy = dict.GetOrAdd(cacheKey, _ => new Lazy<ImageSource>(() => loaded, LazyThreadSafetyMode.ExecutionAndPublication));
+        return lazy.Value;
     }
 
     private static BitmapSource? CreateFrozenBitmapSource(IntPtr hIcon, int targetPixels)

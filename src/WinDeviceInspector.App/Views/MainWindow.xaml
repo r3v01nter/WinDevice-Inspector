@@ -2130,7 +2130,7 @@
                         <Grid.Resources>
                             <DataTemplate x:Key="AudioCardItemTemplate">
                                 <Button Click="OnSelectAudioDeviceCardClick" Tag="{Binding}" Margin="0,0,8,8" Padding="10,8"
-                                        HorizontalContentAlignment="Stretch" VerticalContentAlignment="Top" Cursor="Hand" Height="82">
+                                        HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch" Cursor="Hand" MinHeight="92">
                                     <Button.Style>
                                         <Style TargetType="Button" BasedOn="{StaticResource ClassicActionButtonStyle}">
                                             <Setter Property="Background" Value="{DynamicResource CardSurfaceBrush}"/>
@@ -2149,27 +2149,41 @@
                                             <RowDefinition Height="*"/>
                                             <RowDefinition Height="Auto"/>
                                         </Grid.RowDefinitions>
-                                        <DockPanel Grid.Row="0" Margin="0,0,0,4">
-                                            <Border DockPanel.Dock="Left" Background="{DynamicResource ChipSurfaceBrush}" Padding="5,1" Margin="0,0,4,0">
-                                                <TextBlock Text="{Binding DefaultBadge}" FontSize="10.5" FontWeight="SemiBold" Foreground="{DynamicResource AccentBrush}"/>
+                                        <!-- Row 0: Fixed-alignment top meta row (Kind + optional Default badge on left, Status pinned on right) -->
+                                        <Grid Grid.Row="0" Margin="0,0,0,6">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*"/>
+                                                <ColumnDefinition Width="Auto"/>
+                                            </Grid.ColumnDefinitions>
+                                            <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,6,0">
+                                                <TextBlock Text="{Binding KindBadge}" FontSize="10.5" Foreground="{DynamicResource SecondaryTextBrush}" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                                                <Border Background="{DynamicResource ChipSurfaceBrush}" Padding="5,1"
+                                                        Visibility="{Binding HasDefaultBadge, Converter={StaticResource BoolToVis}}">
+                                                    <TextBlock Text="{Binding DefaultBadge}" FontSize="10" FontWeight="SemiBold" Foreground="{DynamicResource AccentBrush}"/>
+                                                </Border>
+                                            </StackPanel>
+                                            <Border Grid.Column="1" Background="{DynamicResource CardSubtleBrush}" BorderBrush="{DynamicResource HairlineBorderBrush}" BorderThickness="1" Padding="5,1" VerticalAlignment="Center">
+                                                <TextBlock Text="{Binding Status}" FontSize="10" Foreground="{DynamicResource SecondaryTextBrush}"/>
                                             </Border>
-                                            <Border DockPanel.Dock="Right" Background="{DynamicResource CardSubtleBrush}" BorderBrush="{DynamicResource HairlineBorderBrush}" BorderThickness="1" Padding="5,1">
-                                                <TextBlock Text="{Binding Status}" FontSize="10.5" Foreground="{DynamicResource SecondaryTextBrush}"/>
-                                            </Border>
-                                            <TextBlock Text="{Binding KindBadge}" FontSize="10.5" Foreground="{DynamicResource SecondaryTextBrush}" VerticalAlignment="Center"/>
-                                        </DockPanel>
-                                        <DockPanel Grid.Row="1" VerticalAlignment="Center">
-                                            <Image DockPanel.Dock="Left"
+                                        </Grid>
+                                        <!-- Row 1: Body device icon + wrappable device name -->
+                                        <Grid Grid.Row="1" Margin="0,0,0,6" VerticalAlignment="Center">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="Auto"/>
+                                                <ColumnDefinition Width="*"/>
+                                            </Grid.ColumnDefinitions>
+                                            <Image Grid.Column="0"
                                                    Source="{Binding DeviceIcon}"
                                                    Width="18" Height="18"
-                                                   Margin="0,0,7,0"
+                                                   Margin="0,1,8,0"
                                                    RenderOptions.BitmapScalingMode="HighQuality"
                                                    ToolTip="{Binding IconTooltip}"
-                                                   VerticalAlignment="Center"/>
-                                            <TextBlock Text="{Binding Name}" FontWeight="SemiBold" FontSize="12.5"
-                                                       TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" ToolTip="{Binding Name}" VerticalAlignment="Center"/>
-                                        </DockPanel>
-                                        <TextBlock Grid.Row="2" Text="{Binding FormatText}" FontSize="11" Foreground="{DynamicResource SecondaryTextBrush}"
+                                                   VerticalAlignment="Top"/>
+                                            <TextBlock Grid.Column="1" Text="{Binding Name}" FontWeight="SemiBold" FontSize="12.5"
+                                                       TextTrimming="CharacterEllipsis" TextWrapping="Wrap" MaxHeight="36" ToolTip="{Binding Name}" VerticalAlignment="Center"/>
+                                        </Grid>
+                                        <!-- Row 2: Bottom parameters & bus -->
+                                        <TextBlock Grid.Row="2" Text="{Binding FormatAndBusSummary}" FontSize="11" Foreground="{DynamicResource SecondaryTextBrush}"
                                                    TextTrimming="CharacterEllipsis" ToolTip="{Binding ManufacturerOrDriver}"/>
                                     </Grid>
                                 </Button>
@@ -2188,54 +2202,109 @@
                         </Border>
                         <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Padding="12,10">
                             <StackPanel>
-                                <!-- 1. Default Playback & Default Recording Overview -->
-                                <Grid Margin="0,0,0,12">
+                                <!-- 1. Default Playback & Default Recording Overview (Console + Communications Roles) -->
+                                <Grid Margin="0,0,0,10">
                                     <Grid.ColumnDefinitions>
                                         <ColumnDefinition Width="*"/>
                                         <ColumnDefinition Width="10"/>
                                         <ColumnDefinition Width="*"/>
                                     </Grid.ColumnDefinitions>
                                     <Border Grid.Column="0" Background="{DynamicResource CardSurfaceBrush}" BorderBrush="{DynamicResource AccentBrush}" BorderThickness="1" Padding="12,8" DataContext="{Binding DefaultPlaybackSummary}">
-                                        <DockPanel>
-                                            <Image DockPanel.Dock="Left"
+                                        <Grid>
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="Auto"/>
+                                                <ColumnDefinition Width="*"/>
+                                            </Grid.ColumnDefinitions>
+                                            <Image Grid.Column="0"
                                                    Source="{Binding Data.DefaultPlaybackIcon, Source={StaticResource VmProxy}}"
                                                    Width="24" Height="24"
-                                                   Margin="0,0,10,0"
+                                                   Margin="0,2,10,0"
                                                    RenderOptions.BitmapScalingMode="HighQuality"
-                                                   VerticalAlignment="Center"/>
-                                            <StackPanel>
-                                                <DockPanel Margin="0,0,0,4">
-                                                    <TextBlock Text="{Binding Data.Ui.AudioDefPlayTitle, Source={StaticResource VmProxy}}" FontWeight="SemiBold" Foreground="{DynamicResource SecondaryTextBrush}"/>
-                                                    <Border DockPanel.Dock="Right" Background="{DynamicResource ChipSurfaceBrush}" Padding="6,1">
+                                                   VerticalAlignment="Top"/>
+                                            <StackPanel Grid.Column="1">
+                                                <Grid Margin="0,0,0,4">
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="*"/>
+                                                        <ColumnDefinition Width="Auto"/>
+                                                    </Grid.ColumnDefinitions>
+                                                    <TextBlock Grid.Column="0" Text="{Binding Data.Ui.AudioDefPlayTitle, Source={StaticResource VmProxy}}" FontWeight="SemiBold" Foreground="{DynamicResource SecondaryTextBrush}" VerticalAlignment="Center"/>
+                                                    <Border Grid.Column="1" Background="{DynamicResource ChipSurfaceBrush}" Padding="6,1" VerticalAlignment="Center">
                                                         <TextBlock Text="{Binding Status}" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource AccentBrush}"/>
                                                     </Border>
-                                                </DockPanel>
-                                                <TextBlock Text="{Binding DeviceName}" FontSize="13.5" FontWeight="Bold" TextTrimming="CharacterEllipsis" ToolTip="{Binding DeviceName}"/>
-                                                <TextBlock Text="{Binding DriverOrSource}" FontSize="11.5" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,3,0,0" TextTrimming="CharacterEllipsis"/>
+                                                </Grid>
+                                                <TextBlock Text="{Binding DeviceName}" FontSize="13.5" FontWeight="Bold" TextWrapping="Wrap" TextTrimming="CharacterEllipsis" ToolTip="{Binding DeviceName}"/>
+                                                <TextBlock Text="{Binding DriverOrSource}" FontSize="11.5" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,2,0,0" TextTrimming="CharacterEllipsis"/>
+                                                <TextBlock Text="{Binding CommunicationRoleNote}" FontSize="11" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,2,0,0" TextTrimming="CharacterEllipsis" ToolTip="{Binding CommunicationRoleNote}"/>
                                             </StackPanel>
-                                        </DockPanel>
+                                        </Grid>
                                     </Border>
                                     <Border Grid.Column="2" Background="{DynamicResource CardSurfaceBrush}" BorderBrush="{DynamicResource AccentBrush}" BorderThickness="1" Padding="12,8" DataContext="{Binding DefaultRecordingSummary}">
-                                        <DockPanel>
-                                            <Image DockPanel.Dock="Left"
+                                        <Grid>
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="Auto"/>
+                                                <ColumnDefinition Width="*"/>
+                                            </Grid.ColumnDefinitions>
+                                            <Image Grid.Column="0"
                                                    Source="{Binding Data.DefaultRecordingIcon, Source={StaticResource VmProxy}}"
                                                    Width="24" Height="24"
-                                                   Margin="0,0,10,0"
+                                                   Margin="0,2,10,0"
                                                    RenderOptions.BitmapScalingMode="HighQuality"
-                                                   VerticalAlignment="Center"/>
-                                            <StackPanel>
-                                                <DockPanel Margin="0,0,0,4">
-                                                    <TextBlock Text="{Binding Data.Ui.AudioDefRecTitle, Source={StaticResource VmProxy}}" FontWeight="SemiBold" Foreground="{DynamicResource SecondaryTextBrush}"/>
-                                                    <Border DockPanel.Dock="Right" Background="{DynamicResource ChipSurfaceBrush}" Padding="6,1">
+                                                   VerticalAlignment="Top"/>
+                                            <StackPanel Grid.Column="1">
+                                                <Grid Margin="0,0,0,4">
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="*"/>
+                                                        <ColumnDefinition Width="Auto"/>
+                                                    </Grid.ColumnDefinitions>
+                                                    <TextBlock Grid.Column="0" Text="{Binding Data.Ui.AudioDefRecTitle, Source={StaticResource VmProxy}}" FontWeight="SemiBold" Foreground="{DynamicResource SecondaryTextBrush}" VerticalAlignment="Center"/>
+                                                    <Border Grid.Column="1" Background="{DynamicResource ChipSurfaceBrush}" Padding="6,1" VerticalAlignment="Center">
                                                         <TextBlock Text="{Binding Status}" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource AccentBrush}"/>
                                                     </Border>
-                                                </DockPanel>
-                                                <TextBlock Text="{Binding DeviceName}" FontSize="13.5" FontWeight="Bold" TextTrimming="CharacterEllipsis" ToolTip="{Binding DeviceName}"/>
-                                                <TextBlock Text="{Binding DriverOrSource}" FontSize="11.5" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,3,0,0" TextTrimming="CharacterEllipsis"/>
+                                                </Grid>
+                                                <TextBlock Text="{Binding DeviceName}" FontSize="13.5" FontWeight="Bold" TextWrapping="Wrap" TextTrimming="CharacterEllipsis" ToolTip="{Binding DeviceName}"/>
+                                                <TextBlock Text="{Binding DriverOrSource}" FontSize="11.5" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,2,0,0" TextTrimming="CharacterEllipsis"/>
+                                                <TextBlock Text="{Binding CommunicationRoleNote}" FontSize="11" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,2,0,0" TextTrimming="CharacterEllipsis" ToolTip="{Binding CommunicationRoleNote}"/>
                                             </StackPanel>
-                                        </DockPanel>
+                                        </Grid>
                                     </Border>
                                 </Grid>
+
+                                <!-- 1.5 Read-Only Audio Search, Filter & Statistics Bar -->
+                                <Border Background="{DynamicResource CardSubtleBrush}" BorderBrush="{DynamicResource HairlineBorderBrush}" BorderThickness="1" Padding="8,6" Margin="0,0,0,10">
+                                    <StackPanel>
+                                        <WrapPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                            <TextBox Width="210" Margin="0,0,8,4" Padding="6,3"
+                                                     Text="{Binding AudioSearchQuery, UpdateSourceTrigger=PropertyChanged}"
+                                                     ToolTip="按设备名称、EndpointId、驱动或总线类型筛选（仅基于当前快照）"/>
+                                            <ComboBox Width="110" Margin="0,0,8,4" SelectedValuePath="Tag" SelectedValue="{Binding AudioDirectionFilter, Mode=TwoWay}">
+                                                <ComboBoxItem Content="全部方向" Tag="All"/>
+                                                <ComboBoxItem Content="播放 (Render)" Tag="Render"/>
+                                                <ComboBoxItem Content="录音 (Capture)" Tag="Capture"/>
+                                                <ComboBoxItem Content="控制器" Tag="Controller"/>
+                                            </ComboBox>
+                                            <ComboBox Width="115" Margin="0,0,8,4" SelectedValuePath="Tag" SelectedValue="{Binding AudioStateFilter, Mode=TwoWay}">
+                                                <ComboBoxItem Content="全部状态" Tag="All"/>
+                                                <ComboBoxItem Content="Active" Tag="Active"/>
+                                                <ComboBoxItem Content="Disabled" Tag="Disabled"/>
+                                                <ComboBoxItem Content="Disconnected" Tag="Disconnected"/>
+                                                <ComboBoxItem Content="Unknown" Tag="Unknown"/>
+                                            </ComboBox>
+                                            <ComboBox Width="125" Margin="0,0,8,4" SelectedValuePath="Tag" SelectedValue="{Binding AudioCategoryFilter, Mode=TwoWay}">
+                                                <ComboBoxItem Content="全部类别" Tag="All"/>
+                                                <ComboBoxItem Content="Speakers" Tag="Speakers"/>
+                                                <ComboBoxItem Content="Headphones" Tag="Headphones"/>
+                                                <ComboBoxItem Content="DisplayAudio" Tag="DisplayAudio"/>
+                                                <ComboBoxItem Content="UsbAudio" Tag="UsbAudio"/>
+                                                <ComboBoxItem Content="BluetoothAudio" Tag="BluetoothAudio"/>
+                                                <ComboBoxItem Content="Microphone" Tag="Microphone"/>
+                                                <ComboBoxItem Content="LineIn" Tag="LineIn"/>
+                                            </ComboBox>
+                                            <Button Content="清除筛选" Style="{StaticResource ClassicActionButtonStyle}" Padding="10,3" Margin="0,0,8,4" Click="OnClearAudioFiltersClick"/>
+                                            <TextBlock Text="{Binding AudioFilterStatusText}" FontSize="11.5" Foreground="{DynamicResource SecondaryTextBrush}" VerticalAlignment="Center" Margin="0,0,0,4"/>
+                                        </WrapPanel>
+                                        <TextBlock Text="{Binding AudioStatisticsText}" FontSize="11" Foreground="{DynamicResource SecondaryTextBrush}" TextWrapping="Wrap" Margin="0,2,0,0"/>
+                                    </StackPanel>
+                                </Border>
 
                                 <!-- 2. Active Playback Endpoints -->
                                 <DockPanel Margin="0,0,0,6">
@@ -2324,40 +2393,58 @@
                             </StackPanel>
                         </ScrollViewer>
 
-                        <!-- Selected Audio Device Spec Panel -->
+                        <!-- Selected Audio Device Spec Panel & Read-Only Copy Actions -->
                         <Border Grid.Row="2"
                                 Visibility="{Binding HasSelectedAudioDeviceCard, Converter={StaticResource BoolToVis}}"
                                 Background="{DynamicResource CardSurfaceBrush}"
                                 BorderBrush="{DynamicResource HairlineBorderBrush}"
                                 BorderThickness="0,1,0,0"
                                 Padding="12,8">
-                            <Grid DataContext="{Binding SelectedAudioDeviceCard}">
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="115"/>
-                                    <ColumnDefinition Width="*"/>
-                                    <ColumnDefinition Width="20"/>
-                                    <ColumnDefinition Width="115"/>
-                                    <ColumnDefinition Width="*"/>
-                                </Grid.ColumnDefinitions>
-                                <Grid.RowDefinitions>
-                                    <RowDefinition Height="Auto"/>
-                                    <RowDefinition Height="Auto"/>
-                                    <RowDefinition Height="Auto"/>
-                                </Grid.RowDefinitions>
-                                <TextBlock Grid.Row="0" Grid.Column="0" Text="{Binding Data.Ui.AudioSelDeviceLabel, Source={StaticResource VmProxy}}" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,2"/>
-                                <TextBox Grid.Row="0" Grid.Column="1" Style="{StaticResource SelectableValueTextStyle}" Text="{Binding Name, Mode=OneWay}" FontWeight="SemiBold" Margin="0,2"/>
-                                <TextBlock Grid.Row="1" Grid.Column="0" Text="{Binding Data.Ui.AudioSelTypeStatusLabel, Source={StaticResource VmProxy}}" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,2"/>
-                                <TextBox Grid.Row="1" Grid.Column="1" Style="{StaticResource SelectableValueTextStyle}" Text="{Binding Subtitle, Mode=OneWay}" Margin="0,2"/>
-                                <TextBlock Grid.Row="2" Grid.Column="0" Text="{Binding Data.Ui.AudioSelEndpointIdLabel, Source={StaticResource VmProxy}}" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,2"/>
-                                <TextBox Grid.Row="2" Grid.Column="1" Style="{StaticResource SelectableValueTextStyle}" Text="{Binding DeviceId, Mode=OneWay}" Margin="0,2"/>
+                            <StackPanel DataContext="{Binding SelectedAudioDeviceCard}">
+                                <WrapPanel Orientation="Horizontal" Margin="0,0,0,6">
+                                    <Button Content="复制名称" Style="{StaticResource ClassicActionButtonStyle}" Padding="8,2" Margin="0,0,6,0" Click="OnCopyAudioNameClick"/>
+                                    <Button Content="复制 EndpointId / 实例 ID" Style="{StaticResource ClassicActionButtonStyle}" Padding="8,2" Margin="0,0,6,0" Click="OnCopyAudioIdClick"/>
+                                    <Button Content="复制音频参数" Style="{StaticResource ClassicActionButtonStyle}" Padding="8,2" Margin="0,0,6,0" Click="OnCopyAudioFormatClick"/>
+                                    <Button Content="复制完整设备诊断" Style="{StaticResource ClassicActionButtonStyle}" Padding="8,2" Margin="0,0,6,0" Click="OnCopyAudioFullDiagnosticClick"/>
+                                </WrapPanel>
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="115"/>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="20"/>
+                                        <ColumnDefinition Width="115"/>
+                                        <ColumnDefinition Width="*"/>
+                                    </Grid.ColumnDefinitions>
+                                    <Grid.RowDefinitions>
+                                        <RowDefinition Height="Auto"/>
+                                        <RowDefinition Height="Auto"/>
+                                        <RowDefinition Height="Auto"/>
+                                        <RowDefinition Height="Auto"/>
+                                        <RowDefinition Height="Auto"/>
+                                    </Grid.RowDefinitions>
+                                    <TextBlock Grid.Row="0" Grid.Column="0" Text="{Binding Data.Ui.AudioSelDeviceLabel, Source={StaticResource VmProxy}}" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,2"/>
+                                    <TextBox Grid.Row="0" Grid.Column="1" Style="{StaticResource SelectableValueTextStyle}" Text="{Binding Name, Mode=OneWay}" FontWeight="SemiBold" Margin="0,2"/>
+                                    <TextBlock Grid.Row="1" Grid.Column="0" Text="{Binding Data.Ui.AudioSelTypeStatusLabel, Source={StaticResource VmProxy}}" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,2"/>
+                                    <TextBox Grid.Row="1" Grid.Column="1" Style="{StaticResource SelectableValueTextStyle}" Text="{Binding Subtitle, Mode=OneWay}" Margin="0,2"/>
+                                    <TextBlock Grid.Row="2" Grid.Column="0" Text="{Binding Data.Ui.AudioSelEndpointIdLabel, Source={StaticResource VmProxy}}" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,2"/>
+                                    <TextBox Grid.Row="2" Grid.Column="1" Style="{StaticResource SelectableValueTextStyle}" Text="{Binding DeviceId, Mode=OneWay}" Margin="0,2"/>
+                                    <TextBlock Grid.Row="3" Grid.Column="0" Text="总线 / 形态" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,2"/>
+                                    <TextBox Grid.Row="3" Grid.Column="1" Style="{StaticResource SelectableValueTextStyle}" Text="{Binding ConnectionBusType, Mode=OneWay}" Margin="0,2"/>
+                                    <TextBlock Grid.Row="4" Grid.Column="0" Text="物理关联" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,2"/>
+                                    <TextBox Grid.Row="4" Grid.Column="1" Style="{StaticResource SelectableValueTextStyle}" Text="{Binding PhysicalAssociation, Mode=OneWay}" Margin="0,2"/>
 
-                                <TextBlock Grid.Row="0" Grid.Column="3" Text="{Binding Data.Ui.AudioSelDefaultLabel, Source={StaticResource VmProxy}}" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,2"/>
-                                <TextBox Grid.Row="0" Grid.Column="4" Style="{StaticResource SelectableValueTextStyle}" Text="{Binding DefaultBadge, Mode=OneWay}" FontWeight="SemiBold" Margin="0,2"/>
-                                <TextBlock Grid.Row="1" Grid.Column="3" Text="{Binding Data.Ui.AudioSelFormatLabel, Source={StaticResource VmProxy}}" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,2"/>
-                                <TextBox Grid.Row="1" Grid.Column="4" Style="{StaticResource SelectableValueTextStyle}" Text="{Binding FormatText, Mode=OneWay}" Margin="0,2"/>
-                                <TextBlock Grid.Row="2" Grid.Column="3" Text="{Binding Data.Ui.AudioSelSourceLabel, Source={StaticResource VmProxy}}" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,2"/>
-                                <TextBox Grid.Row="2" Grid.Column="4" Style="{StaticResource SelectableValueTextStyle}" Text="{Binding ManufacturerOrDriver, Mode=OneWay}" Margin="0,2"/>
-                            </Grid>
+                                    <TextBlock Grid.Row="0" Grid.Column="3" Text="{Binding Data.Ui.AudioSelDefaultLabel, Source={StaticResource VmProxy}}" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,2"/>
+                                    <TextBox Grid.Row="0" Grid.Column="4" Style="{StaticResource SelectableValueTextStyle}" Text="{Binding DefaultBadge, Mode=OneWay}" FontWeight="SemiBold" Margin="0,2"/>
+                                    <TextBlock Grid.Row="1" Grid.Column="3" Text="{Binding Data.Ui.AudioSelFormatLabel, Source={StaticResource VmProxy}}" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,2"/>
+                                    <TextBox Grid.Row="1" Grid.Column="4" Style="{StaticResource SelectableValueTextStyle}" Text="{Binding FormatText, Mode=OneWay}" Margin="0,2"/>
+                                    <TextBlock Grid.Row="2" Grid.Column="3" Text="{Binding Data.Ui.AudioSelSourceLabel, Source={StaticResource VmProxy}}" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,2"/>
+                                    <TextBox Grid.Row="2" Grid.Column="4" Style="{StaticResource SelectableValueTextStyle}" Text="{Binding ManufacturerOrDriver, Mode=OneWay}" Margin="0,2"/>
+                                    <TextBlock Grid.Row="3" Grid.Column="3" Text="FormFactor" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,2"/>
+                                    <TextBox Grid.Row="3" Grid.Column="4" Style="{StaticResource SelectableValueTextStyle}" Text="{Binding FormFactor, Mode=OneWay}" Margin="0,2"/>
+                                    <TextBlock Grid.Row="4" Grid.Column="3" Text="图标分类依据" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,2"/>
+                                    <TextBox Grid.Row="4" Grid.Column="4" Style="{StaticResource SelectableValueTextStyle}" Text="{Binding IconClassificationReason, Mode=OneWay}" Margin="0,2"/>
+                                </Grid>
+                            </StackPanel>
                         </Border>
                     </Grid>
                 </Grid>

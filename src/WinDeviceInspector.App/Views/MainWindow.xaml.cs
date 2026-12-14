@@ -340,6 +340,23 @@ public partial class MainWindow : Window, IScanConfirmationGate
         _vm.AudioGridColumns = AudioPageOrganizer.ComputeResponsiveColumns(e.NewSize.Width);
     }
 
+    private void OnClearAudioFiltersClick(object sender, RoutedEventArgs e)
+    {
+        _vm.ClearAudioFilters();
+    }
+
+    private void OnCopyAudioNameClick(object sender, RoutedEventArgs e)
+        => _vm.CopyAudioDetailValue("Device Name", _vm.SelectedAudioDeviceCard?.Name);
+
+    private void OnCopyAudioIdClick(object sender, RoutedEventArgs e)
+        => _vm.CopyAudioDetailValue("Endpoint / Device ID", _vm.SelectedAudioDeviceCard?.DeviceId);
+
+    private void OnCopyAudioFormatClick(object sender, RoutedEventArgs e)
+        => _vm.CopyAudioDetailValue("Audio Format", _vm.SelectedAudioDeviceCard?.FormatText);
+
+    private void OnCopyAudioFullDiagnosticClick(object sender, RoutedEventArgs e)
+        => _vm.CopyAudioDetailValue("Audio Diagnostic Summary", _vm.SelectedAudioDeviceCard?.DiagnosticCopyText);
+
     private void OnOverviewRowDoubleClick(object sender, MouseButtonEventArgs e)
     {
         if (IsRowDoubleClick(sender, e) && _vm.SelectedOverviewRow is { } row && row.TargetNavIndex != 0)

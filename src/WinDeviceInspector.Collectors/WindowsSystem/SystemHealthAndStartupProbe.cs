@@ -264,7 +264,7 @@ public static class SystemHealthAndStartupProbe
         @"(?i)(\b(?:password|passwd|pwd|token|secret|apikey|api_key|access_token)\s*[=:]\s*|\bBearer\s+)([^\s""']+|""[^""]*""|'[^']*')",
         System.Text.RegularExpressions.RegexOptions.Compiled);
 
-    private static string? ScrubActionSecrets(string? action) =>
+    public static string? ScrubActionSecrets(string? action) =>
         string.IsNullOrWhiteSpace(action) ? action : SecretArgRe.Replace(action, "$1<REDACTED_SECRET>");
 
     public sealed record ScheduledTasksQueryOutcome(

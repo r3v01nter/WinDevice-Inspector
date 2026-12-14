@@ -167,10 +167,17 @@ public sealed record AudioEndpointInfo
     public string EndpointState { get; init; } = "Unknown"; // Active | Disabled | NotPresent | Unplugged
     public bool IsDefaultPlayback { get; init; }
     public bool IsDefaultRecording { get; init; }
+    public bool IsDefaultCommunicationsPlayback { get; init; }
+    public bool IsDefaultCommunicationsRecording { get; init; }
     public int? SampleRateHz { get; init; }
     public int? BitsPerSample { get; init; }
     public int? Channels { get; init; }
     public string? FormatNote { get; init; }
+    public string? FormFactor { get; init; }
+    public string? PnpInstanceId { get; init; }
+    public string? ContainerId { get; init; }
+    public string? AdapterOrControllerName { get; init; }
+    public string? ConnectionBusType { get; init; }
 }
 
 public sealed record AudioSnapshotDto

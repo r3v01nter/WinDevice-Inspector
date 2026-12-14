@@ -27,9 +27,6 @@ public sealed class Task0006SecurityEnumerationTests
     private static string Sha256Hex(byte[] data) =>
         Convert.ToHexString(SHA256.HashData(data)).ToLowerInvariant();
 
-    private static bool IsExpectedLockBlockHResult(int hr) =>
-        hr == HResultSharingViolation || hr == HResultAccessDenied;
-
     private static (string Sandbox, string Ancestor, string Root, string ReportsDir, string SentinelPath, byte[] SentinelBytes, string SentinelSha) CreateTestSandbox()
     {
         string sandbox = Path.Combine(Path.GetTempPath(), $"wdi_r7_{Guid.NewGuid():N}");
@@ -127,7 +124,7 @@ public sealed class Task0006SecurityEnumerationTests
             Assert.True(attackThread.Join(TimeSpan.FromSeconds(5)), "Attack thread did not exit in time.");
             Assert.True(attackAttempted, "Attack was not executed.");
             Assert.False(moveSucceeded, "Directory.Move should have been blocked by delete-lock.");
-            Assert.True(IsExpectedLockBlockHResult(moveHResult), $"Expected ERROR_SHARING_VIOLATION (0x80070020), got 0x{moveHResult:X8} ({exType}).");
+            Assert.Equal(HResultSharingViolation, moveHResult);
             Assert.Equal(HistoryLoadStatus.Success, outcome.Status);
             Assert.Single(outcome.Entries);
 
@@ -155,6 +152,7 @@ public sealed class Task0006SecurityEnumerationTests
             bool parentAttempted = false, ancestorAttempted = false;
             bool parentMoveSucceeded = false, ancestorMoveSucceeded = false;
             int parentHr = 0, ancestorHr = 0;
+            string? parentExType = null, ancestorExType = null;
 
             var attackThread = new Thread(() =>
             {
@@ -165,7 +163,7 @@ public sealed class Task0006SecurityEnumerationTests
                     Directory.Move(root, Path.Combine(sandbox, "moved_root"));
                     parentMoveSucceeded = true;
                 }
-                catch (Exception ex) { parentHr = ex.HResult; }
+                catch (Exception ex) { parentHr = ex.HResult; parentExType = ex.GetType().Name; }
 
                 ancestorAttempted = true;
                 try
@@ -173,7 +171,7 @@ public sealed class Task0006SecurityEnumerationTests
                     Directory.Move(ancestor, Path.Combine(sandbox, "moved_ancestor"));
                     ancestorMoveSucceeded = true;
                 }
-                catch (Exception ex) { ancestorHr = ex.HResult; }
+                catch (Exception ex) { ancestorHr = ex.HResult; ancestorExType = ex.GetType().Name; }
 
                 attackDone.Set();
             }) { IsBackground = true };
@@ -192,14 +190,14 @@ public sealed class Task0006SecurityEnumerationTests
             Assert.True(parentAttempted && ancestorAttempted);
             Assert.False(parentMoveSucceeded);
             Assert.False(ancestorMoveSucceeded);
-            Assert.True(IsExpectedLockBlockHResult(parentHr), $"Parent move unexpected HResult=0x{parentHr:X8}");
-            Assert.True(IsExpectedLockBlockHResult(ancestorHr), $"Ancestor move unexpected HResult=0x{ancestorHr:X8}");
+            Assert.Equal(HResultSharingViolation, parentHr);
+            Assert.Equal(HResultSharingViolation, ancestorHr);
             Assert.Equal(HistoryLoadStatus.Success, outcome.Status);
 
             byte[] after = File.ReadAllBytes(sentinelPath);
             Assert.Equal(sentinelSha, Sha256Hex(after));
 
-            _output.WriteLine($"R7-T02 PASS: ParentHR=0x{parentHr:X8}, AncestorHR=0x{ancestorHr:X8}");
+            _output.WriteLine($"R7-T02 PASS: Parent=({parentExType}, 0x{parentHr:X8}), Ancestor=({ancestorExType}, 0x{ancestorHr:X8})");
         }
         finally
         {
@@ -216,18 +214,21 @@ public sealed class Task0006SecurityEnumerationTests
             var paths = MakePaths(root, reportsDir);
 
             // Case A: File object replaced in-place (new FileId) between NtQueryDirectoryFile and OpenOrCreateRelativeNt -> FileId mismatch -> SecurityRejected
+            bool caseABarrierHit = false;
             var outcomeReplaced = LocalScanHistoryStore.RebuildFromTxtFilesCore(
                 paths,
                 CancellationToken.None,
                 beforeFileOpenBarrier: rel =>
                 {
+                    caseABarrierHit = true;
                     string target = Path.Combine(root, rel);
                     string backup = Path.Combine(reportsDir, "renamed_away.bak");
                     File.Move(target, backup);
                     File.WriteAllText(target, "ScanId: REPLACED_ATTACKER\r\nScanMode: Full\r\nPrivilege: StandardUser\r\n");
                 });
 
-            _output.WriteLine($"R7-T03a (FileId replacement): Status={outcomeReplaced.Status}, Note={outcomeReplaced.Note}");
+            Assert.True(caseABarrierHit, "Case A beforeFileOpenBarrier must execute between enumeration and open.");
+            _output.WriteLine($"R7-T03a (FileId replacement): BarrierHit={caseABarrierHit}, Status={outcomeReplaced.Status}, Note={outcomeReplaced.Note}");
             Assert.Equal(HistoryLoadStatus.SecurityRejected, outcomeReplaced.Status);
             Assert.Contains("identity mismatch", outcomeReplaced.Note ?? string.Empty, StringComparison.OrdinalIgnoreCase);
             Assert.Empty(outcomeReplaced.Entries);
@@ -237,16 +238,19 @@ public sealed class Task0006SecurityEnumerationTests
             if (File.Exists(bak)) File.Delete(bak);
 
             // Case B: File vanishes between NtQueryDirectoryFile and OpenOrCreateRelativeNt -> SecurityRejected
+            bool caseBBarrierHit = false;
             var outcomeVanished = LocalScanHistoryStore.RebuildFromTxtFilesCore(
                 paths,
                 CancellationToken.None,
                 beforeFileOpenBarrier: rel =>
                 {
+                    caseBBarrierHit = true;
                     string target = Path.Combine(root, rel);
                     if (File.Exists(target)) File.Delete(target);
                 });
 
-            _output.WriteLine($"R7-T03b (vanished): Status={outcomeVanished.Status}, Note={outcomeVanished.Note}");
+            Assert.True(caseBBarrierHit, "Case B beforeFileOpenBarrier must execute between enumeration and open.");
+            _output.WriteLine($"R7-T03b (vanished): BarrierHit={caseBBarrierHit}, Status={outcomeVanished.Status}, Note={outcomeVanished.Note}");
             Assert.Equal(HistoryLoadStatus.SecurityRejected, outcomeVanished.Status);
             Assert.Empty(outcomeVanished.Entries);
 
@@ -379,11 +383,13 @@ public sealed class Task0006SecurityEnumerationTests
 
             for (int round = 1; round <= totalRounds; round++)
             {
+                var sw = Stopwatch.StartNew();
                 using var barrier = new ManualResetEventSlim(false);
                 using var attackerDone = new ManualResetEventSlim(false);
                 bool attackAttempted = false;
                 bool moveSucceeded = false;
                 int hr = 0;
+                string? exType = null;
 
                 var attacker = new Thread(() =>
                 {
@@ -394,10 +400,11 @@ public sealed class Task0006SecurityEnumerationTests
                         Directory.Move(reportsDir, Path.Combine(sandbox, $"moved_{round}"));
                         moveSucceeded = true;
                     }
-                    catch (IOException ex)
+                    catch (Exception ex)
                     {
                         hr = ex.HResult;
-                        if (IsExpectedLockBlockHResult(hr))
+                        exType = ex.GetType().Name;
+                        if (hr == HResultSharingViolation)
                             Interlocked.Increment(ref blockedByExpectedSharingViolation);
                     }
                     finally
@@ -416,10 +423,13 @@ public sealed class Task0006SecurityEnumerationTests
                         Assert.True(attackerDone.Wait(TimeSpan.FromSeconds(3)), $"Round {round}: attacker timed out.");
                     });
 
-                Assert.True(attacker.Join(TimeSpan.FromSeconds(3)), $"Round {round}: thread join timed out.");
+                bool joined = attacker.Join(TimeSpan.FromSeconds(3));
+                sw.Stop();
+                _output.WriteLine($"R7-T06 Round {round:00}: Attempted={attackAttempted}, MoveSucceeded={moveSucceeded}, Ex={exType}, HResult=0x{hr:X8}, Joined={joined}, ElapsedMs={sw.ElapsedMilliseconds}");
+                Assert.True(joined, $"Round {round}: thread join timed out.");
                 Assert.True(attackAttempted, $"Round {round}: attack not attempted.");
                 Assert.False(moveSucceeded, $"Round {round}: move unexpectedly succeeded.");
-                Assert.True(IsExpectedLockBlockHResult(hr), $"Round {round}: unexpected HResult=0x{hr:X8}");
+                Assert.Equal(HResultSharingViolation, hr);
                 Assert.Equal(HistoryLoadStatus.Success, res.Status);
                 Assert.Single(res.Entries);
             }
@@ -479,6 +489,48 @@ public sealed class Task0006SecurityEnumerationTests
         Assert.DoesNotContain(@"C:\Tools\dbg.exe", outStr);
         Assert.Contains("<REDACTED_HOST>", outStr);
         Assert.Contains("<REDACTED_LOCAL_PATH>", outStr);
+    }
+
+    [Fact]
+    public void WP11_RedactionService_ScrubsSecretsInChapter11_WithoutOverDeletingOrdinaryFlags()
+    {
+        var rawText =
+            "ComputerName: WORKSTATION-08\r\n" +
+            "[11] Windows System Settings\r\n" +
+            "ScheduledTask: SyncJob | C:\\Program Files\\Tool\\sync.exe\r\n" +
+            "Args: --mode=readonly /Query /FO LIST\r\n";
+
+        var bom = Encoding.UTF8.GetPreamble();
+        var body = Encoding.UTF8.GetBytes(rawText);
+        var rawBytes = new byte[bom.Length + body.Length];
+        bom.CopyTo(rawBytes, 0);
+        body.CopyTo(rawBytes, bom.Length);
+
+        var now = DateTimeOffset.Now;
+        var snap = new DiagnosticScanSnapshot
+        {
+            ScanId = Guid.NewGuid(),
+            ComputerName = "WORKSTATION-08",
+            SoftwareVersion = "1.2.0-rc4",
+            ScanMode = ScanMode.Full,
+            Privilege = ExecutionPrivilegeLevel.StandardUser,
+            StartedAtLocal = now,
+            EndedAtLocal = now,
+            TimeZoneId = TimeZoneInfo.Local.Id,
+            UtcOffset = now.Offset,
+            StartedAtUtc = now.ToUniversalTime(),
+            EndedAtUtc = now.ToUniversalTime(),
+            PortableRoot = @"C:\Portable",
+            ModuleResults = ImmutableArray<ModuleExecutionResult>.Empty
+        };
+
+        var redacted = new ReportRedactionService().CreateShareableRedactedCopy(rawBytes, snap, new RedactionPolicy());
+        var outStr = Encoding.UTF8.GetString(redacted.RedactedUtf8BomCrlfBytes);
+
+        Assert.DoesNotContain("WORKSTATION-08", outStr);
+        Assert.DoesNotContain("secret999", outStr);
+        Assert.Contains("--mode=readonly", outStr);
+        Assert.Contains("/Query /FO LIST", outStr);
     }
 
     [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
