@@ -1,45 +1,120 @@
-# WinDevice-Inspector Legacy (XP SP3 – Win11)
+# WinDevice-Inspector 兼容版（XP SP3 – Win11）
 
-Native Win32 C11 (`PE32 i386`, `SubsystemVersion 5.01`) edition of WinDevice-Inspector designed to run on **Windows XP SP3, Vista, Windows 7, Windows 8/8.1, Windows 10, and Windows 11** with **zero `.NET` or external runtime dependencies**.
+<p align="center">
+  <strong>纯原生 Win32 C11 · PE32 i386 (<code>SubsystemVersion 5.01</code>) · 单文件约 <code>335 KiB</code> · 零 <code>.NET</code> / 零外部运行库依赖</strong>
+</p>
 
-- **Branch**: `feat/legacy-xp-win32` (does not modify the flagship `.NET 10` app on `delivery/TASK-0008-audio-ui-refinement` or `main`).
-- **UI**: Classic AIDA64 / Windows Device Manager Win32 layout mirroring the flagship app:
-  - Pure-text Menu Bar (`文件/扫描/工具/帮助`)
-  - Flat hover-highlighted Toolbar (`全面扫描`, `专项扫描`, `取消`, `导出分享副本`, `打开报告目录`, `刷新历史`, `复制 AI 简报`, active report badge, instant `⇄ EN` toggle)
-  - Draggable Splitter + Left `SysTreeView32` with native `SetupDiLoadClassIcon` Device Manager icons (4 groups, 14 pages)
-  - Interactive selector cards (`Memory`, `Storage & SMART` with DEC/HEX toggle, `Displays & EDID`, `Audio`, `Network`) + `SysListView32` grids with right-click copy & double-click detail popups
-  - Bottom Status Bar with privilege badge (`管理员模式`/`标准用户`), progress bar, status message, and portable root path.
+本目录是 **WinDevice-Inspector** 针对老旧 Windows 系统及极致便携场景推出的独立原生 Win32 C11 版本，所在分支为 **`feat/legacy-xp-win32`**（完全隔离，不改动 `main` 或现代 `.NET 10` 旗舰版分支 `delivery/TASK-0008-audio-ui-refinement`）。
 
-## Key Technical Highlights
-- **Zero Vista+/UCRT static imports**: Verified by `tools/check_xp_imports.py` (240 symbols across 14 XP-era DLLs, `msvcrt.dll` only).
-- **Dynamic Runtime Upgrades (no static link penalties)**:
-  - `RtlGetVersion` (accurate Win8.1/10/11 versions)
-  - `GetSystemFirmwareTable('RSMB')` (SMBIOS Type 0/1/2/17 DIMM parsing on 2003/XP x64/Vista+)
-  - `CM_Get_DevNode_PropertyW` (PCIe link speed/width using correct PIDs `9/10/11/12` on Vista+)
-  - `MMDeviceAPI` pure-C COM vtable (untruncated names, `Active`/`Disabled`/`Unplugged`/`NotPresent`, `DefaultPlay`/`DefaultRec`/`DefaultComm` on Vista+; seamless `winmm.dll` fallback on XP)
-  - `GetAdaptersAddresses` + `GetExtendedTcpTable`/`GetExtendedUdpTable` + `wlanapi.dll` (SSID/PHY/Signal/Rate)
-  - `GetDpiForMonitor` (per-monitor DPI on Win8.1+; `GetDeviceCaps` fallback on XP/7)
-  - `PowerGetActiveScheme` / `GetFinalPathNameByHandleW`
-- **Core Compatibility**:
-  - Pure-C FIPS 180-4 SHA-256 (zero `bcrypt.dll`)
-  - Full 128-byte EDID parser (PNP ID, model, physical size, Detailed Timing pixel clock/porches/polarity)
-  - ATA `SMART_RCV_DRIVE_DATA` + NVMe Health Log (`PropertyId` 49/50, `NSID` 0/`0xFFFFFFFF`)
-  - `advapi32:OpenEventLogW`/`ReadEventLogW` + `Minidump` + `WER` semantic parser
-  - Order- and multiplicity-aware LCS Diff engine + Redaction engine with **IPv6 auto-redaction permanently locked OFF (`TASK-0003-AUDIT-R7`)**
-  - ReparsePoint / NTFS Junction escape protection on portable report operations
+- **最新候选发布**：[v1.2.0-legacy-xp-rc2 (Pre-release)](https://github.com/r3v01nter/WinDevice-Inspector/releases/tag/v1.2.0-legacy-xp-rc2)
+- **文件大小**：`343,040 bytes`（`~335 KiB`）
+- **SHA-256**：`e4aaf4f3169f2dc42cfb7e36d32f92c9287a20c07c97303908d3a002ece5d421`
+- **返回仓库首页说明**：[../../README.md](../../README.md)
 
-## Build & Verify
+---
+
+## 一、快速使用指南
+
+### 1. 下载与启动
+1. 从 [v1.2.0-legacy-xp-rc2](https://github.com/r3v01nter/WinDevice-Inspector/releases/tag/v1.2.0-legacy-xp-rc2) 下载 `WinDeviceInspector-XP.exe` 与 `SHA256SUMS.txt`；
+2. 放在任意可写文件夹或 U 盘中，双击直接运行（**不需要安装 .NET，不写注册表，不会启动时自动扫描**）；
+3. 如需完整读取硬盘 SMART、蓝屏 `Minidump` 或更多进程路径，请右键「以管理员身份运行」。
+
+### 2. 界面功能导览
+整体沿用经典 **AIDA64 / Windows 设备管理器** 高信息密度浅色布局（支持 100%/125%/150% DPI 自适应）：
+- **顶部工具栏**：`全面扫描` / `专项扫描` / `取消` / `导出分享副本` / `打开报告目录` / `刷新历史` / `复制 AI 简报` + 当前报告摘要徽章 + **`⇄ EN` 中英即时切换**。
+- **左侧导航树（4 组 14 页）**：
+  - **计算机**：`系统概述`、`运行库与工具链`
+  - **系统诊断**：`诊断扫描中心`（15 章勾选 + 八态耗时表）、`系统错误事件`、`启动与系统健康`
+  - **硬件设备**：`内存模块`（SMBIOS Type 17 卡片）、`PnP 设备管理器`、`存储与 SMART`（NVMe/ATA 卡片 + `DEC/HEX` 切换 + 参考标准）、`显示器与屏幕`（多屏 EDID 与像素时钟/时序）、`音频与外设`（默认播放/录音摘要卡 + 端点折叠 + 真实 `EndpointId` 复制）、`网络与连接`（物理网卡卡片 + WLAN 详情 + 自动隐藏虚拟/筛选器接口 + 隐藏 `TIME_WAIT`）
+  - **报告与维护**：`报告中心`（15 章 TXT 预览/导出/导入/复制 SHA-256）、`历史记录与对比`（LCS 顺序与重复敏感 Diff）、`选项设置`（可滚动分组面板：语言、隐私脱敏、锁定关闭的 IPv6 门禁、可编辑便携根目录）
+- **底部状态栏**：左侧管理员/标准用户徽章、扫描中按需显示的蓝色进度条、状态提示与当前便携根目录（自动展开 `8.3` 短路径）。
+
+### 3. 常用页面预览（已脱敏）
+
+| 存储与 SMART | 音频与外设 | 网络与连接 |
+| :---: | :---: | :---: |
+| ![存储与 SMART](../../docs/images/ui-storage.png) | ![音频与外设](../../docs/images/ui-audio.png) | ![网络与连接](../../docs/images/ui-network.png) |
+
+### 4. 命令行参数（可选）
+
 ```cmd
+WinDeviceInspector-XP.exe --portable-root "D:\MyWDI"
+WinDeviceInspector-XP.exe --page 7
+WinDeviceInspector-XP.exe --scan-and-exit "D:\OutDir"
+```
+
+- `--portable-root <dir>`：临时指定报告与配置文件根目录；
+- `--page <0..13>`：启动后直接打开指定导航页（`0` 概述、`2` 诊断中心、`7` 存储、`8` 显示器、`9` 音频、`10` 网络、`11` 报告、`12` 历史、`13` 设置）；
+- `--scan-and-exit <dir>`：无界面执行一次全量扫描并将报告与摘要写入 `<dir>` 后退出（用于自动化验证）。
+
+---
+
+## 二、架构亮点：XP 零依赖与现代系统动态升级
+
+本程序通过严格的 PE32 静态导入控制，保证**零 Vista+ / UCRT / `api-ms-*` / `winpthreads` 静态依赖**；启动后按实际 OS 版本动态探测 API，做到“老系统稳妥回退、新系统能力全开”：
+
+```mermaid
+flowchart LR
+    Bin["WinDeviceInspector-XP.exe<br/>PE32 i386 · 5.01 · 14 个 XP 系统 DLL"] --> Probe{"运行时 OS 与<br/>GetProcAddress 探测"}
+    Probe -- "Windows XP SP3" --> XP["兼容回退路径<br/>winmm.dll (音频)<br/>GetAdaptersInfo / GetTcpTable<br/>OpenEventLogW / GetDeviceCaps"]
+    Probe -- "Vista / Win7 / Win10 / Win11" --> Mod["动态增强路径<br/>MMDeviceAPI COM (完整端点名)<br/>GetSystemFirmwareTable ('RSMB')<br/>CM_Get_DevNode_PropertyW (PCIe)<br/>wlanapi / GetExtendedTcpTable<br/>GetDpiForMonitor / RtlGetVersion"]
+```
+
+- **纯 C FIPS 180-4 SHA-256**：无需 `bcrypt.dll`（XP 不存在）。
+- **核心硬件解析器**：128 字节 EDID 解析器（PNP 厂商/型号/物理尺寸/像素时钟/前后沿/H&V 极性）、ATA `SMART_RCV_DRIVE_DATA` 与 NVMe Health Log、SMBIOS Type 0/1/2/17 内存条解析、PCIe 链路（PID `9/10/11/12`）、WER 语义解析。
+- **报告与安全**：固定 15 章 UTF-8 BOM + CRLF TXT、顺序与重复敏感 LCS Diff、独立脱敏分享副本（**IPv6 自动脱敏永久锁定关闭 `TASK-0003-AUDIT-R7`**）、便携目录 NTFS Junction / ReparsePoint 越界拦截。
+- **桌面健壮性（`rc2` 新增）**：独立双缓冲 `WdiCard` 控件（支持 `WM_PAINT` 与 `WM_PRINTCLIENT`，杜绝窄窗口空白卡）、搜索框 `suppress_notify` 重入防护（根治 `EN_CHANGE` 递归崩溃）、深色宿主主题下的浅色控件一致性加固与 `TreeView_EnsureVisible`。
+
+---
+
+## 三、已验证证据（`v1.2.0-legacy-xp-rc2`）
+
+验证环境：Windows 11 Build 26300，150% DPI，非管理员标准用户（提交 `3fa5f0e0cd149ac3588056181c55fe15c91ab7f1`）：
+
+| 验证项 | 结果 | 详情 |
+| :--- | :---: | :--- |
+| **Release 编译** | `PASS` | `0` 警告、`0` 错误（`w64devkit` GCC 16.2.0 `i686-w64-mingw32`，`-std=c11 -O2 -Wall -Wextra`） |
+| **XP PE32 静态导入审计** | `PASS` | `pei-i386`，`SubsystemVersion 5.1`，`14` 个 XP 系统 DLL，`257` 个静态符号，零 Vista+/UCRT 静态导入 |
+| **自动化单元测试** | `46 / 46 PASS` | SHA-256 NIST 向量、DMTF、PCIe Gen4 x8、EDID、ATA SMART、WER、脱敏与 IPv6 锁定、LCS Diff、SMBIOS、真实 NTFS Junction 拦截、虚拟/筛选器网卡过滤 |
+| **全分辨率实时截图 QA** | `PASS WITH MINOR NOTES` | `12/12` 张（`1770x1110` 与 `1320x840` 窄窗口 @ 150% DPI），独立子代理逐张核验零 P0/P1/P2 缺陷、零崩溃、零回归 |
+
+---
+
+## 四、从源码构建与验证
+
+依赖工具：`w64devkit`（`i686-w64-mingw32`：GCC + `windres` + `objdump`）与 Python 3。
+
+```cmd
+cd legacy\WinDeviceInspector-XP
+set W64DEVKIT_BIN=C:\path\to\w64devkit\bin
 build.bat
 build\wdi_legacy_tests.exe
 ```
-Requires `w64devkit` (`i686-w64-mingw32`, GCC + windres + objdump) and Python 3 (for `tools/check_xp_imports.py`).
 
-## Known Limitations (Honest Disclosure)
-- **Physical/VM Windows XP SP3 & Windows 7 execution**: Not yet tested on live XP/Win7 machines (`NOT VERIFIED`); verified statically via PE32 `5.01` import audit and empirically on Windows 11 Build 26300.
-- **SSE2 CRT**: `w64devkit-x86-2.12.1` builds its runtime with `-march=pentium4 -mfpmath=sse`, so CPUs older than Pentium 4 / Athlon 64 (e.g., Pentium III without SSE2) may not run the binary.
-- **Audio fallback on XP**: `winmm.dll` truncates device names to 31 characters (`MAXPNAMELEN=32`); Vista+ uses `MMDeviceAPI` with full names.
-- **Windows XP `GetTickCount`**: Uptime wraps every 49.7 days.
-- **Windows XP `SetFileInformationByHandle`**: Absent on XP, so safe-delete re-checks ReparsePoint chain right before `DeleteFileW` rather than delete-by-handle.
-- **Intel RST VMD (`iaStorVD.sys`)**: Proprietary vendor `IOCTL_SCSI_MINIPORT`/CSMI pass-through is intentionally not implemented.
-- **UI Screenshots & DPI Manual QA**: GUI smoke test passed (`HWND` live & clean exit), while manual click-through across all 14 pages and 100%/125%/150% DPI remains `NOT VERIFIED`.
+`build.bat` 会自动执行四步：编译 Win32 资源 → 编译 `WinDeviceInspector-XP.exe` → 编译 `wdi_legacy_tests.exe` → 调用 `tools\check_xp_imports.py` 审计 PE32 静态导入。
+
+---
+
+## 五、已知限制与未验证项（诚实披露）
+
+- **物理 / 虚拟机 Windows XP SP3 与 Windows 7 实机运行**：**`NOT VERIFIED`**（当前仅完成 PE32 `5.01` 静态导入审计及 Windows 11 Build 26300 实机测试）。
+- **无 SSE2 指令集的老旧 CPU（如 Pentium III）**：**不支持**（`w64devkit-x86-2.12.1` 运行库默认以 `-march=pentium4 -mfpmath=sse` 构建）。
+- **Intel RST / VMD（`iaStorVD.sys`）**：暂未实现厂商私有 `IOCTL_SCSI_MINIPORT` / CSMI 透传。
+- **UAC 交互确认 / 拒绝弹窗**：**`NOT VERIFIED`**。
+- **XP 音频回退限制**：XP 下回退至 `winmm.dll`，系统 API 本身将设备名截断为 31 字符（`MAXPNAMELEN=32`）；Vista+ 使用 `MMDeviceAPI` 完整名称。
+- **XP 运行时长回绕**：XP 下 `GetTickCount` 每 49.7 天回绕一次。
+- **XP 安全删除差异**：XP 无 `SetFileInformationByHandle`，因此删除前重新校验 ReparsePoint 链而非按句柄删除。
+- **深色宿主主题非客户区**：Win11 深色主题下，系统标题栏与菜单栏仍跟随宿主深色，客户区内部全部保持统一浅色。
+- **非阻塞微小细节**：窄窗口（`1320x840`）设置页初始滚动折线微切 `配置文件:` 底缘 1–2px；窄窗口下部分长列文字按预期省略号截断；网络卡片 `●` 圆点当前为纯黑未按 Up/Down 分色。
+
+---
+
+## 六、English Quick Summary
+
+`WinDeviceInspector-XP.exe` (`v1.2.0-legacy-xp-rc2`) is a standalone 335 KiB native Win32 C11 (`PE32 i386`, `SubsystemVersion 5.01`) build targeting Windows XP SP3 through Windows 11 with zero `.NET` or external runtime dependencies.
+
+- **Download**: [v1.2.0-legacy-xp-rc2](https://github.com/r3v01nter/WinDevice-Inspector/releases/tag/v1.2.0-legacy-xp-rc2) (`343,040` bytes, SHA-256 `e4aaf4f3169f2dc42cfb7e36d32f92c9287a20c07c97303908d3a002ece5d421`).
+- **Build & Audit**: `build.bat && build\wdi_legacy_tests.exe` (0 warnings/errors, `257` XP-safe static imports, `46/46` tests passing, `12/12` full-DPI screenshot QA `PASS WITH MINOR NOTES`).
+- **Read-Only Boundary**: System collection is read-only and never modifies Windows settings; the app writes only its own reports, shareable copies, local history index, and INI config per user action. IPv6 auto-redaction remains permanently locked OFF (`TASK-0003-AUDIT-R7`).
+- **Not Verified**: Live physical/VM Windows XP SP3 and Windows 7 execution, pre-SSE2 CPUs (e.g., Pentium III), `iaStorVD` vendor miniport SMART passthrough, and interactive UAC consent/decline prompts.
