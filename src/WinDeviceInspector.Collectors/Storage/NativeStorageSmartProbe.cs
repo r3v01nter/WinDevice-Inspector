@@ -105,33 +105,60 @@ internal static class NativeStorageSmartProbe
 
     private static NativeSmartProbeResult? TryQueryNvmeHealthLog(SafeFileHandle handle)
     {
-        // STORAGE_PROPERTY_QUERY (12 bytes) + STORAGE_PROTOCOL_SPECIFIC_DATA (40 bytes) + 512 bytes NVMe Health Log = 564 bytes
+        // Try both Adapter (49) and Device (50) protocol-specific queries, with both NSID=0 and NSID=0xFFFFFFFF (NVME_NAMESPACE_ALL),
+        // because Intel RST/VMD (iaStorVD.sys) and third-party NVMe miniports differ on which combination they accept.
+        (int propId, uint subVal)[] attempts =
+        [
+            (49, 0x00000000u),
+            (49, 0xFFFFFFFFu),
+            (50, 0x00000000u),
+            (50, 0xFFFFFFFFu)
+        ];
+
         const int queryHeaderSize = 12; // PropertyId(4) + QueryType(4) + AdditionalParameters[1](4)
         const int protoDataSize = 40;
         const int logSize = 512;
-        int totalSize = queryHeaderSize - 4 + protoDataSize + logSize; // 8 + 40 + 512 = 560
-
-        var inBuf = new byte[totalSize];
-        var outBuf = new byte[totalSize];
-
-        // PropertyId = StorageDeviceProtocolSpecificProperty (49), QueryType = PropertyStandardQuery (0)
-        BitConverter.GetBytes(49).CopyTo(inBuf, 0);
-        BitConverter.GetBytes(0).CopyTo(inBuf, 4);
-
-        // STORAGE_PROTOCOL_SPECIFIC_DATA at offset 8:
-        BitConverter.GetBytes(3).CopyTo(inBuf, 8);       // ProtocolType = ProtocolTypeNvme (3)
-        BitConverter.GetBytes(2).CopyTo(inBuf, 12);      // DataType = NVMeDataTypeLogPage (2)
-        BitConverter.GetBytes(2).CopyTo(inBuf, 16);      // ProtocolDataRequestValue = 2 (NVMe Health/SMART Log)
-        BitConverter.GetBytes(0).CopyTo(inBuf, 20);      // ProtocolDataRequestSubValue = 0
-        BitConverter.GetBytes(protoDataSize).CopyTo(inBuf, 24); // ProtocolDataOffset = 40 (from start of STORAGE_PROTOCOL_SPECIFIC_DATA)
-        BitConverter.GetBytes(logSize).CopyTo(inBuf, 28);       // ProtocolDataLength = 512
-
-        if (!DeviceIoControl(handle, IOCTL_STORAGE_QUERY_PROPERTY, inBuf, (uint)inBuf.Length, outBuf, (uint)outBuf.Length, out uint bytesReturned, IntPtr.Zero))
-            return null;
-
-        // Result buffer starts with STORAGE_PROTOCOL_DATA_DESCRIPTOR (Version=4, Size=4, STORAGE_PROTOCOL_SPECIFIC_DATA=40) -> log at offset 8 + 40 = 48
+        const int totalSize = queryHeaderSize - 4 + protoDataSize + logSize; // 8 + 40 + 512 = 560
         const int logOffset = 48;
-        if (bytesReturned < logOffset + 192 || outBuf.Length < logOffset + 192)
+
+        byte[]? outBuf = null;
+        uint bytesReturned = 0;
+        bool succeeded = false;
+        var inBuf = new byte[totalSize];
+        var candidateOut = new byte[totalSize];
+
+        foreach (var (propId, subVal) in attempts)
+        {
+            Array.Clear(inBuf, 0, inBuf.Length);
+            Array.Clear(candidateOut, 0, candidateOut.Length);
+
+            // PropertyId = StorageAdapterProtocolSpecificProperty (49) or StorageDeviceProtocolSpecificProperty (50)
+            BitConverter.GetBytes(propId).CopyTo(inBuf, 0);
+            BitConverter.GetBytes(0).CopyTo(inBuf, 4); // PropertyStandardQuery
+
+            // STORAGE_PROTOCOL_SPECIFIC_DATA at offset 8:
+            BitConverter.GetBytes(3).CopyTo(inBuf, 8);             // ProtocolType = ProtocolTypeNvme (3)
+            BitConverter.GetBytes(2).CopyTo(inBuf, 12);            // DataType = NVMeDataTypeLogPage (2)
+            BitConverter.GetBytes(2).CopyTo(inBuf, 16);            // ProtocolDataRequestValue = 2 (NVMe Health/SMART Log)
+            BitConverter.GetBytes(subVal).CopyTo(inBuf, 20);       // ProtocolDataRequestSubValue = 0 or 0xFFFFFFFF
+            BitConverter.GetBytes(protoDataSize).CopyTo(inBuf, 24);// ProtocolDataOffset = 40
+            BitConverter.GetBytes(logSize).CopyTo(inBuf, 28);      // ProtocolDataLength = 512
+
+            if (DeviceIoControl(handle, IOCTL_STORAGE_QUERY_PROPERTY, inBuf, (uint)inBuf.Length, candidateOut, (uint)candidateOut.Length, out bytesReturned, IntPtr.Zero) &&
+                bytesReturned >= logOffset + 200 && candidateOut.Length >= logOffset + 200)
+            {
+                // Verify temperature byte isn't all zeros from an unpopulated stub buffer
+                ushort tk = BitConverter.ToUInt16(candidateOut, logOffset + 1);
+                if (tk != 0 || candidateOut[logOffset + 3] != 0 || candidateOut[logOffset + 5] != 0)
+                {
+                    outBuf = candidateOut;
+                    succeeded = true;
+                    break;
+                }
+            }
+        }
+
+        if (!succeeded || outBuf is null)
             return null;
 
         byte critWarn = outBuf[logOffset + 0];
@@ -385,8 +412,14 @@ internal static class NativeStorageSmartProbe
             !writeErrors.HasValue && !readErrors.HasValue && !asc.HasValue)
             return null;
 
+        bool isSsdTemp = string.Equals(mediaType, "SSD", StringComparison.OrdinalIgnoreCase);
         if (tempC.HasValue)
-            attrs.Add(new SmartAttributeEntry { IdHex = "0D", Name = "SCSI 当前温度 (Temperature)", RawValueText = $"{tempC.Value} °C{(refTempC.HasValue ? $" (参考上限 {refTempC.Value} °C)" : "")}", Status = tempC.Value >= 60 ? "Warning" : (tempC.Value >= 50 ? "Caution" : "Normal") });
+        {
+            string tempStatus = isSsdTemp
+                ? (tempC.Value >= 70 ? "Warning" : (tempC.Value >= 60 ? "Caution" : "Normal"))
+                : (tempC.Value >= 60 ? "Warning" : (tempC.Value >= 50 ? "Caution" : "Normal"));
+            attrs.Add(new SmartAttributeEntry { IdHex = "0D", Name = "SCSI 当前温度 (Temperature)", RawValueText = $"{tempC.Value} °C{(refTempC.HasValue ? $" (参考上限 {refTempC.Value} °C)" : "")}", Status = tempStatus });
+        }
         if (powerOnHours.HasValue)
             attrs.Add(new SmartAttributeEntry { IdHex = "15", Name = "通电时间 (Accumulated Power-On)", RawValueText = $"{powerOnHours.Value:N0} h" });
         if (powerCycles.HasValue)

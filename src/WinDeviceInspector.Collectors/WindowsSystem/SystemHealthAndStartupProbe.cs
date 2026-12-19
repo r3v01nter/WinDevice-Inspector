@@ -626,10 +626,23 @@ public static class SystemHealthAndStartupProbe
                                     {
                                         var xml = System.Xml.Linq.XDocument.Parse(sb.ToString());
                                         var timeStr = xml.Descendants().FirstOrDefault(e => e.Name.LocalName == "TimeCreated")?.Attribute("SystemTime")?.Value;
-                                        var wakeSource = xml.Descendants().FirstOrDefault(e => e.Name.LocalName == "Data" && string.Equals(e.Attribute("Name")?.Value, "WakeSourceText", StringComparison.OrdinalIgnoreCase))?.Value;
+                                        var wakeSource = xml.Descendants().FirstOrDefault(e => e.Name.LocalName == "Data" && string.Equals(e.Attribute("Name")?.Value, "WakeSourceText", StringComparison.OrdinalIgnoreCase))?.Value?.Trim();
+                                        var wakeType = xml.Descendants().FirstOrDefault(e => e.Name.LocalName == "Data" && string.Equals(e.Attribute("Name")?.Value, "WakeSourceType", StringComparison.OrdinalIgnoreCase))?.Value?.Trim();
                                         if (DateTime.TryParse(timeStr, out var dt))
                                             timeStr = dt.ToLocalTime().ToString("yyyy-MM-dd HH:mm:ss");
-                                        lastWake = $"{timeStr ?? "-"} · WakeSource={wakeSource ?? "Power-Troubleshooter EventID=1"}";
+                                        string wakeLabel = !string.IsNullOrWhiteSpace(wakeSource)
+                                            ? wakeSource!
+                                            : wakeType switch
+                                            {
+                                                "0" => "Unknown (WakeSourceType=0)",
+                                                "1" => "Power Button (Type=1)",
+                                                "2" => "Fixed Function (Type=2)",
+                                                "3" => "Device (Type=3)",
+                                                "4" => "Timer (Type=4)",
+                                                "5" => "Battery (Type=5)",
+                                                _ => "NotReported (EventID=1)"
+                                            };
+                                        lastWake = $"{timeStr ?? "-"} · WakeSource={wakeLabel}";
                                         wakeStatus = CollectionItemStatus.Success;
                                     }
                                     else

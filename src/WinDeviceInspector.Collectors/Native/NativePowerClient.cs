@@ -268,15 +268,69 @@ public sealed class NativePowerClient : IPowerQueryClient
                 cycleCount = parsedCc;
             }
 
+            // Win32_Battery leaves DesignCapacity / FullChargeCapacity NULL on most Win10/11 laptops.
+            // Query root\wmi BatteryStaticData and BatteryFullChargedCapacity read-only as authoritative sources.
+            uint? wmiDesignMwh = null;
+            uint? wmiFullMwh = null;
+            var staticOutcome = await _cimClient.QueryClassRowsAsync(
+                @"\\.\root\wmi",
+                "BatteryStaticData",
+                ["DesignedCapacity"],
+                TimeSpan.FromSeconds(3),
+                cancellationToken).ConfigureAwait(false);
+            if (staticOutcome.BackgroundWorkerStillRunning) anyDetached = true;
+            if (staticOutcome.TimedOut) anyTimedOut = true;
+            if (staticOutcome.Succeeded && staticOutcome.Rows.Count > 0)
+            {
+                wmiDesignMwh = GetUInt(staticOutcome.Rows[0], "DesignedCapacity");
+            }
+            else if (!staticOutcome.Succeeded && staticOutcome.Error is not null)
+            {
+                errors.Add(new CollectionErrorDetail
+                {
+                    DataSource = @"root\wmi:BatteryStaticData",
+                    ErrorCode = staticOutcome.TimedOut ? "WMI_BATTERY_STATIC_TIMEOUT" : "WMI_BATTERY_STATIC_UNAVAILABLE",
+                    RawErrorMessage = staticOutcome.Error.Message,
+                    ExceptionType = staticOutcome.Error.GetType().FullName,
+                    HResult = staticOutcome.Error.HResult
+                });
+            }
+
+            var fullCapOutcome = await _cimClient.QueryClassRowsAsync(
+                @"\\.\root\wmi",
+                "BatteryFullChargedCapacity",
+                ["FullChargedCapacity"],
+                TimeSpan.FromSeconds(3),
+                cancellationToken).ConfigureAwait(false);
+            if (fullCapOutcome.BackgroundWorkerStillRunning) anyDetached = true;
+            if (fullCapOutcome.TimedOut) anyTimedOut = true;
+            if (fullCapOutcome.Succeeded && fullCapOutcome.Rows.Count > 0)
+            {
+                wmiFullMwh = GetUInt(fullCapOutcome.Rows[0], "FullChargedCapacity");
+            }
+            else if (!fullCapOutcome.Succeeded && fullCapOutcome.Error is not null)
+            {
+                errors.Add(new CollectionErrorDetail
+                {
+                    DataSource = @"root\wmi:BatteryFullChargedCapacity",
+                    ErrorCode = fullCapOutcome.TimedOut ? "WMI_BATTERY_FULLCAP_TIMEOUT" : "WMI_BATTERY_FULLCAP_UNAVAILABLE",
+                    RawErrorMessage = fullCapOutcome.Error.Message,
+                    ExceptionType = fullCapOutcome.Error.GetType().FullName,
+                    HResult = fullCapOutcome.Error.HResult
+                });
+            }
+
             foreach (var row in batOutcome.Rows)
             {
+                var designMwh = GetUInt(row, "DesignCapacity") ?? wmiDesignMwh;
+                var fullMwh = GetUInt(row, "FullChargeCapacity") ?? wmiFullMwh;
                 batteries.Add(new BatteryUnitInfo
                 {
                     Name = GetStr(row, "Name") ?? GetStr(row, "Caption"),
                     Manufacturer = null,
                     Chemistry = MapChemistry(GetUInt(row, "Chemistry")),
-                    DesignCapacityMwh = GetUInt(row, "DesignCapacity"),
-                    FullChargedCapacityMwh = GetUInt(row, "FullChargeCapacity"),
+                    DesignCapacityMwh = designMwh is > 0 ? designMwh : null,
+                    FullChargedCapacityMwh = fullMwh is > 0 ? fullMwh : null,
                     RemainingCapacityMwh = null,
                     EstimatedChargePercent = GetInt(row, "EstimatedChargeRemaining"),
                     BatteryStatusRaw = MapBatteryStatus(GetUInt(row, "BatteryStatus")) ?? GetStr(row, "Status"),

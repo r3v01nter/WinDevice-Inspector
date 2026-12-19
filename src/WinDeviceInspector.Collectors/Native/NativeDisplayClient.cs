@@ -209,7 +209,7 @@ public sealed class NativeDisplayClient : IDisplayQueryClient
                 ActiveSignalRefreshHz = ccd?.ActiveSignalHz,
                 RefreshRateHz = hasMode && devMode.dmDisplayFrequency > 0 ? (int)devMode.dmDisplayFrequency : null,
                 Orientation = hasMode ? MapOrientation(devMode.dmDisplayOrientation) : null,
-                ScalePercent = null, // Requires per-monitor DPI awareness context; explicitly left unavailable rather than guessed
+                ScalePercent = hasMode && isAttached ? TryQueryMonitorScalePercent(devMode.dmPositionX + 1, devMode.dmPositionY + 1) : null,
                 VideoOutputTechnologyRaw = linkTech,
                 EdidAvailability = hasEdid || edidTiming.EdidBytesLength > 0 ? "Available" : "NotAvailable",
                 EdidManufacturerId = mfrId,
@@ -714,4 +714,52 @@ public sealed class NativeDisplayClient : IDisplayQueryClient
 
     [DllImport("user32.dll")]
     private static extern int DisplayConfigGetDeviceInfo(ref DISPLAYCONFIG_GET_ADVANCED_COLOR_INFO requestPacket);
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct POINT { public int X; public int Y; }
+
+    [DllImport("user32.dll")]
+    private static extern IntPtr MonitorFromPoint(POINT pt, uint dwFlags);
+
+    [DllImport("shcore.dll")]
+    private static extern int GetDpiForMonitor(IntPtr hmonitor, int dpiType, out uint dpiX, out uint dpiY);
+
+    [DllImport("user32.dll")]
+    private static extern IntPtr SetThreadDpiAwarenessContext(IntPtr dpiContext);
+
+    private static int? TryQueryMonitorScalePercent(int x, int y)
+    {
+        IntPtr prevCtx = IntPtr.Zero;
+        bool switched = false;
+        try
+        {
+            // DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2 = (IntPtr)(-4)
+            try
+            {
+                prevCtx = SetThreadDpiAwarenessContext(new IntPtr(-4));
+                switched = prevCtx != IntPtr.Zero;
+            }
+            catch (EntryPointNotFoundException) { /* Pre-Win10 1703: fall back to current awareness */ }
+            catch (DllNotFoundException) { }
+
+            var hMon = MonitorFromPoint(new POINT { X = x, Y = y }, 0 /* MONITOR_DEFAULTTONULL */);
+            if (hMon == IntPtr.Zero) return null;
+
+            if (GetDpiForMonitor(hMon, 0 /* MDT_EFFECTIVE_DPI */, out uint dpiX, out _) == 0 && dpiX >= 48 && dpiX <= 960)
+            {
+                return (int)Math.Round(dpiX * 100.0 / 96.0);
+            }
+        }
+        catch (DllNotFoundException) { /* Windows 7 / Server 2008 R2 lacks shcore.dll */ }
+        catch (EntryPointNotFoundException) { }
+        catch { }
+        finally
+        {
+            if (switched && prevCtx != IntPtr.Zero)
+            {
+                try { SetThreadDpiAwarenessContext(prevCtx); } catch { }
+            }
+        }
+        return null;
+    }
 }

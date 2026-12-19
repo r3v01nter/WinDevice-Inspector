@@ -357,12 +357,21 @@ public static class RuntimeEnvironmentScanner
                 {
                     if (!File.Exists(candidate)) continue;
                     foundTargets.Add(exe);
-                    var fvi = FileVersionInfo.GetVersionInfo(candidate);
-                    var ver = !string.IsNullOrWhiteSpace(fvi.ProductVersion) ? fvi.ProductVersion.Trim() : fvi.FileVersion?.Trim();
+                    bool isWindowsAppsStub = candidate.Contains(@"\Microsoft\WindowsApps\", StringComparison.OrdinalIgnoreCase);
+                    string? ver = null;
+                    if (!isWindowsAppsStub)
+                    {
+                        var fvi = FileVersionInfo.GetVersionInfo(candidate);
+                        ver = !string.IsNullOrWhiteSpace(fvi.ProductVersion) ? fvi.ProductVersion.Trim() : fvi.FileVersion?.Trim();
+                    }
+                    else
+                    {
+                        ver = "Microsoft Store App Execution Alias (not installed)";
+                    }
                     var (d, ds) = ResolveDate(null, null, candidate, errors);
                     var friendly = Path.GetFileNameWithoutExtension(exe) switch
                     {
-                        "python" => "Python CLI (PATH)",
+                        "python" => isWindowsAppsStub ? "Python Alias (WindowsApps Stub)" : "Python CLI (PATH)",
                         "node" => "Node.js CLI (PATH)",
                         "git" => "Git CLI (PATH)",
                         "pwsh" => "PowerShell 7+ (PATH)",

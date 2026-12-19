@@ -127,7 +127,7 @@ public sealed class BilingualTxtReportGenerator : ITxtReportGenerator
         Line($"  ObjectId: {sysId}");
         Line($"  {L("计算机名", "ComputerName")}: {Val(basic?.ComputerName ?? snapshot.ComputerName)}");
         Line($"  {L("操作系统", "OS")}: {Val(basic?.OsCaption)} | Version={Val(basic?.OsVersion)} | Build={Val(basic?.OsBuildNumber)} | Arch={Val(basic?.OsArchitecture)}");
-        Line($"  {L("启动时间", "LastBootUpTime")}: {Val(basic?.LastBootUpTimeRaw)} | {L("运行时间", "Uptime")}: {Val(basic?.UptimeText)}");
+        Line($"  {L("启动时间", "LastBootUpTime")}: {Val(FormatDmtfDate(basic?.LastBootUpTimeRaw))} | {L("运行时间", "Uptime")}: {Val(basic?.UptimeText)}");
         Line($"  {L("处理器摘要", "CPU Summary")}: {Val(basic?.CpuName)} ({basic?.CpuCores?.ToString() ?? "?"}C/{basic?.CpuLogicalProcessors?.ToString() ?? "?"}T) -> [02]");
         Line($"  {L("显卡摘要", "GPU Summary")}: Physical={gpu?.PhysicalAdapterCount ?? 0}, Virtual={gpu?.VirtualAdapterCount ?? 0} -> [03]");
         Line($"  {L("主板/BIOS 摘要", "Motherboard/BIOS Summary")}: {Val(basic?.BaseboardManufacturer)} {Val(basic?.BaseboardProduct)} | Firmware={Val(basic?.FirmwareType)} -> [04]");
@@ -165,7 +165,7 @@ public sealed class BilingualTxtReportGenerator : ITxtReportGenerator
                 Line($"      PCI: VID={Val(a.PciVendorId)} PID={Val(a.PciDeviceId)} Subsys={Val(a.SubsystemId)} Rev={Val(a.RevisionId)}{(string.IsNullOrWhiteSpace(a.PcieLinkSummary) ? string.Empty : $" | {a.PcieLinkSummary}")} | PnP={Val(a.PnpDeviceId)}");
                 if (!string.IsNullOrWhiteSpace(a.VideoProcessor) || a.AdapterRamBytes.HasValue)
                     Line($"      GPU Specs: VideoProcessor={Val(a.VideoProcessor)} | DAC={Val(a.AdapterDacType)} | VRAMBytes={a.AdapterRamBytes?.ToString() ?? Val(null)}");
-                Line($"      Driver: Provider={Val(a.DriverProvider)} Ver={Val(a.DriverVersion)} Date={Val(a.DriverDateRaw)} INF={Val(a.InfName)} | Status={Val(a.DeviceStatusRaw)} ProblemCode={a.ProblemCode?.ToString() ?? "None"}");
+                Line($"      Driver: Provider={Val(a.DriverProvider)} Ver={Val(a.DriverVersion)} Date={Val(FormatDmtfDate(a.DriverDateRaw))} INF={Val(a.InfName)} | Status={Val(a.DeviceStatusRaw)} ProblemCode={a.ProblemCode?.ToString() ?? "None"}");
             }
         }
         Line();
@@ -175,7 +175,7 @@ public sealed class BilingualTxtReportGenerator : ITxtReportGenerator
         Line($"  ObjectId: MB-01");
         Line($"  {L("主板厂商/型号/版本", "Baseboard")}: {Val(basic?.BaseboardManufacturer)} | {Val(basic?.BaseboardProduct)} | Ver={Val(basic?.BaseboardVersion)}");
         Line($"  {L("主板序列号", "Baseboard Serial")}: {Val(basic?.BaseboardSerialNumber)}");
-        Line($"  {L("BIOS/UEFI 厂商/版本/日期", "BIOS/UEFI")}: {Val(basic?.BiosManufacturer)} | {Val(basic?.BiosVersion)} | Date={Val(basic?.BiosReleaseDateRaw)} | FirmwareMode={Val(basic?.FirmwareType)}");
+        Line($"  {L("BIOS/UEFI 厂商/版本/日期", "BIOS/UEFI")}: {Val(basic?.BiosManufacturer)} | {Val(basic?.BiosVersion)} | Date={Val(FormatDmtfDate(basic?.BiosReleaseDateRaw))} | FirmwareMode={Val(basic?.FirmwareType)}");
         Line($"  {L("BIOS 序列号", "BIOS Serial")}: {Val(basic?.BiosSerialNumber)}");
         Line();
 
@@ -229,7 +229,7 @@ public sealed class BilingualTxtReportGenerator : ITxtReportGenerator
                 var d = drv.Drivers[i];
                 var drvId = reg?.FindByIdentity("DRV", $"drv:{d.DeviceInstanceId ?? d.InfName ?? d.DeviceName ?? i.ToString()}") ?? $"DRV-{i + 1:D4}";
                 var devRef = !string.IsNullOrWhiteSpace(d.DeviceInstanceId) ? reg?.FindByIdentity("DEV", d.DeviceInstanceId) : null;
-                Line($"  [{drvId}] {Val(d.DeviceName)} (Ref: {devRef ?? "N/A"}) | Provider={Val(d.DriverProvider)} | Ver={Val(d.DriverVersion)} | Date={Val(d.DriverDateRaw)} | INF={Val(d.InfName)} | Signed={BoolText(d.IsSigned)} | Signer={Val(d.Signer)}");
+                Line($"  [{drvId}] {Val(d.DeviceName)} (Ref: {devRef ?? "N/A"}) | Provider={Val(d.DriverProvider)} | Ver={Val(d.DriverVersion)} | Date={Val(FormatDmtfDate(d.DriverDateRaw))} | INF={Val(d.InfName)} | Signed={BoolText(d.IsSigned)} | Signer={Val(d.Signer)}");
             }
         }
         Line();
@@ -259,7 +259,10 @@ public sealed class BilingualTxtReportGenerator : ITxtReportGenerator
                     ? $"{Math.Round(100.0 * v.SizeRemainingBytes.Value / v.SizeBytes.Value, 1):F1}%"
                     : "N/A";
                 var dirtyText = v.IsDirty.HasValue ? (v.IsDirty.Value ? "DIRTY" : "Clean") : "Unknown";
-                Line($"  [DISK-V] Drive={Val(v.DriveLetter)} Label={Val(v.FileSystemLabel)} FS={Val(v.FileSystemType)} | Mount={Val(v.VolumeMountState)} Access={Val(v.FileSystemAccessState)} Health={Val(v.HealthStatus)} Dirty={dirtyText} | Size={v.SizeBytes?.ToString() ?? Val(null)} Free={v.SizeRemainingBytes?.ToString() ?? Val(null)} ({freePct})");
+                var driveLabel = !string.IsNullOrWhiteSpace(v.DriveLetter)
+                    ? v.DriveLetter
+                    : (!string.IsNullOrWhiteSpace(v.VolumePath) ? $"(NoLetter) {v.VolumePath}" : Val(null));
+                Line($"  [DISK-V] Drive={driveLabel} Label={Val(v.FileSystemLabel)} FS={Val(v.FileSystemType)} | Mount={Val(v.VolumeMountState)} Access={Val(v.FileSystemAccessState)} Health={Val(v.HealthStatus)} Dirty={dirtyText} | Size={v.SizeBytes?.ToString() ?? Val(null)} Free={v.SizeRemainingBytes?.ToString() ?? Val(null)} ({freePct})");
             }
             foreach (var b in storage.BitLockerVolumes)
                 Line($"  [BitLocker] Drive={Val(b.DriveLetterOrPath)} | QueryStatus={FormatStatus(b.QueryStatus)} | Protection={Val(b.ProtectionStatus)} Conversion={Val(b.ConversionStatus)} Lock={Val(b.LockStatus)} | {Val(b.Note)}");
@@ -276,7 +279,8 @@ public sealed class BilingualTxtReportGenerator : ITxtReportGenerator
             foreach (var d in disp.Displays)
             {
                 var oid = reg?.FindByIdentity("DEV", $"dsp:{d.PnpInstanceId ?? d.DisplayDeviceName ?? ""}", "DSP") ?? "DEV-DSP-??";
-                Line($"  [{oid}] {Val(d.MonitorFriendlyName ?? d.DisplayDeviceName)} | Connected={BoolText(d.IsConnected)} Primary={d.IsPrimary} Virtual={d.IsVirtualDisplay} | {d.CurrentWidthPx}x{d.CurrentHeightPx}@{d.RefreshRateHz}Hz Scale={d.ScalePercent}% | Output={Val(d.VideoOutputTechnologyRaw)} | EDID={d.EdidAvailability} HDR={Val(d.HdrStatus)}");
+                var scaleText = d.ScalePercent.HasValue ? $"{d.ScalePercent.Value}%" : Val(null);
+                Line($"  [{oid}] {Val(d.MonitorFriendlyName ?? d.DisplayDeviceName)} | Connected={BoolText(d.IsConnected)} Primary={d.IsPrimary} Virtual={d.IsVirtualDisplay} | {d.CurrentWidthPx}x{d.CurrentHeightPx}@{d.RefreshRateHz}Hz Scale={scaleText} | Output={Val(d.VideoOutputTechnologyRaw)} | EDID={d.EdidAvailability} HDR={Val(d.HdrStatus)}");
             }
         }
         if (aud is not null)
@@ -285,7 +289,17 @@ public sealed class BilingualTxtReportGenerator : ITxtReportGenerator
             foreach (var e in aud.Endpoints)
             {
                 var oid = reg?.FindByIdentity("DEV", $"aud:{e.EndpointId ?? e.FriendlyName ?? ""}", "AUD") ?? "DEV-AUD-??";
-                Line($"  [{oid}] [{e.Direction}] {Val(e.FriendlyName)} | State={e.EndpointState} | DefaultPlay={e.IsDefaultPlayback} DefaultRec={e.IsDefaultRecording}");
+                var fmtText = e.SampleRateHz.HasValue ? $"{e.SampleRateHz}Hz/{e.BitsPerSample ?? 16}bit/{e.Channels ?? 2}ch" : Val(e.FormatNote);
+                var busText = string.IsNullOrWhiteSpace(e.ConnectionBusType) ? "" : $" Bus={e.ConnectionBusType}";
+                var commRole = (e.IsDefaultCommunicationsPlayback, e.IsDefaultCommunicationsRecording) switch
+                {
+                    (true, true) => "Play+Rec",
+                    (true, false) => "Play",
+                    (false, true) => "Rec",
+                    _ => null
+                };
+                var commText = commRole is not null ? $" DefaultComm={commRole}" : "";
+                Line($"  [{oid}] [{e.Direction}] {Val(e.FriendlyName)} | State={e.EndpointState} | DefaultPlay={e.IsDefaultPlayback} DefaultRec={e.IsDefaultRecording}{commText} | Format={fmtText}{busText}");
             }
         }
         Line();
@@ -299,9 +313,10 @@ public sealed class BilingualTxtReportGenerator : ITxtReportGenerator
             foreach (var a in net.Adapters)
             {
                 var nid = reg?.FindByIdentity("NET", $"nic:{a.InterfaceIndex?.ToString() ?? a.Name ?? ""}") ?? "NET-??";
-                Line($"  [{nid}] {Val(a.Name)} ({Val(a.Description)}) | Type={Val(a.InterfaceType)} Status={Val(a.OperationalStatus)} MAC={Val(a.MacAddress)} DHCP={BoolText(a.DhcpEnabled)} MTU={a.Mtu?.ToString() ?? Val(null)} Category={Val(a.NetworkCategory)}");
+                var mtuText = a.Mtu is > 0 ? a.Mtu.Value.ToString() : "N/A";
+                Line($"  [{nid}] {Val(a.Name)} ({Val(a.Description)}) | Type={Val(a.InterfaceType)} Status={Val(a.OperationalStatus)} MAC={Val(a.MacAddress)} DHCP={BoolText(a.DhcpEnabled)} MTU={mtuText} Category={Val(a.NetworkCategory)}");
                 if (!string.IsNullOrWhiteSpace(a.Manufacturer) || !string.IsNullOrWhiteSpace(a.DriverVersion))
-                    Line($"      Driver: Manufacturer={Val(a.Manufacturer)} Version={Val(a.DriverVersion)} Date={Val(a.DriverDateRaw)}");
+                    Line($"      Driver: Manufacturer={Val(a.Manufacturer)} Version={Val(a.DriverVersion)} Date={Val(FormatDmtfDate(a.DriverDateRaw))}");
                 if (!string.IsNullOrWhiteSpace(a.WlanSsid))
                     Line($"      WLAN: SSID={a.WlanSsid} BSSID={Val(a.WlanBssid)} Protocol={Val(a.WlanProtocol)} Security={Val(a.WlanSecurity)} Band={Val(a.WlanBandChannel)} Rate(Rx/Tx)={a.WlanRxMbps?.ToString() ?? "?"}/{a.WlanTxMbps?.ToString() ?? "?"} Mbps Signal={a.WlanSignalPercent?.ToString() ?? "?"}%");
                 Line($"      IPv4=[{string.Join(", ", a.Ipv4Addresses)}] | IPv6=[{string.Join(", ", a.Ipv6Addresses)}] | GW=[{string.Join(", ", a.Gateways)}] | DNS=[{string.Join(", ", a.DnsServers)}]");
@@ -394,7 +409,7 @@ public sealed class BilingualTxtReportGenerator : ITxtReportGenerator
             Line($"  {L("无 Windows 安全状态数据。", "No Windows security data.")}");
         else
         {
-            Line($"  [SEC-01] Defender({FormatStatus(sec.DefenderStatus)}): AV={BoolText(sec.DefenderAntivirusEnabled)} RTP={BoolText(sec.DefenderRealTimeProtectionEnabled)} SigVer={Val(sec.DefenderSignatureVersion)} Updated={Val(sec.DefenderSignatureUpdatedRaw)}");
+            Line($"  [SEC-01] Defender({FormatStatus(sec.DefenderStatus)}): AV={BoolText(sec.DefenderAntivirusEnabled)} RTP={BoolText(sec.DefenderRealTimeProtectionEnabled)} SigVer={Val(sec.DefenderSignatureVersion)} Updated={Val(FormatDmtfDate(sec.DefenderSignatureUpdatedRaw))}");
             Line($"  [TPM] Query={FormatStatus(sec.TpmQueryStatus)} Present={BoolText(sec.TpmPresent)} Enabled={BoolText(sec.TpmEnabled)} Spec={Val(sec.TpmSpecVersion)}");
             Line($"  [SecureBoot] Query={FormatStatus(sec.SecureBootQueryStatus)} Enabled={BoolText(sec.SecureBootEnabled)}");
             Line($"  [UAC] Query={FormatStatus(sec.UacQueryStatus)} Enabled={BoolText(sec.UacEnabled)} ConsentPrompt={Val(sec.UacConsentPromptBehavior)}");
@@ -444,6 +459,21 @@ public sealed class BilingualTxtReportGenerator : ITxtReportGenerator
             foreach (var err in m.Errors)
                 WriteMultiline($"      ERROR [{err.ErrorCode}] ({err.DataSource}): ", err.RawErrorMessage);
         }
+        var gaps = new List<string>();
+        if (storage?.PhysicalDisks.Any(d => d.Smart.HealthPercent is null && d.Smart.PowerOnHours is null) == true)
+            gaps.Add("Ch08:SMART(partial fields missing under RAID/VMD/SCSI bridge)");
+        if (storage?.Volumes.Any(v => v.IsDirty is null) == true)
+            gaps.Add("Ch08:VolumeDirtyBit(Unknown on one or more volumes)");
+        if (storage?.BitLockerVolumes.Any(b => b.QueryStatus != CollectionItemStatus.Success) == true)
+            gaps.Add("Ch08:BitLocker(Unsupported/Unavailable on this Windows edition)");
+        if (disp?.Displays.Any(d => d.IsConnected == true && d.ScalePercent is null) == true)
+            gaps.Add("Ch09:DisplayScale%(Unavailable)");
+        if (pwr?.Batteries.Any(b => b.DesignCapacityMwh is null || b.FullChargedCapacityMwh is null) == true)
+            gaps.Add("Ch12:BatteryCapacityMwh(N/A)");
+        if (sec is not null && sec.HvciQueryStatus != CollectionItemStatus.Success)
+            gaps.Add($"Ch13:HVCI({sec.HvciQueryStatus})");
+        if (gaps.Count > 0)
+            Line($"  [FieldCompleteness] {L("子项缺失提醒", "Partial Field Gaps")}: {string.Join("; ", gaps)}");
         Line();
         Line("================================================================================");
         Line(L("报告结束", "End of Report"));
@@ -463,6 +493,33 @@ public sealed class BilingualTxtReportGenerator : ITxtReportGenerator
         var ch = FixedChapters.First(c => c.Num == chapterNum);
         line($"[{ch.Num:D2}] {L(ch.Zh, ch.En)}");
         line("--------------------------------------------------------------------------------");
+    }
+
+    public static string? FormatDmtfDate(string? raw)
+    {
+        if (string.IsNullOrWhiteSpace(raw)) return raw;
+        var s = raw.Trim();
+        // Standard CIM DMTF datetime: YYYYMMDDHHMMSS.ffffff+OOO or YYYYMMDD000000.******+***
+        if (s.Length >= 14 && (s.Length == 14 || s[14] == '.') && s[..8].All(char.IsDigit) &&
+            int.TryParse(s.AsSpan(4, 2), out int month) && month is >= 1 and <= 12 &&
+            int.TryParse(s.AsSpan(6, 2), out int day) && day is >= 1 and <= 31)
+        {
+            var date = $"{s[..4]}-{s[4..6]}-{s[6..8]}";
+            if (s[8..14] == "000000")
+                return date;
+            if (s[8..14].All(char.IsDigit))
+            {
+                var time = $"{s[8..10]}:{s[10..12]}:{s[12..14]}";
+                int tzIdx = s.IndexOfAny(['+', '-'], 14);
+                if (tzIdx >= 0 && int.TryParse(s[(tzIdx + 1)..], out int offsetMin))
+                {
+                    var sign = s[tzIdx] == '-' ? "-" : "+";
+                    return $"{date} {time} ({sign}{offsetMin / 60:D2}:{offsetMin % 60:D2})";
+                }
+                return $"{date} {time}";
+            }
+        }
+        return raw;
     }
 
     private static string SanitizeFileToken(string? raw)

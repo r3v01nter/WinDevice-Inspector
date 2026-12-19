@@ -134,8 +134,25 @@ public sealed class NativeSecurityQueryClient : ISecurityQueryClient
         catch { }
         if (uacStatus == CollectionItemStatus.Success) anySuccess = true;
 
-        // 6. HVCI / Memory Integrity (read-only registry)
+        // 6. HVCI / Memory Integrity (read-only registry, fallback to Win32_DeviceGuard WMI)
         var (hvciStatus, hvciEnabled) = ReadRegBool(@"SYSTEM\CurrentControlSet\Control\DeviceGuard\Scenarios\HypervisorEnforcedCodeIntegrity", "Enabled", errors, "Security:HVCI");
+        if (hvciStatus != CollectionItemStatus.Success)
+        {
+            try
+            {
+                using var dgSearcher = new ManagementObjectSearcher(@"\\.\ROOT\Microsoft\Windows\DeviceGuard",
+                    "SELECT SecurityServicesRunning, VirtualizationBasedSecurityStatus FROM Win32_DeviceGuard");
+                foreach (ManagementBaseObject obj in dgSearcher.Get())
+                {
+                    var running = obj["SecurityServicesRunning"] as uint[] ?? Array.Empty<uint>();
+                    hvciEnabled = running.Contains(2u);
+                    hvciStatus = CollectionItemStatus.Success;
+                    break;
+                }
+            }
+            catch (OperationCanceledException) { throw; }
+            catch { /* keep original registry status if DeviceGuard WMI is absent/unsupported */ }
+        }
         if (hvciStatus == CollectionItemStatus.Success) anySuccess = true;
 
         var dto = new WindowsSecuritySnapshotDto

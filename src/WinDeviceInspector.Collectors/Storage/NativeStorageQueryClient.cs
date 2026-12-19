@@ -201,24 +201,29 @@ public sealed class NativeStorageQueryClient : IStorageQueryClient
         {
             ct.ThrowIfCancellationRequested();
             using var volSearcher = new ManagementObjectSearcher(@"\\.\ROOT\Microsoft\Windows\Storage",
-                "SELECT Path, DriveLetter, FileSystemLabel, FileSystemType, Size, SizeRemaining, HealthStatus, OperationalStatus FROM MSFT_Volume");
+                "SELECT Path, DriveLetter, FileSystemLabel, FileSystem, FileSystemType, Size, SizeRemaining, HealthStatus, OperationalStatus FROM MSFT_Volume");
             foreach (ManagementBaseObject obj in volSearcher.Get())
             {
                 anySuccess = true;
                 var dlObj = obj["DriveLetter"];
                 string? dl = dlObj is char ch && ch != '\0' ? $"{ch}:" : (dlObj?.ToString()?.Trim('\0', ' ') is { Length: > 0 } s ? (s.EndsWith(':') ? s : s + ":") : null);
-                var fsType = obj["FileSystemType"]?.ToString()?.Trim();
+                var volPath = obj["Path"]?.ToString()?.Trim();
+                var fsName = obj["FileSystem"]?.ToString()?.Trim();
+                var rawFsType = obj["FileSystemType"]?.ToString()?.Trim();
+                var fsDisplay = !string.IsNullOrWhiteSpace(fsName)
+                    ? fsName
+                    : MapFileSystemType(rawFsType);
                 volumes.Add(new StorageVolumeInfo
                 {
-                    VolumePath = obj["Path"]?.ToString()?.Trim(),
+                    VolumePath = volPath,
                     DriveLetter = dl,
                     FileSystemLabel = obj["FileSystemLabel"]?.ToString()?.Trim(),
-                    FileSystemType = fsType,
+                    FileSystemType = fsDisplay,
                     SizeBytes = TryUlong(obj["Size"]),
                     SizeRemainingBytes = TryUlong(obj["SizeRemaining"]),
                     VolumeMountState = dl is not null ? "MountedWithDriveLetter" : "MountedNoDriveLetter",
-                    FileSystemAccessState = string.IsNullOrWhiteSpace(fsType) ? "RawOrUnrecognized" : "RecognizedFileSystem",
-                    IsDirty = TryQueryVolumeDirtyBit(dl),
+                    FileSystemAccessState = string.IsNullOrWhiteSpace(fsDisplay) || fsDisplay == "Unknown" ? "RawOrUnrecognized" : "RecognizedFileSystem",
+                    IsDirty = TryQueryVolumeDirtyBit(dl, volPath),
                     HealthStatus = MapHealth(TryInt(obj["HealthStatus"]))
                 });
             }
@@ -253,13 +258,13 @@ public sealed class NativeStorageQueryClient : IStorageQueryClient
         catch (OperationCanceledException) { throw; }
         catch (ManagementException mex) when (mex.ErrorCode is ManagementStatus.InvalidClass or ManagementStatus.InvalidNamespace or ManagementStatus.InvalidQuery)
         {
-            // BitLocker WMI provider is absent/disabled on some Windows editions/systems — report cleanly as Unsupported without marking Ch08 Partial.
+            // BitLocker WMI provider is absent/disabled on Windows Home editions — report honestly as Unsupported and point to Device Encryption UI.
             bitlocker.Add(new BitLockerVolumeStatus
             {
                 DriveLetterOrPath = "*",
                 QueryStatus = CollectionItemStatus.Unsupported,
                 ProtectionStatus = "NotAvailable",
-                Note = $"BitLocker WMI provider not registered ({mex.ErrorCode})."
+                Note = $"Win32_EncryptableVolume unavailable ({mex.ErrorCode}); on Windows Home editions, check Settings -> Privacy & security -> Device encryption."
             });
         }
         catch (Exception ex)
@@ -420,29 +425,62 @@ public sealed class NativeStorageQueryClient : IStorageQueryClient
         return v?.ToString() ?? "Unknown";
     }
 
-    private static bool? TryQueryVolumeDirtyBit(string? driveLetter)
+    public static string? MapFileSystemType(string? rawType) => rawType?.Trim() switch
     {
-        if (string.IsNullOrWhiteSpace(driveLetter) || driveLetter.Length < 2 || !char.IsLetter(driveLetter[0]))
-            return null;
+        null or "" => null,
+        "0" => "Unknown",
+        "2" => "UFS",
+        "3" => "HFS",
+        "4" => "FAT",
+        "5" => "FAT16",
+        "6" => "FAT32",
+        "7" => "NTFS4",
+        "8" => "NTFS5",
+        "9" => "XFS",
+        "10" => "AFS",
+        "11" => "EXT2",
+        "12" => "EXT3",
+        "13" => "ReiserFS",
+        "14" => "NTFS",
+        "15" => "ReFS",
+        "32768" or "0x8000" => "CSVFS_NTFS",
+        "32769" or "0x8001" => "CSVFS_ReFS",
+        var other => other
+    };
+
+    private static bool? TryQueryVolumeDirtyBit(string? driveLetter, string? volumePath = null)
+    {
+        string? targetPath = null;
+        if (!string.IsNullOrWhiteSpace(driveLetter) && driveLetter.Length >= 2 && char.IsLetter(driveLetter[0]))
+        {
+            targetPath = $"\\\\.\\{char.ToUpperInvariant(driveLetter[0])}:";
+        }
+        else if (!string.IsNullOrWhiteSpace(volumePath) && volumePath.StartsWith(@"\\?\Volume{", StringComparison.OrdinalIgnoreCase))
+        {
+            targetPath = volumePath.TrimEnd('\\');
+        }
+        if (targetPath is null) return null;
 
         try
         {
-            var volumePath = $"\\\\.\\{char.ToUpperInvariant(driveLetter[0])}:";
+            // FSCTL_IS_VOLUME_DIRTY requires GENERIC_READ on a volume root handle; FILE_READ_ATTRIBUTES alone returns ERROR_INVALID_FUNCTION (1) on NTFS.
+            const uint GENERIC_READ = 0x80000000;
+            const uint FILE_SHARE_READ_WRITE_DELETE = 0x00000001 | 0x00000002 | 0x00000004;
+            const uint OPEN_EXISTING = 3;
+            const uint FSCTL_IS_VOLUME_DIRTY = 0x00090078;
+
             using var handle = CreateFileW(
-                volumePath,
-                0x00000080, // FILE_READ_ATTRIBUTES (read-only metadata)
-                0x00000001 | 0x00000002 | 0x00000004, // FILE_SHARE_READ | WRITE | DELETE
+                targetPath,
+                GENERIC_READ,
+                FILE_SHARE_READ_WRITE_DELETE,
                 IntPtr.Zero,
-                3, // OPEN_EXISTING
+                OPEN_EXISTING,
                 0,
                 IntPtr.Zero);
 
             if (handle.IsInvalid) return null;
 
-            uint flags = 0;
-            uint bytesReturned = 0;
-            const uint FSCTL_IS_VOLUME_DIRTY = 0x00090078;
-            if (DeviceIoControl(handle, FSCTL_IS_VOLUME_DIRTY, IntPtr.Zero, 0, out flags, 4, out bytesReturned, IntPtr.Zero) &&
+            if (DeviceIoControl(handle, FSCTL_IS_VOLUME_DIRTY, IntPtr.Zero, 0, out uint flags, 4, out uint bytesReturned, IntPtr.Zero) &&
                 bytesReturned >= 4)
             {
                 return (flags & 0x00000001) != 0; // VOLUME_IS_DIRTY

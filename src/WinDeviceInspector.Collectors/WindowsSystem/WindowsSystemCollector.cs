@@ -48,7 +48,7 @@ public sealed class NativeWindowsSystemQueryClient : IWindowsSystemQueryClient
             if (cv is not null)
             {
                 displayVer = cv.GetValue("DisplayVersion")?.ToString() ?? cv.GetValue("ReleaseId")?.ToString();
-                prodName = cv.GetValue("ProductName")?.ToString();
+                prodName = NormalizeOsProductName(cv.GetValue("ProductName")?.ToString(), cv.GetValue("CurrentBuildNumber")?.ToString());
                 buildNum = cv.GetValue("CurrentBuildNumber")?.ToString();
                 ubr = cv.GetValue("UBR")?.ToString();
             }
@@ -217,6 +217,18 @@ public sealed class NativeWindowsSystemQueryClient : IWindowsSystemQueryClient
                 Status = NativeErrorClassifier.ClassifyException(NativeApiNamespace.Win32, ex)
             };
         }
+    }
+
+    public static string? NormalizeOsProductName(string? productName, string? currentBuildNumber)
+    {
+        if (string.IsNullOrWhiteSpace(productName)) return productName;
+        // Microsoft keeps "Windows 10 ..." in HKLM\...\CurrentVersion\ProductName on Windows 11 (Build >= 22000).
+        if (int.TryParse(currentBuildNumber, out int build) && build >= 22000 &&
+            productName.StartsWith("Windows 10", StringComparison.OrdinalIgnoreCase))
+        {
+            return $"Windows 11{productName["Windows 10".Length..]} (Registry: {productName})";
+        }
+        return productName;
     }
 
     private static CollectionErrorDetail MakeErr(string src, Exception ex) => new()

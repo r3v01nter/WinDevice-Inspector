@@ -35,12 +35,14 @@ public sealed class NativeCfgMgr32Client : ICfgMgr32Client
         new(new Guid("8c7ed206-3f8a-4827-b3ab-ae9e1faefc6c"), 2);
     private static readonly DEVPROPKEY DEVPKEY_PciDevice_CurrentLinkSpeed =
         new(new Guid("3ab22e31-8264-4b4e-9af5-a8d2d8e33e62"), 9);
-    private static readonly DEVPROPKEY DEVPKEY_PciDevice_MaxLinkSpeed =
-        new(new Guid("3ab22e31-8264-4b4e-9af5-a8d2d8e33e62"), 10);
     private static readonly DEVPROPKEY DEVPKEY_PciDevice_CurrentLinkWidth =
+        new(new Guid("3ab22e31-8264-4b4e-9af5-a8d2d8e33e62"), 10);
+    private static readonly DEVPROPKEY DEVPKEY_PciDevice_MaxLinkSpeed =
         new(new Guid("3ab22e31-8264-4b4e-9af5-a8d2d8e33e62"), 11);
     private static readonly DEVPROPKEY DEVPKEY_PciDevice_MaxLinkWidth =
         new(new Guid("3ab22e31-8264-4b4e-9af5-a8d2d8e33e62"), 12);
+    internal static readonly DEVPROPKEY DEVPKEY_Device_Driver =
+        new(new Guid("a45c254e-df1c-4efd-8020-67d146a850e0"), 11);
 
     public string? GetPcieLinkSummary(string? deviceInstanceId)
     {
@@ -62,27 +64,7 @@ public sealed class NativeCfgMgr32Client : ICfgMgr32Client
             var curWidth = TryGetUInt32Property(devInst, DEVPKEY_PciDevice_CurrentLinkWidth);
             var maxWidth = TryGetUInt32Property(devInst, DEVPKEY_PciDevice_MaxLinkWidth);
 
-            if (curSpeed is null && curWidth is null && maxSpeed is null && maxWidth is null)
-                return null;
-
-            static string FmtGen(uint? s) => s switch
-            {
-                1 => "Gen1",
-                2 => "Gen2",
-                3 => "Gen3",
-                4 => "Gen4",
-                5 => "Gen5",
-                6 => "Gen6",
-                _ => s.HasValue ? $"Gen{s.Value}" : "Gen?"
-            };
-
-            var curText = $"{FmtGen(curSpeed)} x{(curWidth?.ToString() ?? "?")}";
-            var maxText = maxSpeed.HasValue || maxWidth.HasValue
-                ? $" (Max {FmtGen(maxSpeed)} x{(maxWidth?.ToString() ?? "?")})"
-                : string.Empty;
-            var downgraded = (curSpeed.HasValue && maxSpeed.HasValue && curSpeed.Value < maxSpeed.Value) ||
-                             (curWidth.HasValue && maxWidth.HasValue && curWidth.Value < maxWidth.Value);
-            return $"PCIe {curText}{maxText}{(downgraded ? " [Downgraded]" : string.Empty)}";
+            return FormatPcieLinkSummary(curSpeed, curWidth, maxSpeed, maxWidth);
         }
         catch (UnauthorizedAccessException)
         {
@@ -92,6 +74,52 @@ public sealed class NativeCfgMgr32Client : ICfgMgr32Client
         {
             return $"PCIe Link: QueryFailed ({ex.GetType().Name})";
         }
+    }
+
+    public static string? FormatPcieLinkSummary(uint? curSpeed, uint? curWidth, uint? maxSpeed, uint? maxWidth)
+    {
+        if (curSpeed is null && curWidth is null && maxSpeed is null && maxWidth is null)
+            return null;
+
+        static string FmtGen(uint? s) => s switch
+        {
+            1 => "Gen1",
+            2 => "Gen2",
+            3 => "Gen3",
+            4 => "Gen4",
+            5 => "Gen5",
+            6 => "Gen6",
+            _ => s.HasValue ? $"Gen{s.Value}" : "Gen?"
+        };
+
+        var curText = $"{FmtGen(curSpeed)} x{(curWidth?.ToString() ?? "?")}";
+        var maxText = maxSpeed.HasValue || maxWidth.HasValue
+            ? $" (Max {FmtGen(maxSpeed)} x{(maxWidth?.ToString() ?? "?")})"
+            : string.Empty;
+        var downgraded = (curSpeed.HasValue && maxSpeed.HasValue && curSpeed.Value < maxSpeed.Value) ||
+                         (curWidth.HasValue && maxWidth.HasValue && curWidth.Value < maxWidth.Value);
+        return $"PCIe {curText}{maxText}{(downgraded ? " [Downgraded]" : string.Empty)}";
+    }
+
+    public string? TryGetDeviceDriverKey(string? deviceInstanceId)
+    {
+        if (string.IsNullOrWhiteSpace(deviceInstanceId)) return null;
+        try
+        {
+            if (CM_Locate_DevNodeW(out var devInst, deviceInstanceId, CM_LOCATE_DEVNODE_NORMAL) != CR_SUCCESS)
+                return null;
+            uint propType = 0;
+            uint size = 0;
+            var key = DEVPKEY_Device_Driver;
+            var cr = CM_Get_DevNode_PropertyW(devInst, ref key, out propType, null, ref size, 0);
+            if ((cr != CR_BUFFER_SMALL && cr != CR_SUCCESS) || size == 0 || size > 4096)
+                return null;
+            var buffer = new byte[size];
+            cr = CM_Get_DevNode_PropertyW(devInst, ref key, out propType, buffer, ref size, 0);
+            if (cr != CR_SUCCESS) return null;
+            return Encoding.Unicode.GetString(buffer, 0, (int)size).TrimEnd('\0');
+        }
+        catch { return null; }
     }
 
     public CfgMgrNodeDetails TryQueryNode(string deviceInstanceId)
@@ -182,7 +210,7 @@ public sealed class NativeCfgMgr32Client : ICfgMgr32Client
     }
 
     [StructLayout(LayoutKind.Sequential)]
-    private struct DEVPROPKEY(Guid fmtid, uint pid)
+    internal struct DEVPROPKEY(Guid fmtid, uint pid)
     {
         public Guid fmtid = fmtid;
         public uint pid = pid;

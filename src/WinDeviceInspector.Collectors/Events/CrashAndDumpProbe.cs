@@ -143,23 +143,28 @@ public static class CrashAndDumpProbe
                 string? exCode = null;
                 string? faultMod = null;
                 var werFile = Path.Combine(dir.FullName, "Report.wer");
-                if (File.Exists(werFile))
+                bool canReadWer = false;
+                try { canReadWer = File.Exists(werFile); }
+                catch (Exception ex) { RecordError(errors, $"FileSystem:{werFile}", ex); }
+
+                if (canReadWer)
                 {
                     try
                     {
-                        foreach (var line in File.ReadLines(werFile).Take(120))
-                        {
-                            if (line.StartsWith("AppName=", StringComparison.OrdinalIgnoreCase))
-                                appName = line["AppName=".Length..].Trim();
-                            else if (line.StartsWith("Sig[3].Value=", StringComparison.OrdinalIgnoreCase))
-                                faultMod ??= line["Sig[3].Value=".Length..].Trim();
-                            else if (line.StartsWith("Sig[6].Value=", StringComparison.OrdinalIgnoreCase))
-                                exCode ??= line["Sig[6].Value=".Length..].Trim();
-                        }
+                        var parsed = ParseReportWerLines(File.ReadLines(werFile).Take(250));
+                        appName = parsed.AppName;
+                        faultMod = parsed.FaultModule;
+                        exCode = parsed.ExceptionCode;
                     }
                     catch (OperationCanceledException) { throw; }
                     catch (Exception ex) { RecordError(errors, $"FileSystem:{werFile}", ex); }
                 }
+
+                // Fallback to deterministic report folder prefix when Report.wer is restricted/missing
+                var folderFallback = ParseWerFolderNameFallback(dir.Name);
+                appName ??= folderFallback.AppName;
+                faultMod ??= folderFallback.FaultModule;
+                exCode ??= folderFallback.ExceptionCode;
 
                 list.Add(new WerCrashSummaryItem
                 {
@@ -180,6 +185,101 @@ public static class CrashAndDumpProbe
 
         var note = errors.Count > 0 ? $"WER probe encountered {errors.Count} error(s)." : null;
         return new CrashProbeOutcome<WerCrashSummaryItem>(list.ToImmutableArray(), status, note, errors.ToImmutableArray());
+    }
+
+    public static (string? AppName, string? FaultModule, string? ExceptionCode) ParseReportWerLines(IEnumerable<string> lines)
+    {
+        string? eventType = null;
+        string? friendlyName = null;
+        string? appName = null;
+        string? nsAppName = null;
+        string? faultMod = null;
+        string? exCode = null;
+        var sigNames = new Dictionary<int, string>();
+        var sigVals = new Dictionary<int, string>();
+
+        foreach (var raw in lines)
+        {
+            if (string.IsNullOrWhiteSpace(raw)) continue;
+            int eq = raw.IndexOf('=');
+            if (eq <= 0) continue;
+            var key = raw[..eq].Trim();
+            var val = raw[(eq + 1)..].Trim();
+            if (val.Length == 0) continue;
+
+            if (key.Equals("EventType", StringComparison.OrdinalIgnoreCase)) eventType = val;
+            else if (key.Equals("FriendlyEventName", StringComparison.OrdinalIgnoreCase)) friendlyName = val;
+            else if (key.Equals("AppName", StringComparison.OrdinalIgnoreCase)) appName = val;
+            else if (key.Equals("NsAppName", StringComparison.OrdinalIgnoreCase)) nsAppName = val;
+            else if (key.StartsWith("Sig[", StringComparison.OrdinalIgnoreCase))
+            {
+                int close = key.IndexOf(']');
+                if (close > 4 && int.TryParse(key.AsSpan(4, close - 4), out int idx))
+                {
+                    if (key.EndsWith(".Name", StringComparison.OrdinalIgnoreCase)) sigNames[idx] = val;
+                    else if (key.EndsWith(".Value", StringComparison.OrdinalIgnoreCase)) sigVals[idx] = val;
+                }
+            }
+        }
+
+        // Match signatures semantically by Name first (handles APPCRASH, BEX64, LiveKernelEvent, BlueScreen)
+        foreach (var (idx, sName) in sigNames)
+        {
+            if (!sigVals.TryGetValue(idx, out var sVal)) continue;
+            if (appName is null && (sName.Contains("Application Name", StringComparison.OrdinalIgnoreCase) || sName.Contains("应用名称", StringComparison.OrdinalIgnoreCase)))
+                appName = sVal;
+            else if (faultMod is null && (sName.Contains("Fault Module Name", StringComparison.OrdinalIgnoreCase) || sName.Contains("故障模块名称", StringComparison.OrdinalIgnoreCase)))
+                faultMod = sVal;
+            else if (exCode is null && (sName.Contains("Exception Code", StringComparison.OrdinalIgnoreCase) || sName.Contains("异常代码", StringComparison.OrdinalIgnoreCase)))
+                exCode = sVal;
+            else if (exCode is null && (sName.Equals("Code", StringComparison.OrdinalIgnoreCase) || sName.Contains("BugCheck", StringComparison.OrdinalIgnoreCase)))
+                exCode = EnsureHexPrefix(sVal);
+        }
+
+        bool isKernelOrBsod = eventType is not null &&
+            (eventType.Contains("LiveKernelEvent", StringComparison.OrdinalIgnoreCase) ||
+             eventType.Contains("BlueScreen", StringComparison.OrdinalIgnoreCase));
+
+        if (isKernelOrBsod)
+        {
+            appName ??= $"{eventType}{(friendlyName is not null ? $" ({friendlyName})" : "")}";
+            if (exCode is null && sigVals.TryGetValue(0, out var kCode)) exCode = EnsureHexPrefix(kCode);
+        }
+        else
+        {
+            appName ??= nsAppName ?? (sigVals.TryGetValue(0, out var s0) ? s0 : null);
+            faultMod ??= sigVals.TryGetValue(3, out var s3) && !s3.All(c => c is '0' or '_') ? s3 : null;
+            exCode ??= sigVals.TryGetValue(6, out var s6) ? s6 : null;
+        }
+
+        return (appName, faultMod, exCode);
+    }
+
+    private static string EnsureHexPrefix(string raw) =>
+        raw.StartsWith("0x", StringComparison.OrdinalIgnoreCase) ? raw : $"0x{raw}";
+
+    public static (string? AppName, string? FaultModule, string? ExceptionCode) ParseWerFolderNameFallback(string folderName)
+    {
+        if (string.IsNullOrWhiteSpace(folderName)) return (null, null, null);
+        if (folderName.StartsWith("Kernel_", StringComparison.OrdinalIgnoreCase))
+        {
+            var parts = folderName.Split('_');
+            if (parts.Length >= 2)
+                return ("LiveKernelEvent (FolderName)", null, EnsureHexPrefix(parts[1]));
+        }
+        if (folderName.StartsWith("BlueScreen_", StringComparison.OrdinalIgnoreCase))
+        {
+            var parts = folderName.Split('_');
+            if (parts.Length >= 2)
+                return ("BlueScreen (FolderName)", null, EnsureHexPrefix(parts[1]));
+        }
+        if (folderName.StartsWith("AppCrash_", StringComparison.OrdinalIgnoreCase))
+        {
+            var parts = folderName.Split('_');
+            if (parts.Length >= 2 && !string.IsNullOrWhiteSpace(parts[1]))
+                return ($"{parts[1]} (from folder name)", null, null);
+        }
+        return (null, null, null);
     }
 
     private static CollectionItemStatus DetermineStatus(List<CollectionErrorDetail> errors)

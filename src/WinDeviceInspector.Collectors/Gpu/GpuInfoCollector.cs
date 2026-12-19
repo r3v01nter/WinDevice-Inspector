@@ -1,6 +1,7 @@
 using System.Collections.Immutable;
 using System.Globalization;
 using System.Text.RegularExpressions;
+using Microsoft.Win32;
 using WinDeviceInspector.Collectors.Native;
 using WinDeviceInspector.Collectors.SystemInfo;
 using WinDeviceInspector.Core.Classification;
@@ -145,8 +146,8 @@ public sealed partial class GpuInfoCollector : IDiagnosticCollectorModule
                 PcieLinkSummary = isVirtual ? null : _cfgMgr.GetPcieLinkSummary(pnpId),
                 VideoProcessor = GetStr(row, "VideoProcessor"),
                 AdapterDacType = GetStr(row, "AdapterDACType"),
-                AdapterRamBytes = row.TryGetValue("AdapterRAM", out var ramObj) && ramObj is not null && ulong.TryParse(ramObj.ToString(), out var ramBytes) ? ramBytes : null,
-                DataSource = "CIMv2 (Win32_VideoController, Win32_PnPSignedDriver) + CfgMgr32"
+                AdapterRamBytes = ResolveAccurateVramBytes(pnpId, row, _cfgMgr),
+                DataSource = "CIMv2 (Win32_VideoController, Win32_PnPSignedDriver) + CfgMgr32 + Registry(qwMemorySize)"
             });
 
             if (!string.IsNullOrWhiteSpace(name))
@@ -184,6 +185,43 @@ public sealed partial class GpuInfoCollector : IDiagnosticCollectorModule
             RawPayload = new RawEvidencePayload { Fields = rawFields.ToImmutable() },
             Errors = errors.ToImmutable()
         };
+    }
+
+    private static ulong? ResolveAccurateVramBytes(string? pnpId, IReadOnlyDictionary<string, object?> row, ICfgMgr32Client cfgMgr)
+    {
+        ulong? wmiRam = row.TryGetValue("AdapterRAM", out var ramObj) && ramObj is not null && ulong.TryParse(ramObj.ToString(), out var ramBytes)
+            ? ramBytes
+            : null;
+
+        // Win32_VideoController.AdapterRAM is uint32 and caps at ~4 GiB (0xFFF00000).
+        // Prefer 64-bit HardwareInformation.qwMemorySize matched via DEVPKEY_Device_Driver registry subkey.
+        if (cfgMgr is NativeCfgMgr32Client nativeCfg && !string.IsNullOrWhiteSpace(pnpId))
+        {
+            var driverRelKey = nativeCfg.TryGetDeviceDriverKey(pnpId);
+            if (!string.IsNullOrWhiteSpace(driverRelKey))
+            {
+                try
+                {
+                    using var key = Registry.LocalMachine.OpenSubKey($@"SYSTEM\CurrentControlSet\Control\Class\{driverRelKey}", writable: false);
+                    var qwObj = key?.GetValue("HardwareInformation.qwMemorySize");
+                    if (qwObj is long l && l > 0) return (ulong)l;
+                    if (qwObj is ulong u && u > 0) return u;
+                    if (qwObj is byte[] bytes && bytes.Length >= 8)
+                    {
+                        var val = BitConverter.ToUInt64(bytes, 0);
+                        if (val > 0) return val;
+                    }
+                    var memObj = key?.GetValue("HardwareInformation.MemorySize");
+                    if (memObj is byte[] mBytes && mBytes.Length >= 4)
+                    {
+                        var val = BitConverter.ToUInt32(mBytes, 0);
+                        if (val > 0 && (wmiRam is null || val > wmiRam.Value)) return val;
+                    }
+                }
+                catch { }
+            }
+        }
+        return wmiRam;
     }
 
     private static bool IsVirtualGpu(string? name, string? pnpId, string? mfr)
