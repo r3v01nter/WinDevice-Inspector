@@ -90,7 +90,7 @@ void wdi_dlg_text_viewer(WdiApp *app, const wchar_t *title, const wchar_t *conte
 
 void wdi_dlg_about(WdiApp *app) {
     const wchar_t *msg = app->settings.ui_lang_en
-        ? L"WinDevice-Inspector Legacy (v1.2.0-legacy-rc1)\r\n"
+        ? L"WinDevice-Inspector Legacy (v1.2.0-legacy-rc2)\r\n"
           L"Native Win32 C11 · PE32 i686 · Windows XP SP3 / Vista / Win7 / Win10 / Win11\r\n"
           L"Zero .NET / Zero external runtime dependency.\r\n\r\n"
           L"- Read-Only System Collection: Never modifies Windows system settings;\r\n"
@@ -100,7 +100,7 @@ void wdi_dlg_about(WdiApp *app) {
           L"  Unavailable / Failed / NotFound / NotRun.\r\n"
           L"- Privacy Isolation: Raw TXT reports remain unmodified;\r\n"
           L"  IPv6 auto-redaction remains permanently locked OFF (TASK-0003-AUDIT-R7)."
-        : L"WinDevice-Inspector 兼容版 (v1.2.0-legacy-rc1)\r\n"
+        : L"WinDevice-Inspector 兼容版 (v1.2.0-legacy-rc2)\r\n"
           L"纯原生 Win32 C11 · PE32 i686 · 支持 Windows XP SP3 / Vista / Win7 / Win10 / Win11\r\n"
           L"零 .NET 运行库依赖，单文件便携直接运行。\r\n\r\n"
           L"• 系统采集只读：不修改 Windows 系统设置；\r\n"

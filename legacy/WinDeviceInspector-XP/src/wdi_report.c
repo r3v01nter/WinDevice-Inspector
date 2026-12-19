@@ -24,12 +24,15 @@ void wdi_generate_txt_report(const WdiSnapshot *s, int lang, WdiStrBuf *out) {
     wdi_sb_append(out, L"FormatVersion: WDI-TXT-15CH-v2 | Edition: Native-Win32-i686 | Encoding: UTF-8 BOM | LineEnding: CRLF\r\n");
     wdi_sb_appendf(out, L"ScanId: %s\r\n", s->scan_id[0] ? s->scan_id : L"-");
     wdi_sb_appendf(out, L"ScanMode: %s\r\n", s->mode_name);
-    wdi_sb_append(out, L"SoftwareVersion: 1.2.0-legacy-rc1 (Win32 XP/Win7/Win10/Win11)\r\n");
+    wdi_sb_append(out, L"SoftwareVersion: 1.2.0-legacy-rc2 (Win32 XP/Win7/Win10/Win11)\r\n");
     wdi_sb_appendf(out, L"Computer Name: %s\r\n", val_or_na(lang, s->basic.computer_name));
     wdi_sb_appendf(out, L"Started (Local): %s | Ended: %s | DurationMs: %lu ms\r\n",
                    s->started_local, s->ended_local, (unsigned long)s->total_duration_ms);
     wdi_sb_appendf(out, L"Privilege: %s\r\n", s->is_elevated ? L"Administrator" : L"StandardUser");
-    wdi_sb_appendf(out, L"PortableRoot: %s\r\n", s->portable_root);
+    wchar_t long_root[MAX_PATH];
+    DWORD lrn = GetLongPathNameW(s->portable_root, long_root, MAX_PATH);
+    if (lrn == 0 || lrn >= MAX_PATH) wdi_wcopy(long_root, MAX_PATH, s->portable_root);
+    wdi_sb_appendf(out, L"PortableRoot: %s\r\n", long_root);
     wdi_sb_append(out, L"================================================================================\r\n\r\n");
 
     wdi_sb_appendf(out, L"[TOC] %s\r\n", pick(lang, L"\x56FA\x5B9A 15 \x7AE0\x76EE\x5F55\x7D22\x5F15", L"Fixed 15-Chapter Index"));
@@ -50,7 +53,7 @@ void wdi_generate_txt_report(const WdiSnapshot *s, int lang, WdiStrBuf *out) {
                    val_or_na(lang, s->basic.os_display_ver),
                    (unsigned long)s->basic.os_build, (unsigned long)s->basic.os_ubr,
                    val_or_na(lang, s->basic.os_arch),
-                   val_or_na(lang, s->basic.os_csd));
+                   s->basic.os_csd[0] ? s->basic.os_csd : (s->basic.os_major >= 10 ? L"\x2014" : val_or_na(lang, s->basic.os_csd)));
     wdi_sb_appendf(out, L"  InstallDate: %s | LastBoot: %s | Uptime: %s\r\n",
                    val_or_na(lang, s->basic.os_install_date),
                    val_or_na(lang, s->basic.boot_time_text),

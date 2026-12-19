@@ -65,12 +65,16 @@ int WINAPI WinMain(HINSTANCE hinst, HINSTANCE prev, LPSTR cmd_a, int show) {
     LPWSTR *argv = CommandLineToArgvW(GetCommandLineW(), &argc);
     const wchar_t *override_root = NULL;
     const wchar_t *scan_out_dir = NULL;
+    int initial_page = PAGE_OVERVIEW;
     if (argv) {
         for (int i = 1; i < argc; i++) {
             if (_wcsicmp(argv[i], L"--portable-root") == 0 && i + 1 < argc) {
                 override_root = argv[++i];
             } else if (_wcsicmp(argv[i], L"--scan-and-exit") == 0 && i + 1 < argc) {
                 scan_out_dir = argv[++i];
+            } else if (_wcsicmp(argv[i], L"--page") == 0 && i + 1 < argc) {
+                initial_page = _wtoi(argv[++i]);
+                if (initial_page < 0 || initial_page >= PAGE_COUNT) initial_page = PAGE_OVERVIEW;
             }
         }
     }
@@ -80,7 +84,7 @@ int WINAPI WinMain(HINSTANCE hinst, HINSTANCE prev, LPSTR cmd_a, int show) {
         return rc;
     }
 
-    int rc = wdi_ui_run(hinst, show, exe_dir, override_root);
+    int rc = wdi_ui_run(hinst, show, exe_dir, override_root, initial_page);
     if (argv) LocalFree(argv);
     return rc;
 }

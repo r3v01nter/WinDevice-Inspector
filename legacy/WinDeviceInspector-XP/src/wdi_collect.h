@@ -16,6 +16,7 @@ void wdi_parse_wer_text(const wchar_t *text, wchar_t *app, size_t app_cap,
                         wchar_t *mod, size_t mod_cap, wchar_t *code, size_t code_cap);
 void wdi_parse_wer_folder_fallback(const wchar_t *folder, wchar_t *app, size_t app_cap,
                                    wchar_t *code, size_t code_cap);
+int  wdi_is_virtual_or_filter_adapter(DWORD if_type, const wchar_t *name, const wchar_t *desc, const wchar_t *status);
 
 /* Hardware collectors (wdi_collect_hw.c) */
 void wdi_collect_basic_cpu_mobo(WdiSnapshot *s, volatile LONG *cancel);

@@ -52,6 +52,7 @@ echo [3/4] Building wdi_legacy_tests.exe...
     "%SCRIPT_DIR%src\wdi_model.c" ^
     "%SCRIPT_DIR%src\wdi_collect_hw.c" ^
     "%SCRIPT_DIR%src\wdi_collect_sys.c" ^
+    "%SCRIPT_DIR%src\wdi_collect_net.c" ^
     "%SCRIPT_DIR%src\wdi_report.c" ^
     -o "%SCRIPT_DIR%build\wdi_legacy_tests.exe" ^
     -mconsole -s -Wl,--subsystem,console:5.01 -Wl,--major-os-version,5 -Wl,--minor-os-version,1 ^

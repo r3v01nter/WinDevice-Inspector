@@ -115,6 +115,32 @@ typedef struct {
 } WDI_MIB_UDPROW_OWNER_PID;
 typedef struct { DWORD dwNumEntries; WDI_MIB_UDPROW_OWNER_PID table[1]; } WDI_MIB_UDPTABLE_OWNER_PID;
 
+static int contains_any_ci(const wchar_t *hay, const wchar_t *const *needles) {
+    if (!hay || !hay[0]) return 0;
+    for (int i = 0; needles[i]; i++) {
+        if (wdi_wcontains_ci(hay, needles[i])) return 1;
+    }
+    return 0;
+}
+
+int wdi_is_virtual_or_filter_adapter(DWORD if_type, const wchar_t *name, const wchar_t *desc, const wchar_t *status) {
+    if (if_type == 24 || if_type == 53 || if_type == 131) return 1;
+    if (status && wdi_wstreq_ci(status, L"NotPresent")) return 1;
+    static const wchar_t *const NOISE[] = {
+        L"Virtual", L"Filter", L"QoS", L"Packet Scheduler", L"WFP",
+        L"LightWeight", L"Kernel Debug", L"\x5185\x6838\x8C03\x8BD5\x5668", /* 内核调试器 */
+        L"Npcap", L"WinPcap", L"TAP", L"Wintun", L"Meta",
+        L"Loopback", L"WAN Miniport", L"Hyper-V", L"Native MAC",
+        NULL
+    };
+    if (contains_any_ci(name, NOISE) || contains_any_ci(desc, NOISE)) return 1;
+    if (name && (wdi_wcontains_ci(name, L"\x672C\x5730\x8FDE\x63A5*") || /* 本地连接* */
+                 wdi_wcontains_ci(name, L"Local Area Connection*"))) {
+        return 1;
+    }
+    return 0;
+}
+
 static const wchar_t *map_if_type(DWORD t) {
     switch (t) {
         case 6:  return L"Ethernet";
@@ -168,12 +194,7 @@ void wdi_collect_network(WdiSnapshot *s, volatile LONG *cancel) {
                                    p->PhysicalAddress[0], p->PhysicalAddress[1], p->PhysicalAddress[2],
                                    p->PhysicalAddress[3], p->PhysicalAddress[4], p->PhysicalAddress[5]);
                     }
-                    na->is_virtual_or_filter = (p->IfType == 24 || p->IfType == 53 || p->IfType == 131 ||
-                                                wdi_wcontains_ci(na->desc, L"Virtual") ||
-                                                wdi_wcontains_ci(na->desc, L"Filter") ||
-                                                wdi_wcontains_ci(na->desc, L"TAP") ||
-                                                wdi_wcontains_ci(na->desc, L"Meta") ||
-                                                wdi_wcontains_ci(na->desc, L"WAN Miniport"));
+                    na->is_virtual_or_filter = wdi_is_virtual_or_filter_adapter(p->IfType, na->name, na->desc, na->status);
                     for (PIP_ADAPTER_UNICAST_ADDRESS u = p->FirstUnicastAddress; u; u = u->Next) {
                         if (u->Address.lpSockaddr->sa_family == AF_INET)
                             append_ip_sockaddr(na->ipv4, 160, u->Address.lpSockaddr);

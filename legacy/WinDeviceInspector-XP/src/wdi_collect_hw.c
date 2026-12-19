@@ -518,7 +518,7 @@ static const wchar_t *ata_attr_name(uint8_t id, const wchar_t **out_ref) {
         case 0xBE: *out_ref = L"正常 < 50°C"; return L"气流温度 (Airflow Temperature)";
         case 0xC0: *out_ref = L"越低越好"; return L"断电磁头收回 (Unsafe Shutdown)";
         case 0xC1: *out_ref = L"累计参考"; return L"磁头加载循环 (Load/Unload Cycle)";
-        case 0xC2: *out_ref = L"HDD < 50°C / SSD < 60°C"; return L"温度 (Temperature)";
+        case 0xC2: *out_ref = L"HDD < 50 °C / SSD < 60 °C"; return L"温度 (Temperature)";
         case 0xC3: *out_ref = L"参考项"; return L"硬件 ECC 恢复 (ECC Recovered)";
         case 0xC4: *out_ref = L"应为 0"; return L"重映射事件计数 (Reallocation Events)";
         case 0xC5: *out_ref = L"应为 0 (>0 待定坏道)"; return L"当前待映射扇区 (Pending Sectors)";
@@ -694,7 +694,7 @@ static int try_nvme_health_log(HANDLE h, WdiDiskInfo *disk) {
 
             wchar_t tbuf[80];
             _snwprintf(tbuf, 80, L"%u", cw); ADD_NVME_ATTR(0x01, L"严重警告标志 (Critical Warning)", cw, tbuf, L"应为 0", cw ? L"Warning" : L"Normal");
-            _snwprintf(tbuf, 80, L"%d °C (%u K)", disk->temp_c, tk); ADD_NVME_ATTR(0x02, L"综合温度 (Composite Temp)", tk, tbuf, L"SSD < 60°C (≥70 告警)", disk->temp_c >= 70 ? L"Warning" : (disk->temp_c >= 60 ? L"Caution" : L"Normal"));
+            _snwprintf(tbuf, 80, L"%d °C (%u K)", disk->temp_c, tk); ADD_NVME_ATTR(0x02, L"综合温度 (Composite Temp)", tk, tbuf, L"SSD < 60 °C (≥70 告警)", disk->temp_c >= 70 ? L"Warning" : (disk->temp_c >= 60 ? L"Caution" : L"Normal"));
             _snwprintf(tbuf, 80, L"%u%%", spare); ADD_NVME_ATTR(0x03, L"可用备用空间 (Available Spare)", spare, tbuf, L"≥ 阈值", spare < spare_thr ? L"Warning" : L"Normal");
             _snwprintf(tbuf, 80, L"%u%%", pct_used); ADD_NVME_ATTR(0x05, L"已用寿命 (Percentage Used)", pct_used, tbuf, L"< 90% (健康度 ≥10%)", pct_used >= 90 ? L"Warning" : L"Normal");
             _snwprintf(tbuf, 80, L"%I64u (%.1f GB)", (unsigned long long)read_u, read_u * 512000.0 / 1e9); ADD_NVME_ATTR(0x06, L"总计读取 (Data Units Read)", read_u, tbuf, L"累计参考", L"Normal");

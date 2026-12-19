@@ -47,6 +47,7 @@
 #define IDC_COMBO_FILTER2       2206
 #define IDC_COMBO_FILTER3       2207
 #define IDC_CHK_OPTION1         2208
+#define IDC_CHK_OPTION2         2209
 #define IDC_BTN_ACTION1         2210
 #define IDC_BTN_ACTION2         2211
 #define IDC_BTN_ACTION3         2212

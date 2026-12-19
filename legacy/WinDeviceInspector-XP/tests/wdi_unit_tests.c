@@ -212,6 +212,16 @@ static void test_path_safety(void) {
     }
 }
 
+static void test_net_filter(void) {
+    EXPECT(wdi_is_virtual_or_filter_adapter(6, L"\x4EE5\x592A\x7F51", L"Realtek PCIe GbE Family Controller", L"Up") == 0, "Physical Ethernet kept visible");
+    EXPECT(wdi_is_virtual_or_filter_adapter(71, L"WLAN", L"Intel(R) Wi-Fi 6E AX211", L"Up") == 0, "Physical WLAN kept visible");
+    EXPECT(wdi_is_virtual_or_filter_adapter(6, L"\x4EE5\x592A\x7F51-QoS Packet Scheduler-0000", L"QoS Packet Scheduler", L"Up") == 1, "QoS Packet Scheduler filtered");
+    EXPECT(wdi_is_virtual_or_filter_adapter(6, L"\x4EE5\x592A\x7F51(\x5185\x6838\x8C03\x8BD5\x5668)", L"Microsoft Kernel Debug Network Adapter", L"Up") == 1, "Kernel Debug adapter filtered");
+    EXPECT(wdi_is_virtual_or_filter_adapter(6, L"\x4EE5\x592A\x7F51 2", L"USB GbE Adapter", L"NotPresent") == 1, "NotPresent adapter filtered");
+    EXPECT(wdi_is_virtual_or_filter_adapter(53, L"Meta", L"Meta Tunnel", L"Up") == 1, "Meta Tunnel (IfType 53) filtered");
+    EXPECT(wdi_is_virtual_or_filter_adapter(24, L"Loopback Pseudo-Interface 1", L"Software Loopback", L"Up") == 1, "Loopback filtered");
+}
+
 int main(void) {
     test_sha256();
     test_dmtf_and_os_norm();
@@ -223,6 +233,7 @@ int main(void) {
     test_lcs_diff();
     test_smbios_parser();
     test_path_safety();
+    test_net_filter();
     printf("SUMMARY: %d passed, %d failed\n", g_pass, g_fail);
     return g_fail == 0 ? 0 : 1;
 }

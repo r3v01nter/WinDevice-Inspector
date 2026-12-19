@@ -31,9 +31,10 @@ enum {
 typedef struct {
     HIMAGELIST iml16;
     HICON h16[WDI_ICO_COUNT];
+    int icon_sz;
 } WdiIconSet;
 
-void wdi_icons_init(WdiIconSet *set);
+void wdi_icons_init(WdiIconSet *set, int icon_sz);
 void wdi_icons_free(WdiIconSet *set);
 
 #endif /* WDI_ICONS_H */
