@@ -1,0 +1,228 @@
+#include "wdi_str.h"
+#include "wdi_model.h"
+#include "wdi_collect.h"
+#include "wdi_report.h"
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+static int g_pass = 0, g_fail = 0;
+
+#define EXPECT(cond, name) do { \
+    if (cond) { g_pass++; printf("[PASS] %s\n", name); } \
+    else { g_fail++; printf("[FAIL] %s (line %d)\n", name, __LINE__); } \
+} while (0)
+
+static void test_sha256(void) {
+    wchar_t hex[65];
+    wdi_sha256_hex_buf((const uint8_t *)"", 0, hex);
+    EXPECT(wcscmp(hex, L"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855") == 0, "SHA-256 empty NIST vector");
+    wdi_sha256_hex_buf((const uint8_t *)"abc", 3, hex);
+    EXPECT(wcscmp(hex, L"ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad") == 0, "SHA-256 'abc' NIST vector");
+}
+
+static void test_dmtf_and_os_norm(void) {
+    wchar_t out[160];
+    wdi_fmt_dmtf_date(L"20261215085345.689455-300", out, 160);
+    EXPECT(wcscmp(out, L"2026-12-15 08:53:45 (-05:00)") == 0, "DMTF negative offset");
+    wdi_fmt_dmtf_date(L"20230310000000.000000+000", out, 160);
+    EXPECT(wcscmp(out, L"2023-03-10") == 0, "DMTF date-only");
+    wdi_fmt_dmtf_date(L"20060621000000.******+***", out, 160);
+    EXPECT(wcscmp(out, L"2006-06-21") == 0, "DMTF wildcard");
+    wdi_fmt_dmtf_date(L"123456789012345", out, 160);
+    EXPECT(wcscmp(out, L"123456789012345") == 0, "DMTF rejects non-date digits");
+
+    wdi_normalize_os_product_name(L"Windows 10 Home China", 22621, out, 160);
+    EXPECT(wcscmp(out, L"Windows 11 Home China (Registry: Windows 10 Home China)") == 0, "Win11 ProductName normalization");
+    wdi_normalize_os_product_name(L"Windows 10 Home", 19045, out, 160);
+    EXPECT(wcscmp(out, L"Windows 10 Home") == 0, "Win10 stays Win10");
+}
+
+static void test_pcie_link(void) {
+    wchar_t out[96];
+    wdi_format_pcie_link(4, 8, 4, 8, 1, 1, 1, 1, out, 96);
+    EXPECT(wcscmp(out, L"PCIe Gen4 x8 (Max Gen4 x8)") == 0, "PCIe Gen4 x8 not downgraded or Gen8");
+    wdi_format_pcie_link(1, 16, 4, 16, 1, 1, 1, 1, out, 96);
+    EXPECT(wcscmp(out, L"PCIe Gen1 x16 (Max Gen4 x16) [Downgraded]") == 0, "PCIe genuine downgrade");
+}
+
+static void test_edid_parser(void) {
+    uint8_t edid[128]; memset(edid, 0, sizeof(edid));
+    uint8_t hdr[8] = { 0x00,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0x00 };
+    memcpy(edid, hdr, 8);
+    /* PNP ID "DEL" -> D=4, E=5, L=12 */
+    uint16_t mid = (4 << 10) | (5 << 5) | 12;
+    edid[8] = (uint8_t)(mid >> 8); edid[9] = (uint8_t)(mid & 0xFF);
+    edid[16] = 12; edid[17] = 34; /* W12/2024 */
+    edid[21] = 60; edid[22] = 34; /* 60x34 cm */
+    /* Detailed timing: 148.5 MHz = 14850 * 10kHz, 1920x1080 + blanking 280x45 */
+    uint8_t *t = edid + 54;
+    t[0] = 14850 & 0xFF; t[1] = 14850 >> 8;
+    t[2] = 1920 & 0xFF; t[3] = 280 & 0xFF; t[4] = ((1920 >> 8) << 4) | (280 >> 8);
+    t[5] = 1080 & 0xFF; t[6] = 45 & 0xFF;  t[7] = ((1080 >> 8) << 4) | (45 >> 8);
+    t[8] = 88; t[9] = 44; t[10] = (4 << 4) | 5; t[17] = 0x1E;
+    /* Model name descriptor 0xFC */
+    uint8_t *m = edid + 72;
+    m[3] = 0xFC;
+    memcpy(m + 5, "TEST-U2723QE\n", 13);
+
+    WdiDisplayInfo di; memset(&di, 0, sizeof(di));
+    EXPECT(wdi_parse_edid_block(edid, sizeof(edid), &di) == 1, "EDID valid block parsed");
+    EXPECT(wcscmp(di.edid_mfr, L"DEL") == 0, "EDID PNP mfr DEL");
+    EXPECT(wcscmp(di.edid_model, L"TEST-U2723QE") == 0, "EDID model descriptor");
+    EXPECT(di.pixel_clock_khz == 148500 && di.h_active == 1920 && di.v_active == 1080, "EDID timing 1920x1080 148.5MHz");
+}
+
+static void test_ata_smart_decoder(void) {
+    uint8_t tbl[512]; memset(tbl, 0, sizeof(tbl));
+    /* Attr 0: 0x05 Reallocated Sectors = 3 */
+    tbl[2 + 0] = 0x05; tbl[2 + 3] = 99; tbl[2 + 4] = 99; tbl[2 + 5] = 3;
+    /* Attr 1: 0x09 POH = 1234 */
+    tbl[14 + 0] = 0x09; tbl[14 + 3] = 95; tbl[14 + 4] = 95; tbl[14 + 5] = 0xD2; tbl[14 + 6] = 0x04;
+    /* Attr 2: 0xC2 Temp = 38C */
+    tbl[26 + 0] = 0xC2; tbl[26 + 3] = 62; tbl[26 + 4] = 55; tbl[26 + 5] = 38;
+
+    WdiDiskInfo dk; memset(&dk, 0, sizeof(dk));
+    EXPECT(wdi_decode_ata_smart_table(tbl, &dk) == 1, "ATA SMART table parsed");
+    EXPECT(dk.attr_count == 3, "ATA SMART 3 attributes decoded");
+    EXPECT(dk.has_poh && dk.power_on_hours == 1234, "ATA SMART POH=1234");
+    EXPECT(dk.has_temp && dk.temp_c == 38, "ATA SMART Temp=38C");
+    EXPECT(wcscmp(dk.attrs[0].status, L"Warning") == 0, "ATA SMART 0x05 > 0 flagged Warning");
+    free(dk.attrs);
+}
+
+static void test_wer_parser(void) {
+    wchar_t app[96], mod[96], code[48];
+    wdi_parse_wer_text(L"EventType=APPCRASH\r\nSig[0].Name=Application Name\r\nSig[0].Value=Demo.exe\r\nSig[3].Name=Fault Module Name\r\nSig[3].Value=ntdll.dll\r\nSig[6].Name=Exception Code\r\nSig[6].Value=c0000005\r\n",
+                       app, 96, mod, 96, code, 48);
+    EXPECT(wcscmp(app, L"Demo.exe") == 0 && wcscmp(mod, L"ntdll.dll") == 0 && wcscmp(code, L"c0000005") == 0, "WER semantic EN parse");
+    wdi_parse_wer_text(L"EventType=BlueScreen\r\nSig[0].Name=BugCheck\r\nSig[0].Value=0x9F\r\n", app, 96, mod, 96, code, 48);
+    EXPECT(wcscmp(code, L"0x9F") == 0, "WER no double 0x0x prefix");
+    wdi_parse_wer_folder_fallback(L"Kernel_117_abcd", app, 96, code, 48);
+    EXPECT(wcscmp(code, L"0x117") == 0, "WER folder fallback Kernel_117");
+}
+
+static void test_redaction_and_ipv6_lock(void) {
+    WdiSettings cfg; wdi_settings_default(&cfg, L"C:\\WDI");
+    WdiSnapshot s; wdi_snapshot_init(&s, L"C:\\WDI");
+    wdi_wcopy(s.basic.computer_name, 64, L"HOST-ALPHA");
+    WdiStrBuf out; wdi_sb_init(&out);
+    wdi_redact_text(L"Host=HOST-ALPHA IPv4=192.168.1.21 Loop=127.0.0.1 MAC=AA:BB:CC:DD:EE:FF IPv6=240e:3b5:d0ba:1::a",
+                    &cfg, &s, &out);
+    const wchar_t *r = wdi_sb_cstr(&out);
+    EXPECT(wcsstr(r, L"HOST-ALPHA") == NULL && wcsstr(r, L"[REDACTED_HOST]") != NULL, "Redacts hostname");
+    EXPECT(wcsstr(r, L"192.168.1.21") == NULL && wcsstr(r, L"[REDACTED_IPV4]") != NULL, "Redacts IPv4");
+    EXPECT(wcsstr(r, L"127.0.0.1") != NULL, "Preserves loopback 127.0.0.1");
+    EXPECT(wcsstr(r, L"AA:BB:CC:DD:EE:FF") == NULL && wcsstr(r, L"[REDACTED_MAC]") != NULL, "Redacts MAC");
+    EXPECT(wcsstr(r, L"240e:3b5:d0ba:1::a") != NULL, "IPv6 preserved verbatim (TASK-0003-AUDIT-R7)");
+    wdi_sb_free(&out);
+    wdi_snapshot_free(&s);
+}
+
+static void test_lcs_diff(void) {
+    WdiStrBuf d; wdi_sb_init(&d);
+    int add = 0, rem = 0, unc = 0;
+    wdi_diff_texts(L"A\r\nB\r\nB\r\nC", L"A\r\nB\r\nC", &d, &add, &rem, &unc);
+    EXPECT(add == 0 && rem == 1 && unc == 3, "Diff detects duplicate count reduction (not HashSet)");
+
+    wdi_diff_texts(L"A\r\nB\r\nC", L"A\r\nC\r\nB", &d, &add, &rem, &unc);
+    EXPECT(add == 1 && rem == 1 && unc == 2, "Diff detects line reordering");
+
+    wdi_diff_texts(L"\xFEFFSame1\r\nSame2", L"Same1\r\nSame2", &d, &add, &rem, &unc);
+    EXPECT(add == 0 && rem == 0 && unc == 2, "Diff handles UTF-8 BOM identical files");
+    wdi_sb_free(&d);
+}
+
+static void test_smbios_parser(void) {
+    uint8_t buf[128]; memset(buf, 0, sizeof(buf));
+    /* Type 2 Baseboard: len=8, mfr=1, prod=2, ver=3, ser=4 */
+    size_t p = 0;
+    buf[p++] = 2; buf[p++] = 8; buf[p++] = 1; buf[p++] = 0;
+    buf[p++] = 1; buf[p++] = 2; buf[p++] = 3; buf[p++] = 4;
+    const char *s2 = "ASUSTeK\0FX507\0Rev1\0SN12345\0";
+    memcpy(buf + p, s2, 27); p += 27; buf[p++] = 0;
+    /* Type 17 DIMM: len=0x28, 16384 MB DDR5 @ 5600 MHz, 1100 mV */
+    size_t t17 = p;
+    buf[t17 + 0] = 17; buf[t17 + 1] = 0x28;
+    buf[t17 + 0x0C] = 0x00; buf[t17 + 0x0D] = 0x40; /* 16384 MB */
+    buf[t17 + 0x10] = 1; buf[t17 + 0x11] = 2;
+    buf[t17 + 0x12] = 0x22; /* DDR5 */
+    buf[t17 + 0x15] = 4800 & 0xFF; buf[t17 + 0x16] = 4800 >> 8;
+    buf[t17 + 0x17] = 3; buf[t17 + 0x18] = 4; buf[t17 + 0x1A] = 5;
+    buf[t17 + 0x20] = 5600 & 0xFF; buf[t17 + 0x21] = 5600 >> 8;
+    buf[t17 + 0x26] = 1100 & 0xFF; buf[t17 + 0x27] = 1100 >> 8;
+    p += 0x28;
+    const char *s17 = "DIMM-A\0CH0\0Samsung\0MEMSN\0M425R2GA3\0";
+    memcpy(buf + p, s17, 35); p += 35; buf[p++] = 0;
+    buf[p++] = 127; buf[p++] = 4; buf[p++] = 0; buf[p++] = 0; buf[p++] = 0; buf[p++] = 0;
+
+    WdiSnapshot sn; wdi_snapshot_init(&sn, L"C:\\WDI");
+    EXPECT(wdi_parse_smbios_table(buf, p, &sn) == 1, "SMBIOS table parsed");
+    EXPECT(wcscmp(sn.basic.mobo_vendor, L"ASUSTeK") == 0 && wcscmp(sn.basic.mobo_product, L"FX507") == 0, "SMBIOS Type 2 baseboard");
+    EXPECT(sn.dimm_count == 1 && sn.dimms[0].speed_mhz == 5600 && sn.dimms[0].voltage_mv == 1100, "SMBIOS Type 17 DDR5 5600MHz 1100mV");
+    wdi_snapshot_free(&sn);
+}
+
+static void test_path_safety(void) {
+    EXPECT(wdi_path_is_inside_root(L"C:\\Temp\\WDI", L"C:\\Temp\\WDI\\Reports\\a.txt") == 1, "Legit child path allowed");
+    EXPECT(wdi_path_is_inside_root(L"C:\\Temp\\WDI", L"C:\\Temp\\WDI2\\evil.txt") == 0, "Prefix-confusion path rejected");
+    EXPECT(wdi_path_is_inside_root(L"C:\\Temp\\WDI", L"C:\\Temp\\WDI\\..\\outside.txt") == 0, "Traversal '..' path rejected");
+
+    /* Real NTFS Junction escape test */
+    wchar_t tmp[MAX_PATH];
+    if (GetTempPathW(MAX_PATH, tmp) > 0) {
+        wchar_t base[MAX_PATH], root[MAX_PATH], ext[MAX_PATH], sentinel[MAX_PATH], junc[MAX_PATH], via_junc[MAX_PATH], cmd[MAX_PATH * 2];
+        _snwprintf(base, MAX_PATH, L"%swdi_xp_jtest_%lu", tmp, (unsigned long)GetTickCount());
+        _snwprintf(root, MAX_PATH, L"%s\\Root", base);
+        _snwprintf(ext, MAX_PATH, L"%s\\Outside", base);
+        _snwprintf(sentinel, MAX_PATH, L"%s\\sentinel.txt", ext);
+        _snwprintf(junc, MAX_PATH, L"%s\\Reports", root);
+        _snwprintf(via_junc, MAX_PATH, L"%s\\sentinel.txt", junc);
+        CreateDirectoryW(base, NULL);
+        CreateDirectoryW(root, NULL);
+        CreateDirectoryW(ext, NULL);
+        wchar_t sha_before[65] = L"", sha_after[65] = L"";
+        wdi_write_utf8_bom_file(sentinel, L"SAFE_SENTINEL_DATA_DO_NOT_TOUCH", sha_before);
+
+        _snwprintf(cmd, MAX_PATH * 2, L"/c mklink /J \"%s\" \"%s\" >nul 2>&1", junc, ext);
+        STARTUPINFOW si; PROCESS_INFORMATION pi;
+        memset(&si, 0, sizeof(si)); si.cb = sizeof(si);
+        memset(&pi, 0, sizeof(pi));
+        wchar_t comspec[MAX_PATH] = L"cmd.exe";
+        GetEnvironmentVariableW(L"COMSPEC", comspec, MAX_PATH);
+        if (CreateProcessW(comspec, cmd, NULL, NULL, FALSE, CREATE_NO_WINDOW, NULL, NULL, &si, &pi)) {
+            WaitForSingleObject(pi.hProcess, 5000);
+            CloseHandle(pi.hProcess); CloseHandle(pi.hThread);
+        }
+        DWORD ja = GetFileAttributesW(junc);
+        if (ja != INVALID_FILE_ATTRIBUTES && (ja & FILE_ATTRIBUTE_REPARSE_POINT)) {
+            HANDLE h = INVALID_HANDLE_VALUE; wchar_t err[256] = L"";
+            int open_ok = wdi_safe_open_read_file_in_root(root, via_junc, &h, err, 256);
+            if (h != INVALID_HANDLE_VALUE) CloseHandle(h);
+            int del_ok = wdi_safe_delete_file_in_root(root, via_junc, err, 256);
+            EXPECT(open_ok == 0, "Real NTFS Junction open blocked");
+            EXPECT(del_ok == 0, "Real NTFS Junction delete blocked");
+            EXPECT(wdi_sha256_hex_file(sentinel, sha_after) == 1 && wcscmp(sha_before, sha_after) == 0, "External sentinel SHA-256 untouched");
+            RemoveDirectoryW(junc);
+        }
+        DeleteFileW(sentinel);
+        RemoveDirectoryW(ext);
+        RemoveDirectoryW(root);
+        RemoveDirectoryW(base);
+    }
+}
+
+int main(void) {
+    test_sha256();
+    test_dmtf_and_os_norm();
+    test_pcie_link();
+    test_edid_parser();
+    test_ata_smart_decoder();
+    test_wer_parser();
+    test_redaction_and_ipv6_lock();
+    test_lcs_diff();
+    test_smbios_parser();
+    test_path_safety();
+    printf("SUMMARY: %d passed, %d failed\n", g_pass, g_fail);
+    return g_fail == 0 ? 0 : 1;
+}

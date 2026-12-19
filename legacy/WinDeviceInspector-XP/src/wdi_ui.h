@@ -1,0 +1,128 @@
+#ifndef WDI_UI_H
+#define WDI_UI_H
+
+#include <windows.h>
+#include <commctrl.h>
+#include "wdi_model.h"
+#include "wdi_icons.h"
+#include "resource.h"
+
+#define WDI_MAX_CARDS 48
+
+typedef struct {
+    HWND hwnd;
+    int page_id;
+    int index;
+    int is_selected;
+    wchar_t line1[128];
+    wchar_t line2[128];
+} WdiCardItem;
+
+typedef struct WdiApp {
+    HINSTANCE hinst;
+    HWND hwnd_main;
+    HWND hwnd_tree;
+    HWND hwnd_list1;
+    HWND hwnd_list2;
+    HWND hwnd_search;
+    HWND hwnd_btn_clear;
+    HWND hwnd_detail;
+    HWND hwnd_chk_opt1;
+    HWND hwnd_btn_act[6];
+    HWND hwnd_progress;
+    HWND hwnd_tb_btn[7];
+    HWND hwnd_tb_badge;
+    HWND hwnd_tb_lang;
+    HWND hwnd_ch_chk[WDI_CHAPTER_COUNT];
+
+    /* Settings controls */
+    HWND hwnd_set_uicombo, hwnd_set_repcombo, hwnd_set_autoelev;
+    HWND hwnd_set_red[7]; /* 6 editable + 1 locked IPv6 */
+    HWND hwnd_set_btn_unred, hwnd_set_btn_restred;
+    HWND hwnd_set_edit_root, hwnd_set_btn_browse, hwnd_set_btn_reset, hwnd_set_btn_save, hwnd_set_btn_elev;
+    HWND hwnd_set_lbl_rep, hwnd_set_lbl_ini;
+
+    /* Dynamic clickable cards for Storage / Display / Audio / Memory / Network */
+    WdiCardItem cards[WDI_MAX_CARDS];
+    int card_count;
+
+    HFONT font_ui;
+    HFONT font_bold;
+    HFONT font_small;
+    HFONT font_mono;
+    HBRUSH br_canvas;
+    HBRUSH br_white;
+    HBRUSH br_subtle;
+    HPEN pen_border;
+    HPEN pen_sunken;
+    HPEN pen_accent;
+
+    WdiIconSet icons;
+    WdiSettings settings;
+    WdiSnapshot snap;
+    int has_snap;
+    WdiHistoryEntry *history;
+    size_t history_count;
+
+    /* UI State */
+    int current_page;
+    int splitter_x;
+    int dragging_splitter;
+    int hover_tb_id;
+    int smart_hex_mode;
+    int net_show_virtual;
+    int audio_show_inactive;
+    int selected_disk;
+    int selected_display;
+    int selected_adapter;
+    int selected_audio;
+    int selected_dimm;
+    wchar_t search_text[128];
+    wchar_t status_text[256];
+    wchar_t badge_text[256];
+    wchar_t exe_dir[MAX_PATH];
+    int progress_pct;
+    int is_scanning;
+    volatile LONG cancel_flag;
+    HANDLE scan_thread;
+    uint32_t pending_chapter_mask;
+    wchar_t pending_mode_name[32];
+} WdiApp;
+
+/* Localization helper */
+static inline const wchar_t *wdi_ui_t(const WdiApp *app, const wchar_t *zh, const wchar_t *en) {
+    return app->settings.ui_lang_en ? en : zh;
+}
+
+/* Main window & lifecycle (wdi_ui.c) */
+int  wdi_ui_run(HINSTANCE hinst, int nCmdShow, const wchar_t *exe_dir, const wchar_t *override_root);
+void wdi_ui_rebuild_menu(WdiApp *app);
+void wdi_ui_rebuild_tree(WdiApp *app);
+void wdi_ui_update_toolbar_texts(WdiApp *app);
+void wdi_ui_update_badge(WdiApp *app);
+void wdi_ui_set_status(WdiApp *app, const wchar_t *msg, int pct);
+void wdi_ui_layout(WdiApp *app);
+void wdi_ui_switch_page(WdiApp *app, int page_id);
+void wdi_ui_start_scan(WdiApp *app, uint32_t mask, const wchar_t *mode_name);
+void wdi_ui_copy_clipboard(HWND hwnd, const wchar_t *text);
+void wdi_ui_refresh_history(WdiApp *app, int notify);
+
+/* Page builder & refreshers (wdi_ui_pages.c) */
+void wdi_pages_hide_all(WdiApp *app);
+void wdi_pages_clear_cards(WdiApp *app);
+void wdi_pages_show_current(WdiApp *app);
+void wdi_pages_layout_current(WdiApp *app, int rx, int ry, int rw, int rh);
+void wdi_pages_on_command(WdiApp *app, WORD id, WORD code, HWND ctrl);
+void wdi_pages_on_list_select(WdiApp *app, HWND hwnd_list, int row);
+void wdi_pages_on_list_dblclick(WdiApp *app, HWND hwnd_list, int row);
+void wdi_pages_draw_card(WdiApp *app, const DRAWITEMSTRUCT *dis);
+void wdi_pages_paint_header(WdiApp *app, HDC hdc, RECT rc_right);
+
+/* Dialogs (wdi_ui_dialogs.c) */
+void wdi_dlg_about(WdiApp *app);
+void wdi_dlg_text_viewer(WdiApp *app, const wchar_t *title, const wchar_t *content);
+int  wdi_dlg_browse_folder(HWND owner, const wchar_t *title, wchar_t out_dir[MAX_PATH]);
+void wdi_dlg_compare_reports(WdiApp *app);
+void wdi_dlg_import_report(WdiApp *app);
+
+#endif /* WDI_UI_H */
