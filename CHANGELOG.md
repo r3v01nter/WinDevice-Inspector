@@ -6,6 +6,18 @@
 
 ## 经典兼容版（原生 Win32 C11，`XP SP3 – Win11`，分支 `feat/legacy-xp-win32`）
 
+### `v1.2.0-legacy-xp-rc5` — 2026-12-20（Pre-release）
+- **真实缺陷与隐私/安全闭环修复**
+  - **便携根目录持久化修复**：`wdi_settings_save(cfg, exe_dir)` 同步写入目标便携目录与 `exe_dir` 引导 INI（重启后保留自定义 `PortableRoot`），写入前校验 ReparsePoint 链与根目录边界，UI 明确提示保存失败原因。
+  - **`redact_serials` 补齐**：新增内存条 `dimms[i].serial`（SMBIOS Type 17）与显示器 `displays[i].edid_serial` 脱敏（**IPv6 自动脱敏继续严格锁定关闭 `TASK-0003-AUDIT-R7`**）。
+  - **状态诚实性修复**：待重启注册表探针区分 `ERROR_FILE_NOT_FOUND`/`ERROR_PATH_NOT_FOUND` 与读取/权限错误（不再把失败吞成 `None`）；磁盘 `disk_denied` 改为逐盘独立判断（避免第 0 块盘拒绝访问污染第 1 块盘）；卷 Dirty Bit 拒绝访问时记录 `Win32=%lu` 错误证据。
+  - **原子写入句柄级重命名**：Vista+ 下 `wdi_write_utf8_bom_file_atomic_in_root()` 使用独占持有的临时文件句柄调用 `SetFileInformationByHandle(FileRenameInfo)`，消除关闭再 `MoveFileExW` 的 TOCTOU 窗口（XP/不支持文件系统保留校验后回退）。
+  - **防御与边界修复**：`wdi_ui_run()` 补充 `calloc` 判空；`WM_DESTROY` 延长扫描线程等待；`StorageDeviceProperty` `VendorIdOffset`/`ProductIdOffset` 复制增加 `ret - offset` 边界保护；存储详情区重排消除窄窗口 `Letters:` 行尾 `|`。
+- **交互增强与测试**
+  - 表格新增 `LVN_COLUMNCLICK` 点击表头升降序排序（`ListView_SortItemsEx` 数值感知且保留 `lParam`）。
+  - 新增单元测试覆盖 `dimms`/`displays` 序列号脱敏（开/关 + IPv6 保留）、自定义 `PortableRoot` 持久化往返，并加入真实符号链接探针（无权限时诚实标记 `NOT VERIFIED`）。
+- **验证**：`build.bat` `0` 警告 `0` 错误、`266` 个 XP 安全静态符号（PE32 `5.1` `PASS`）、单元测试 **`62 / 62 PASS`**、`380,928 bytes`（`~372 KiB`）、`SHA-256: 73e8a1cc218c26a58e53e44aea3590e526241f05dd85f661f91f9a3654bef437`、无界面冒烟扫描 `EXIT=0`；物理/虚拟机 XP SP3、Win7 与无权限会话符号链接仍为 `NOT VERIFIED`。
+
 ### `v1.2.0-legacy-xp-rc4` — 2026-12-20（Pre-release）
 - **界面与报告细节精修**
   - `[TOC]` 固定 15 章索引增加中日英文显示宽度对齐填充，等宽预览中 `|` 分隔符完全垂直对齐。
