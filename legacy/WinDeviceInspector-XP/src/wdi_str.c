@@ -862,8 +862,13 @@ int wdi_write_utf8_bom_file_atomic_in_root(const wchar_t *root_dir, const wchar_
         return 0;
     }
 
-    HANDLE h = CreateFileW(tmp_path, GENERIC_WRITE | GENERIC_READ, 0, NULL, CREATE_NEW,
+    HANDLE h = CreateFileW(tmp_path, GENERIC_WRITE | GENERIC_READ | DELETE, 0, NULL, CREATE_NEW,
                            FILE_ATTRIBUTE_NORMAL | FILE_FLAG_OPEN_REPARSE_POINT, NULL);
+    if (h == INVALID_HANDLE_VALUE) {
+        /* Fallback for filesystems/modes denying DELETE on CREATE_NEW */
+        h = CreateFileW(tmp_path, GENERIC_WRITE | GENERIC_READ, 0, NULL, CREATE_NEW,
+                        FILE_ATTRIBUTE_NORMAL | FILE_FLAG_OPEN_REPARSE_POINT, NULL);
+    }
     if (h == INVALID_HANDLE_VALUE) {
         DWORD e = GetLastError();
         free(u8);
@@ -895,9 +900,9 @@ int wdi_write_utf8_bom_file_atomic_in_root(const wchar_t *root_dir, const wchar_
         }
     }
     if (ok && !FlushFileBuffers(h)) { io_err = GetLastError(); ok = FALSE; }
-    CloseHandle(h);
 
     if (!ok) {
+        CloseHandle(h);
         DeleteFileW(tmp_path);
         free(u8);
         _snwprintf(err_buf, err_cap, L"Write/flush temp file failed (Win32=%lu)", io_err);
@@ -906,19 +911,59 @@ int wdi_write_utf8_bom_file_atomic_in_root(const wchar_t *root_dir, const wchar_
     }
 
     if (wdi_path_has_reparse_in_chain(root_dir, target_path) || wdi_path_has_reparse_in_chain(root_dir, tmp_path)) {
+        CloseHandle(h);
         DeleteFileW(tmp_path);
         free(u8);
         wdi_wcopy(err_buf, err_cap, L"Blocked: ReparsePoint appeared before atomic replace");
         return 0;
     }
 
-    if (!MoveFileExW(tmp_path, target_path, MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH)) {
-        DWORD e = GetLastError();
-        DeleteFileW(tmp_path);
-        free(u8);
-        _snwprintf(err_buf, err_cap, L"Atomic replace failed (Win32=%lu)", e);
-        err_buf[err_cap - 1] = L'\0';
-        return 0;
+    /* Vista+: rename via exclusively held temp handle (FileRenameInfo = 3) to close close-then-move TOCTOU! */
+    int renamed = 0;
+    HMODULE k32 = GetModuleHandleW(L"kernel32.dll");
+    PFN_SetFileInformationByHandle pSetInfo = k32
+        ? (PFN_SetFileInformationByHandle)(void *)GetProcAddress(k32, "SetFileInformationByHandle")
+        : NULL;
+    if (pSetInfo) {
+        typedef struct {
+            BOOL   ReplaceIfExists;
+            HANDLE RootDirectory;
+            DWORD  FileNameLength;
+            WCHAR  FileName[1];
+        } WDI_FILE_RENAME_INFO;
+        size_t tlen = wcslen(target_path);
+        size_t ri_sz = offsetof(WDI_FILE_RENAME_INFO, FileName) + (tlen + 1) * sizeof(WCHAR);
+        WDI_FILE_RENAME_INFO *ri = (WDI_FILE_RENAME_INFO *)calloc(1, ri_sz);
+        if (ri) {
+            ri->ReplaceIfExists = TRUE;
+            ri->RootDirectory = NULL;
+            ri->FileNameLength = (DWORD)(tlen * sizeof(WCHAR));
+            memcpy(ri->FileName, target_path, (tlen + 1) * sizeof(WCHAR));
+            if (pSetInfo(h, 3 /* FileRenameInfo */, ri, (DWORD)ri_sz)) {
+                if (verify_handle_final_path(h, root_dir)) {
+                    renamed = 1;
+                }
+            }
+            free(ri);
+        }
+    }
+    CloseHandle(h);
+
+    if (!renamed) {
+        if (wdi_path_has_reparse_in_chain(root_dir, target_path) || wdi_path_has_reparse_in_chain(root_dir, tmp_path)) {
+            DeleteFileW(tmp_path);
+            free(u8);
+            wdi_wcopy(err_buf, err_cap, L"Blocked: ReparsePoint appeared before fallback replace");
+            return 0;
+        }
+        if (!MoveFileExW(tmp_path, target_path, MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH)) {
+            DWORD e = GetLastError();
+            DeleteFileW(tmp_path);
+            free(u8);
+            _snwprintf(err_buf, err_cap, L"Atomic replace failed (Win32=%lu)", e);
+            err_buf[err_cap - 1] = L'\0';
+            return 0;
+        }
     }
     if (out_sha256) compute_sha256_bom_utf8(BOM, u8, u8len, out_sha256);
     free(u8);

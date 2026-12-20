@@ -353,7 +353,7 @@ void wdi_snapshot_add_error(WdiSnapshot *s, const wchar_t *src, const wchar_t *c
 
 void wdi_settings_default(WdiSettings *cfg, const wchar_t *exe_dir);
 int  wdi_settings_load(WdiSettings *cfg, const wchar_t *exe_dir);
-int  wdi_settings_save(const WdiSettings *cfg);
+int  wdi_settings_save(const WdiSettings *cfg, const wchar_t *exe_dir);
 
 /* Safe dynamic array push helpers */
 void *wdi_arr_push(void **arr, size_t *count, size_t *cap, size_t elem_size);

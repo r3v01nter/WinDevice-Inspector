@@ -738,6 +738,7 @@ void wdi_collect_storage_and_smart(WdiSnapshot *s, volatile LONG *cancel) {
     if (*cancel) return;
     int any_denied = 0, any_ok = 0;
     for (int n = 0; n < 32 && !*cancel; n++) {
+        int disk_denied = 0;
         wchar_t path[64];
         _snwprintf(path, 64, L"\\\\.\\PhysicalDrive%d", n);
         HANDLE h = CreateFileW(path, GENERIC_READ | GENERIC_WRITE, FILE_SHARE_READ | FILE_SHARE_WRITE,
@@ -745,6 +746,7 @@ void wdi_collect_storage_and_smart(WdiSnapshot *s, volatile LONG *cancel) {
         if (h == INVALID_HANDLE_VALUE) {
             DWORD err = GetLastError();
             if (err == ERROR_ACCESS_DENIED) {
+                disk_denied = 1;
                 any_denied = 1;
                 h = CreateFileW(path, 0, FILE_SHARE_READ | FILE_SHARE_WRITE, NULL, OPEN_EXISTING, 0, NULL);
             }
@@ -781,11 +783,15 @@ void wdi_collect_storage_and_smart(WdiSnapshot *s, volatile LONG *cancel) {
             WDI_STORAGE_DEVICE_DESCRIPTOR *dd = (WDI_STORAGE_DEVICE_DESCRIPTOR *)desc_buf;
             char model_a[160] = "";
             if (dd->VendorIdOffset && dd->VendorIdOffset < ret) {
-                strncat(model_a, (const char *)desc_buf + dd->VendorIdOffset, 60);
+                size_t avail = (size_t)(ret - dd->VendorIdOffset);
+                if (avail > 60) avail = 60;
+                strncat(model_a, (const char *)desc_buf + dd->VendorIdOffset, avail);
                 strcat(model_a, " ");
             }
             if (dd->ProductIdOffset && dd->ProductIdOffset < ret) {
-                strncat(model_a, (const char *)desc_buf + dd->ProductIdOffset, 80);
+                size_t avail = (size_t)(ret - dd->ProductIdOffset);
+                if (avail > 80) avail = 80;
+                strncat(model_a, (const char *)desc_buf + dd->ProductIdOffset, avail);
             }
             wdi_wcopy_a(dk->model, 128, model_a); wdi_wtrim(dk->model);
             if (dd->ProductRevisionOffset && dd->ProductRevisionOffset < ret) {
@@ -803,8 +809,8 @@ void wdi_collect_storage_and_smart(WdiSnapshot *s, volatile LONG *cancel) {
         /* SMART: NVMe first, then ATA pass-through */
         if (!try_nvme_health_log(h, dk)) {
             if (!try_ata_smart_read(h, dk)) {
-                dk->smart_status = any_denied ? WDI_ST_PERMISSION_DENIED : WDI_ST_UNSUPPORTED;
-                wdi_wcopy(dk->smart_source, 64, any_denied ? L"PermissionDenied (Run as Admin)" : L"Unsupported/RAID/USB Bridge");
+                dk->smart_status = disk_denied ? WDI_ST_PERMISSION_DENIED : WDI_ST_UNSUPPORTED;
+                wdi_wcopy(dk->smart_source, 64, disk_denied ? L"PermissionDenied (Run as Admin)" : L"Unsupported/RAID/USB Bridge");
             }
         }
         CloseHandle(h);
@@ -834,8 +840,24 @@ void wdi_collect_storage_and_smart(WdiSnapshot *s, volatile LONG *cancel) {
             DWORD flags = 0, ret = 0;
             if (DeviceIoControl(hv, FSCTL_IS_VOLUME_DIRTY, NULL, 0, &flags, 4, &ret, NULL) && ret >= 4) {
                 v->is_dirty = (flags & 1) ? 1 : 0;
+            } else {
+                DWORD de = GetLastError();
+                if (de == ERROR_ACCESS_DENIED) {
+                    wchar_t ec[32], em[128];
+                    _snwprintf(ec, 32, L"Win32=%lu", (unsigned long)de);
+                    _snwprintf(em, 128, L"Volume %s FSCTL_IS_VOLUME_DIRTY access denied", v->drive_letter);
+                    wdi_snapshot_add_error(s, vol_dev, ec, em);
+                }
             }
             CloseHandle(hv);
+        } else {
+            DWORD de = GetLastError();
+            if (de == ERROR_ACCESS_DENIED) {
+                wchar_t ec[32], em[128];
+                _snwprintf(ec, 32, L"Win32=%lu", (unsigned long)de);
+                _snwprintf(em, 128, L"Volume %s open for Dirty Bit denied (Run as Admin)", v->drive_letter);
+                wdi_snapshot_add_error(s, vol_dev, ec, em);
+            }
         }
         /* Map drive letter -> PhysicalDisk even without Admin using 0-access metadata handle */
         HANDLE hm = CreateFileW(vol_dev, 0, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,

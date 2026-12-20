@@ -168,20 +168,36 @@ void wdi_collect_health_and_startup(WdiSnapshot *s, volatile LONG *cancel) {
     if (ov.is_64bit_os)
         scan_run_key(s, HKEY_LOCAL_MACHINE, L"SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Run", KEY_WOW64_32KEY, L"HKLM Run32");
 
-    /* Pending Reboot check */
+    /* Pending Reboot check — distinguish genuine absence (2/3) from access/read errors! */
     int pr = 0;
+    DWORD pr_err = 0;
     wchar_t pfr[256] = L"";
     if (wdi_reg_read_str(HKEY_LOCAL_MACHINE, L"SYSTEM\\CurrentControlSet\\Control\\Session Manager", L"PendingFileRenameOperations", 0, pfr, 256) && pfr[0]) pr = 1;
     HKEY hk = NULL;
-    if (RegOpenKeyExW(HKEY_LOCAL_MACHINE, L"SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Component Based Servicing\\RebootPending", 0, KEY_READ, &hk) == ERROR_SUCCESS) { pr = 1; RegCloseKey(hk); }
-    if (RegOpenKeyExW(HKEY_LOCAL_MACHINE, L"SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\WindowsUpdate\\Auto Update\\RebootRequired", 0, KEY_READ, &hk) == ERROR_SUCCESS) { pr = 1; RegCloseKey(hk); }
+    LONG rc1 = RegOpenKeyExW(HKEY_LOCAL_MACHINE, L"SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Component Based Servicing\\RebootPending", 0, KEY_READ, &hk);
+    if (rc1 == ERROR_SUCCESS) { pr = 1; RegCloseKey(hk); }
+    else if (rc1 != ERROR_FILE_NOT_FOUND && rc1 != ERROR_PATH_NOT_FOUND && pr_err == 0) pr_err = (DWORD)rc1;
+    LONG rc2 = RegOpenKeyExW(HKEY_LOCAL_MACHINE, L"SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\WindowsUpdate\\Auto Update\\RebootRequired", 0, KEY_READ, &hk);
+    if (rc2 == ERROR_SUCCESS) { pr = 1; RegCloseKey(hk); }
+    else if (rc2 != ERROR_FILE_NOT_FOUND && rc2 != ERROR_PATH_NOT_FOUND && pr_err == 0) pr_err = (DWORD)rc2;
+    if (!pr && pr_err != 0) pr = -1;
     s->pending_reboot = pr;
     WdiHealthItem *prh = WDI_PUSH(s->health, s->health_count, s->health_cap, WdiHealthItem);
     if (prh) {
         wdi_wcopy(prh->category, 32, L"PendingReboot");
         wdi_wcopy(prh->name, 128, L"System Pending Reboot");
-        wdi_wcopy(prh->status, 32, pr ? L"Pending" : L"None");
-        wdi_wcopy(prh->summary, 320, pr ? L"CBS / WindowsUpdate / PendingFileRenameOperations detected" : L"No pending reboot marker found");
+        if (pr == 1) {
+            wdi_wcopy(prh->status, 32, L"Pending");
+            wdi_wcopy(prh->summary, 320, L"CBS / WindowsUpdate / PendingFileRenameOperations detected");
+        } else if (pr == -1) {
+            wdi_wcopy(prh->status, 32, pr_err == ERROR_ACCESS_DENIED ? L"PermissionDenied" : L"Unknown");
+            _snwprintf(prh->summary, 320, L"Registry probe failed (Win32=%lu) — cannot confirm no pending reboot", (unsigned long)pr_err);
+            wchar_t ec[32]; _snwprintf(ec, 32, L"Win32=%lu", (unsigned long)pr_err);
+            wdi_snapshot_add_error(s, L"Registry(CBS/WU PendingReboot)", ec, prh->summary);
+        } else {
+            wdi_wcopy(prh->status, 32, L"None");
+            wdi_wcopy(prh->summary, 320, L"No pending reboot marker found");
+        }
         wdi_wcopy(prh->source, 128, L"Registry(SessionManager/CBS/WU)");
     }
 

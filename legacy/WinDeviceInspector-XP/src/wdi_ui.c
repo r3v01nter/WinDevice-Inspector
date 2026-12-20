@@ -10,6 +10,34 @@
 
 static WNDPROC g_orig_btn_proc = NULL;
 static WNDPROC g_orig_hdr_proc = NULL;
+static int g_sort_col = -1;
+static int g_sort_asc = 1;
+static HWND g_sort_lv = NULL;
+
+static int CALLBACK lv_cmp_rows(LPARAM idx1, LPARAM idx2, LPARAM col_param) {
+    int col = (int)col_param;
+    wchar_t a[256] = L"", b[256] = L"";
+    ListView_GetItemText(g_sort_lv, (int)idx1, col, a, 256);
+    ListView_GetItemText(g_sort_lv, (int)idx2, col, b, 256);
+    /* Numeric compare when both cells start with digits and contain only digits/spaces/ms */
+    wchar_t *ea = NULL, *eb = NULL;
+    int da = (a[0] >= L'0' && a[0] <= L'9');
+    int db = (b[0] >= L'0' && b[0] <= L'9');
+    int cmp = 0;
+    if (da && db) {
+        double va = wcstod(a, &ea);
+        double vb = wcstod(b, &eb);
+        if (ea && eb && (ea[0] == L'\0' || wcscmp(ea, L" ms") == 0 || wcscmp(ea, L"ms") == 0) &&
+            (eb[0] == L'\0' || wcscmp(eb, L" ms") == 0 || wcscmp(eb, L"ms") == 0)) {
+            cmp = (va < vb) ? -1 : ((va > vb) ? 1 : 0);
+        } else {
+            cmp = _wcsicmp(a, b);
+        }
+    } else {
+        cmp = _wcsicmp(a, b);
+    }
+    return g_sort_asc ? cmp : -cmp;
+}
 
 /* Dynamic light-mode helpers (Win10 1903+/Win11 only; zero static imports, 100% XP-safe!) */
 static int try_force_light_app_mode(void) {
@@ -1302,6 +1330,12 @@ static LRESULT CALLBACK MainWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
             } else if (nm->idFrom == IDC_LIST_PRIMARY && nm->code == NM_DBLCLK) {
                 NMITEMACTIVATE *ia = (NMITEMACTIVATE *)lp;
                 wdi_pages_on_list_dblclick(app, app->hwnd_list1, ia->iItem);
+            } else if (nm->idFrom == IDC_LIST_PRIMARY && nm->code == LVN_COLUMNCLICK) {
+                NMLISTVIEW *lv = (NMLISTVIEW *)lp;
+                if (g_sort_col == lv->iSubItem) g_sort_asc = !g_sort_asc;
+                else { g_sort_col = lv->iSubItem; g_sort_asc = 1; }
+                g_sort_lv = app->hwnd_list1;
+                ListView_SortItemsEx(app->hwnd_list1, lv_cmp_rows, (LPARAM)lv->iSubItem);
             } else if (nm->idFrom == IDC_LIST_PRIMARY && nm->code == NM_RCLICK) {
                 POINT pt; GetCursorPos(&pt);
                 show_list_context_menu(app, app->hwnd_list1, pt);
@@ -1413,7 +1447,11 @@ static LRESULT CALLBACK MainWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
             if (app) {
                 if (app->is_scanning) {
                     InterlockedExchange(&app->cancel_flag, 1);
-                    if (app->scan_thread) { WaitForSingleObject(app->scan_thread, 5000); CloseHandle(app->scan_thread); }
+                    if (app->scan_thread) {
+                        WaitForSingleObject(app->scan_thread, 15000);
+                        CloseHandle(app->scan_thread);
+                        app->scan_thread = NULL;
+                    }
                 }
                 wdi_icons_free(&app->icons);
                 if (app->font_ui) DeleteObject(app->font_ui);
@@ -1443,6 +1481,7 @@ int wdi_ui_run(HINSTANCE hinst, int nCmdShow, const wchar_t *exe_dir, const wcha
     InitCommonControlsEx(&icc);
 
     WdiApp *app = (WdiApp *)calloc(1, sizeof(WdiApp));
+    if (!app) { CoUninitialize(); return 1; }
     app->hinst = hinst;
     app->initial_page = initial_page;
     app->net_hide_timewait = 1;

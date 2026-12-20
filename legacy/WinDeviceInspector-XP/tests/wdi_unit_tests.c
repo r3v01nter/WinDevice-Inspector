@@ -131,6 +131,22 @@ static void test_redaction_and_ipv6_lock(void) {
     wdi_redact_text(L"PCI\\VEN_1002&DEV_73DF\\4&1234ABCD&0&0019", &cfg, &s, &out);
     EXPECT(wcsstr(wdi_sb_cstr(&out), L"4&1234ABCD&0&0019") != NULL, "Preserves PnP suffix when redact_pnp=0");
 
+    /* DIMM & EDID display serial redaction */
+    WdiDimmInfo *dm = WDI_PUSH(s.dimms, s.dimm_count, s.dimm_cap, WdiDimmInfo);
+    if (dm) wdi_wcopy(dm->serial, 64, L"DIMM-SN-998877");
+    WdiDisplayInfo *dp = WDI_PUSH(s.displays, s.display_count, s.display_cap, WdiDisplayInfo);
+    if (dp) wdi_wcopy(dp->edid_serial, 48, L"MON-SN-554433");
+    cfg.redact_serials = 1;
+    wdi_redact_text(L"D=DIMM-SN-998877 M=MON-SN-554433 V6=240e:abcd::1", &cfg, &s, &out);
+    r = wdi_sb_cstr(&out);
+    EXPECT(wcsstr(r, L"DIMM-SN-998877") == NULL && wcsstr(r, L"MON-SN-554433") == NULL && wcsstr(r, L"240e:abcd::1") != NULL,
+           "Redacts DIMM & EDID monitor serials while preserving IPv6");
+    cfg.redact_serials = 0;
+    wdi_redact_text(L"D=DIMM-SN-998877 M=MON-SN-554433", &cfg, &s, &out);
+    r = wdi_sb_cstr(&out);
+    EXPECT(wcsstr(r, L"DIMM-SN-998877") != NULL && wcsstr(r, L"MON-SN-554433") != NULL,
+           "Preserves DIMM & EDID serials when redact_serials=0");
+
     wdi_sb_free(&out);
     wdi_snapshot_free(&s);
 }
@@ -275,6 +291,73 @@ static void test_net_filter(void) {
     EXPECT(wdi_is_virtual_or_filter_adapter(24, L"Loopback Pseudo-Interface 1", L"Software Loopback", L"Up") == 1, "Loopback filtered");
 }
 
+static void test_settings_persistence_and_symlink(void) {
+    wchar_t tmp[MAX_PATH];
+    if (GetTempPathW(MAX_PATH, tmp) == 0) return;
+    wchar_t base[MAX_PATH], exe_dir[MAX_PATH], custom_root[MAX_PATH], ext_dir[MAX_PATH];
+    _snwprintf(base, MAX_PATH, L"%swdi_xp_cfg_%lu", tmp, (unsigned long)GetTickCount());
+    _snwprintf(exe_dir, MAX_PATH, L"%s\\AppDir", base);
+    _snwprintf(custom_root, MAX_PATH, L"%s\\CustomRoot", base);
+    _snwprintf(ext_dir, MAX_PATH, L"%s\\Outside", base);
+    CreateDirectoryW(base, NULL);
+    CreateDirectoryW(exe_dir, NULL);
+    CreateDirectoryW(custom_root, NULL);
+    CreateDirectoryW(ext_dir, NULL);
+
+    /* Custom PortableRoot persistence across simulated restart */
+    WdiSettings s1; wdi_settings_default(&s1, exe_dir);
+    wdi_wcopy(s1.portable_root, MAX_PATH, custom_root);
+    s1.redact_pnp = 0;
+    s1.report_lang = 2;
+    EXPECT(wdi_settings_save(&s1, exe_dir) == 1, "Settings save succeeds for custom PortableRoot");
+    WdiSettings s2;
+    EXPECT(wdi_settings_load(&s2, exe_dir) == 1 && _wcsicmp(s2.portable_root, custom_root) == 0 && s2.redact_pnp == 0 && s2.report_lang == 2,
+           "Settings reload remembers custom PortableRoot via exe_dir bootstrap INI");
+
+    /* Attempt real Symbolic Link escape test (file & directory) */
+    wchar_t sentinel[MAX_PATH], sym_file[MAX_PATH], sym_dir[MAX_PATH], cmd[MAX_PATH * 2];
+    _snwprintf(sentinel, MAX_PATH, L"%s\\sentinel.txt", ext_dir);
+    _snwprintf(sym_file, MAX_PATH, L"%s\\sym_sentinel.txt", custom_root);
+    _snwprintf(sym_dir, MAX_PATH, L"%s\\SymReports", custom_root);
+    wchar_t sha_before[65] = L"", sha_after[65] = L"";
+    wdi_write_utf8_bom_file(sentinel, L"SYMLINK_SENTINEL_UNTOUCHED", sha_before);
+
+    wchar_t comspec[MAX_PATH] = L"cmd.exe";
+    GetEnvironmentVariableW(L"COMSPEC", comspec, MAX_PATH);
+    STARTUPINFOW si; PROCESS_INFORMATION pi;
+    memset(&si, 0, sizeof(si)); si.cb = sizeof(si); memset(&pi, 0, sizeof(pi));
+    _snwprintf(cmd, MAX_PATH * 2, L"/c mklink \"%s\" \"%s\" >nul 2>&1", sym_file, sentinel);
+    if (CreateProcessW(comspec, cmd, NULL, NULL, FALSE, CREATE_NO_WINDOW, NULL, NULL, &si, &pi)) {
+        WaitForSingleObject(pi.hProcess, 5000);
+        CloseHandle(pi.hProcess); CloseHandle(pi.hThread);
+    }
+    DWORD fa = GetFileAttributesW(sym_file);
+    if (fa != INVALID_FILE_ATTRIBUTES && (fa & FILE_ATTRIBUTE_REPARSE_POINT)) {
+        HANDLE h = INVALID_HANDLE_VALUE; wchar_t err[256] = L"", dummy_sha[65] = L"";
+        int op = wdi_safe_open_read_file_in_root(custom_root, sym_file, &h, err, 256);
+        if (h != INVALID_HANDLE_VALUE) CloseHandle(h);
+        int dl = wdi_safe_delete_file_in_root(custom_root, sym_file, err, 256);
+        int wr = wdi_write_utf8_bom_file_atomic_in_root(custom_root, sym_file, L"OVERWRITE", dummy_sha, err, 256);
+        EXPECT(op == 0 && dl == 0 && wr == 0, "Real file Symbolic Link blocked (open/delete/atomic-write)");
+        EXPECT(wdi_sha256_hex_file(sentinel, sha_after) == 1 && wcscmp(sha_before, sha_after) == 0,
+               "File Symbolic Link external sentinel SHA-256 untouched");
+        DeleteFileW(sym_file);
+    } else {
+        printf("[SKIP] Real file Symbolic Link NOT VERIFIED (privilege not granted in current session)\n");
+    }
+
+    wchar_t ini1[MAX_PATH], ini2[MAX_PATH];
+    _snwprintf(ini1, MAX_PATH, L"%s\\wdi_legacy_settings.ini", exe_dir);
+    _snwprintf(ini2, MAX_PATH, L"%s\\wdi_legacy_settings.ini", custom_root);
+    DeleteFileW(ini1); DeleteFileW(ini2);
+    DeleteFileW(sentinel);
+    RemoveDirectoryW(sym_dir);
+    RemoveDirectoryW(ext_dir);
+    RemoveDirectoryW(custom_root);
+    RemoveDirectoryW(exe_dir);
+    RemoveDirectoryW(base);
+}
+
 int main(void) {
     test_sha256();
     test_dmtf_and_os_norm();
@@ -288,6 +371,7 @@ int main(void) {
     test_path_safety();
     test_net_filter();
     test_error_formatting();
+    test_settings_persistence_and_symlink();
     printf("SUMMARY: %d passed, %d failed\n", g_pass, g_fail);
     return g_fail == 0 ? 0 : 1;
 }

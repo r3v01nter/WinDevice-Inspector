@@ -12,7 +12,7 @@
 
 当前处于测试阶段的活跃维护版本：
 - 旗舰版（`.NET 10` WPF x64）：`v1.2.0-rc6`（分支 `delivery/TASK-0008-audio-ui-refinement`）
-- 经典兼容版（原生 Win32 C11，`XP SP3 – Win11`）：`v1.2.0-legacy-xp-rc4`（分支 `feat/legacy-xp-win32`）
+- 经典兼容版（原生 Win32 C11，`XP SP3 – Win11`）：`v1.2.0-legacy-xp-rc5`（分支 `feat/legacy-xp-win32`）
 
 更早的 `rc1` / `rc2` / `v1.1.x` 仅作历史留档，不单独回移安全修复。
 

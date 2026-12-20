@@ -478,10 +478,10 @@ static void fill_storage(WdiApp *app) {
     const WdiDiskInfo *dk = &app->snap.disks[app->selected_disk];
     wchar_t sz[48]; wdi_fmt_bytes(dk->size_bytes, sz, 48);
     WdiStrBuf b; wdi_sb_init(&b);
-    wdi_sb_appendf(&b, L"%s : %s  |  FW: %s  |  Bus: %s  |  Part: %s  |  Letters: %s\r\n",
-                   dk->model, sz, dk->firmware[0] ? dk->firmware : L"-", dk->bus_type, dk->partition_style,
-                   dk->drive_letters[0] ? dk->drive_letters : L"-");
-    wdi_sb_appendf(&b, L"Serial: %s  |  Temp: %d \x00B0" L"C  |  Health: %d%%\r\n",
+    wdi_sb_appendf(&b, L"%s : %s  |  FW: %s  |  Bus: %s\r\n",
+                   dk->model, sz, dk->firmware[0] ? dk->firmware : L"-", dk->bus_type);
+    wdi_sb_appendf(&b, L"Part: %s  |  Letters: %s  |  Serial: %s  |  Temp: %d \x00B0" L"C  |  Health: %d%%\r\n",
+                   dk->partition_style, dk->drive_letters[0] ? dk->drive_letters : L"-",
                    dk->serial[0] ? dk->serial : L"-",
                    dk->has_temp ? dk->temp_c : -1,
                    dk->has_health ? dk->health_pct : -1);
@@ -1483,12 +1483,19 @@ void wdi_pages_on_command(WdiApp *app, WORD id, WORD code, HWND ctrl) {
             app->settings.redact_ipv4     = (SendMessageW(app->hwnd_set_red[4], BM_GETCHECK, 0, 0) == BST_CHECKED);
             app->settings.redact_pnp      = (SendMessageW(app->hwnd_set_red[5], BM_GETCHECK, 0, 0) == BST_CHECKED);
             GetWindowTextW(app->hwnd_set_edit_root, app->settings.portable_root, MAX_PATH);
-            wdi_settings_save(&app->settings);
-            wdi_ui_rebuild_menu(app);
-            wdi_ui_rebuild_tree(app);
-            wdi_ui_update_toolbar_texts(app);
-            wdi_ui_switch_page(app, PAGE_SETTINGS);
-            wdi_ui_set_status(app, wdi_ui_t(app, L"便携设置已保存", L"Portable settings saved"), 0);
+            if (!wdi_settings_save(&app->settings, app->exe_dir)) {
+                wdi_ui_set_status(app, wdi_ui_t(app, L"保存失败：目录不可写或检测到不安全的 ReparsePoint", L"Save failed: unwritable path or unsafe ReparsePoint"), 0);
+                MessageBoxW(app->hwnd_main,
+                            wdi_ui_t(app, L"保存便携设置失败，请检查便携根目录是否可写且不包含越界链接。",
+                                          L"Failed to save portable settings. Check directory permissions and links."),
+                            L"Settings", MB_OK | MB_ICONWARNING);
+            } else {
+                wdi_ui_rebuild_menu(app);
+                wdi_ui_rebuild_tree(app);
+                wdi_ui_update_toolbar_texts(app);
+                wdi_ui_switch_page(app, PAGE_SETTINGS);
+                wdi_ui_set_status(app, wdi_ui_t(app, L"便携设置已保存（重启后仍保留）", L"Portable settings saved"), 0);
+            }
         } else if (id == IDC_SET_BTN_ELEVATE) {
             wchar_t self[MAX_PATH]; GetModuleFileNameW(NULL, self, MAX_PATH);
             ShellExecuteW(app->hwnd_main, L"runas", self, NULL, app->exe_dir, SW_SHOW);

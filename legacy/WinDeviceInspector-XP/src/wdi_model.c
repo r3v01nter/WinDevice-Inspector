@@ -148,11 +148,18 @@ int wdi_settings_load(WdiSettings *cfg, const wchar_t *exe_dir) {
     return 1;
 }
 
-int wdi_settings_save(const WdiSettings *cfg) {
-    if (!cfg || !cfg->portable_root[0]) return 0;
-    CreateDirectoryW(cfg->portable_root, NULL);
+static int write_settings_ini_safe(const wchar_t *root_dir, const WdiSettings *cfg) {
+    if (!root_dir || !root_dir[0] || !cfg) return 0;
     wchar_t ini[MAX_PATH];
-    settings_ini_path(cfg->portable_root, ini);
+    settings_ini_path(root_dir, ini);
+    if (!wdi_path_is_inside_root(root_dir, ini) || wdi_path_has_reparse_in_chain(root_dir, ini)) return 0;
+    if (GetFileAttributesW(root_dir) == INVALID_FILE_ATTRIBUTES) {
+        if (!CreateDirectoryW(root_dir, NULL)) {
+            DWORD e = GetLastError();
+            if (e != ERROR_ALREADY_EXISTS) return 0;
+        }
+    }
+    if (wdi_path_has_reparse_in_chain(root_dir, ini)) return 0;
     wchar_t buf[32];
     int ok = 1;
     _snwprintf(buf, 32, L"%d", cfg->ui_lang_en); ok &= WritePrivateProfileStringW(L"UI", L"LangEn", buf, ini);
@@ -165,5 +172,15 @@ int wdi_settings_save(const WdiSettings *cfg) {
     _snwprintf(buf, 32, L"%d", cfg->redact_ipv4); ok &= WritePrivateProfileStringW(L"Redaction", L"Ipv4", buf, ini);
     _snwprintf(buf, 32, L"%d", cfg->redact_pnp); ok &= WritePrivateProfileStringW(L"Redaction", L"Pnp", buf, ini);
     ok &= WritePrivateProfileStringW(L"App", L"PortableRoot", cfg->portable_root, ini);
+    return ok ? 1 : 0;
+}
+
+int wdi_settings_save(const WdiSettings *cfg, const wchar_t *exe_dir) {
+    if (!cfg || !cfg->portable_root[0]) return 0;
+    int ok = write_settings_ini_safe(cfg->portable_root, cfg);
+    if (exe_dir && exe_dir[0] && _wcsicmp(exe_dir, cfg->portable_root) != 0) {
+        /* Persist bootstrap PortableRoot & preferences next to EXE so restarts remember custom root! */
+        ok &= write_settings_ini_safe(exe_dir, cfg);
+    }
     return ok ? 1 : 0;
 }
