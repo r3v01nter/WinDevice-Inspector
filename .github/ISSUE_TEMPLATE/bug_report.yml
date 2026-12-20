@@ -1,0 +1,52 @@
+name: "Bug 反馈 / Bug Report"
+description: "反馈闪退、采集错误、显示异常或兼容性问题（请勿上传未脱敏的真实报告）"
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        ⚠️ **隐私提醒**：提交前请务必移除真实主机名、用户名、硬件序列号、IPv4/IPv6、MAC 与 Wi-Fi 名称。
+  - type: dropdown
+    id: edition
+    attributes:
+      label: 使用的版本
+      options:
+        - "经典兼容版 (WinDeviceInspector-XP.exe v1.2.0-legacy-xp-rc3)"
+        - "旗舰版 (WinDeviceInspector.exe v1.2.0-rc6 .NET 10)"
+        - "其他版本（请在下方注明）"
+    validations:
+      required: true
+  - type: input
+    id: os
+    attributes:
+      label: Windows 版本与 Build
+      placeholder: "例如：Windows 11 24H2 Build 26100 / Windows 7 SP1 x64 / Windows XP SP3 x86"
+    validations:
+      required: true
+  - type: dropdown
+    id: privilege
+    attributes:
+      label: 运行权限与缩放
+      options:
+        - "管理员模式"
+        - "标准用户（未提权）"
+        - "UAC 被拒绝后降级运行"
+    validations:
+      required: true
+  - type: input
+    id: sha256
+    attributes:
+      label: EXE SHA-256（可选）
+      placeholder: "Get-FileHash 输出的前 16 位或完整哈希"
+  - type: textarea
+    id: steps
+    attributes:
+      label: 复现步骤与预期/实际现象
+      placeholder: "1. 打开程序后进入...\n2. 点击...\n3. 实际出现..."
+    validations:
+      required: true
+  - type: textarea
+    id: evidence
+    attributes:
+      label: 脱敏后的错误提示 / 状态码（可选）
+      render: text
