@@ -3,7 +3,16 @@ setlocal enabledelayedexpansion
 
 set "SCRIPT_DIR=%~dp0"
 if "%W64DEVKIT_BIN%"=="" (
-    set "W64DEVKIT_BIN=C:\Users\LianAshbell\.gemini\antigravity\brain\538fed3f-ec47-4967-b3c6-ef6643eaf9fb\scratch\w64devkit_dl\w64devkit\bin"
+    for %%I in (gcc.exe) do set "FOUND_GCC=%%~$PATH:I"
+    if not "!FOUND_GCC!"=="" (
+        for %%F in ("!FOUND_GCC!") do set "W64DEVKIT_BIN=%%~dpF"
+        if "!W64DEVKIT_BIN:~-1!"=="\" set "W64DEVKIT_BIN=!W64DEVKIT_BIN:~0,-1!"
+    )
+)
+if "%W64DEVKIT_BIN%"=="" (
+    echo [ERROR] gcc.exe not found in PATH and W64DEVKIT_BIN is not set.
+    echo         Download w64devkit x86 and run: set W64DEVKIT_BIN=C:\path\to\w64devkit\bin
+    exit /b 1
 )
 if not exist "%W64DEVKIT_BIN%\gcc.exe" (
     echo [ERROR] gcc.exe not found in %W64DEVKIT_BIN%

@@ -1,0 +1,27 @@
+name: "功能建议 / Feature Request"
+description: "建议新增采集模块、解析器或界面改进"
+labels: ["enhancement"]
+body:
+  - type: dropdown
+    id: target
+    attributes:
+      label: 适用版本
+      options:
+        - "两个版本均适用"
+        - "旗舰版 (.NET 10 WPF)"
+        - "经典兼容版 (Win32 XP SP3–Win11)"
+    validations:
+      required: true
+  - type: textarea
+    id: problem
+    attributes:
+      label: 想解决什么问题 / 使用场景
+      placeholder: "例如：在外接硬盘盒 / 特定笔记本 / 老旧系统上遇到..."
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: 期望的行为或展示方式
+    validations:
+      required: true

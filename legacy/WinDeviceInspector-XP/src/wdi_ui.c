@@ -147,7 +147,12 @@ void wdi_ui_autofit_last_col(HWND lv) {
     if (avail < 120) return;
     int used = 0;
     for (int i = 0; i < cols - 1; i++) used += ListView_GetColumnWidth(lv, i);
-    int min_last = 96;
+    int dpi = 96;
+    HDC dc = GetDC(lv);
+    if (dc) { dpi = GetDeviceCaps(dc, LOGPIXELSY); ReleaseDC(lv, dc); }
+    if (dpi < 96) dpi = 96;
+    int min_last = MulDiv(98, dpi, 96);
+    int min_floor = MulDiv(122, dpi, 96);
     if (used + min_last > avail && cols >= 2) {
         int excess = (used + min_last) - avail;
         for (int pass = 0; pass < 4 && excess > 0; pass++) {
@@ -156,8 +161,8 @@ void wdi_ui_autofit_last_col(HWND lv) {
                 int cw = ListView_GetColumnWidth(lv, i);
                 if (cw > widest_w) { widest_w = cw; widest_i = i; }
             }
-            if (widest_i < 0 || widest_w <= 120) break;
-            int cut = widest_w - 120;
+            if (widest_i < 0 || widest_w <= min_floor) break;
+            int cut = widest_w - min_floor;
             if (cut > excess) cut = excess;
             ListView_SetColumnWidth(lv, widest_i, widest_w - cut);
             used -= cut;
@@ -872,6 +877,8 @@ static LRESULT CALLBACK MainWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
             app->hwnd_search = CreateWindowExW(0, L"EDIT", L"",
                 WS_CHILD | WS_BORDER | ES_AUTOHSCROLL, 0, 0, 240, 24, hwnd, (HMENU)IDC_EDIT_SEARCH, app->hinst, NULL);
             SendMessageW(app->hwnd_search, WM_SETFONT, (WPARAM)app->font_ui, TRUE);
+            SendMessageW(app->hwnd_search, EM_SETMARGINS, EC_LEFTMARGIN | EC_RIGHTMARGIN,
+                         MAKELPARAM(wdi_s(app, 4), wdi_s(app, 4)));
             SendMessageW(app->hwnd_search, 0x1501 /* EM_SETCUEBANNER */, FALSE,
                          (LPARAM)(app->settings.ui_lang_en ? L"Search name / ID..." : L"\x641C\x7D22\x540D\x79F0 / ID..."));
             app->hwnd_btn_clear = make_od_btn(app, hwnd, IDC_BTN_CLEAR_SEARCH);

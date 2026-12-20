@@ -79,6 +79,11 @@ typedef struct {
 void wdi_get_real_os_version(WdiOsVersion *out);
 int  wdi_is_process_elevated(void);
 int  wdi_write_utf8_bom_file(const wchar_t *path, const wchar_t *text, wchar_t out_sha256[65]);
+int  wdi_write_utf8_bom_file_atomic_in_root(const wchar_t *root_dir, const wchar_t *target_path,
+                                            const wchar_t *text, wchar_t out_sha256[65],
+                                            wchar_t *err_buf, size_t err_cap);
 int  wdi_read_text_file_auto(const wchar_t *path, wchar_t **out_text, size_t *out_len, DWORD *out_err);
+int  wdi_read_text_file_from_handle(HANDLE h, wchar_t **out_text, size_t *out_len, DWORD *out_err);
+void wdi_format_win32_error(DWORD err, int is_en, wchar_t *out, size_t out_cap);
 
 #endif /* WDI_STR_H */

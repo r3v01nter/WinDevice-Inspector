@@ -32,6 +32,8 @@ typedef struct {
     int page_id;
     int index;
     int is_selected;
+    int has_dot;
+    COLORREF dot_color;
     wchar_t line1[128];
     wchar_t line2[128];
 } WdiCardItem;

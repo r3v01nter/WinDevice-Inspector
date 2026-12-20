@@ -447,6 +447,41 @@ static void normalize_full_path(const wchar_t *in, wchar_t *out, size_t out_cap)
     }
     size_t len = wcslen(out);
     while (len > 3 && out[len - 1] == L'\\') out[--len] = L'\0';
+
+    /* Expand 8.3 short segments (e.g. from GetTempPathW) so root & GetFinalPathNameByHandleW match
+       even when the target leaf file/subdirectory does not exist yet. */
+    wchar_t probe[MAX_PATH * 2], long_buf[MAX_PATH * 2];
+    wdi_wcopy(probe, MAX_PATH * 2, out);
+    DWORD ln = GetLongPathNameW(probe, long_buf, MAX_PATH * 2);
+    if (ln > 0 && ln < MAX_PATH * 2) {
+        wdi_wcopy(out, out_cap, long_buf);
+    } else {
+        size_t split = wcslen(probe);
+        while (split > 3) {
+            while (split > 3 && probe[split - 1] != L'\\') split--;
+            if (split <= 3) break;
+            size_t cut = split - 1;
+            if (cut == 2 && probe[1] == L':') break;
+            probe[cut] = L'\0';
+            ln = GetLongPathNameW(probe, long_buf, MAX_PATH * 2);
+            if (ln > 0 && ln < MAX_PATH * 2) {
+                size_t slen = wcslen(out + cut);
+                if ((size_t)ln + slen < out_cap) {
+                    wchar_t combined[MAX_PATH * 2];
+                    _snwprintf(combined, MAX_PATH * 2, L"%s%s", long_buf, out + cut);
+                    combined[MAX_PATH * 2 - 1] = L'\0';
+                    wdi_wcopy(out, out_cap, combined);
+                }
+                break;
+            }
+            split = cut;
+        }
+    }
+    for (size_t i = 0; out[i]; i++) {
+        if (out[i] == L'/') out[i] = L'\\';
+    }
+    len = wcslen(out);
+    while (len > 3 && out[len - 1] == L'\\') out[--len] = L'\0';
 }
 
 int wdi_path_is_inside_root(const wchar_t *root_dir, const wchar_t *target_path) {
@@ -542,13 +577,63 @@ int wdi_safe_open_read_file_in_root(const wchar_t *root_dir, const wchar_t *targ
     return 1;
 }
 
+typedef BOOL (WINAPI *PFN_SetFileInformationByHandle)(HANDLE, int, LPVOID, DWORD);
+
 int wdi_safe_delete_file_in_root(const wchar_t *root_dir, const wchar_t *target_path,
                                  wchar_t *err_buf, size_t err_cap) {
+    if (err_buf && err_cap) err_buf[0] = L'\0';
+    if (!wdi_path_is_inside_root(root_dir, target_path)) {
+        wdi_wcopy(err_buf, err_cap, L"Blocked: path escapes portable root");
+        return 0;
+    }
+    if (wdi_path_has_reparse_in_chain(root_dir, target_path)) {
+        wdi_wcopy(err_buf, err_cap, L"Blocked: Junction/Symlink (ReparsePoint) detected in path chain");
+        return 0;
+    }
+
+    /* Vista+: open with DELETE access & delete directly via handle (zero close-then-delete TOCTOU!). */
+    HMODULE k32 = GetModuleHandleW(L"kernel32.dll");
+    PFN_SetFileInformationByHandle pSetInfo = k32
+        ? (PFN_SetFileInformationByHandle)(void *)GetProcAddress(k32, "SetFileInformationByHandle")
+        : NULL;
+    if (pSetInfo) {
+        HANDLE h = CreateFileW(target_path, DELETE | FILE_READ_ATTRIBUTES,
+                               FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
+                               NULL, OPEN_EXISTING, FILE_FLAG_OPEN_REPARSE_POINT, NULL);
+        if (h == INVALID_HANDLE_VALUE) {
+            DWORD e = GetLastError();
+            _snwprintf(err_buf, err_cap, L"Open for delete failed (Win32=%lu)", e);
+            err_buf[err_cap - 1] = L'\0';
+            return 0;
+        }
+        BY_HANDLE_FILE_INFORMATION info;
+        if (!GetFileInformationByHandle(h, &info) || (info.dwFileAttributes & FILE_ATTRIBUTE_REPARSE_POINT)) {
+            CloseHandle(h);
+            wdi_wcopy(err_buf, err_cap, L"Blocked: opened target is a ReparsePoint");
+            return 0;
+        }
+        if (!verify_handle_final_path(h, root_dir)) {
+            CloseHandle(h);
+            wdi_wcopy(err_buf, err_cap, L"Blocked: final handle path escapes portable root");
+            return 0;
+        }
+        unsigned char disp = 1; /* FILE_DISPOSITION_INFO.DeleteFile = TRUE */
+        BOOL ok = pSetInfo(h, 4 /* FileDispositionInfo */, &disp, 1);
+        DWORD e = ok ? 0 : GetLastError();
+        CloseHandle(h);
+        if (!ok) {
+            _snwprintf(err_buf, err_cap, L"Delete-by-handle failed (Win32=%lu)", e);
+            err_buf[err_cap - 1] = L'\0';
+            return 0;
+        }
+        return 1;
+    }
+
+    /* Windows XP fallback (no SetFileInformationByHandle): verify handle, re-check chain, DeleteFileW */
     HANDLE h = INVALID_HANDLE_VALUE;
     if (!wdi_safe_open_read_file_in_root(root_dir, target_path, &h, err_buf, err_cap)) {
         return 0;
     }
-    /* Close handle before DeleteFileW on XP (Vista+ SetFileInformationByHandle is unavailable statically) */
     CloseHandle(h);
     if (wdi_path_has_reparse_in_chain(root_dir, target_path)) {
         wdi_wcopy(err_buf, err_cap, L"Blocked: ReparsePoint appeared before delete");
@@ -698,6 +783,21 @@ int wdi_is_process_elevated(void) {
     return elevated;
 }
 
+static void compute_sha256_bom_utf8(const uint8_t *bom, const char *u8, size_t u8len, wchar_t out_sha256[65]) {
+    WdiSha256Ctx ctx;
+    uint8_t dig[32];
+    static const wchar_t HEX[] = L"0123456789abcdef";
+    wdi_sha256_init(&ctx);
+    wdi_sha256_update(&ctx, bom, 3);
+    if (u8len > 0) wdi_sha256_update(&ctx, (const uint8_t *)u8, u8len);
+    wdi_sha256_final(&ctx, dig);
+    for (int i = 0; i < 32; i++) {
+        out_sha256[i * 2] = HEX[(dig[i] >> 4) & 0xF];
+        out_sha256[i * 2 + 1] = HEX[dig[i] & 0xF];
+    }
+    out_sha256[64] = L'\0';
+}
+
 int wdi_write_utf8_bom_file(const wchar_t *path, const wchar_t *text, wchar_t out_sha256[65]) {
     size_t u8len = 0;
     char *u8 = wdi_w_to_utf8(text, &u8len);
@@ -715,24 +815,157 @@ int wdi_write_utf8_bom_file(const wchar_t *path, const wchar_t *text, wchar_t ou
             pos += chunk;
         }
     }
-    FlushFileBuffers(h);
+    if (ok && !FlushFileBuffers(h)) ok = FALSE;
     CloseHandle(h);
-    if (ok && out_sha256) {
-        WdiSha256Ctx ctx;
-        uint8_t dig[32];
-        static const wchar_t HEX[] = L"0123456789abcdef";
-        wdi_sha256_init(&ctx);
-        wdi_sha256_update(&ctx, BOM, 3);
-        if (u8len > 0) wdi_sha256_update(&ctx, (const uint8_t *)u8, u8len);
-        wdi_sha256_final(&ctx, dig);
-        for (int i = 0; i < 32; i++) {
-            out_sha256[i * 2] = HEX[(dig[i] >> 4) & 0xF];
-            out_sha256[i * 2 + 1] = HEX[dig[i] & 0xF];
-        }
-        out_sha256[64] = L'\0';
-    }
+    if (ok && out_sha256) compute_sha256_bom_utf8(BOM, u8, u8len, out_sha256);
     free(u8);
     return ok ? 1 : 0;
+}
+
+int wdi_write_utf8_bom_file_atomic_in_root(const wchar_t *root_dir, const wchar_t *target_path,
+                                            const wchar_t *text, wchar_t out_sha256[65],
+                                            wchar_t *err_buf, size_t err_cap) {
+    if (err_buf && err_cap) err_buf[0] = L'\0';
+    if (!wdi_path_is_inside_root(root_dir, target_path)) {
+        wdi_wcopy(err_buf, err_cap, L"Blocked: output path escapes portable root");
+        return 0;
+    }
+    if (wdi_path_has_reparse_in_chain(root_dir, target_path)) {
+        wdi_wcopy(err_buf, err_cap, L"Blocked: Junction/Symlink (ReparsePoint) detected in output path chain");
+        return 0;
+    }
+
+    size_t u8len = 0;
+    char *u8 = wdi_w_to_utf8(text, &u8len);
+    if (!u8) {
+        wdi_wcopy(err_buf, err_cap, L"UTF-8 encoding failed");
+        return 0;
+    }
+
+    wchar_t tmp_path[MAX_PATH];
+    static LONG g_tmp_seq = 0;
+    LONG seq = InterlockedIncrement(&g_tmp_seq);
+    _snwprintf(tmp_path, MAX_PATH, L"%s.wdi_tmp.%lu.%lu.%ld",
+               target_path, (unsigned long)GetCurrentProcessId(), (unsigned long)GetTickCount(), seq);
+    tmp_path[MAX_PATH - 1] = L'\0';
+    if (wcslen(tmp_path) >= MAX_PATH - 2) {
+        /* Shorter fallback temp name if target path is near MAX_PATH */
+        wchar_t dir[MAX_PATH]; wdi_wcopy(dir, MAX_PATH, target_path);
+        wchar_t *sl = wcsrchr(dir, L'\\');
+        if (sl) *sl = L'\0';
+        _snwprintf(tmp_path, MAX_PATH, L"%s\\~w%lu_%ld.tmp", dir, (unsigned long)GetCurrentProcessId(), seq);
+        tmp_path[MAX_PATH - 1] = L'\0';
+    }
+    if (!wdi_path_is_inside_root(root_dir, tmp_path) || wdi_path_has_reparse_in_chain(root_dir, tmp_path)) {
+        free(u8);
+        wdi_wcopy(err_buf, err_cap, L"Blocked: temp path escapes root or contains ReparsePoint");
+        return 0;
+    }
+
+    HANDLE h = CreateFileW(tmp_path, GENERIC_WRITE | GENERIC_READ, 0, NULL, CREATE_NEW,
+                           FILE_ATTRIBUTE_NORMAL | FILE_FLAG_OPEN_REPARSE_POINT, NULL);
+    if (h == INVALID_HANDLE_VALUE) {
+        DWORD e = GetLastError();
+        free(u8);
+        _snwprintf(err_buf, err_cap, L"Create temp file failed (Win32=%lu)", e);
+        err_buf[err_cap - 1] = L'\0';
+        return 0;
+    }
+    BY_HANDLE_FILE_INFORMATION ti;
+    if (!GetFileInformationByHandle(h, &ti) || (ti.dwFileAttributes & FILE_ATTRIBUTE_REPARSE_POINT) ||
+        !verify_handle_final_path(h, root_dir)) {
+        CloseHandle(h);
+        free(u8);
+        wdi_wcopy(err_buf, err_cap, L"Blocked: temp file handle escapes portable root or is ReparsePoint");
+        return 0;
+    }
+
+    static const uint8_t BOM[3] = { 0xEF, 0xBB, 0xBF };
+    DWORD written = 0, io_err = 0;
+    BOOL ok = WriteFile(h, BOM, 3, &written, NULL) && written == 3;
+    if (!ok) io_err = GetLastError();
+    if (ok && u8len > 0) {
+        size_t pos = 0;
+        while (pos < u8len) {
+            DWORD chunk = (u8len - pos > 65536) ? 65536u : (DWORD)(u8len - pos);
+            if (!WriteFile(h, u8 + pos, chunk, &written, NULL) || written != chunk) {
+                io_err = GetLastError(); ok = FALSE; break;
+            }
+            pos += chunk;
+        }
+    }
+    if (ok && !FlushFileBuffers(h)) { io_err = GetLastError(); ok = FALSE; }
+    CloseHandle(h);
+
+    if (!ok) {
+        DeleteFileW(tmp_path);
+        free(u8);
+        _snwprintf(err_buf, err_cap, L"Write/flush temp file failed (Win32=%lu)", io_err);
+        err_buf[err_cap - 1] = L'\0';
+        return 0;
+    }
+
+    if (wdi_path_has_reparse_in_chain(root_dir, target_path) || wdi_path_has_reparse_in_chain(root_dir, tmp_path)) {
+        DeleteFileW(tmp_path);
+        free(u8);
+        wdi_wcopy(err_buf, err_cap, L"Blocked: ReparsePoint appeared before atomic replace");
+        return 0;
+    }
+
+    if (!MoveFileExW(tmp_path, target_path, MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH)) {
+        DWORD e = GetLastError();
+        DeleteFileW(tmp_path);
+        free(u8);
+        _snwprintf(err_buf, err_cap, L"Atomic replace failed (Win32=%lu)", e);
+        err_buf[err_cap - 1] = L'\0';
+        return 0;
+    }
+    if (out_sha256) compute_sha256_bom_utf8(BOM, u8, u8len, out_sha256);
+    free(u8);
+    return 1;
+}
+
+int wdi_read_text_file_from_handle(HANDLE h, wchar_t **out_text, size_t *out_len, DWORD *out_err) {
+    if (out_text) *out_text = NULL;
+    if (out_len) *out_len = 0;
+    if (out_err) *out_err = 0;
+    if (!h || h == INVALID_HANDLE_VALUE) {
+        if (out_err) *out_err = ERROR_INVALID_HANDLE;
+        return 0;
+    }
+    LARGE_INTEGER zero; zero.QuadPart = 0;
+    SetFilePointerEx(h, zero, NULL, FILE_BEGIN);
+    LARGE_INTEGER li;
+    if (!GetFileSizeEx(h, &li) || li.QuadPart < 0 || li.QuadPart > 32 * 1024 * 1024) {
+        if (out_err) *out_err = ERROR_FILE_TOO_LARGE;
+        return 0;
+    }
+    size_t sz = (size_t)li.QuadPart;
+    char *raw = (char *)malloc(sz + 2);
+    if (!raw) { if (out_err) *out_err = ERROR_NOT_ENOUGH_MEMORY; return 0; }
+    size_t pos = 0;
+    while (pos < sz) {
+        DWORD chunk = (sz - pos > 65536) ? 65536u : (DWORD)(sz - pos);
+        DWORD got = 0;
+        if (!ReadFile(h, raw + pos, chunk, &got, NULL)) {
+            if (out_err) *out_err = GetLastError();
+            free(raw);
+            return 0;
+        }
+        if (got == 0) break;
+        pos += got;
+    }
+    raw[pos] = '\0';
+    raw[pos + 1] = '\0';
+    wchar_t *w = wdi_utf8_to_w(raw, pos, out_len);
+    free(raw);
+    if (!w) {
+        if (out_err) *out_err = ERROR_NO_UNICODE_TRANSLATION;
+        return 0;
+    }
+    if (out_text) *out_text = w;
+    else free(w);
+    return 1;
 }
 
 int wdi_read_text_file_auto(const wchar_t *path, wchar_t **out_text, size_t *out_len, DWORD *out_err) {
@@ -745,38 +978,35 @@ int wdi_read_text_file_auto(const wchar_t *path, wchar_t **out_text, size_t *out
         if (out_err) *out_err = GetLastError();
         return 0;
     }
-    LARGE_INTEGER li;
-    if (!GetFileSizeEx(h, &li) || li.QuadPart < 0 || li.QuadPart > 32 * 1024 * 1024) {
-        CloseHandle(h);
-        if (out_err) *out_err = ERROR_FILE_TOO_LARGE;
-        return 0;
-    }
-    size_t sz = (size_t)li.QuadPart;
-    char *raw = (char *)malloc(sz + 2);
-    if (!raw) { CloseHandle(h); if (out_err) *out_err = ERROR_NOT_ENOUGH_MEMORY; return 0; }
-    size_t pos = 0;
-    while (pos < sz) {
-        DWORD chunk = (sz - pos > 65536) ? 65536u : (DWORD)(sz - pos);
-        DWORD got = 0;
-        if (!ReadFile(h, raw + pos, chunk, &got, NULL)) {
-            if (out_err) *out_err = GetLastError();
-            free(raw);
-            CloseHandle(h);
-            return 0;
-        }
-        if (got == 0) break;
-        pos += got;
-    }
+    int ok = wdi_read_text_file_from_handle(h, out_text, out_len, out_err);
     CloseHandle(h);
-    raw[pos] = '\0';
-    raw[pos + 1] = '\0';
-    wchar_t *w = wdi_utf8_to_w(raw, pos, out_len);
-    free(raw);
-    if (!w) {
-        if (out_err) *out_err = ERROR_NO_UNICODE_TRANSLATION;
-        return 0;
+    return ok;
+}
+
+void wdi_format_win32_error(DWORD err, int is_en, wchar_t *out, size_t out_cap) {
+    if (!out || out_cap == 0) return;
+    switch (err) {
+        case ERROR_FILE_NOT_FOUND:
+            _snwprintf(out, out_cap, is_en ? L"File not found (Win32=2)" : L"\x627E\x4E0D\x5230\x6307\x5B9A\x6587\x4EF6 (Win32=2)");
+            break;
+        case ERROR_PATH_NOT_FOUND:
+            _snwprintf(out, out_cap, is_en ? L"Directory or path not found (Win32=3)" : L"\x627E\x4E0D\x5230\x6307\x5B9A\x76EE\x5F55\x6216\x8DEF\x5F84 (Win32=3)");
+            break;
+        case ERROR_ACCESS_DENIED:
+            _snwprintf(out, out_cap, is_en ? L"Access denied — check permissions or run as Administrator (Win32=5)" : L"\x8BBF\x95EE\x88AB\x62D2\x7EDD\xFF0C\x8BF7\x68C0\x67E5\x6743\x9650\x6216\x4EE5\x7BA1\x7406\x5458\x8EAB\x4EFD\x8FD0\x884C (Win32=5)");
+            break;
+        case ERROR_SHARING_VIOLATION:
+            _snwprintf(out, out_cap, is_en ? L"File is in use by another program (Win32=32)" : L"\x6587\x4EF6\x6B63\x88AB\x5176\x4ED6\x7A0B\x5E8F\x5360\x7528\xFF0C\x8BF7\x5148\x5173\x95ED\x540E\x91CD\x8BD5 (Win32=32)");
+            break;
+        case ERROR_FILE_TOO_LARGE:
+            _snwprintf(out, out_cap, is_en ? L"File exceeds 32 MiB safe read limit (Win32=223)" : L"\x6587\x4EF6\x8D85\x8FC7 32 MiB \x5B89\x5168\x8BFB\x53D6\x4E0A\x9650 (Win32=223)");
+            break;
+        case ERROR_NO_UNICODE_TRANSLATION:
+            _snwprintf(out, out_cap, is_en ? L"Unsupported text encoding (Win32=1113)" : L"\x6587\x672C\x7F16\x7801\x65E0\x6CD5\x8BC6\x522B (Win32=1113)");
+            break;
+        default:
+            _snwprintf(out, out_cap, is_en ? L"File operation failed (Win32=%lu)" : L"\x6587\x4EF6\x64CD\x4F5C\x5931\x8D25 (Win32=%lu)", (unsigned long)err);
+            break;
     }
-    if (out_text) *out_text = w;
-    else free(w);
-    return 1;
+    out[out_cap - 1] = L'\0';
 }

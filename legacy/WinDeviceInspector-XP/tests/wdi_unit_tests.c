@@ -115,6 +115,22 @@ static void test_redaction_and_ipv6_lock(void) {
     EXPECT(wcsstr(r, L"127.0.0.1") != NULL, "Preserves loopback 127.0.0.1");
     EXPECT(wcsstr(r, L"AA:BB:CC:DD:EE:FF") == NULL && wcsstr(r, L"[REDACTED_MAC]") != NULL, "Redacts MAC");
     EXPECT(wcsstr(r, L"240e:3b5:d0ba:1::a") != NULL, "IPv6 preserved verbatim (TASK-0003-AUDIT-R7)");
+
+    /* Generic multi-user path + PnP unique instance suffix redaction */
+    cfg.redact_paths = 1;
+    cfg.redact_pnp = 1;
+    wdi_redact_text(L"A=C:\\Users\\AliceSmith\\Docs\\x.txt B=C:\\Users\\Public\\keep.txt C=PCI\\VEN_1002&DEV_73DF\\4&1234ABCD&0&0019 D=240e:abcd::1",
+                    &cfg, &s, &out);
+    r = wdi_sb_cstr(&out);
+    EXPECT(wcsstr(r, L"AliceSmith") == NULL && wcsstr(r, L"C:\\Users\\[USER]\\Docs\\x.txt") != NULL, "Redacts arbitrary user profile path");
+    EXPECT(wcsstr(r, L"C:\\Users\\Public\\keep.txt") != NULL, "Preserves Public user directory");
+    EXPECT(wcsstr(r, L"4&1234ABCD&0&0019") == NULL && wcsstr(r, L"PCI\\VEN_1002&DEV_73DF\\[REDACTED_PNP_ID]") != NULL, "Redacts PnP unique instance suffix");
+    EXPECT(wcsstr(r, L"240e:abcd::1") != NULL, "IPv6 still preserved with redact_pnp enabled");
+
+    cfg.redact_pnp = 0;
+    wdi_redact_text(L"PCI\\VEN_1002&DEV_73DF\\4&1234ABCD&0&0019", &cfg, &s, &out);
+    EXPECT(wcsstr(wdi_sb_cstr(&out), L"4&1234ABCD&0&0019") != NULL, "Preserves PnP suffix when redact_pnp=0");
+
     wdi_sb_free(&out);
     wdi_snapshot_free(&s);
 }
@@ -200,16 +216,53 @@ static void test_path_safety(void) {
             int open_ok = wdi_safe_open_read_file_in_root(root, via_junc, &h, err, 256);
             if (h != INVALID_HANDLE_VALUE) CloseHandle(h);
             int del_ok = wdi_safe_delete_file_in_root(root, via_junc, err, 256);
+            wchar_t dummy_sha[65] = L"";
+            int wr_ok = wdi_write_utf8_bom_file_atomic_in_root(root, via_junc, L"EVIL", dummy_sha, err, 256);
+            WdiSettings scfg; wdi_settings_default(&scfg, root);
+            WdiSnapshot ssnap; wdi_snapshot_init(&ssnap, root);
+            wdi_wcopy(ssnap.basic.computer_name, 64, L"TESTHOST");
+            int sh_ok = wdi_save_shareable_report(&ssnap, &scfg, err);
+            wdi_snapshot_free(&ssnap);
             EXPECT(open_ok == 0, "Real NTFS Junction open blocked");
             EXPECT(del_ok == 0, "Real NTFS Junction delete blocked");
+            EXPECT(wr_ok == 0, "Real NTFS Junction atomic write blocked");
+            EXPECT(sh_ok == 0, "Real NTFS Junction shareable report blocked");
             EXPECT(wdi_sha256_hex_file(sentinel, sha_after) == 1 && wcscmp(sha_before, sha_after) == 0, "External sentinel SHA-256 untouched");
             RemoveDirectoryW(junc);
         }
+
+        /* Legit atomic write, direct-handle read, and delete-by-handle inside root */
+        wchar_t legit_dir[MAX_PATH], legit_file[MAX_PATH], legit_sha[65] = L"", lerr[256] = L"";
+        _snwprintf(legit_dir, MAX_PATH, L"%s\\Reports", root);
+        _snwprintf(legit_file, MAX_PATH, L"%s\\legit.txt", legit_dir);
+        CreateDirectoryW(legit_dir, NULL);
+        int aw_ok = wdi_write_utf8_bom_file_atomic_in_root(root, legit_file, L"HELLO_ATOMIC_UTF8", legit_sha, lerr, 256);
+        if (!aw_ok) printf("  [diag] atomic write err: %ls\n", lerr);
+        EXPECT(aw_ok == 1, "Atomic write succeeds inside portable root");
+        HANDLE lh = INVALID_HANDLE_VALUE; wchar_t *ltxt = NULL; size_t llen = 0; DWORD le = 0;
+        int l_open = wdi_safe_open_read_file_in_root(root, legit_file, &lh, lerr, 256);
+        int l_read = l_open ? wdi_read_text_file_from_handle(lh, &ltxt, &llen, &le) : 0;
+        if (lh != INVALID_HANDLE_VALUE) CloseHandle(lh);
+        EXPECT(l_open == 1 && l_read == 1 && ltxt && wcscmp(ltxt, L"HELLO_ATOMIC_UTF8") == 0,
+               "Direct-handle read returns exact UTF-8 BOM content");
+        if (ltxt) free(ltxt);
+        EXPECT(wdi_safe_delete_file_in_root(root, legit_file, lerr, 256) == 1 && GetFileAttributesW(legit_file) == INVALID_FILE_ATTRIBUTES,
+               "Safe delete-by-handle removes legit file");
+        RemoveDirectoryW(legit_dir);
+
         DeleteFileW(sentinel);
         RemoveDirectoryW(ext);
         RemoveDirectoryW(root);
         RemoveDirectoryW(base);
     }
+}
+
+static void test_error_formatting(void) {
+    wchar_t msg[160];
+    wdi_format_win32_error(ERROR_ACCESS_DENIED, 1, msg, 160);
+    EXPECT(wcsstr(msg, L"Access denied") != NULL && wcsstr(msg, L"5") != NULL, "Human-readable ERROR_ACCESS_DENIED (EN)");
+    wdi_format_win32_error(ERROR_SHARING_VIOLATION, 0, msg, 160);
+    EXPECT(wcsstr(msg, L"32") != NULL, "Human-readable ERROR_SHARING_VIOLATION (ZH)");
 }
 
 static void test_net_filter(void) {
@@ -234,6 +287,7 @@ int main(void) {
     test_smbios_parser();
     test_path_safety();
     test_net_filter();
+    test_error_formatting();
     printf("SUMMARY: %d passed, %d failed\n", g_pass, g_fail);
     return g_fail == 0 ? 0 : 1;
 }

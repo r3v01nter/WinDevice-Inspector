@@ -24,7 +24,7 @@ void wdi_generate_txt_report(const WdiSnapshot *s, int lang, WdiStrBuf *out) {
     wdi_sb_append(out, L"FormatVersion: WDI-TXT-15CH-v2 | Edition: Native-Win32-i686 | Encoding: UTF-8 BOM | LineEnding: CRLF\r\n");
     wdi_sb_appendf(out, L"ScanId: %s\r\n", s->scan_id[0] ? s->scan_id : L"-");
     wdi_sb_appendf(out, L"ScanMode: %s\r\n", s->mode_name);
-    wdi_sb_append(out, L"SoftwareVersion: 1.2.0-legacy-rc2 (Win32 XP/Win7/Win10/Win11)\r\n");
+    wdi_sb_append(out, L"SoftwareVersion: 1.2.0-legacy-rc3 (Win32 XP/Win7/Win10/Win11)\r\n");
     wdi_sb_appendf(out, L"Computer Name: %s\r\n", val_or_na(lang, s->basic.computer_name));
     wdi_sb_appendf(out, L"Started (Local): %s | Ended: %s | DurationMs: %lu ms\r\n",
                    s->started_local, s->ended_local, (unsigned long)s->total_duration_ms);
@@ -130,7 +130,7 @@ void wdi_generate_txt_report(const WdiSnapshot *s, int lang, WdiStrBuf *out) {
     /* [06] PnP Devices */
     wdi_sb_appendf(out, L"[06] %s (Count=%u)\r\n--------------------------------------------------------------------------------\r\n",
                    pick(lang, s->modules[5].name_zh, s->modules[5].name_en), (unsigned)s->pnp_count);
-    size_t pnp_lim = s->pnp_count > 500 ? 500 : s->pnp_count;
+    size_t pnp_lim = s->pnp_count > 2000 ? 2000 : s->pnp_count;
     for (size_t i = 0; i < pnp_lim; i++) {
         const WdiPnpDevice *d = &s->pnp[i];
         wdi_sb_appendf(out, L"  [DEV-%04u] [%s] %s | Mfr=%s | Prob=%lu | ID=%s\r\n",
@@ -146,7 +146,7 @@ void wdi_generate_txt_report(const WdiSnapshot *s, int lang, WdiStrBuf *out) {
     wdi_sb_appendf(out, L"[07] %s\r\n--------------------------------------------------------------------------------\r\n",
                    pick(lang, s->modules[6].name_zh, s->modules[6].name_en));
     size_t drv_out = 0;
-    for (size_t i = 0; i < s->pnp_count && drv_out < 300; i++) {
+    for (size_t i = 0; i < s->pnp_count && drv_out < 1000; i++) {
         const WdiPnpDevice *d = &s->pnp[i];
         if (!d->driver_ver[0] && !d->inf_name[0]) continue;
         wdi_sb_appendf(out, L"  [DRV-%04u] %s | Ver=%s | Date=%s | INF=%s\r\n",
@@ -239,12 +239,14 @@ void wdi_generate_txt_report(const WdiSnapshot *s, int lang, WdiStrBuf *out) {
                    s->sys_proxy_enabled ? L"Yes" : L"No", val_or_na(lang, s->sys_proxy_server),
                    s->fw_domain, s->fw_private, s->fw_public, s->hosts_entry_count);
     wdi_sb_appendf(out, L"  [Connections] Count=%u\r\n", (unsigned)s->conn_count);
-    size_t clim = s->conn_count > 120 ? 120 : s->conn_count;
+    size_t clim = s->conn_count > 400 ? 400 : s->conn_count;
     for (size_t i = 0; i < clim; i++) {
         const WdiNetConn *c = &s->conns[i];
         wdi_sb_appendf(out, L"      %s %s -> %s | %s | PID=%lu %s\r\n",
                        c->proto, c->local_ep, c->remote_ep, c->state, (unsigned long)c->pid, c->proc_name);
     }
+    if (s->conn_count > clim)
+        wdi_sb_appendf(out, L"      ... (%u more connections truncated in TXT summary)\r\n", (unsigned)(s->conn_count - clim));
     wdi_sb_append_crlf(out);
 
     /* [11] Runtimes & Health */
@@ -366,6 +368,95 @@ static void sb_replace_ci(WdiStrBuf *b, const wchar_t *needle, const wchar_t *re
 static int is_ipv4_char(wchar_t c) { return (c >= L'0' && c <= L'9') || c == L'.'; }
 static int is_hex_w(wchar_t c) { return (c >= L'0' && c <= L'9') || (c >= L'a' && c <= L'f') || (c >= L'A' && c <= L'F'); }
 
+static int is_generic_user_dir(const wchar_t *name, size_t nlen) {
+    if (nlen == 0) return 1;
+    static const wchar_t *const SKIP[] = {
+        L"Public", L"Default", L"Default User", L"All Users", L"[USER]", L"<USER>", NULL
+    };
+    for (int i = 0; SKIP[i]; i++) {
+        if (wcslen(SKIP[i]) == nlen && _wcsnicmp(name, SKIP[i], nlen) == 0) return 1;
+    }
+    return 0;
+}
+
+static void redact_generic_user_paths(WdiStrBuf *b) {
+    WdiStrBuf tmp; wdi_sb_init(&tmp);
+    const wchar_t *p = wdi_sb_cstr(b);
+    while (*p) {
+        size_t pfx = 0;
+        if (_wcsnicmp(p, L"\\Users\\", 7) == 0) pfx = 7;
+        else if (_wcsnicmp(p, L"\\Documents and Settings\\", 24) == 0) pfx = 24;
+        if (pfx > 0) {
+            const wchar_t *u_start = p + pfx;
+            const wchar_t *u_end = u_start;
+            while (*u_end && *u_end != L'\\' && *u_end != L'/' && *u_end != L'"' &&
+                   *u_end != L'\'' && *u_end != L' ' && *u_end != L'\r' && *u_end != L'\n' &&
+                   *u_end != L'|' && *u_end != L')' && *u_end != L']') u_end++;
+            size_t ulen = (size_t)(u_end - u_start);
+            if (ulen >= 2 && (*u_end == L'\\' || *u_end == L'/') && !is_generic_user_dir(u_start, ulen)) {
+                wdi_sb_append_len(&tmp, p, pfx);
+                wdi_sb_append(&tmp, L"[USER]");
+                p = u_end;
+                continue;
+            }
+        }
+        wdi_sb_append_char(&tmp, *p++);
+    }
+    wdi_sb_free(b);
+    *b = tmp;
+}
+
+static int is_pnp_prefix_tok(const wchar_t *p, size_t *out_len) {
+    static const wchar_t *const PFX[] = {
+        L"PCI\\", L"USB\\", L"HID\\", L"DISPLAY\\", L"SWD\\", L"HDAUDIO\\",
+        L"ACPI\\", L"SCSI\\", L"IDE\\", L"BTHENUM\\", L"MMDEVAPI\\", NULL
+    };
+    for (int i = 0; PFX[i]; i++) {
+        size_t l = wcslen(PFX[i]);
+        if (_wcsnicmp(p, PFX[i], l) == 0) { *out_len = l; return 1; }
+    }
+    return 0;
+}
+
+static void redact_pnp_instance_suffixes(WdiStrBuf *b) {
+    WdiStrBuf tmp; wdi_sb_init(&tmp);
+    const wchar_t *base = wdi_sb_cstr(b);
+    const wchar_t *p = base;
+    while (*p) {
+        size_t pfx_len = 0;
+        int at_bound = (p == base || (!iswalnum(*(p - 1)) && *(p - 1) != L'_' && *(p - 1) != L'\\'));
+        if (at_bound && is_pnp_prefix_tok(p, &pfx_len)) {
+            const wchar_t *dev_start = p + pfx_len;
+            const wchar_t *slash2 = dev_start;
+            while (*slash2 && *slash2 != L'\\' && !iswspace(*slash2) &&
+                   *slash2 != L'|' && *slash2 != L'"' && *slash2 != L'\'' && *slash2 != L',' && *slash2 != L';') {
+                slash2++;
+            }
+            if (*slash2 == L'\\' && slash2 > dev_start) {
+                const wchar_t *inst_start = slash2 + 1;
+                const wchar_t *inst_end = inst_start;
+                while (*inst_end && !iswspace(*inst_end) && *inst_end != L'|' && *inst_end != L'"' &&
+                       *inst_end != L'\'' && *inst_end != L',' && *inst_end != L';' && *inst_end != L')' && *inst_end != L']') {
+                    inst_end++;
+                }
+                size_t ilen = (size_t)(inst_end - inst_start);
+                if ((ilen >= 4 && wcschr(inst_start, L'&') != NULL) || ilen >= 8) {
+                    if (_wcsnicmp(inst_start, L"[REDACTED", 9) != 0 &&
+                        !(_wcsnicmp(inst_start, L"Root", 4) == 0 && ilen == 4)) {
+                        wdi_sb_append_len(&tmp, p, (size_t)(inst_start - p));
+                        wdi_sb_append(&tmp, L"[REDACTED_PNP_ID]");
+                        p = inst_end;
+                        continue;
+                    }
+                }
+            }
+        }
+        wdi_sb_append_char(&tmp, *p++);
+    }
+    wdi_sb_free(b);
+    *b = tmp;
+}
+
 void wdi_redact_text(const wchar_t *src, const WdiSettings *cfg, const WdiSnapshot *s, WdiStrBuf *out) {
     wdi_sb_clear(out);
     if (!src) return;
@@ -390,6 +481,10 @@ void wdi_redact_text(const wchar_t *src, const WdiSettings *cfg, const WdiSnapsh
         if (GetUserNameW(user, &ul) && wcslen(user) >= 3) {
             sb_replace_ci(out, user, L"[USER]");
         }
+        redact_generic_user_paths(out);
+    }
+    if (cfg->redact_pnp) {
+        redact_pnp_instance_suffixes(out);
     }
     /* Pattern-based MAC & IPv4 redaction (NEVER touches IPv6 per TASK-0003-AUDIT-R7!) */
     if (cfg->redact_mac || cfg->redact_ipv4) {
@@ -462,10 +557,10 @@ int wdi_save_raw_report(WdiSnapshot *s, const WdiSettings *cfg, wchar_t err_buf[
     WdiStrBuf txt; wdi_sb_init(&txt);
     wdi_generate_txt_report(s, cfg->report_lang, &txt);
     wchar_t sha[65] = L"";
-    int ok = wdi_write_utf8_bom_file(full_path, wdi_sb_cstr(&txt), sha);
+    int ok = wdi_write_utf8_bom_file_atomic_in_root(cfg->portable_root, full_path, wdi_sb_cstr(&txt), sha, err_buf, 256);
     wdi_sb_free(&txt);
     if (!ok) {
-        _snwprintf(err_buf, 256, L"Write raw report failed (Win32=%lu)", GetLastError());
+        if (!err_buf[0]) _snwprintf(err_buf, 256, L"Write raw report failed (Win32=%lu)", GetLastError());
         return 0;
     }
     wdi_wcopy(s->last_report_path, MAX_PATH, full_path);
@@ -490,9 +585,18 @@ int wdi_save_shareable_report(WdiSnapshot *s, const WdiSettings *cfg, wchar_t er
 
     wchar_t share_dir[MAX_PATH];
     _snwprintf(share_dir, MAX_PATH, L"%s\\Reports\\Shareable", cfg->portable_root);
-    CreateDirectoryW(cfg->portable_root, NULL);
     wchar_t rep_dir[MAX_PATH];
     _snwprintf(rep_dir, MAX_PATH, L"%s\\Reports", cfg->portable_root);
+
+    if (!wdi_path_is_inside_root(cfg->portable_root, share_dir) ||
+        wdi_path_has_reparse_in_chain(cfg->portable_root, rep_dir) ||
+        wdi_path_has_reparse_in_chain(cfg->portable_root, share_dir)) {
+        wdi_sb_free(&gen_raw);
+        if (raw) free(raw);
+        wdi_wcopy(err_buf, 256, L"Blocked: shareable output directory escapes portable root or contains ReparsePoint");
+        return 0;
+    }
+    CreateDirectoryW(cfg->portable_root, NULL);
     CreateDirectoryW(rep_dir, NULL);
     CreateDirectoryW(share_dir, NULL);
 
@@ -503,15 +607,16 @@ int wdi_save_shareable_report(WdiSnapshot *s, const WdiSettings *cfg, wchar_t er
     wchar_t ts[48]; wdi_fmt_sys_time_iso(&st, ts, 48);
     wchar_t full_path[MAX_PATH];
     _snwprintf(full_path, MAX_PATH, L"%s\\%s %s %s_Shareable.txt", share_dir, host_tok, mode_tok, ts);
+    full_path[MAX_PATH - 1] = L'\0';
 
     WdiStrBuf red; wdi_sb_init(&red);
     wdi_redact_text(source_text, cfg, s, &red);
     wchar_t sha[65] = L"";
-    int ok = wdi_write_utf8_bom_file(full_path, wdi_sb_cstr(&red), sha);
+    int ok = wdi_write_utf8_bom_file_atomic_in_root(cfg->portable_root, full_path, wdi_sb_cstr(&red), sha, err_buf, 256);
     wdi_sb_free(&red); wdi_sb_free(&gen_raw);
     if (raw) free(raw);
     if (!ok) {
-        _snwprintf(err_buf, 256, L"Write shareable report failed (Win32=%lu)", GetLastError());
+        if (!err_buf[0]) _snwprintf(err_buf, 256, L"Write shareable report failed (Win32=%lu)", GetLastError());
         return 0;
     }
     wdi_wcopy(s->last_share_path, MAX_PATH, full_path);
@@ -594,6 +699,12 @@ static void free_lines(wchar_t **lines, size_t n) {
     free(lines);
 }
 
+static uint64_t fnv1a_w(const wchar_t *s) {
+    uint64_t h = 14695981039346656037ULL;
+    for (; *s; s++) { h ^= (uint64_t)(uint16_t)*s; h *= 1099511628211ULL; }
+    return h;
+}
+
 int wdi_diff_texts(const wchar_t *text_a, const wchar_t *text_b, WdiStrBuf *out_diff,
                    int *out_added, int *out_removed, int *out_unchanged) {
     wdi_sb_clear(out_diff);
@@ -602,7 +713,6 @@ int wdi_diff_texts(const wchar_t *text_a, const wchar_t *text_b, WdiStrBuf *out_
     wchar_t **a = split_lines(text_a, &na);
     wchar_t **b = split_lines(text_b, &nb);
 
-    /* Guard LCS DP memory to <= ~16M ints (~2000x2000 is 16 MB; larger files trim common prefix/suffix first) */
     size_t pre = 0;
     while (pre < na && pre < nb && wcscmp(a[pre], b[pre]) == 0) pre++;
     size_t suf = 0;
@@ -613,13 +723,17 @@ int wdi_diff_texts(const wchar_t *text_a, const wchar_t *text_b, WdiStrBuf *out_
 
     if (ma == 0 && mb == 0) {
         wdi_sb_append(out_diff, L"(Files are identical — 0 differences)\r\n");
-    } else if (ma * mb <= 2500000u) {
+    } else if (ma * mb <= 4000000u) {
         size_t cols = mb + 1;
+        uint64_t *ha = (uint64_t *)malloc(ma * sizeof(uint64_t));
+        uint64_t *hb = (uint64_t *)malloc(mb * sizeof(uint64_t));
         int *dp = (int *)calloc((ma + 1) * cols, sizeof(int));
-        if (dp) {
+        if (dp && ha && hb) {
+            for (size_t i = 0; i < ma; i++) ha[i] = fnv1a_w(a[pre + i]);
+            for (size_t j = 0; j < mb; j++) hb[j] = fnv1a_w(b[pre + j]);
             for (size_t i = ma; i-- > 0; ) {
                 for (size_t j = mb; j-- > 0; ) {
-                    if (wcscmp(a[pre + i], b[pre + j]) == 0)
+                    if (ha[i] == hb[j] && wcscmp(a[pre + i], b[pre + j]) == 0)
                         dp[i * cols + j] = dp[(i + 1) * cols + (j + 1)] + 1;
                     else {
                         int d1 = dp[(i + 1) * cols + j];
@@ -630,7 +744,7 @@ int wdi_diff_texts(const wchar_t *text_a, const wchar_t *text_b, WdiStrBuf *out_
             }
             size_t i = 0, j = 0;
             while (i < ma && j < mb) {
-                if (wcscmp(a[pre + i], b[pre + j]) == 0) {
+                if (ha[i] == hb[j] && wcscmp(a[pre + i], b[pre + j]) == 0) {
                     unchanged++; i++; j++;
                 } else if (dp[(i + 1) * cols + j] >= dp[i * cols + (j + 1)]) {
                     wdi_sb_appendf(out_diff, L"- %s\r\n", a[pre + i]);
@@ -642,10 +756,12 @@ int wdi_diff_texts(const wchar_t *text_a, const wchar_t *text_b, WdiStrBuf *out_
             }
             while (i < ma) { wdi_sb_appendf(out_diff, L"- %s\r\n", a[pre + i++]); removed++; }
             while (j < mb) { wdi_sb_appendf(out_diff, L"+ %s\r\n", b[pre + j++]); added++; }
-            free(dp);
         }
+        if (ha) free(ha);
+        if (hb) free(hb);
+        if (dp) free(dp);
     } else {
-        /* Fallback for very large diffs: emit trimmed changed span preserving order */
+        wdi_sb_append(out_diff, L"(Large changed span — emitted sequentially preserving order)\r\n");
         for (size_t i = 0; i < ma; i++) { wdi_sb_appendf(out_diff, L"- %s\r\n", a[pre + i]); removed++; }
         for (size_t j = 0; j < mb; j++) { wdi_sb_appendf(out_diff, L"+ %s\r\n", b[pre + j]); added++; }
     }
@@ -660,20 +776,25 @@ int wdi_diff_texts(const wchar_t *text_a, const wchar_t *text_b, WdiStrBuf *out_
 
 int wdi_diff_files_in_root(const wchar_t *root_dir, const wchar_t *path_a, const wchar_t *path_b,
                            WdiStrBuf *out_diff, wchar_t err_buf[256]) {
+    /* Read directly from validated open handles — eliminates close-then-reopen TOCTOU window! */
     HANDLE ha = INVALID_HANDLE_VALUE, hb = INVALID_HANDLE_VALUE;
     if (!wdi_safe_open_read_file_in_root(root_dir, path_a, &ha, err_buf, 256)) return 0;
-    CloseHandle(ha);
-    if (!wdi_safe_open_read_file_in_root(root_dir, path_b, &hb, err_buf, 256)) return 0;
-    CloseHandle(hb);
-
     wchar_t *ta = NULL, *tb = NULL; size_t la = 0, lb = 0; DWORD ea = 0, eb = 0;
-    if (!wdi_read_text_file_auto(path_a, &ta, &la, &ea)) {
-        _snwprintf(err_buf, 256, L"Read File A failed (Win32=%lu)", ea);
+    int ok_a = wdi_read_text_file_from_handle(ha, &ta, &la, &ea);
+    CloseHandle(ha);
+    if (!ok_a) {
+        wdi_format_win32_error(ea, 1, err_buf, 256);
         return 0;
     }
-    if (!wdi_read_text_file_auto(path_b, &tb, &lb, &eb)) {
+    if (!wdi_safe_open_read_file_in_root(root_dir, path_b, &hb, err_buf, 256)) {
         free(ta);
-        _snwprintf(err_buf, 256, L"Read File B failed (Win32=%lu)", eb);
+        return 0;
+    }
+    int ok_b = wdi_read_text_file_from_handle(hb, &tb, &lb, &eb);
+    CloseHandle(hb);
+    if (!ok_b) {
+        free(ta);
+        wdi_format_win32_error(eb, 1, err_buf, 256);
         return 0;
     }
     int add = 0, rem = 0, unc = 0;

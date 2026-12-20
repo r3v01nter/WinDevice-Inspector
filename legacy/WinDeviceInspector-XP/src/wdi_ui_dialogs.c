@@ -90,7 +90,7 @@ void wdi_dlg_text_viewer(WdiApp *app, const wchar_t *title, const wchar_t *conte
 
 void wdi_dlg_about(WdiApp *app) {
     const wchar_t *msg = app->settings.ui_lang_en
-        ? L"WinDevice-Inspector Legacy (v1.2.0-legacy-rc2)\r\n"
+        ? L"WinDevice-Inspector Legacy (v1.2.0-legacy-rc3)\r\n"
           L"Native Win32 C11 · PE32 i686 · Windows XP SP3 / Vista / Win7 / Win10 / Win11\r\n"
           L"Zero .NET / Zero external runtime dependency.\r\n\r\n"
           L"- Read-Only System Collection: Never modifies Windows system settings;\r\n"
@@ -100,7 +100,7 @@ void wdi_dlg_about(WdiApp *app) {
           L"  Unavailable / Failed / NotFound / NotRun.\r\n"
           L"- Privacy Isolation: Raw TXT reports remain unmodified;\r\n"
           L"  IPv6 auto-redaction remains permanently locked OFF (TASK-0003-AUDIT-R7)."
-        : L"WinDevice-Inspector 兼容版 (v1.2.0-legacy-rc2)\r\n"
+        : L"WinDevice-Inspector 兼容版 (v1.2.0-legacy-rc3)\r\n"
           L"纯原生 Win32 C11 · PE32 i686 · 支持 Windows XP SP3 / Vista / Win7 / Win10 / Win11\r\n"
           L"零 .NET 运行库依赖，单文件便携直接运行。\r\n\r\n"
           L"• 系统采集只读：不修改 Windows 系统设置；\r\n"
@@ -157,10 +157,10 @@ void wdi_dlg_compare_reports(WdiApp *app) {
         /* External user-chosen files: still refuse ReparsePoint directly, read-only */
         wchar_t *ta = NULL, *tb = NULL; size_t la = 0, lb = 0; DWORD ea = 0, eb = 0;
         if (!wdi_read_text_file_auto(pa, &ta, &la, &ea))
-            _snwprintf(err, 256, L"Read File A failed (Win32=%lu)", ea);
+            wdi_format_win32_error(ea, app->settings.ui_lang_en, err, 256);
         else if (!wdi_read_text_file_auto(pb, &tb, &lb, &eb)) {
             free(ta);
-            _snwprintf(err, 256, L"Read File B failed (Win32=%lu)", eb);
+            wdi_format_win32_error(eb, app->settings.ui_lang_en, err, 256);
         } else {
             int add = 0, rem = 0, unc = 0;
             wdi_diff_texts(ta, tb, &diff, &add, &rem, &unc);
@@ -191,8 +191,9 @@ void wdi_dlg_import_report(WdiApp *app) {
 
     wchar_t *txt = NULL; size_t len = 0; DWORD err = 0;
     if (!wdi_read_text_file_auto(path, &txt, &len, &err) || !txt) {
-        wchar_t msg[256]; _snwprintf(msg, 256, L"Failed to read report (Win32=%lu)", err);
-        MessageBoxW(app->hwnd_main, msg, L"Import Error", MB_OK | MB_ICONWARNING);
+        wchar_t msg[256];
+        wdi_format_win32_error(err, app->settings.ui_lang_en, msg, 256);
+        MessageBoxW(app->hwnd_main, msg, wdi_ui_t(app, L"导入报告失败", L"Import Error"), MB_OK | MB_ICONWARNING);
         return;
     }
     if (app->snap.imported_text) free(app->snap.imported_text);

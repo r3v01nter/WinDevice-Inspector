@@ -59,7 +59,7 @@ void wdi_pages_clear_cards(WdiApp *app) {
     app->card_count = 0;
 }
 
-static void add_card(WdiApp *app, int page_id, int idx, int selected, const wchar_t *l1, const wchar_t *l2) {
+static void add_card_dot(WdiApp *app, int page_id, int idx, int selected, int has_dot, COLORREF dot_color, const wchar_t *l1, const wchar_t *l2) {
     if (app->card_count >= WDI_MAX_CARDS) return;
     int slot = app->card_count;
     HWND hw = CreateWindowExW(0, L"WdiCard", l1,
@@ -72,9 +72,15 @@ static void add_card(WdiApp *app, int page_id, int idx, int selected, const wcha
     c->page_id = page_id;
     c->index = idx;
     c->is_selected = selected;
+    c->has_dot = has_dot;
+    c->dot_color = dot_color;
     wdi_wcopy(c->line1, 128, l1);
     wdi_wcopy(c->line2, 128, l2);
     app->card_count++;
+}
+
+static void add_card(WdiApp *app, int page_id, int idx, int selected, const wchar_t *l1, const wchar_t *l2) {
+    add_card_dot(app, page_id, idx, selected, 0, 0, l1, l2);
 }
 
 void wdi_pages_hide_all(WdiApp *app) {
@@ -427,13 +433,17 @@ static void fill_storage(WdiApp *app) {
         const WdiDiskInfo *dk = &app->snap.disks[i];
         wchar_t l1[128], l2[128];
         if (dk->has_health && dk->has_temp)
-            _snwprintf(l1, 128, L"\x25CF %s (%d%%) %d \x00B0" L"C", wdi_ui_t(app, L"良好", L"Good"), dk->health_pct, dk->temp_c);
+            _snwprintf(l1, 128, L"%s (%d%%) %d \x00B0" L"C", wdi_ui_t(app, L"良好", L"Good"), dk->health_pct, dk->temp_c);
         else if (dk->has_temp)
-            _snwprintf(l1, 128, L"\x25CF Disk %d \x00B7 %d \x00B0" L"C", dk->disk_number, dk->temp_c);
+            _snwprintf(l1, 128, L"Disk %d \x00B7 %d \x00B0" L"C", dk->disk_number, dk->temp_c);
         else
-            _snwprintf(l1, 128, L"\x25CF Disk %d (%s)", dk->disk_number, dk->bus_type);
+            _snwprintf(l1, 128, L"Disk %d (%s)", dk->disk_number, dk->bus_type);
+        COLORREF dcol = (dk->has_health && dk->health_pct < 60) ? RGB(0xC4, 0x2B, 0x1C)
+                      : ((dk->has_temp && dk->temp_c >= 60) ? RGB(0x9A, 0x57, 0x00)
+                      : ((dk->smart_status == WDI_ST_SUCCESS || dk->has_health) ? RGB(0x10, 0x7C, 0x10)
+                      : RGB(0x78, 0x78, 0x78)));
         _snwprintf(l2, 128, L"%s  %s", dk->drive_letters[0] ? dk->drive_letters : L"-", dk->model);
-        add_card(app, PAGE_STORAGE, (int)i, (int)i == app->selected_disk, l1, l2);
+        add_card_dot(app, PAGE_STORAGE, (int)i, (int)i == app->selected_disk, 1, dcol, l1, l2);
     }
     show_ctl(app->hwnd_detail_wrap, NULL);
     show_ctl(app->hwnd_list1, NULL);
@@ -621,12 +631,12 @@ static void fill_audio(WdiApp *app) {
     add_card(app, PAGE_AUDIO, 1, 2, wdi_ui_t(app, L"默认录音设备", L"Default Recording"), def_rec);
 
     lv_clear_all(app->hwnd_list1);
-    lv_add_col(app, app->hwnd_list1, 0, wdi_ui_t(app, L"方向", L"Dir"), 72);
-    lv_add_col(app, app->hwnd_list1, 1, wdi_ui_t(app, L"设备名称", L"Device Name"), 385);
-    lv_add_col(app, app->hwnd_list1, 2, wdi_ui_t(app, L"状态", L"State"), 68);
-    lv_add_col(app, app->hwnd_list1, 3, wdi_ui_t(app, L"默认标识", L"Default"), 108);
-    lv_add_col(app, app->hwnd_list1, 4, wdi_ui_t(app, L"格式 / 总线", L"Format / Bus"), 128);
-    lv_add_col(app, app->hwnd_list1, 5, wdi_ui_t(app, L"驱动 / 来源", L"Source"), 115);
+    lv_add_col(app, app->hwnd_list1, 0, wdi_ui_t(app, L"方向", L"Dir"), 58);
+    lv_add_col(app, app->hwnd_list1, 1, wdi_ui_t(app, L"设备名称", L"Device Name"), 260);
+    lv_add_col(app, app->hwnd_list1, 2, wdi_ui_t(app, L"状态", L"State"), 64);
+    lv_add_col(app, app->hwnd_list1, 3, wdi_ui_t(app, L"默认标识", L"Default"), 96);
+    lv_add_col(app, app->hwnd_list1, 4, wdi_ui_t(app, L"格式 / 总线", L"Format / Bus"), 118);
+    lv_add_col(app, app->hwnd_list1, 5, wdi_ui_t(app, L"驱动 / 来源", L"Source"), 120);
 
     int row = 0;
     for (int rank = 0; rank <= 7; rank++) {
@@ -658,7 +668,7 @@ static void fill_audio(WdiApp *app) {
 }
 
 static void fill_network(WdiApp *app) {
-    show_ctl(app->hwnd_chk_opt1, wdi_ui_t(app, L"显示虚拟 / 筛选 / 未挂载接口", L"Show virtual / filter / NotPresent"));
+    show_ctl(app->hwnd_chk_opt1, wdi_ui_t(app, L"显示虚拟 / 筛选 / 未连接接口", L"Show virtual / filter / NotPresent"));
     SendMessageW(app->hwnd_chk_opt1, BM_SETCHECK, app->net_show_virtual ? BST_CHECKED : BST_UNCHECKED, 0);
     show_ctl(app->hwnd_chk_opt2, wdi_ui_t(app, L"隐藏 TIME_WAIT 连接", L"Hide TIME_WAIT"));
     SendMessageW(app->hwnd_chk_opt2, BM_SETCHECK, app->net_hide_timewait ? BST_CHECKED : BST_UNCHECKED, 0);
@@ -685,9 +695,12 @@ static void fill_network(WdiApp *app) {
         const WdiNetAdapter *na = &app->snap.adapters[i];
         if (!app->net_show_virtual && na->is_virtual_or_filter) continue;
         wchar_t l1[128], l2[128];
-        _snwprintf(l1, 128, L"\x25CF %s (%s)", na->name, na->status);
+        _snwprintf(l1, 128, L"%s (%s)", na->name, na->status);
         _snwprintf(l2, 128, L"%s", na->ipv4[0] ? na->ipv4 : na->type_name);
-        add_card(app, PAGE_NETWORK, (int)i, (int)i == app->selected_adapter, l1, l2);
+        COLORREF ncol = wdi_wstreq_ci(na->status, L"Up") ? RGB(0x10, 0x7C, 0x10)
+                      : (wdi_wstreq_ci(na->status, L"NotPresent") ? RGB(0x9E, 0x9E, 0x9E)
+                      : RGB(0x70, 0x70, 0x70));
+        add_card_dot(app, PAGE_NETWORK, (int)i, (int)i == app->selected_adapter, 1, ncol, l1, l2);
         cards_shown++;
     }
 
@@ -716,13 +729,13 @@ static void fill_network(WdiApp *app) {
     }
 
     lv_clear_all(app->hwnd_list1);
-    lv_add_col(app, app->hwnd_list1, 0, wdi_ui_t(app, L"协议", L"Proto"), 55);
-    lv_add_col(app, app->hwnd_list1, 1, wdi_ui_t(app, L"本地地址:端口", L"Local Endpoint"), 155);
-    lv_add_col(app, app->hwnd_list1, 2, wdi_ui_t(app, L"远程地址:端口", L"Remote Endpoint"), 155);
-    lv_add_col(app, app->hwnd_list1, 3, wdi_ui_t(app, L"状态", L"State"), 105);
-    lv_add_col_align(app, app->hwnd_list1, 4, L"PID", 62, LVCFMT_RIGHT);
-    lv_add_col(app, app->hwnd_list1, 5, wdi_ui_t(app, L"进程名", L"Process"), 135);
-    lv_add_col(app, app->hwnd_list1, 6, wdi_ui_t(app, L"进程路径", L"Process Path"), 200);
+    lv_add_col(app, app->hwnd_list1, 0, wdi_ui_t(app, L"协议", L"Proto"), 50);
+    lv_add_col(app, app->hwnd_list1, 1, wdi_ui_t(app, L"本地地址:端口", L"Local Endpoint"), 132);
+    lv_add_col(app, app->hwnd_list1, 2, wdi_ui_t(app, L"远程地址:端口", L"Remote Endpoint"), 132);
+    lv_add_col(app, app->hwnd_list1, 3, wdi_ui_t(app, L"状态", L"State"), 92);
+    lv_add_col_align(app, app->hwnd_list1, 4, L"PID", 54, LVCFMT_RIGHT);
+    lv_add_col(app, app->hwnd_list1, 5, wdi_ui_t(app, L"进程名", L"Process"), 106);
+    lv_add_col(app, app->hwnd_list1, 6, wdi_ui_t(app, L"进程路径", L"Process Path"), 180);
 
     int row = 0;
     for (size_t i = 0; i < app->snap.conn_count; i++) {
@@ -882,12 +895,12 @@ static int fit_detail_wrap_height(WdiApp *app, int x, int dy, int w, int min_lin
 }
 
 static int settings_section_y(WdiApp *app, int width, int scroll_y, int *out_sec_y) {
-    int pad = wdi_s(app, 10);
-    int gap = wdi_s(app, 6);
+    int pad = wdi_s(app, 8);
+    int gap = wdi_s(app, 4);
     int bh = app->btn_h;
-    int ch = app->font_h + wdi_s(app, 6);
-    int eh = app->font_h + wdi_s(app, 8);
-    int sec_h = app->font_h + wdi_s(app, 10);
+    int ch = app->font_h + wdi_s(app, 4);
+    int eh = app->font_h + wdi_s(app, 5);
+    int sec_h = app->font_h + wdi_s(app, 8);
     int y = pad - scroll_y;
     int w = width - pad * 2;
     if (w < 200) w = 200;
@@ -960,11 +973,11 @@ int wdi_pages_layout_settings_panel(WdiApp *app, int width, int scroll_y) {
 }
 
 void wdi_pages_paint_settings(WdiApp *app, HDC hdc, int width, int scroll_y) {
-    int pad = wdi_s(app, 10);
-    int gap = wdi_s(app, 6);
+    int pad = wdi_s(app, 8);
+    int gap = wdi_s(app, 4);
     int bh = app->btn_h;
-    int ch = app->font_h + wdi_s(app, 6);
-    int sec_h = app->font_h + wdi_s(app, 10);
+    int ch = app->font_h + wdi_s(app, 4);
+    int sec_h = app->font_h + wdi_s(app, 8);
     int lbl_w = wdi_s(app, 78);
     int cb1_w = wdi_s(app, 145);
     int cb2_w = wdi_s(app, 185);
@@ -1234,9 +1247,24 @@ void wdi_pages_paint_card(WdiApp *app, int slot, HDC hdc, RECT rc) {
 
     SetBkMode(td, TRANSPARENT);
     int mid = trc.top + ch / 2;
+    int text_left = trc.left + wdi_s(app, 8);
+    if (c->has_dot) {
+        int dsz = wdi_s(app, 7);
+        if (dsz < 6) dsz = 6;
+        int dx = trc.left + wdi_s(app, 8);
+        int dy = trc.top + wdi_s(app, 4) + ((mid + wdi_s(app, 2)) - (trc.top + wdi_s(app, 4)) - dsz) / 2;
+        HBRUSH db = CreateSolidBrush(c->dot_color);
+        HPEN dp = CreatePen(PS_SOLID, 1, c->dot_color);
+        HBRUSH odb = (HBRUSH)SelectObject(td, db);
+        HPEN odp = (HPEN)SelectObject(td, dp);
+        Ellipse(td, dx, dy, dx + dsz, dy + dsz);
+        SelectObject(td, odb); SelectObject(td, odp);
+        DeleteObject(db); DeleteObject(dp);
+        text_left = dx + dsz + wdi_s(app, 6);
+    }
     SetTextColor(td, WDI_CLR_TEXT);
     HFONT oldf = (HFONT)SelectObject(td, app->font_bold);
-    RECT r1 = { trc.left + wdi_s(app, 8), trc.top + wdi_s(app, 4), trc.right - wdi_s(app, 8), mid + wdi_s(app, 2) };
+    RECT r1 = { text_left, trc.top + wdi_s(app, 4), trc.right - wdi_s(app, 8), mid + wdi_s(app, 2) };
     DrawTextW(td, c->line1, -1, &r1, DT_LEFT | DT_SINGLELINE | DT_END_ELLIPSIS | DT_VCENTER);
     SelectObject(td, app->font_small);
     SetTextColor(td, WDI_CLR_TEXT_MUTED);
@@ -1400,17 +1428,22 @@ void wdi_pages_on_command(WdiApp *app, WORD id, WORD code, HWND ctrl) {
                     ShellExecuteW(app->hwnd_main, L"open", full, NULL, NULL, SW_SHOW);
                 } else MessageBoxW(app->hwnd_main, err, L"Security Block", MB_OK | MB_ICONWARNING);
             } else if (id == IDC_BTN_ACTION3) {
+                /* Read directly from validated open handle — zero close-then-reopen TOCTOU! */
                 wchar_t *txt = NULL; size_t len = 0; DWORD e = 0;
                 HANDLE h = INVALID_HANDLE_VALUE; wchar_t err[256] = L"";
                 if (wdi_safe_open_read_file_in_root(app->settings.portable_root, full, &h, err, 256)) {
+                    int rok = wdi_read_text_file_from_handle(h, &txt, &len, &e);
                     CloseHandle(h);
-                    if (wdi_read_text_file_auto(full, &txt, &len, &e) && txt) {
+                    if (rok && txt) {
                         if (app->snap.imported_text) free(app->snap.imported_text);
                         app->snap.imported_text = txt; app->snap.is_imported_report = 1;
                         wdi_wcopy(app->snap.last_report_path, MAX_PATH, full);
                         app->has_snap = 1;
                         wdi_ui_update_badge(app);
                         wdi_ui_switch_page(app, PAGE_REPORTS);
+                    } else {
+                        wdi_format_win32_error(e, app->settings.ui_lang_en, err, 256);
+                        MessageBoxW(app->hwnd_main, err, wdi_ui_t(app, L"读取报告失败", L"Read Error"), MB_OK | MB_ICONWARNING);
                     }
                 } else MessageBoxW(app->hwnd_main, err, L"Security Block", MB_OK | MB_ICONWARNING);
             } else if (id == IDC_BTN_ACTION5) {
