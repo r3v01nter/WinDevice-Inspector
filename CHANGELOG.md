@@ -1,0 +1,43 @@
+# 更新日志 | Changelog
+
+本文件记录 **WinDevice-Inspector** 两条并行版本线的主要发布历程。所有仍标记为 `Pre-release` 的候选版本均以对应 Release 页面上的 `SHA256SUMS.txt` 与实际验证状态为准。
+
+---
+
+## 经典兼容版（原生 Win32 C11，`XP SP3 – Win11`，分支 `feat/legacy-xp-win32`）
+
+### `v1.2.0-legacy-xp-rc3` — 2026-12-20（Pre-release）
+- **安全与隐私修复**
+  - 移除 `legacy/WinDeviceInspector-XP/build.bat` 中硬编码的本机工具链绝对路径，改为自动从 `PATH` 检测 `gcc.exe` 或读取 `W64DEVKIT_BIN` 环境变量。
+  - 修复并真正接通 `redact_pnp`（PnP 唯一实例后缀脱敏）开关；扩展 `redact_paths` 支持通用 `C:\Users\<任意用户名>\` 与 `Documents and Settings\<任意用户名>\` 脱敏（保留 `Public`、`Default` 等系统公共目录）。**IPv6 自动脱敏继续严格锁定关闭（`TASK-0003-AUDIT-R7`）**。
+  - 新增 `wdi_write_utf8_bom_file_atomic_in_root()`（临时文件 + `FlushFileBuffers` 返回值校验 + 句柄最终路径校验 + `MoveFileExW` 原子替换），并统一应用于 `wdi_save_raw_report()` 与 `wdi_save_shareable_report()`（补齐 `Reports/Shareable/` 的 ReparsePoint / Junction 越界拦截）。
+  - Vista+ 环境下 `wdi_safe_delete_file_in_root()` 动态加载 `SetFileInformationByHandle` 执行**按句柄删除**（XP 保持校验后回退）；`wdi_diff_files_in_root()` 与历史记录「软件内查看」改为通过 `wdi_read_text_file_from_handle()` **从已校验打开的句柄直接读取**，消除关闭再打开的 TOCTOU 窗口。
+- **性能与体验**
+  - LCS Diff 引入 64 位 FNV-1a 行哈希预过滤并将安全 DP 上限提升至 `4,000,000` 格；报告上限扩展至 PnP `2000`、驱动 `1000`、网络连接 `400`（附截断说明）。
+  - 存储与网络卡片改用 GDI `Ellipse` 绘制彩色状态圆点（`Up`/健康绿色、`Down` 灰色、`NotPresent` 浅灰、高温橙色、严重异常红色）。
+  - 新增 `wdi_format_win32_error()` 双语友好错误提示，替代导入/对比失败时的裸 `Win32=%lu` 弹窗。
+  - 修复 `normalize_full_path()` 在目标/临时文件尚不存在时对 `8.3` 短路径展开失败导致的误拦截问题（改为逐级向上展开最长已存在祖先目录）。
+  - 统一网络页文案为「未连接接口」，增加搜索框 `EM_SETMARGINS` 内边距，并将 `wdi_ui_autofit_last_col()` 升级为 DPI 自适应，消除窄窗口（`1320x840`）下音频 `驱动 / 来源` 与网络 `本地地址:端口` 表头截断。
+  - 微调窄窗口（`1320x840`）设置页垂直间距，`配置文件:` 与底部按钮完整可见无裁切。
+- **验证**：`build.bat` `0` 警告 `0` 错误、`261` 个 XP 安全静态符号（PE32 `5.01` `PASS`）、单元测试 **`58 / 58 PASS`**、`354,304 bytes`（`~346 KiB`）、`SHA-256: 5b185f6de09998187eab37c11fd56c8d8ec3af7f0dd717fc1cc15b1300aed303`、`12/12` 实机数据截图 QA `PASS WITH MINOR NOTES`；物理/虚拟机 XP SP3 与 Win7 实机仍为 `NOT VERIFIED`。
+
+### `v1.2.0-legacy-xp-rc2` — 2026-12-19（Pre-release）
+- 修复音频/搜索页 `EN_CHANGE` 递归栈溢出崩溃（`0xC0000005` / `0xC000041D`），修正音频 `复制 ID` 为真实 `EndpointId`。
+- 新增自定义双缓冲 `WdiCard` 窗口类（同时支持 `WM_PAINT` 与 `WM_PRINTCLIENT`），彻底消除窄窗口缩放空白卡片。
+- 修复 `SetWindowTheme(hw, L"", L"")`，在 Win11 深色宿主主题下保持全部复选框与下拉框高对比度可读；重绘 TreeView 选中态并补齐 `TreeView_EnsureVisible`。
+- 设置页改为独立可滚动裁剪容器 `WdiSettingsPanel`；详情框按 `EM_GETLINECOUNT` 动态计算换行高度；NVMe 隐藏空 `当前`/`最差` 列；新增虚拟/筛选器网卡过滤与 `隐藏 TIME_WAIT 连接`。
+- 展开 `8.3` 短路径至状态栏与报告 `PortableRoot:`；修复 `1 DIMM`、`°C` 间距、显示器 H/V 极性拆分。
+- 验证：`0` 警告 `0` 错误、`257` 个 XP 安全静态符号、`46/46` 单测、12/12 截图 QA 通过（`PASS WITH MINOR NOTES`）。
+
+### `v1.2.0-legacy-xp-rc1` — 2026-12-19（Pre-release）
+- 首个原生 Win32 C11（`PE32 i386`，`SubsystemVersion 5.01`）独立便携版，覆盖 15 章报告、AIDA64/设备管理器经典布局、动态 API 升级（`MMDeviceAPI`/`SMBIOS`/`PCIe`/`wlanapi`/`Per-Monitor DPI`）与零外部运行库依赖。
+
+---
+
+## 现代旗舰版（`.NET 10` WPF x64，分支 `delivery/TASK-0008-audio-ui-refinement`）
+
+- **`v1.2.0-rc6`**（2026-12-19，Pre-release）：OEM 兼容性与采集准确性修复（含华硕天选 3 类场景），`177/177` 单元测试通过。
+- **`v1.2.0-rc5`**（2026-12-14，Pre-release）：`TASK-0008` 清晰 32px 图标、父级 PnP 联动与完整可追溯性。
+- **`v1.2.0-rc4`**（2026-12-14，Pre-release）：`TASK-0008` 音频页面布局精修与残余验收项收口。
+- **`v1.2.0-rc3`**（2026-12-14，Pre-release）：`TASK-0007` 安全闭环与全软件 UI 体验升级。
+- **`v1.1.3-preview`**（2026-12-13，历史 `Latest` 标记）：早期 `.NET 10` 预览构建。
