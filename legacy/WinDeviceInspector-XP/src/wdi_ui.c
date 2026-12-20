@@ -18,11 +18,14 @@ static int try_force_light_app_mode(void) {
     HMODULE uxt = LoadLibraryW(L"uxtheme.dll");
     if (!uxt) return 0;
     typedef int (WINAPI *PFN_SetPreferredAppMode)(int);
+    typedef void (WINAPI *PFN_RefreshImmersive)(void);
     typedef void (WINAPI *PFN_FlushMenuThemes)(void);
     PFN_SetPreferredAppMode fn_mode = (PFN_SetPreferredAppMode)(void *)GetProcAddress(uxt, MAKEINTRESOURCEA(135));
+    PFN_RefreshImmersive fn_refresh = (PFN_RefreshImmersive)(void *)GetProcAddress(uxt, MAKEINTRESOURCEA(104));
     PFN_FlushMenuThemes fn_flush = (PFN_FlushMenuThemes)(void *)GetProcAddress(uxt, MAKEINTRESOURCEA(136));
     int ok = 0;
     if (fn_mode) { fn_mode(3 /* ForceLight */); ok = 1; }
+    if (fn_refresh) fn_refresh();
     if (fn_flush) fn_flush();
     return ok;
 }
@@ -1433,6 +1436,7 @@ static LRESULT CALLBACK MainWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
 }
 
 int wdi_ui_run(HINSTANCE hinst, int nCmdShow, const wchar_t *exe_dir, const wchar_t *override_root, int initial_page) {
+    int light_ok = try_force_light_app_mode();
     CoInitializeEx(NULL, COINIT_APARTMENTTHREADED);
     INITCOMMONCONTROLSEX icc; icc.dwSize = sizeof(icc);
     icc.dwICC = ICC_TREEVIEW_CLASSES | ICC_LISTVIEW_CLASSES | ICC_PROGRESS_CLASS | ICC_BAR_CLASSES;
@@ -1442,7 +1446,7 @@ int wdi_ui_run(HINSTANCE hinst, int nCmdShow, const wchar_t *exe_dir, const wcha
     app->hinst = hinst;
     app->initial_page = initial_page;
     app->net_hide_timewait = 1;
-    app->light_theme_ok = try_force_light_app_mode();
+    app->light_theme_ok = light_ok;
     wdi_wcopy(app->exe_dir, MAX_PATH, exe_dir);
     wdi_settings_load(&app->settings, exe_dir);
     if (override_root && override_root[0]) wdi_wcopy(app->settings.portable_root, MAX_PATH, override_root);

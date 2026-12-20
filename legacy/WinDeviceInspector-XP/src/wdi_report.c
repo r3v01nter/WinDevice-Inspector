@@ -14,6 +14,17 @@ static const wchar_t *val_or_na(int lang, const wchar_t *v) {
     return (lang == 1) ? L"[NotAvailable]" : L"[\x672A\x83B7\x53D6\x5230]";
 }
 
+static void append_padded_display(WdiStrBuf *out, const wchar_t *s, int target_cols) {
+    int col = 0;
+    if (s) {
+        for (const wchar_t *p = s; *p; p++) {
+            wdi_sb_append_char(out, *p);
+            col += (*p > 0x7F) ? 2 : 1;
+        }
+    }
+    while (col < target_cols) { wdi_sb_append_char(out, L' '); col++; }
+}
+
 void wdi_generate_txt_report(const WdiSnapshot *s, int lang, WdiStrBuf *out) {
     wdi_sb_clear(out);
     int is_en = (lang == 1);
@@ -24,7 +35,7 @@ void wdi_generate_txt_report(const WdiSnapshot *s, int lang, WdiStrBuf *out) {
     wdi_sb_append(out, L"FormatVersion: WDI-TXT-15CH-v2 | Edition: Native-Win32-i686 | Encoding: UTF-8 BOM | LineEnding: CRLF\r\n");
     wdi_sb_appendf(out, L"ScanId: %s\r\n", s->scan_id[0] ? s->scan_id : L"-");
     wdi_sb_appendf(out, L"ScanMode: %s\r\n", s->mode_name);
-    wdi_sb_append(out, L"SoftwareVersion: 1.2.0-legacy-rc3 (Win32 XP/Win7/Win10/Win11)\r\n");
+    wdi_sb_append(out, L"SoftwareVersion: 1.2.0-legacy-rc4 (Win32 XP/Win7/Win10/Win11)\r\n");
     wdi_sb_appendf(out, L"Computer Name: %s\r\n", val_or_na(lang, s->basic.computer_name));
     wdi_sb_appendf(out, L"Started (Local): %s | Ended: %s | DurationMs: %lu ms\r\n",
                    s->started_local, s->ended_local, (unsigned long)s->total_duration_ms);
@@ -37,11 +48,11 @@ void wdi_generate_txt_report(const WdiSnapshot *s, int lang, WdiStrBuf *out) {
 
     wdi_sb_appendf(out, L"[TOC] %s\r\n", pick(lang, L"\x56FA\x5B9A 15 \x7AE0\x76EE\x5F55\x7D22\x5F15", L"Fixed 15-Chapter Index"));
     for (int i = 0; i < WDI_CHAPTER_COUNT; i++) {
-        wdi_sb_appendf(out, L"  [%02d] %s | Status=%s | Duration=%lums\r\n",
-                       s->modules[i].chapter,
-                       is_en ? s->modules[i].name_en : s->modules[i].name_zh,
-                       wdi_status_name(s->modules[i].status, is_en),
-                       (unsigned long)s->modules[i].duration_ms);
+        wdi_sb_appendf(out, L"  [%02d] ", s->modules[i].chapter);
+        append_padded_display(out, is_en ? s->modules[i].name_en : s->modules[i].name_zh, 26);
+        wdi_sb_append(out, L" | Status=");
+        append_padded_display(out, wdi_status_name(s->modules[i].status, is_en), is_en ? 16 : 8);
+        wdi_sb_appendf(out, L" | Duration=%lums\r\n", (unsigned long)s->modules[i].duration_ms);
     }
     wdi_sb_append_crlf(out);
 

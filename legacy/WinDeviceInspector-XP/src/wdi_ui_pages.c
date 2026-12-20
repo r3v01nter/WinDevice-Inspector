@@ -481,12 +481,13 @@ static void fill_storage(WdiApp *app) {
     wdi_sb_appendf(&b, L"%s : %s  |  FW: %s  |  Bus: %s  |  Part: %s  |  Letters: %s\r\n",
                    dk->model, sz, dk->firmware[0] ? dk->firmware : L"-", dk->bus_type, dk->partition_style,
                    dk->drive_letters[0] ? dk->drive_letters : L"-");
-    wdi_sb_appendf(&b, L"Serial: %s  |  Temp: %d \x00B0" L"C  |  Health: %d%%  |  POH: %I64u h  |  Cycles: %I64u\r\n",
+    wdi_sb_appendf(&b, L"Serial: %s  |  Temp: %d \x00B0" L"C  |  Health: %d%%\r\n",
                    dk->serial[0] ? dk->serial : L"-",
                    dk->has_temp ? dk->temp_c : -1,
-                   dk->has_health ? dk->health_pct : -1,
-                   dk->power_on_hours, dk->power_cycles);
-    wdi_sb_appendf(&b, L"SMART Source: %s (%s)", dk->smart_source, wdi_status_name(dk->smart_status, app->settings.ui_lang_en));
+                   dk->has_health ? dk->health_pct : -1);
+    wdi_sb_appendf(&b, L"POH: %I64u h  |  Cycles: %I64u  |  SMART Source: %s (%s)",
+                   dk->power_on_hours, dk->power_cycles,
+                   dk->smart_source, wdi_status_name(dk->smart_status, app->settings.ui_lang_en));
     if (app->snap.vol_count > 0) {
         wdi_sb_append(&b, L"\r\nVolumes: ");
         for (size_t vi = 0; vi < app->snap.vol_count; vi++) {
@@ -631,12 +632,12 @@ static void fill_audio(WdiApp *app) {
     add_card(app, PAGE_AUDIO, 1, 2, wdi_ui_t(app, L"默认录音设备", L"Default Recording"), def_rec);
 
     lv_clear_all(app->hwnd_list1);
-    lv_add_col(app, app->hwnd_list1, 0, wdi_ui_t(app, L"方向", L"Dir"), 58);
-    lv_add_col(app, app->hwnd_list1, 1, wdi_ui_t(app, L"设备名称", L"Device Name"), 260);
+    lv_add_col(app, app->hwnd_list1, 0, wdi_ui_t(app, L"方向", L"Dir"), 78);
+    lv_add_col(app, app->hwnd_list1, 1, wdi_ui_t(app, L"设备名称", L"Device Name"), 320);
     lv_add_col(app, app->hwnd_list1, 2, wdi_ui_t(app, L"状态", L"State"), 64);
     lv_add_col(app, app->hwnd_list1, 3, wdi_ui_t(app, L"默认标识", L"Default"), 96);
-    lv_add_col(app, app->hwnd_list1, 4, wdi_ui_t(app, L"格式 / 总线", L"Format / Bus"), 118);
-    lv_add_col(app, app->hwnd_list1, 5, wdi_ui_t(app, L"驱动 / 来源", L"Source"), 120);
+    lv_add_col(app, app->hwnd_list1, 4, wdi_ui_t(app, L"格式 / 总线", L"Format / Bus"), 132);
+    lv_add_col(app, app->hwnd_list1, 5, wdi_ui_t(app, L"驱动 / 来源", L"Source"), 102);
 
     int row = 0;
     for (int rank = 0; rank <= 7; rank++) {

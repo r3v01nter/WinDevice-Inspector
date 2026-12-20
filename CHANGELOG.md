@@ -6,6 +6,17 @@
 
 ## 经典兼容版（原生 Win32 C11，`XP SP3 – Win11`，分支 `feat/legacy-xp-win32`）
 
+### `v1.2.0-legacy-xp-rc4` — 2026-12-20（Pre-release）
+- **界面与报告细节精修**
+  - `[TOC]` 固定 15 章索引增加中日英文显示宽度对齐填充，等宽预览中 `|` 分隔符完全垂直对齐。
+  - 存储详情区调整为 `Serial / Temp / Health` 与 `POH / Cycles / SMART Source` 独立成行，避免窄窗口下 `Cycles:` 断行拆分。
+  - 优化音频表宽屏列宽配比，`Controller` 与 `格式 / 总线` 在 `1770x1110` 下完整显示无截断。
+  - `try_force_light_app_mode()` 提前至 `InitCommonControlsEx()` 之前并补充 `RefreshImmersiveColorPolicyState` 调用（注：Win11 深色宿主主题下系统标题栏与菜单栏仍跟随 OS 深色，未引入脆弱的 `WM_UAHDRAWMENU` 自绘 hack）。
+- **工程与许可证**
+  - 新增仓库根 [MIT `LICENSE`](LICENSE)。
+  - `.github/workflows/legacy-xp-ci.yml` 升级至 `actions/checkout@v7`、`actions/setup-python@v7`、`actions/upload-artifact@v7`（消除 Node.js 20 弃用提示）。
+- **验证**：`build.bat` `0` 警告 `0` 错误、`261` 个 XP 安全静态符号（PE32 `5.01` `PASS`）、单元测试 **`58 / 58 PASS`**、`354,304 bytes`（`~346 KiB`）、`SHA-256: b712ff7adfb8a485ac77e686ac06169510216ce687501ad4a40ba42545b7e494`；6 张定向 V9 截图确认 `[TOC]` 对齐、存储换行、`Controller` 列宽与 `rc4` 版本号全部生效；物理/虚拟机 XP SP3 与 Win7 实机仍为 `NOT VERIFIED`。
+
 ### `v1.2.0-legacy-xp-rc3` — 2026-12-20（Pre-release）
 - **安全与隐私修复**
   - 移除 `legacy/WinDeviceInspector-XP/build.bat` 中硬编码的本机工具链绝对路径，改为自动从 `PATH` 检测 `gcc.exe` 或读取 `W64DEVKIT_BIN` 环境变量。
