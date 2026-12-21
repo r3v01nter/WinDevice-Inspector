@@ -27,7 +27,7 @@
 - **Human- & AI-friendly output**: Generates a deterministic 15-chapter UTF-8 BOM CRLF `.txt` report for fast `Ctrl+F`, in-app import viewing, order/duplicate-sensitive LCS Diff, and one-click AI brief copy.
 - **Truly portable**: Zero installer, zero telemetry/upload, zero Windows system setting modifications. Copy it to a folder or USB stick; delete the folder to remove it completely.
 
-> **Current Release (`Latest`)**: **[v1.2.2](https://github.com/r3v01nter/WinDevice-Inspector/releases/tag/v1.2.2)** provides both standalone executables in one place: **Flagship `WinDeviceInspector.exe`** (`.NET 10` WPF, Win10/11 x64, `~62.5 MiB`) and **Legacy XP Edition `WinDeviceInspector-XP.exe`** (native Win32 C11, `XP SP3 – Win11`, `384 KiB`). All source code is consolidated on **`main`**.
+> **Current Release (`Latest`)**: **[v1.2.3](https://github.com/r3v01nter/WinDevice-Inspector/releases/tag/v1.2.3)** provides both standalone executables in one place: **Flagship `WinDeviceInspector.exe`** (`.NET 10` WPF, Win10/11 x64, `~62.5 MiB`) and **Legacy XP Edition `WinDeviceInspector-XP.exe`** (native Win32 C11, `XP SP3 – Win11`, `384 KiB`). All source code is consolidated on **`main`**.
 
 ---
 
@@ -37,20 +37,20 @@
 flowchart LR
     Start(["Pick your Windows environment"]) --> Q1{"OS version?"}
     Q1 -- "Windows 10 / 11 (x64)" --> Q2{"Preference?"}
-    Q1 -- "Windows XP SP3 / Vista / 7 / 8" --> Legacy["Download Legacy XP Edition<br/>WinDeviceInspector-XP.exe (v1.2.2)<br/>(Native Win32 · 384 KiB · Zero deps)"]
-    Q2 -- "Full modern UI & features" --> Flagship["Download Flagship (Recommended)<br/>WinDeviceInspector.exe (v1.2.2)<br/>(.NET 10 WPF · Portable)"]
+    Q1 -- "Windows XP SP3 / Vista / 7 / 8" --> Legacy["Download Legacy XP Edition<br/>WinDeviceInspector-XP.exe (v1.2.3)<br/>(Native Win32 · 384 KiB · Zero deps)"]
+    Q2 -- "Full modern UI & features" --> Flagship["Download Flagship (Recommended)<br/>WinDeviceInspector.exe (v1.2.3)<br/>(.NET 10 WPF · Portable)"]
     Q2 -- "Tiny binary, instant start, older PC" --> Legacy
 ```
 
 | Comparison | Flagship `WinDeviceInspector.exe` (Recommended) | Legacy XP `WinDeviceInspector-XP.exe` |
 | :--- | :--- | :--- |
-| **Download** | [v1.2.2 Release](https://github.com/r3v01nter/WinDevice-Inspector/releases/tag/v1.2.2) | [v1.2.2 Release](https://github.com/r3v01nter/WinDevice-Inspector/releases/tag/v1.2.2) |
+| **Download** | [v1.2.3 Release](https://github.com/r3v01nter/WinDevice-Inspector/releases/tag/v1.2.3) | [v1.2.3 Release](https://github.com/r3v01nter/WinDevice-Inspector/releases/tag/v1.2.3) |
 | **Stack** | C# / `.NET 10` / WPF (x64) | Native Win32 C11 (`PE32 i386`, `5.01`) |
 | **Supported OS** | Windows 10 / 11 x64 | Windows XP SP3 / Vista / 7 / 8 / 10 / 11 |
-| **Size** | **`65,574,544 bytes` (`~62.5 MiB`)** exe | **`393,216 bytes` (`~384 KiB`)** exe |
+| **Size** | **`65,575,526 bytes` (`~62.5 MiB`)** exe | **`393,216 bytes` (`~384 KiB`)** exe |
 | **Dependencies** | Self-contained (no .NET install needed) | Zero (system `msvcrt.dll` only) |
 | **Branch** | `main` | `main` (`legacy/WinDeviceInspector-XP/`) |
-| **Verification** | `184/184` tests · safe USB-SAS probe hotfix · `--scan-and-exit` verified · `Ctrl+K` target jump · Win11 live verified | `74/74` (admin, incl. real Junction + file Symbolic Link) · 6TB USB SAS live `SAT-16 + LOG_SENSE` (`Temp/POH/Cycles` OK, `Partial` / `Health=N/A`) · XP import audit `PASS` (`268` syms) · 12/12 screenshot QA (XP/Win7 `NOT VERIFIED`) |
+| **Verification** | `186/186` tests · `NoMedia`/0B auto-skip + `SkipUsbSmartPassThrough` setting & `--skip-usb-smart` + truncated `LOG SENSE` clamp · `--scan-and-exit` verified · Win11 live verified | `74/74` (admin, incl. real Junction + file Symbolic Link) · 6TB USB SAS live `SAT-16 + LOG_SENSE` (`Temp/POH/Cycles` OK, `Partial` / `Health=N/A`) · XP import audit `PASS` (`268` syms) · 12/12 screenshot QA (XP/Win7 `NOT VERIFIED`) |
 
 ---
 
@@ -157,14 +157,14 @@ flowchart TD
 
 ## Build from Source
 
-- **Legacy XP Edition (Win32 C11, `feat/legacy-xp-win32`)**: Requires `w64devkit` (`i686-w64-mingw32`) and Python 3:
+- **Legacy XP Edition (Win32 C11, `main` under `legacy/WinDeviceInspector-XP/`)**: Requires `w64devkit` (`i686-w64-mingw32`) and Python 3:
   ```cmd
   cd legacy\WinDeviceInspector-XP
   set W64DEVKIT_BIN=C:\path\to\w64devkit\bin
   build.bat
   build\wdi_legacy_tests.exe
   ```
-- **Flagship Edition (`.NET 10` WPF, `delivery/TASK-0008-audio-ui-refinement`)**: Run `dotnet test` / `dotnet publish` on Windows with `.NET 10 SDK`.
+- **Flagship Edition (`.NET 10` WPF, `main`)**: Run `dotnet test` / `dotnet publish` on Windows with `.NET 10 SDK`.
 
 ## Docs & Links
 

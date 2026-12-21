@@ -10,6 +10,7 @@ public sealed record UserAppSettings
     public string UiLanguage { get; init; } = "ZhCn";
     public ReportLanguage ReportLanguage { get; init; } = ReportLanguage.BilingualZhEn;
     public bool AutoElevateOnStartup { get; init; } = true;
+    public bool SkipUsbSmartPassThrough { get; init; } = false;
     public bool RedactHostname { get; init; } = true;
     public bool RedactUsernameAndPaths { get; init; } = true;
     public bool RedactSerialNumbers { get; init; } = true;

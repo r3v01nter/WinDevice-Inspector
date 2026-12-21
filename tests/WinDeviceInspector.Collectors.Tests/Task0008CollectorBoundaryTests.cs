@@ -135,6 +135,39 @@ public sealed class Task0008CollectorBoundaryTests
     }
 
     [Fact]
+    public void TryQueryPhysicalDrive_SkipsNoMediaZeroByteAndUsbWhenConfigured()
+    {
+        var noMedia = NativeStorageSmartProbe.TryQueryPhysicalDrive(99, "USB", "HDD", skipUsbPassThrough: false, diskSizeBytes: 5_000_000_000_000UL, operationalStatus: "NoMedia(53266)");
+        Assert.False(noMedia.Supported);
+        Assert.Contains("NoMedia", noMedia.DiagnosticNote);
+
+        var zeroByte = NativeStorageSmartProbe.TryQueryPhysicalDrive(99, "USB", null, skipUsbPassThrough: false, diskSizeBytes: 0UL, operationalStatus: "Online");
+        Assert.False(zeroByte.Supported);
+        Assert.Contains("0-byte", zeroByte.DiagnosticNote);
+
+        var skipUsb = NativeStorageSmartProbe.TryQueryPhysicalDrive(99, "USB", "HDD", skipUsbPassThrough: true, diskSizeBytes: 5_000_000_000_000UL, operationalStatus: "Online");
+        Assert.False(skipUsb.Supported);
+        Assert.Contains("user setting", skipUsb.DiagnosticNote);
+    }
+
+    [Fact]
+    public void SliceScsiLogSensePayload_ClampsLargePageToBufferLength()
+    {
+        // Simulates Page 0x15 declaring pageLen=200 while response buffer holds 128 bytes
+        var data = new byte[128];
+        data[0] = 0x15;
+        data[2] = 0x00;
+        data[3] = 200;
+        data[4] = 0x00;
+        data[5] = 0x00;
+        data[6] = 0x00;
+        data[7] = 0x04;
+        var sliced = NativeStorageSmartProbe.SliceScsiLogSensePayload(data, 0x15);
+        Assert.NotNull(sliced);
+        Assert.Equal(128, sliced!.Length);
+    }
+
+    [Fact]
     public async Task NativeCoreAudioClient_QueryEndpointsAsync_CompletesCleanly()
     {
         var client = new NativeCoreAudioClient();

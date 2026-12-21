@@ -32,7 +32,7 @@ public partial class MainWindow : Window, IScanConfirmationGate
 {
     private readonly MainViewModel _vm;
 
-    internal static IDiagnosticCollectorModule[] CreateDefaultCollectors()
+    internal static IDiagnosticCollectorModule[] CreateDefaultCollectors(Func<bool>? skipUsbSmartPassThrough = null)
     {
         var cim = new WindowsCimSystemQueryClient();
         var cfgMgr = new NativeCfgMgr32Client();
@@ -43,7 +43,7 @@ public partial class MainWindow : Window, IScanConfirmationGate
             new PnpDevicesAndDriversCollector(cim, cfgMgr),
             new UsbTopologyCollector(cim, cfgMgr),
             new DriverInventoryCollector(cim),
-            new StorageAndDiskCollector(new NativeStorageQueryClient()),
+            new StorageAndDiskCollector(new NativeStorageQueryClient(skipUsbSmartPassThrough)),
             new DisplayInfoCollector(new NativeDisplayClient(cim)),
             new AudioDevicesAndEndpointsCollector(cim, new NativeCoreAudioClient()),
             new NetworkAndConnectionsCollector(new NativeNetworkQueryClient()),
@@ -63,7 +63,7 @@ public partial class MainWindow : Window, IScanConfirmationGate
         InitializeComponent();
         Icon = NativeSystemIconProvider.WindowAppIcon;
 
-        var collectors = CreateDefaultCollectors();
+        var collectors = CreateDefaultCollectors(() => _vm?.SkipUsbSmartPassThrough == true);
 
         var logger = new InMemorySafeLogger();
         var engine = new ScanEngine(this, collectors, maxConcurrency: 2, logger: logger);

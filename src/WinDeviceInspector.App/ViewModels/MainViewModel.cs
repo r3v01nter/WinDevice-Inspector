@@ -1547,7 +1547,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
         StatusMessage = T($"已恢复默认报告目录：{_defaultReportsDirectory}", $"Restored default reports directory: {_defaultReportsDirectory}");
     }
     public string SettingsPathDisplay => UserSettingsStore.GetSettingsFilePath(_paths);
-    public string SoftwareVersionDisplay => IsEnglishUi ? "v1.2.2" : "v1.2.2";
+    public string SoftwareVersionDisplay => IsEnglishUi ? "v1.2.3" : "v1.2.3";
     public LoadedTxtChapter? SelectedReportChapter
     {
         get => _selectedReportChapter;
@@ -1869,10 +1869,18 @@ public sealed class MainViewModel : INotifyPropertyChanged
 
     public DiagnosticScanSnapshot? CurrentSnapshot => _lastSnapshot;
 
+    private bool _skipUsbSmartPassThrough;
+
     public bool AutoElevateOnStartup
     {
         get => _autoElevateOnStartup;
         set { if (_autoElevateOnStartup != value) { _autoElevateOnStartup = value; OnPropertyChanged(); } }
+    }
+
+    public bool SkipUsbSmartPassThrough
+    {
+        get => _skipUsbSmartPassThrough;
+        set { if (_skipUsbSmartPassThrough != value) { _skipUsbSmartPassThrough = value; OnPropertyChanged(); } }
     }
 
     public ReportLanguage Language
@@ -2000,6 +2008,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
         _uiLanguage = loaded.UiLanguage;
         _language = loaded.ReportLanguage;
         _autoElevateOnStartup = loaded.AutoElevateOnStartup;
+        _skipUsbSmartPassThrough = loaded.SkipUsbSmartPassThrough;
         _redactHostname = loaded.RedactHostname;
         _redactUsernameAndPaths = loaded.RedactUsernameAndPaths;
         _redactSerialNumbers = loaded.RedactSerialNumbers;
@@ -2029,6 +2038,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
             UiLanguage = UiLanguage,
             ReportLanguage = Language,
             AutoElevateOnStartup = AutoElevateOnStartup,
+            SkipUsbSmartPassThrough = SkipUsbSmartPassThrough,
             RedactHostname = RedactHostname,
             RedactUsernameAndPaths = RedactUsernameAndPaths,
             RedactSerialNumbers = RedactSerialNumbers,

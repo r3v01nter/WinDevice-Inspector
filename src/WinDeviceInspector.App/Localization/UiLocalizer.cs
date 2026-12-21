@@ -186,6 +186,9 @@ public sealed class UiLocalizer : INotifyPropertyChanged
     public string ChkAutoElevateStartup => T(
         "启动时自动请求管理员权限 (UAC) — 关闭后默认以普通用户模式快速启动",
         "Request Administrator (UAC) on startup — uncheck to launch as StandardUser");
+    public string ChkSkipUsbSmartPassThrough => T(
+        "跳过外接 USB 硬盘盒 SMART 透传（更稳妥；不勾选时仍自动跳过 NoMedia / 0 字节空盘位）",
+        "Skip SMART pass-through on USB enclosures (NoMedia / 0-byte placeholders are always skipped automatically)");
     public string SettingsRedactionTitle => T("脱敏分享副本策略", "Shareable Copy Redaction Policy");
     public string EnableUnredactedAgentModeBtn => T("一键开启全量无脱敏（Agent 完整诊断模式）", "One-Click Unredacted Mode (Full Network & Hardware for AI Agent)");
     public string RestoreDefaultRedactionBtn => T("恢复默认隐私脱敏", "Restore Default Privacy Redaction");

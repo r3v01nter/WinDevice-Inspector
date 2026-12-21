@@ -28,8 +28,33 @@ internal static class NativeStorageSmartProbe
     private const uint GENERIC_READ = 0x80000000;
     private const uint GENERIC_WRITE = 0x40000000;
 
-    public static NativeSmartProbeResult TryQueryPhysicalDrive(int diskNumber, string? busType, string? mediaType)
+    public static NativeSmartProbeResult TryQueryPhysicalDrive(
+        int diskNumber,
+        string? busType,
+        string? mediaType,
+        bool skipUsbPassThrough = false,
+        ulong? diskSizeBytes = null,
+        string? operationalStatus = null)
     {
+        bool isUsb = string.Equals(busType, "USB", StringComparison.OrdinalIgnoreCase);
+
+        // Guard 1: Never poke unmounted / zero-byte / NoMedia bridge placeholders (e.g. wedged Initio USB LUN)
+        if ((diskSizeBytes.HasValue && diskSizeBytes.Value == 0) ||
+            (!string.IsNullOrWhiteSpace(operationalStatus) && operationalStatus.Contains("NoMedia", StringComparison.OrdinalIgnoreCase)))
+        {
+            return new NativeSmartProbeResult(
+                false, false, null, null, null, null,
+                $"PhysicalDrive{diskNumber}: Skipped SMART pass-through (NoMedia or 0-byte disk placeholder).");
+        }
+
+        // Guard 2: Honor user setting to skip all USB bridge SMART pass-through commands
+        if (isUsb && skipUsbPassThrough)
+        {
+            return new NativeSmartProbeResult(
+                false, false, null, null, null, null,
+                $"PhysicalDrive{diskNumber}: Skipped USB SMART pass-through per user setting.");
+        }
+
         var path = $@"\\.\PhysicalDrive{diskNumber}";
         bool isNvme = string.Equals(busType, "NVMe", StringComparison.OrdinalIgnoreCase);
 
@@ -76,8 +101,6 @@ internal static class NativeStorageSmartProbe
             if (nvme is not null)
                 return nvme;
         }
-
-        bool isUsb = string.Equals(busType, "USB", StringComparison.OrdinalIgnoreCase);
 
         if (!isUsb)
         {
@@ -698,6 +721,21 @@ internal static class NativeStorageSmartProbe
         return null;
     }
 
+    internal static byte[]? SliceScsiLogSensePayload(byte[] data, byte pageCode)
+    {
+        if (data.Length < 4 || (data[0] & 0x3F) != (pageCode & 0x3F))
+            return null;
+        int pageLen = (data[2] << 8) | data[3];
+        if (pageLen <= 0)
+            return null;
+        // Clamp to received buffer length so large pages (e.g. Page 0x15 Background Scan Results)
+        // still expose their leading Power-On Minutes parameter cleanly instead of being discarded.
+        int copyLen = Math.Min(pageLen + 4, data.Length);
+        var result = new byte[copyLen];
+        Array.Copy(data, 0, result, 0, copyLen);
+        return result;
+    }
+
     private static byte[]? SendScsiLogSense(SafeFileHandle handle, byte pageCode, out bool ioFailed)
     {
         var cdb = new byte[16];
@@ -709,14 +747,7 @@ internal static class NativeStorageSmartProbe
         var data = new byte[128];
         if (!SendScsiPassThroughDirect(handle, cdb, 10, data, out byte scsiStatus, out ioFailed) || scsiStatus != 0)
             return null;
-        if ((data[0] & 0x3F) != (pageCode & 0x3F))
-            return null;
-        int pageLen = (data[2] << 8) | data[3];
-        if (pageLen <= 0 || pageLen + 4 > data.Length)
-            return null;
-        var result = new byte[pageLen + 4];
-        Array.Copy(data, 0, result, 0, result.Length);
-        return result;
+        return SliceScsiLogSensePayload(data, pageCode);
     }
 
     private static ulong ReadBigEndianUInt(byte[] buf, int offset, int count)
