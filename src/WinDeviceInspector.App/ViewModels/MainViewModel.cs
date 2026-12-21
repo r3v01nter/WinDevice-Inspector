@@ -140,7 +140,9 @@ public sealed record SmartAttributeGridRow(
     string RawValueHex,
     string RawValue,
     string ReferenceValue,
-    string Status);
+    string Status,
+    string StatusDotKind = "Unknown",
+    string StatusDotToolTip = "");
 
 public sealed class StorageDiskCard : INotifyPropertyChanged
 {
@@ -742,6 +744,44 @@ public sealed class MainViewModel : INotifyPropertyChanged
     }
 
     public UiLocalizer Ui { get; } = new();
+    internal static string FormatHostTransferSummary(double? gbValue, ImmutableArray<SmartAttributeEntry> attrs, string fallbackIdHex, bool isEnglish)
+    {
+        if (gbValue is double gb)
+            return FormatGbAutoUnit(gb);
+        var raw = attrs.FirstOrDefault(a => string.Equals(a.IdHex, fallbackIdHex, StringComparison.OrdinalIgnoreCase))?.RawValueText;
+        if (!string.IsNullOrWhiteSpace(raw) && raw != "-")
+            return isEnglish ? $"{raw} (raw)" : $"{raw} (原始)";
+        return "-";
+    }
+
+    internal static string FormatGbAutoUnit(double gb)
+    {
+        if (gb >= 1_000_000_000.0) return $"{gb / 1_000_000_000.0:F2} EB";
+        if (gb >= 1_000_000.0) return $"{gb / 1_000_000.0:F2} PB";
+        if (gb >= 1_000.0) return $"{gb / 1_000.0:F2} TB";
+        return $"{gb:F0} GB";
+    }
+
+    internal static string ResolveSmartDotKind(string? status) => status?.Trim().ToLowerInvariant() switch
+    {
+        "normal" or "healthy" or "ok" => "Normal",
+        "warning" or "critical" or "error" or "bad" or "fail" or "failed" => "Warning",
+        "caution" => "Caution",
+        _ => "Unknown"
+    };
+
+    internal static string BuildSmartDotToolTip(string dotKind, string referenceValue, bool isEnglish)
+    {
+        string suffix = string.IsNullOrWhiteSpace(referenceValue) ? string.Empty : (isEnglish ? $" — {referenceValue}" : $"：{referenceValue}");
+        return dotKind switch
+        {
+            "Normal" => (isEnglish ? "Normal (within reference)" : "正常（符合参考标准）") + suffix,
+            "Warning" => (isEnglish ? "Warning (overheat, low life, or error count)" : "异常告警（温度偏高、寿命偏低或存在错误）") + suffix,
+            "Caution" => (isEnglish ? "Caution (attention recommended)" : "注意 / 偏高（建议留意）") + suffix,
+            _ => (isEnglish ? "Unknown / unavailable status" : "未知 / 无法确认状态") + suffix
+        };
+    }
+
     public bool IsEnglishUi => Ui.IsEnglish;
 
     public ObservableCollection<SelectableModuleItem> Modules { get; }
@@ -1547,7 +1587,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
         StatusMessage = T($"已恢复默认报告目录：{_defaultReportsDirectory}", $"Restored default reports directory: {_defaultReportsDirectory}");
     }
     public string SettingsPathDisplay => UserSettingsStore.GetSettingsFilePath(_paths);
-    public string SoftwareVersionDisplay => IsEnglishUi ? "v1.2.4" : "v1.2.4";
+    public string SoftwareVersionDisplay => IsEnglishUi ? "v1.2.5" : "v1.2.5";
     public LoadedTxtChapter? SelectedReportChapter
     {
         get => _selectedReportChapter;
@@ -2444,6 +2484,9 @@ public sealed class MainViewModel : INotifyPropertyChanged
                 {
                     var dec = a.RawValueText;
                     var hex = string.IsNullOrWhiteSpace(a.RawHexText) ? a.RawValueText : a.RawHexText;
+                    var refVal = FormatSmartReferenceValue(a.IdHex, a.Name, d.BusType);
+                    var dotKind = ResolveSmartDotKind(a.Status);
+                    var dotTip = BuildSmartDotToolTip(dotKind, refVal, IsEnglishUi);
                     return new SmartAttributeGridRow(
                         a.IdHex,
                         a.Name,
@@ -2453,8 +2496,10 @@ public sealed class MainViewModel : INotifyPropertyChanged
                         dec,
                         hex,
                         _useHexSmartRaw ? hex : dec,
-                        FormatSmartReferenceValue(a.IdHex, a.Name, d.BusType),
-                        a.Status);
+                        refVal,
+                        a.Status,
+                        dotKind,
+                        dotTip);
                 }).ToImmutableArray();
 
                 StorageDiskCards.Add(new StorageDiskCard
@@ -2474,8 +2519,8 @@ public sealed class MainViewModel : INotifyPropertyChanged
                     SupportedFeatures = string.IsNullOrWhiteSpace(d.SupportedFeaturesText) ? "-" : d.SupportedFeaturesText,
                     PartitionStyle = string.IsNullOrWhiteSpace(d.PartitionStyle) ? "-" : d.PartitionStyle,
                     RotationRate = string.IsNullOrWhiteSpace(d.RotationRateText) ? "-" : d.RotationRateText,
-                    HostReadsText = d.Smart.HostReadsGb is double rg ? $"{rg:F0} GB" : "-",
-                    HostWritesText = d.Smart.HostWritesGb is double wg ? $"{wg:F0} GB" : "-",
+                    HostReadsText = FormatHostTransferSummary(d.Smart.HostReadsGb, d.Smart.Attributes, "F2", IsEnglishUi),
+                    HostWritesText = FormatHostTransferSummary(d.Smart.HostWritesGb, d.Smart.Attributes, "F1", IsEnglishUi),
                     PowerCyclesText = d.Smart.PowerCycles is ulong pc ? $"{pc:N0}" : "-",
                     PowerOnHoursText = d.Smart.PowerOnHours is ulong poh ? $"{poh:N0} h" : "-",
                     SmartSource = d.Smart.SmartSource ?? d.Smart.CollectionStatus.ToString(),

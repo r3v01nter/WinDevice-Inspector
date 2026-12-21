@@ -6,7 +6,16 @@
 
 ## 统一正式版（`main` 主分支）
 
-### `v1.2.4` — 2026-12-21（`Latest` · 机械硬盘标称转速 `RPM` 只读探测）
+### `v1.2.5` — 2026-12-21（`Latest` · SMART `ID` 列状态圆点与顶部读写原始值同步）
+- **顶部「主机总计读取 / 写入」同步下方表格并自动进位**：有换算 GB 时按 `1000` 进制自动升级显示 `GB / TB / PB / EB`（如 `107,325.8 GB` → `107.33 TB`）；无换算 GB 但表内存在 `F2` / `F1` 属性时同步显示 `原始计数 (原始)` / `(raw)` 并附悬停说明，不再留空 `-`，也不强行按 512 B 编造 GB。
+- **SMART 表格 `ID` 列内新增状态圆点（保持 `Width="40"` 列宽不变）**：复用软件主题色（正常绿点 `SuccessBrush`、注意/未知黄点 `WarningBrush`、异常告警红点 `DangerBrush`），鼠标悬停圆点显示中英文状态说明与参考标准。
+- **版本号同步**：程序集、窗口显示及 CLI 版本均升级至 `v1.2.5`。
+- **资产校验**：
+  - `WinDeviceInspector.exe`：`65,577,276 bytes` · `SHA-256: c9302d1d75c7ed490c3b27043049c3b7c44def3bc6a4839f3047c1b3a92e16e4`
+  - `WinDeviceInspector-XP.exe`：`393,216 bytes` · `SHA-256: 870d469657c078ec1f9e7458f57fead47ea35b3339cf9bbdda911efcfaca96d5`（未改动）
+- **验证**：旗舰版 Release `0` 警告 `0` 错误、单测 **`189 / 189 PASS`**（Core `40`、App `8`、ReportingAndPersistence `67`、Collectors `74`，新增 `StorageDisplayHelperTests`）。XP SP3 / Win7 实机与交互式 UAC 弹窗仍为 `NOT VERIFIED`。
+
+### `v1.2.4` — 2026-12-21（机械硬盘标称转速 `RPM` 只读探测）
 - **新增标称介质转速（`RPM`）只读探测**（`NativeStorageSmartProbe.cs`）：
   - 对非 SSD 磁盘发送单次温和的 64 字节 **`SCSI INQUIRY VPD 0xB1`**（Block Device Characteristics），支持 SAS、USB-SAS 及大部分兼容桥接；非 USB 盘若未返回则在 `!ioFailed` 时回退 **`SAT-16 ATA IDENTIFY (0xEC)` Word 217**。
   - 严格沿用 3 秒超时、`scsiStatus == 0` 与 `ioFailed` 立即中止策略；报告 `0x0001` 时显示 `---- (SSD)`，`0x0401..0xFFFE` 显示实际转速（如 `7200 RPM`），未报告/保留值保持原状不编造。
@@ -15,7 +24,7 @@
 - **资产校验**：
   - `WinDeviceInspector.exe`：`65,575,841 bytes` · `SHA-256: ab7af05a3552aa48831160a3db36aedfca62274d471317a841faeed311998b5b`
   - `WinDeviceInspector-XP.exe`：`393,216 bytes` · `SHA-256: 870d469657c078ec1f9e7458f57fead47ea35b3339cf9bbdda911efcfaca96d5`（未改动）
-- **验证**：旗舰版 Release `0` 警告 `0` 错误、单测 **`187 / 187 PASS`**（Core `40`、App `6`、ReportingAndPersistence `67`、Collectors `74`，含 `VPD 0xB1` 与 `ATA IDENTIFY` Word 217 解码测试）。外接 USB-SAS 实盘转速返回情况待管理员复测确认；XP SP3 / Win7 实机与交互式 UAC 弹窗仍为 `NOT VERIFIED`。
+- **验证**：旗舰版 Release `0` 警告 `0` 错误、单测 **`187 / 187 PASS`**（Core `40`、App `6`、ReportingAndPersistence `67`、Collectors `74`，含 `VPD 0xB1` 与 `ATA IDENTIFY` Word 217 解码测试）；**管理员 GUI 实盘复测 6TB USB-SAS 硬盘盒确认 `VPD 0xB1` 安全读出真实标称转速且零 USB 复位**。
 
 ### `v1.2.3` — 2026-12-21（外接 USB SMART 安全门禁与 `LOG SENSE` 页长截断修复）
 - **自动跳过 `NoMedia` / 0 字节空盘位**（`NativeStorageSmartProbe.cs`）：避免向卡死或空载的 USB 桥接 LUN 发送 `CreateFileW` 与透传 IOCTL，并将跳过原因保留至报告 `LimitationNote`。

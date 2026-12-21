@@ -1121,9 +1121,11 @@
                                             <TextBlock Grid.Row="1" Grid.Column="0" Text="当前温度" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,2"/>
                                             <TextBox Grid.Row="1" Grid.Column="1" Style="{StaticResource SelectableValueTextStyle}" FontWeight="SemiBold" Text="{Binding SelectedStorageDisk.TempText, Mode=OneWay}" Margin="0,2"/>
                                             <TextBlock Grid.Row="2" Grid.Column="0" Text="主机总计读取" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,2"/>
-                                            <TextBox Grid.Row="2" Grid.Column="1" Style="{StaticResource SelectableValueTextStyle}" Text="{Binding SelectedStorageDisk.HostReadsText, Mode=OneWay}" Margin="0,2"/>
+                                            <TextBox Grid.Row="2" Grid.Column="1" Style="{StaticResource SelectableValueTextStyle}" Text="{Binding SelectedStorageDisk.HostReadsText, Mode=OneWay}" Margin="0,2"
+                                                     ToolTip="NVMe 显示已换算 GB；ATA/USB-SAS 桥接原始计数单位不统一，标注 (原始) 表示直接同步下方 F2 属性值。"/>
                                             <TextBlock Grid.Row="3" Grid.Column="0" Text="主机总计写入" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,2"/>
-                                            <TextBox Grid.Row="3" Grid.Column="1" Style="{StaticResource SelectableValueTextStyle}" Text="{Binding SelectedStorageDisk.HostWritesText, Mode=OneWay}" Margin="0,2"/>
+                                            <TextBox Grid.Row="3" Grid.Column="1" Style="{StaticResource SelectableValueTextStyle}" Text="{Binding SelectedStorageDisk.HostWritesText, Mode=OneWay}" Margin="0,2"
+                                                     ToolTip="NVMe 显示已换算 GB；ATA/USB-SAS 桥接原始计数单位不统一，标注 (原始) 表示直接同步下方 F1 属性值。"/>
                                             <TextBlock Grid.Row="4" Grid.Column="0" Text="转速 (RPM)" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,2"/>
                                             <TextBox Grid.Row="4" Grid.Column="1" Style="{StaticResource SelectableValueTextStyle}" Text="{Binding SelectedStorageDisk.RotationRate, Mode=OneWay}" Margin="0,2"/>
                                             <TextBlock Grid.Row="5" Grid.Column="0" Text="通电次数" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,2"/>
@@ -1163,7 +1165,45 @@
                                           ScrollViewer.HorizontalScrollBarVisibility="Disabled"
                                           ItemsSource="{Binding SelectedDiskSmartRows}">
                                     <DataGrid.Columns>
-                                        <DataGridTextColumn Header="ID" Binding="{Binding IdHex}" Width="40" ElementStyle="{StaticResource DataGridTextCellLeftStyle}"/>
+                                        <DataGridTemplateColumn Header="ID" Width="40">
+                                            <DataGridTemplateColumn.CellTemplate>
+                                                <DataTemplate>
+                                                    <Grid Margin="4,0,3,0" VerticalAlignment="Center">
+                                                        <Grid.ColumnDefinitions>
+                                                            <ColumnDefinition Width="Auto"/>
+                                                            <ColumnDefinition Width="*"/>
+                                                            <ColumnDefinition Width="Auto"/>
+                                                        </Grid.ColumnDefinitions>
+                                                        <TextBlock Grid.Column="0" Text="{Binding IdHex}" VerticalAlignment="Center"/>
+                                                        <Ellipse Grid.Column="2"
+                                                                 Width="7" Height="7"
+                                                                 VerticalAlignment="Center"
+                                                                 ToolTip="{Binding StatusDotToolTip}"
+                                                                 Cursor="Help">
+                                                            <Ellipse.Style>
+                                                                <Style TargetType="Ellipse">
+                                                                    <Setter Property="Fill" Value="{DynamicResource WarningBrush}"/>
+                                                                    <Style.Triggers>
+                                                                        <DataTrigger Binding="{Binding StatusDotKind}" Value="Normal">
+                                                                            <Setter Property="Fill" Value="{DynamicResource SuccessBrush}"/>
+                                                                        </DataTrigger>
+                                                                        <DataTrigger Binding="{Binding StatusDotKind}" Value="Warning">
+                                                                            <Setter Property="Fill" Value="{DynamicResource DangerBrush}"/>
+                                                                        </DataTrigger>
+                                                                        <DataTrigger Binding="{Binding StatusDotKind}" Value="Caution">
+                                                                            <Setter Property="Fill" Value="{DynamicResource WarningBrush}"/>
+                                                                        </DataTrigger>
+                                                                        <DataTrigger Binding="{Binding StatusDotKind}" Value="Unknown">
+                                                                            <Setter Property="Fill" Value="{DynamicResource WarningBrush}"/>
+                                                                        </DataTrigger>
+                                                                    </Style.Triggers>
+                                                                </Style>
+                                                            </Ellipse.Style>
+                                                        </Ellipse>
+                                                    </Grid>
+                                                </DataTemplate>
+                                            </DataGridTemplateColumn.CellTemplate>
+                                        </DataGridTemplateColumn>
                                         <DataGridTextColumn Header="属性名称 (Attribute)" Binding="{Binding Name}" Width="*" ElementStyle="{StaticResource DataGridTextCellLeftStyle}"/>
                                         <DataGridTextColumn Header="当前" Binding="{Binding Current}" Width="48"
                                                             Visibility="{Binding Data.SelectedDiskHasNormalizedColumns, Source={StaticResource VmProxy}, Converter={StaticResource BoolToVis}}"
