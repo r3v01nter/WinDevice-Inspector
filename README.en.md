@@ -50,7 +50,7 @@ flowchart LR
 | **Size** | `~62.5 MiB` exe / `~57 MiB` ZIP | **`380,928 bytes` (`~372 KiB`)** exe | `~62.4 MiB` exe |
 | **Dependencies** | Self-contained (no .NET install needed) | Zero (system `msvcrt.dll` only) | Self-contained |
 | **Branch** | `delivery/TASK-0008-audio-ui-refinement` | `feat/legacy-xp-win32` | Historical snapshot |
-| **Verification** | `177/177` tests · Win11 live verified | `62/62` tests · XP import audit `PASS` (`266` syms) · 12/12 live screenshot QA (XP/Win7 live `NOT VERIFIED`) | Legacy `Latest` tag |
+| **Verification** | `177/177` tests · Win11 live verified | `64/64` tests (admin: incl. real Junction + file Symbolic Link) · XP import audit `PASS` (`266` syms) · 12/12 live screenshot QA (XP/Win7 live `NOT VERIFIED`) | Legacy `Latest` tag |
 
 ---
 
