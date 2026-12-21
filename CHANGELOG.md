@@ -6,6 +6,12 @@
 
 ## 经典兼容版（原生 Win32 C11，`XP SP3 – Win11`，分支 `feat/legacy-xp-win32`）
 
+### `v1.2.0-legacy-xp-rc6` — 2026-12-21（Pre-release）
+- **新增跨页全局搜索（`Ctrl+K`）**：纯内存遍历 `WdiSnapshot`（OS/CPU/GPU/主板/内存条/磁盘/显示器/音频/网卡与连接/PnP/运行库/启动健康/错误事件），零额外系统调用，双击或回车直接跳转对应页面并预填筛选关键词。
+- **新增 `SAT-16` (`0x85`) 与 `SCSI LOG SENSE` (`0x4D`) 存储透传**：针对 USB-to-SATA/SAS 硬盘盒（如外接 SAS 盘），在 NVMe 与 `SMART_RCV_DRIVE_DATA` 之后自动尝试 `ATA PASS-THROUGH (16)` 与 `SCSI LOG SENSE`（页 `0x0D` 温度、`0x0E` 启停次数、`0x15` 累计通电分钟）；失败时诚实记录 `Sense Key/ASC/ASCQ`。
+- **旗舰版治理同步**：在 `delivery/TASK-0008-audio-ui-refinement` 补齐根 `MIT LICENSE` 与 `.NET 10` GitHub Actions CI（Run `50789173230` 全绿，1m37s）。
+- **验证**：`build.bat` `0` 警告 `0` 错误、`268` 个 XP 安全静态符号（PE32 `5.1` `PASS`）、标准用户单测 **`72 / 72 PASS`**（管理员实跑预期 `74 / 74` 含真实文件符号链接）、`392,704 bytes`（`~384 KiB`）、`SHA-256: 1719055bb981aa693037cf1d990a7b4015b03d5dc6eedb3610d1855b987a84e3`；真盘 USB SAS 桥接管理员实测与 XP/Win7 实机待验。
+
 ### `v1.2.0-legacy-xp-rc5` — 2026-12-20（Pre-release）
 - **真实缺陷与隐私/安全闭环修复**
   - **便携根目录持久化修复**：`wdi_settings_save(cfg, exe_dir)` 同步写入目标便携目录与 `exe_dir` 引导 INI（重启后保留自定义 `PortableRoot`），写入前校验 ReparsePoint 链与根目录边界，UI 明确提示保存失败原因。
