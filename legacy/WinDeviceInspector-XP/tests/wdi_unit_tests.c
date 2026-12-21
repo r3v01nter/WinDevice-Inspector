@@ -358,6 +358,48 @@ static void test_settings_persistence_and_symlink(void) {
     RemoveDirectoryW(base);
 }
 
+static void test_global_search(void) {
+    WdiSnapshot sn; wdi_snapshot_init(&sn, L"C:\\WDI");
+    wdi_wcopy(sn.basic.cpu_name, 128, L"AMD Ryzen 5 7500F");
+    WdiDiskInfo *dk = WDI_PUSH(sn.disks, sn.disk_count, sn.disk_cap, WdiDiskInfo);
+    if (dk) { wdi_wcopy(dk->model, 128, L"Samsung SSD 980"); wdi_wcopy(dk->bus_type, 32, L"NVMe"); }
+    WdiDisplayInfo *dp = WDI_PUSH(sn.displays, sn.display_count, sn.display_cap, WdiDisplayInfo);
+    if (dp) { wdi_wcopy(dp->edid_model, 64, L"UP27RA"); }
+    WdiAudioItem *au = WDI_PUSH(sn.audio, sn.audio_count, sn.audio_cap, WdiAudioItem);
+    if (au) { wdi_wcopy(au->name, 160, L"Realtek HD Audio"); wdi_wcopy(au->state, 24, L"Active"); }
+
+    WdiSearchHit hits[16];
+    EXPECT(wdi_global_search(&sn, L"", 1, hits, 16) == 0, "Global search empty query returns 0");
+    size_t n1 = wdi_global_search(&sn, L"ryzen", 1, hits, 16);
+    EXPECT(n1 == 1 && hits[0].page_id == 0, "Global search matches CPU -> Overview (case-insensitive)");
+    size_t n2 = wdi_global_search(&sn, L"samsung", 1, hits, 16);
+    EXPECT(n2 == 1 && hits[0].page_id == 7 && hits[0].item_index == 0, "Global search matches Disk -> Storage index 0");
+    size_t n3 = wdi_global_search(&sn, L"up27ra", 1, hits, 16);
+    EXPECT(n3 == 1 && hits[0].page_id == 8 && hits[0].item_index == 0, "Global search matches Display -> Displays index 0");
+    size_t n4 = wdi_global_search(&sn, L"realtek", 1, hits, 16);
+    EXPECT(n4 == 1 && hits[0].page_id == 9 && hits[0].item_index == 0, "Global search matches Audio -> Audio index 0");
+    EXPECT(wdi_global_search(&sn, L"NO_SUCH_DEVICE_XYZ", 1, hits, 16) == 0, "Global search misses cleanly");
+    wdi_snapshot_free(&sn);
+}
+
+static void test_scsi_log_sense_decoders(void) {
+    /* Page 0x0D Temperature: param 0x0000 len 2, temp = 37C */
+    uint8_t p0d[10] = { 0x0D, 0x00, 0x00, 0x06, 0x00, 0x00, 0x00, 0x02, 0x00, 37 };
+    int tc = 0;
+    EXPECT(wdi_decode_scsi_log_temp(p0d, sizeof(p0d), &tc) == 1 && tc == 37, "SCSI LOG SENSE 0x0D temp = 37C");
+    EXPECT(wdi_decode_scsi_log_temp(p0d, 3, &tc) == 0, "SCSI LOG SENSE rejects truncated buffer");
+
+    /* Page 0x0E Start-Stop Cycle Counter: param 0x0004 len 4, value = 0x0000012C (300) */
+    uint8_t p0e[12] = { 0x0E, 0x00, 0x00, 0x08, 0x00, 0x04, 0x00, 0x04, 0x00, 0x00, 0x01, 0x2C };
+    unsigned long long cyc = 0;
+    EXPECT(wdi_decode_scsi_log_cycles(p0e, sizeof(p0e), &cyc) == 1 && cyc == 300, "SCSI LOG SENSE 0x0E cycles = 300");
+
+    /* Page 0x15 Background Scan POH: param 0x0000 len 4, 60000 minutes = 1000 hours */
+    uint8_t p15[12] = { 0x15, 0x00, 0x00, 0x08, 0x00, 0x00, 0x00, 0x04, 0x00, 0x00, 0xEA, 0x60 };
+    unsigned long long hrs = 0;
+    EXPECT(wdi_decode_scsi_log_poh(p15, sizeof(p15), &hrs) == 1 && hrs == 1000, "SCSI LOG SENSE 0x15 POH = 1000h");
+}
+
 int main(void) {
     test_sha256();
     test_dmtf_and_os_norm();
@@ -372,6 +414,8 @@ int main(void) {
     test_net_filter();
     test_error_formatting();
     test_settings_persistence_and_symlink();
+    test_global_search();
+    test_scsi_log_sense_decoders();
     printf("SUMMARY: %d passed, %d failed\n", g_pass, g_fail);
     return g_fail == 0 ? 0 : 1;
 }

@@ -19,4 +19,16 @@ int  wdi_diff_texts(const wchar_t *text_a, const wchar_t *text_b, WdiStrBuf *out
 int  wdi_diff_files_in_root(const wchar_t *root_dir, const wchar_t *path_a, const wchar_t *path_b,
                             WdiStrBuf *out_diff, wchar_t err_buf[256]);
 
+/* Cross-page in-memory global search (zero extra OS calls; XP-safe) */
+typedef struct {
+    int page_id;           /* Matches PAGE_* in resource.h */
+    int item_index;        /* Card/item index or -1 */
+    wchar_t module[32];
+    wchar_t title[128];
+    wchar_t snippet[192];
+} WdiSearchHit;
+
+size_t wdi_global_search(const WdiSnapshot *s, const wchar_t *query, int is_en,
+                         WdiSearchHit *out_hits, size_t max_hits);
+
 #endif /* WDI_REPORT_H */

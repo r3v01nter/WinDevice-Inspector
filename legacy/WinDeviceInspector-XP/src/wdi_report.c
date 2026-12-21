@@ -35,7 +35,7 @@ void wdi_generate_txt_report(const WdiSnapshot *s, int lang, WdiStrBuf *out) {
     wdi_sb_append(out, L"FormatVersion: WDI-TXT-15CH-v2 | Edition: Native-Win32-i686 | Encoding: UTF-8 BOM | LineEnding: CRLF\r\n");
     wdi_sb_appendf(out, L"ScanId: %s\r\n", s->scan_id[0] ? s->scan_id : L"-");
     wdi_sb_appendf(out, L"ScanMode: %s\r\n", s->mode_name);
-    wdi_sb_append(out, L"SoftwareVersion: 1.2.0-legacy-rc5 (Win32 XP/Win7/Win10/Win11)\r\n");
+    wdi_sb_append(out, L"SoftwareVersion: 1.2.0-legacy-rc6 (Win32 XP/Win7/Win10/Win11)\r\n");
     wdi_sb_appendf(out, L"Computer Name: %s\r\n", val_or_na(lang, s->basic.computer_name));
     wdi_sb_appendf(out, L"Started (Local): %s | Ended: %s | DurationMs: %lu ms\r\n",
                    s->started_local, s->ended_local, (unsigned long)s->total_duration_ms);
@@ -827,4 +827,75 @@ int wdi_diff_files_in_root(const wchar_t *root_dir, const wchar_t *path_a, const
     wdi_sb_free(&body);
     free(ta); free(tb);
     return 1;
+}
+
+static void push_hit(WdiSearchHit *out, size_t max_hits, size_t *cnt,
+                     int page_id, int item_idx, const wchar_t *mod,
+                     const wchar_t *title, const wchar_t *snippet) {
+    if (*cnt >= max_hits) return;
+    WdiSearchHit *h = &out[(*cnt)++];
+    h->page_id = page_id;
+    h->item_index = item_idx;
+    wdi_wcopy(h->module, 32, mod);
+    wdi_wcopy(h->title, 128, title);
+    wdi_wcopy(h->snippet, 192, snippet);
+}
+
+size_t wdi_global_search(const WdiSnapshot *s, const wchar_t *query, int is_en,
+                         WdiSearchHit *out_hits, size_t max_hits) {
+    if (!s || !query || !query[0] || !out_hits || max_hits == 0) return 0;
+    size_t cnt = 0;
+    /* Page IDs match res/resource.h: 0=Overview, 1=Runtimes, 3=Events, 4=Health,
+       5=Memory, 6=Devices, 7=Storage, 8=Displays, 9=Audio, 10=Network */
+    if (wdi_wcontains_ci(s->basic.cpu_name, query) || wdi_wcontains_ci(s->basic.cpu_identifier, query))
+        push_hit(out_hits, max_hits, &cnt, 0, -1, is_en ? L"Overview" : L"\x7CFB\x7EDF\x6982\x8FF0", L"CPU", s->basic.cpu_name);
+    if (wdi_wcontains_ci(s->basic.os_product, query) || wdi_wcontains_ci(s->basic.computer_name, query))
+        push_hit(out_hits, max_hits, &cnt, 0, -1, is_en ? L"Overview" : L"\x7CFB\x7EDF\x6982\x8FF0", L"OS / Host", s->basic.os_product);
+    if (wdi_wcontains_ci(s->basic.mobo_product, query) || wdi_wcontains_ci(s->basic.mobo_vendor, query) || wdi_wcontains_ci(s->basic.bios_version, query))
+        push_hit(out_hits, max_hits, &cnt, 0, -1, is_en ? L"Overview" : L"\x7CFB\x7EDF\x6982\x8FF0", L"Motherboard / BIOS", s->basic.mobo_product);
+    for (size_t i = 0; i < s->gpu_count && cnt < max_hits; i++) {
+        if (wdi_wcontains_ci(s->gpus[i].name, query) || wdi_wcontains_ci(s->gpus[i].vendor, query) || wdi_wcontains_ci(s->gpus[i].pnp_id, query))
+            push_hit(out_hits, max_hits, &cnt, 0, -1, is_en ? L"Overview" : L"\x7CFB\x7EDF\x6982\x8FF0", s->gpus[i].name, s->gpus[i].pcie_link);
+    }
+    for (size_t i = 0; i < s->dimm_count && cnt < max_hits; i++) {
+        if (wdi_wcontains_ci(s->dimms[i].manufacturer, query) || wdi_wcontains_ci(s->dimms[i].part_number, query) || wdi_wcontains_ci(s->dimms[i].slot, query))
+            push_hit(out_hits, max_hits, &cnt, 5, (int)i, is_en ? L"Memory" : L"\x5185\x5B58\x6A21\x5757", s->dimms[i].slot, s->dimms[i].part_number);
+    }
+    for (size_t i = 0; i < s->disk_count && cnt < max_hits; i++) {
+        if (wdi_wcontains_ci(s->disks[i].model, query) || wdi_wcontains_ci(s->disks[i].bus_type, query) || wdi_wcontains_ci(s->disks[i].drive_letters, query))
+            push_hit(out_hits, max_hits, &cnt, 7, (int)i, is_en ? L"Storage" : L"\x5B58\x50A8\x4E0E SMART", s->disks[i].model, s->disks[i].bus_type);
+    }
+    for (size_t i = 0; i < s->display_count && cnt < max_hits; i++) {
+        if (wdi_wcontains_ci(s->displays[i].edid_model, query) || wdi_wcontains_ci(s->displays[i].monitor_name, query) || wdi_wcontains_ci(s->displays[i].edid_mfr, query))
+            push_hit(out_hits, max_hits, &cnt, 8, (int)i, is_en ? L"Displays" : L"\x663E\x793A\x5668", s->displays[i].edid_model[0] ? s->displays[i].edid_model : s->displays[i].monitor_name, s->displays[i].timing_summary);
+    }
+    for (size_t i = 0; i < s->audio_count && cnt < max_hits; i++) {
+        if (wdi_wcontains_ci(s->audio[i].name, query) || wdi_wcontains_ci(s->audio[i].driver_or_ctrl, query) || wdi_wcontains_ci(s->audio[i].endpoint_id, query))
+            push_hit(out_hits, max_hits, &cnt, 9, (int)i, is_en ? L"Audio" : L"\x97F3\x9891\x4E0E\x5916\x8BBE", s->audio[i].name, s->audio[i].state);
+    }
+    for (size_t i = 0; i < s->adapter_count && cnt < max_hits; i++) {
+        if (wdi_wcontains_ci(s->adapters[i].name, query) || wdi_wcontains_ci(s->adapters[i].desc, query) || wdi_wcontains_ci(s->adapters[i].ipv4, query))
+            push_hit(out_hits, max_hits, &cnt, 10, (int)i, is_en ? L"Network" : L"\x7F51\x7EDC\x4E0E\x8FDE\x63A5", s->adapters[i].name, s->adapters[i].desc);
+    }
+    for (size_t i = 0; i < s->conn_count && cnt < max_hits; i++) {
+        if (wdi_wcontains_ci(s->conns[i].proc_name, query) || wdi_wcontains_ci(s->conns[i].local_ep, query) || wdi_wcontains_ci(s->conns[i].remote_ep, query))
+            push_hit(out_hits, max_hits, &cnt, 10, -1, is_en ? L"Network" : L"\x7F51\x7EDC\x4E0E\x8FDE\x63A5", s->conns[i].proc_name[0] ? s->conns[i].proc_name : s->conns[i].proto, s->conns[i].local_ep);
+    }
+    for (size_t i = 0; i < s->pnp_count && cnt < max_hits; i++) {
+        if (wdi_wcontains_ci(s->pnp[i].name, query) || wdi_wcontains_ci(s->pnp[i].class_name, query) || wdi_wcontains_ci(s->pnp[i].instance_id, query))
+            push_hit(out_hits, max_hits, &cnt, 6, -1, is_en ? L"PnP" : L"PnP \x8BBE\x5907", s->pnp[i].name, s->pnp[i].class_name);
+    }
+    for (size_t i = 0; i < s->runtime_count && cnt < max_hits; i++) {
+        if (wdi_wcontains_ci(s->runtimes[i].name, query) || wdi_wcontains_ci(s->runtimes[i].version, query) || wdi_wcontains_ci(s->runtimes[i].category, query))
+            push_hit(out_hits, max_hits, &cnt, 1, -1, is_en ? L"Runtimes" : L"\x8FD0\x884C\x5E93", s->runtimes[i].name, s->runtimes[i].version);
+    }
+    for (size_t i = 0; i < s->health_count && cnt < max_hits; i++) {
+        if (wdi_wcontains_ci(s->health[i].name, query) || wdi_wcontains_ci(s->health[i].summary, query))
+            push_hit(out_hits, max_hits, &cnt, 4, -1, is_en ? L"Health" : L"\x542F\x52A8\x4E0E\x5065\x5EB7", s->health[i].name, s->health[i].status);
+    }
+    for (size_t i = 0; i < s->event_count && cnt < max_hits; i++) {
+        if (wdi_wcontains_ci(s->events[i].provider, query) || wdi_wcontains_ci(s->events[i].message, query))
+            push_hit(out_hits, max_hits, &cnt, 3, -1, is_en ? L"Events" : L"\x9519\x8BEF\x4E8B\x4EF6", s->events[i].provider, s->events[i].message);
+    }
+    return cnt;
 }

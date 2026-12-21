@@ -308,6 +308,8 @@ void wdi_ui_rebuild_menu(WdiApp *app) {
     AppendMenuW(mt, MF_STRING, IDM_TOOLS_REFRESH_HIST, wdi_ui_t(app, L"刷新历史(&R)", L"&Refresh History"));
     AppendMenuW(mt, MF_STRING, IDM_TOOLS_COPY_BRIEF, wdi_ui_t(app, L"复制 AI 简报(&B)", L"Copy AI &Brief"));
     AppendMenuW(mt, MF_SEPARATOR, 0, NULL);
+    AppendMenuW(mt, MF_STRING, IDM_TOOLS_GLOBAL_SEARCH, wdi_ui_t(app, L"全局搜索(&F)...\tCtrl+K", L"Global Search(&F)...\tCtrl+K"));
+    AppendMenuW(mt, MF_SEPARATOR, 0, NULL);
     AppendMenuW(mt, MF_STRING, IDM_TOOLS_PREFS, wdi_ui_t(app, L"选项设置(&P)", L"&Preferences"));
     if (!wdi_is_process_elevated())
         AppendMenuW(mt, MF_STRING, IDM_TOOLS_ELEVATE, wdi_ui_t(app, L"以管理员身份重启(&A)", L"Restart as &Administrator"));
@@ -384,6 +386,30 @@ void wdi_ui_rebuild_tree(WdiApp *app) {
     tv_select_page(tv, TreeView_GetRoot(tv), app->current_page);
     SendMessageW(tv, WM_SETREDRAW, TRUE, 0);
     InvalidateRect(tv, NULL, TRUE);
+}
+
+void wdi_ui_jump_to_result(WdiApp *app, int page_id, int item_index, const wchar_t *filter_text) {
+    if (!app || page_id < 0 || page_id >= PAGE_COUNT) return;
+    if (item_index >= 0) {
+        if (page_id == PAGE_MEMORY && item_index < (int)app->snap.dimm_count) app->selected_dimm = item_index;
+        else if (page_id == PAGE_STORAGE && item_index < (int)app->snap.disk_count) app->selected_disk = item_index;
+        else if (page_id == PAGE_DISPLAYS && item_index < (int)app->snap.display_count) app->selected_display = item_index;
+        else if (page_id == PAGE_AUDIO && item_index < (int)app->snap.audio_count) app->selected_audio = item_index;
+        else if (page_id == PAGE_NETWORK && item_index < (int)app->snap.adapter_count) app->selected_adapter = item_index;
+    }
+    if (filter_text && (page_id == PAGE_DEVICES || page_id == PAGE_AUDIO || page_id == PAGE_RUNTIMES || page_id == PAGE_EVENTS || page_id == PAGE_HEALTH)) {
+        wdi_wcopy(app->search_text, 128, filter_text);
+        app->suppress_notify++;
+        if (app->hwnd_search) SetWindowTextW(app->hwnd_search, filter_text);
+        app->suppress_notify--;
+    } else {
+        app->search_text[0] = L'\0';
+        app->suppress_notify++;
+        if (app->hwnd_search) SetWindowTextW(app->hwnd_search, L"");
+        app->suppress_notify--;
+    }
+    if (app->hwnd_tree) tv_select_page(app->hwnd_tree, TreeView_GetRoot(app->hwnd_tree), page_id);
+    wdi_ui_switch_page(app, page_id);
 }
 
 void wdi_ui_update_toolbar_texts(WdiApp *app) {
@@ -1380,6 +1406,7 @@ static LRESULT CALLBACK MainWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
                 wdi_ui_set_status(app, wdi_ui_t(app, L"已复制 AI 简报到剪贴板", L"Copied AI brief to clipboard"), app->progress_pct);
                 return 0;
             }
+            if (id == IDM_TOOLS_GLOBAL_SEARCH) { wdi_dlg_global_search(app); return 0; }
             if (id == IDM_TOOLS_PREFS) {
                 tv_select_page(app->hwnd_tree, TreeView_GetRoot(app->hwnd_tree), PAGE_SETTINGS);
                 wdi_ui_switch_page(app, PAGE_SETTINGS);
@@ -1543,6 +1570,10 @@ int wdi_ui_run(HINSTANCE hinst, int nCmdShow, const wchar_t *exe_dir, const wcha
 
     MSG msg;
     while (GetMessageW(&msg, NULL, 0, 0) > 0) {
+        if (msg.message == WM_KEYDOWN && msg.wParam == 'K' && (GetKeyState(VK_CONTROL) & 0x8000)) {
+            wdi_dlg_global_search(app);
+            continue;
+        }
         TranslateMessage(&msg);
         DispatchMessageW(&msg);
     }

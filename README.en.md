@@ -27,7 +27,7 @@
 - **Human- & AI-friendly output**: Generates a deterministic 15-chapter UTF-8 BOM CRLF `.txt` report for fast `Ctrl+F`, in-app import viewing, order/duplicate-sensitive LCS Diff, and one-click AI brief copy.
 - **Truly portable**: Zero installer, zero telemetry/upload, zero Windows system setting modifications. Copy it to a folder or USB stick; delete the folder to remove it completely.
 
-> **Current Pre-release Builds**: Two parallel candidate lines are available: **Flagship** [v1.2.0-rc6](https://github.com/r3v01nter/WinDevice-Inspector/releases/tag/v1.2.0-rc6) (`.NET 10` WPF, Win10/11 x64) and **Legacy XP Edition** [v1.2.0-legacy-xp-rc5](https://github.com/r3v01nter/WinDevice-Inspector/releases/tag/v1.2.0-legacy-xp-rc5) (native Win32 C11, `XP SP3 – Win11`, `372 KiB`). Historical [v1.1.3-preview](https://github.com/r3v01nter/WinDevice-Inspector/releases/tag/v1.1.3-preview) currently holds the GitHub `Latest` tag.
+> **Current Pre-release Builds**: Two parallel candidate lines are available: **Flagship** [v1.2.0-rc6](https://github.com/r3v01nter/WinDevice-Inspector/releases/tag/v1.2.0-rc6) (`.NET 10` WPF, Win10/11 x64) and **Legacy XP Edition** [v1.2.0-legacy-xp-rc6](https://github.com/r3v01nter/WinDevice-Inspector/releases/tag/v1.2.0-legacy-xp-rc6) (native Win32 C11, `XP SP3 – Win11`, `384 KiB`). Historical [v1.1.3-preview](https://github.com/r3v01nter/WinDevice-Inspector/releases/tag/v1.1.3-preview) currently holds the GitHub `Latest` tag.
 
 ---
 
@@ -37,26 +37,26 @@
 flowchart LR
     Start(["Pick your Windows environment"]) --> Q1{"OS version?"}
     Q1 -- "Windows 10 / 11 (x64)" --> Q2{"Preference?"}
-    Q1 -- "Windows XP SP3 / Vista / 7 / 8" --> Legacy["Download Legacy XP Edition<br/>v1.2.0-legacy-xp-rc5<br/>(Native Win32 · 372 KiB · Zero deps)"]
+    Q1 -- "Windows XP SP3 / Vista / 7 / 8" --> Legacy["Download Legacy XP Edition<br/>v1.2.0-legacy-xp-rc6<br/>(Native Win32 · 384 KiB · Zero deps)"]
     Q2 -- "Full modern UI & features" --> Flagship["Download Flagship (Recommended)<br/>v1.2.0-rc6<br/>(.NET 10 WPF · Portable)"]
     Q2 -- "Tiny binary, instant start, older PC" --> Legacy
 ```
 
-| Comparison | Flagship `v1.2.0-rc6` (Recommended) | Legacy XP `v1.2.0-legacy-xp-rc5` | Historical `v1.1.3-preview` |
+| Comparison | Flagship `v1.2.0-rc6` (Recommended) | Legacy XP `v1.2.0-legacy-xp-rc6` | Historical `v1.1.3-preview` |
 | :--- | :--- | :--- | :--- |
-| **Download** | [Release Page](https://github.com/r3v01nter/WinDevice-Inspector/releases/tag/v1.2.0-rc6) | [Release Page](https://github.com/r3v01nter/WinDevice-Inspector/releases/tag/v1.2.0-legacy-xp-rc5) | [Release Page](https://github.com/r3v01nter/WinDevice-Inspector/releases/tag/v1.1.3-preview) |
+| **Download** | [Release Page](https://github.com/r3v01nter/WinDevice-Inspector/releases/tag/v1.2.0-rc6) | [Release Page](https://github.com/r3v01nter/WinDevice-Inspector/releases/tag/v1.2.0-legacy-xp-rc6) | [Release Page](https://github.com/r3v01nter/WinDevice-Inspector/releases/tag/v1.1.3-preview) |
 | **Stack** | C# / `.NET 10` / WPF (x64) | Native Win32 C11 (`PE32 i386`, `5.01`) | C# / `.NET 10` / WPF (x64) |
 | **Supported OS** | Windows 10 / 11 x64 | Windows XP SP3 / Vista / 7 / 8 / 10 / 11 | Windows 10 / 11 x64 |
-| **Size** | `~62.5 MiB` exe / `~57 MiB` ZIP | **`380,928 bytes` (`~372 KiB`)** exe | `~62.4 MiB` exe |
+| **Size** | `~62.5 MiB` exe / `~57 MiB` ZIP | **`392,704 bytes` (`~384 KiB`)** exe | `~62.4 MiB` exe |
 | **Dependencies** | Self-contained (no .NET install needed) | Zero (system `msvcrt.dll` only) | Self-contained |
 | **Branch** | `delivery/TASK-0008-audio-ui-refinement` | `feat/legacy-xp-win32` | Historical snapshot |
-| **Verification** | `177/177` tests · Win11 live verified | `64/64` tests (admin: incl. real Junction + file Symbolic Link) · XP import audit `PASS` (`266` syms) · 12/12 live screenshot QA (XP/Win7 live `NOT VERIFIED`) | Legacy `Latest` tag |
+| **Verification** | `177/177` tests · Win11 live verified | `72/72` tests (std user; `rc5` admin verified real Junction + file Symbolic Link) · XP import audit `PASS` (`268` syms) · 12/12 live screenshot QA (XP/Win7 live `NOT VERIFIED`) | Legacy `Latest` tag |
 
 ---
 
 ## UI Preview
 
-Live screenshots captured at 150% DPI from `v1.2.0-legacy-xp-rc5`. **All hostnames, usernames, serials, IPv4/IPv6 addresses, MACs, SSIDs, scan GUIDs, proxy ports, and local paths are redacted (`<HOST>`, `<USER>`, `<SERIAL>`, etc.) and audited (`ZERO PII LEAK - PASS`).**
+Live screenshots captured at 150% DPI from `v1.2.0-legacy-xp-rc6`. **All hostnames, usernames, serials, IPv4/IPv6 addresses, MACs, SSIDs, scan GUIDs, proxy ports, and local paths are redacted (`<HOST>`, `<USER>`, `<SERIAL>`, etc.) and audited (`ZERO PII LEAK - PASS`).**
 
 | System Overview (Summary & double-click jump) | Diagnostics Center (15-chapter selector & status) |
 | :---: | :---: |

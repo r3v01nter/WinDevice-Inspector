@@ -18,6 +18,7 @@
 #define IDM_TOOLS_COPY_BRIEF    1203
 #define IDM_TOOLS_PREFS         1204
 #define IDM_TOOLS_ELEVATE       1205
+#define IDM_TOOLS_GLOBAL_SEARCH 1206
 
 #define IDM_HELP_ABOUT          1301
 

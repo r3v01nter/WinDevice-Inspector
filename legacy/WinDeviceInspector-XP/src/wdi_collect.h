@@ -8,6 +8,9 @@ typedef void (*WdiProgressFn)(int chapter, int pct, const wchar_t *msg, void *us
 /* Pure parsers exposed for unit testing */
 int wdi_parse_edid_block(const uint8_t *edid, size_t len, WdiDisplayInfo *out);
 int wdi_decode_ata_smart_table(const uint8_t data512[512], WdiDiskInfo *disk);
+int wdi_decode_scsi_log_temp(const uint8_t *buf, size_t len, int *out_temp_c);
+int wdi_decode_scsi_log_cycles(const uint8_t *buf, size_t len, unsigned long long *out_cycles);
+int wdi_decode_scsi_log_poh(const uint8_t *buf, size_t len, unsigned long long *out_hours);
 void wdi_format_pcie_link(DWORD cur_speed, DWORD cur_width, DWORD max_speed, DWORD max_width,
                           int has_cs, int has_cw, int has_ms, int has_mw,
                           wchar_t *out, size_t out_cap);

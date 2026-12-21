@@ -90,7 +90,7 @@ void wdi_dlg_text_viewer(WdiApp *app, const wchar_t *title, const wchar_t *conte
 
 void wdi_dlg_about(WdiApp *app) {
     const wchar_t *msg = app->settings.ui_lang_en
-        ? L"WinDevice-Inspector Legacy (v1.2.0-legacy-rc5)\r\n"
+        ? L"WinDevice-Inspector Legacy (v1.2.0-legacy-rc6)\r\n"
           L"Native Win32 C11 · PE32 i686 · Windows XP SP3 / Vista / Win7 / Win10 / Win11\r\n"
           L"Zero .NET / Zero external runtime dependency.\r\n\r\n"
           L"- Read-Only System Collection: Never modifies Windows system settings;\r\n"
@@ -100,7 +100,7 @@ void wdi_dlg_about(WdiApp *app) {
           L"  Unavailable / Failed / NotFound / NotRun.\r\n"
           L"- Privacy Isolation: Raw TXT reports remain unmodified;\r\n"
           L"  IPv6 auto-redaction remains permanently locked OFF (TASK-0003-AUDIT-R7)."
-        : L"WinDevice-Inspector 兼容版 (v1.2.0-legacy-rc5)\r\n"
+        : L"WinDevice-Inspector 兼容版 (v1.2.0-legacy-rc6)\r\n"
           L"纯原生 Win32 C11 · PE32 i686 · 支持 Windows XP SP3 / Vista / Win7 / Win10 / Win11\r\n"
           L"零 .NET 运行库依赖，单文件便携直接运行。\r\n\r\n"
           L"• 系统采集只读：不修改 Windows 系统设置；\r\n"
@@ -205,4 +205,164 @@ void wdi_dlg_import_report(WdiApp *app) {
     wdi_ui_update_badge(app);
     wdi_ui_switch_page(app, PAGE_REPORTS);
     wdi_ui_set_status(app, wdi_ui_t(app, L"已导入外部 TXT 报告（只读查看）", L"Imported TXT report (read-only view)"), 100);
+}
+
+/* ---------------- Cross-Page Global Search Dialog (Ctrl+K) ---------------- */
+typedef struct {
+    WdiApp *app;
+    HWND hwnd_edit;
+    HWND hwnd_list;
+    HWND hwnd_jump;
+    HWND hwnd_close;
+    WdiSearchHit hits[128];
+    size_t hit_count;
+    int jump_page;
+    int jump_idx;
+    wchar_t query[128];
+} SearchDlgData;
+
+static void search_dlg_refresh(SearchDlgData *d) {
+    GetWindowTextW(d->hwnd_edit, d->query, 128);
+    wdi_wtrim(d->query);
+    ListView_DeleteAllItems(d->hwnd_list);
+    d->hit_count = wdi_global_search(&d->app->snap, d->query, d->app->settings.ui_lang_en, d->hits, 128);
+    for (size_t i = 0; i < d->hit_count; i++) {
+        LVITEMW it; memset(&it, 0, sizeof(it));
+        it.mask = LVIF_TEXT;
+        it.iItem = (int)i;
+        it.pszText = d->hits[i].module;
+        int r = (int)SendMessageW(d->hwnd_list, LVM_INSERTITEMW, 0, (LPARAM)&it);
+        LVITEMW s1; memset(&s1, 0, sizeof(s1)); s1.iSubItem = 1; s1.pszText = d->hits[i].title;
+        SendMessageW(d->hwnd_list, LVM_SETITEMTEXTW, (WPARAM)r, (LPARAM)&s1);
+        LVITEMW s2; memset(&s2, 0, sizeof(s2)); s2.iSubItem = 2; s2.pszText = d->hits[i].snippet;
+        SendMessageW(d->hwnd_list, LVM_SETITEMTEXTW, (WPARAM)r, (LPARAM)&s2);
+    }
+    if (d->hit_count > 0) {
+        ListView_SetItemState(d->hwnd_list, 0, LVIS_SELECTED | LVIS_FOCUSED, LVIS_SELECTED | LVIS_FOCUSED);
+    }
+    EnableWindow(d->hwnd_jump, d->hit_count > 0);
+}
+
+static LRESULT CALLBACK GlobalSearchDlgProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
+    SearchDlgData *d = (SearchDlgData *)GetWindowLongPtrW(hwnd, GWLP_USERDATA);
+    switch (msg) {
+        case WM_CREATE: {
+            CREATESTRUCTW *cs = (CREATESTRUCTW *)lp;
+            d = (SearchDlgData *)cs->lpCreateParams;
+            SetWindowLongPtrW(hwnd, GWLP_USERDATA, (LONG_PTR)d);
+            int is_en = d->app->settings.ui_lang_en;
+            d->hwnd_edit = CreateWindowExW(WS_EX_CLIENTEDGE, L"EDIT", L"",
+                                           WS_CHILD | WS_VISIBLE | ES_AUTOHSCROLL | WS_TABSTOP,
+                                           10, 10, 620, 26, hwnd, (HMENU)301, cs->hInstance, NULL);
+            SendMessageW(d->hwnd_edit, WM_SETFONT, (WPARAM)d->app->font_ui, TRUE);
+            SendMessageW(d->hwnd_edit, 0x1501 /* EM_SETCUEBANNER */, FALSE,
+                         (LPARAM)(is_en ? L"Search CPU, GPU, disk, monitor, audio, network, PnP, runtime, event..."
+                                        : L"\x641C\x7D22 CPU / GPU / \x78C1\x76D8 / \x663E\x793A\x5668 / \x97F3\x9891 / \x7F51\x7EDC / PnP / \x8FD0\x884C\x5E93 / \x4E8B\x4EF6..."));
+            d->hwnd_list = CreateWindowExW(WS_EX_CLIENTEDGE, WC_LISTVIEWW, L"",
+                                           WS_CHILD | WS_VISIBLE | LVS_REPORT | LVS_SINGLESEL | LVS_SHOWSELALWAYS | WS_TABSTOP,
+                                           10, 44, 620, 290, hwnd, (HMENU)302, cs->hInstance, NULL);
+            SendMessageW(d->hwnd_list, WM_SETFONT, (WPARAM)d->app->font_ui, TRUE);
+            ListView_SetExtendedListViewStyle(d->hwnd_list, LVS_EX_FULLROWSELECT | LVS_EX_DOUBLEBUFFER);
+            LVCOLUMNW col; memset(&col, 0, sizeof(col)); col.mask = LVCF_TEXT | LVCF_WIDTH;
+            col.cx = 110; col.pszText = is_en ? L"Module" : L"\x6A21\x5757";
+            SendMessageW(d->hwnd_list, LVM_INSERTCOLUMNW, 0, (LPARAM)&col);
+            col.cx = 230; col.pszText = is_en ? L"Item" : L"\x547D\x4E2D\x9879";
+            SendMessageW(d->hwnd_list, LVM_INSERTCOLUMNW, 1, (LPARAM)&col);
+            col.cx = 260; col.pszText = is_en ? L"Detail" : L"\x6458\x8981";
+            SendMessageW(d->hwnd_list, LVM_INSERTCOLUMNW, 2, (LPARAM)&col);
+
+            d->hwnd_jump = CreateWindowExW(0, L"BUTTON", is_en ? L"Jump" : L"\x8DF3\x8F6C\x5B9A\x4F4D",
+                                           WS_CHILD | WS_VISIBLE | BS_DEFPUSHBUTTON | WS_TABSTOP,
+                                           420, 342, 100, 28, hwnd, (HMENU)IDOK, cs->hInstance, NULL);
+            d->hwnd_close = CreateWindowExW(0, L"BUTTON", is_en ? L"Close" : L"\x5173\x95ED",
+                                            WS_CHILD | WS_VISIBLE | BS_PUSHBUTTON | WS_TABSTOP,
+                                            530, 342, 100, 28, hwnd, (HMENU)IDCANCEL, cs->hInstance, NULL);
+            SendMessageW(d->hwnd_jump, WM_SETFONT, (WPARAM)d->app->font_ui, TRUE);
+            SendMessageW(d->hwnd_close, WM_SETFONT, (WPARAM)d->app->font_ui, TRUE);
+            EnableWindow(d->hwnd_jump, FALSE);
+            SetFocus(d->hwnd_edit);
+            return 0;
+        }
+        case WM_SIZE: {
+            int w = LOWORD(lp), h = HIWORD(lp);
+            if (d && d->hwnd_edit) {
+                MoveWindow(d->hwnd_edit, 10, 10, w - 20, 26, TRUE);
+                MoveWindow(d->hwnd_list, 10, 44, w - 20, h - 90, TRUE);
+                MoveWindow(d->hwnd_jump, w - 220, h - 38, 100, 28, TRUE);
+                MoveWindow(d->hwnd_close, w - 110, h - 38, 100, 28, TRUE);
+            }
+            return 0;
+        }
+        case WM_COMMAND:
+            if (!d) break;
+            if (LOWORD(wp) == 301 && HIWORD(wp) == EN_CHANGE) {
+                search_dlg_refresh(d);
+            } else if (LOWORD(wp) == IDOK) {
+                int sel = ListView_GetNextItem(d->hwnd_list, -1, LVNI_SELECTED);
+                if (sel >= 0 && (size_t)sel < d->hit_count) {
+                    d->jump_page = d->hits[sel].page_id;
+                    d->jump_idx = d->hits[sel].item_index;
+                    DestroyWindow(hwnd);
+                }
+            } else if (LOWORD(wp) == IDCANCEL) {
+                DestroyWindow(hwnd);
+            }
+            return 0;
+        case WM_NOTIFY: {
+            NMHDR *nm = (NMHDR *)lp;
+            if (d && nm->idFrom == 302 && nm->code == NM_DBLCLK) {
+                int sel = ListView_GetNextItem(d->hwnd_list, -1, LVNI_SELECTED);
+                if (sel >= 0 && (size_t)sel < d->hit_count) {
+                    d->jump_page = d->hits[sel].page_id;
+                    d->jump_idx = d->hits[sel].item_index;
+                    DestroyWindow(hwnd);
+                }
+            }
+            break;
+        }
+        case WM_CLOSE:
+            DestroyWindow(hwnd);
+            return 0;
+    }
+    return DefWindowProcW(hwnd, msg, wp, lp);
+}
+
+void wdi_dlg_global_search(WdiApp *app) {
+    if (!app) return;
+    static int reg = 0;
+    if (!reg) {
+        WNDCLASSW wc; memset(&wc, 0, sizeof(wc));
+        wc.lpfnWndProc = GlobalSearchDlgProc;
+        wc.hInstance = app->hinst;
+        wc.hCursor = LoadCursorW(NULL, IDC_ARROW);
+        wc.hbrBackground = (HBRUSH)(COLOR_BTNFACE + 1);
+        wc.lpszClassName = L"WdiGlobalSearchDlg";
+        RegisterClassW(&wc);
+        reg = 1;
+    }
+    SearchDlgData *d = (SearchDlgData *)calloc(1, sizeof(SearchDlgData));
+    if (!d) return;
+    d->app = app;
+    d->jump_page = -1;
+    d->jump_idx = -1;
+    HWND hw = CreateWindowExW(WS_EX_DLGMODALFRAME, L"WdiGlobalSearchDlg",
+                              wdi_ui_t(app, L"全局设备搜索 (Ctrl+K)", L"Global Device Search (Ctrl+K)"),
+                              WS_OVERLAPPEDWINDOW | WS_VISIBLE,
+                              CW_USEDEFAULT, CW_USEDEFAULT, 660, 420,
+                              app->hwnd_main, NULL, app->hinst, d);
+    if (!hw) { free(d); return; }
+    EnableWindow(app->hwnd_main, FALSE);
+    MSG msg;
+    while (IsWindow(hw) && GetMessageW(&msg, NULL, 0, 0)) {
+        if (!IsDialogMessageW(hw, &msg)) {
+            TranslateMessage(&msg);
+            DispatchMessageW(&msg);
+        }
+    }
+    EnableWindow(app->hwnd_main, TRUE);
+    SetForegroundWindow(app->hwnd_main);
+    int jp = d->jump_page, ji = d->jump_idx;
+    wchar_t q[128]; wdi_wcopy(q, 128, d->query);
+    free(d);
+    if (jp >= 0) wdi_ui_jump_to_result(app, jp, ji, q);
 }

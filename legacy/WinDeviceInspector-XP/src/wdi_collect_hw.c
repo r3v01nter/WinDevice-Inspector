@@ -734,6 +734,181 @@ static int try_ata_smart_read(HANDLE h, WdiDiskInfo *disk) {
     return 0;
 }
 
+/* ================= SAT-16 (0x85) & SCSI LOG SENSE (0x4D) for USB/SAS Bridges ================= */
+#define WDI_IOCTL_SCSI_PASS_THROUGH_DIRECT 0x0004D014u
+
+typedef struct {
+    USHORT Length;
+    UCHAR  ScsiStatus;
+    UCHAR  PathId;
+    UCHAR  TargetId;
+    UCHAR  Lun;
+    UCHAR  CdbLength;
+    UCHAR  SenseInfoLength;
+    UCHAR  DataIn;
+    ULONG  DataTransferLength;
+    ULONG  TimeOutValue;
+    PVOID  DataBuffer;
+    ULONG  SenseInfoOffset;
+    UCHAR  Cdb[16];
+} WDI_SPTD;
+
+typedef struct {
+    WDI_SPTD spt;
+    ULONG    filler;
+    UCHAR    sense[32];
+} WDI_SPTD_WITH_SENSE;
+
+int wdi_decode_scsi_log_temp(const uint8_t *buf, size_t len, int *out_temp_c) {
+    if (!buf || !out_temp_c || len < 4) return 0;
+    if ((buf[0] & 0x3Fu) != 0x0D) return 0;
+    size_t page_len = ((size_t)buf[2] << 8) | buf[3];
+    size_t limit = (4 + page_len < len) ? (4 + page_len) : len;
+    size_t pos = 4;
+    while (pos + 4 <= limit) {
+        uint16_t pcode = ((uint16_t)buf[pos] << 8) | buf[pos + 1];
+        size_t plen = buf[pos + 3];
+        if (pos + 4 + plen > limit) break;
+        if (pcode == 0x0000 && plen >= 2) {
+            uint8_t t = buf[pos + 5];
+            if (t > 0 && t <= 120) { *out_temp_c = (int)t; return 1; }
+        }
+        pos += 4 + plen;
+    }
+    return 0;
+}
+
+int wdi_decode_scsi_log_cycles(const uint8_t *buf, size_t len, unsigned long long *out_cycles) {
+    if (!buf || !out_cycles || len < 4) return 0;
+    if ((buf[0] & 0x3Fu) != 0x0E) return 0;
+    size_t page_len = ((size_t)buf[2] << 8) | buf[3];
+    size_t limit = (4 + page_len < len) ? (4 + page_len) : len;
+    size_t pos = 4;
+    while (pos + 4 <= limit) {
+        uint16_t pcode = ((uint16_t)buf[pos] << 8) | buf[pos + 1];
+        size_t plen = buf[pos + 3];
+        if (pos + 4 + plen > limit) break;
+        if (pcode == 0x0004 && plen >= 4) {
+            unsigned long long val = 0;
+            for (size_t i = 0; i < 4; i++) val = (val << 8) | buf[pos + 4 + i];
+            *out_cycles = val;
+            return 1;
+        }
+        pos += 4 + plen;
+    }
+    return 0;
+}
+
+int wdi_decode_scsi_log_poh(const uint8_t *buf, size_t len, unsigned long long *out_hours) {
+    if (!buf || !out_hours || len < 4) return 0;
+    if ((buf[0] & 0x3Fu) != 0x15) return 0;
+    size_t page_len = ((size_t)buf[2] << 8) | buf[3];
+    size_t limit = (4 + page_len < len) ? (4 + page_len) : len;
+    size_t pos = 4;
+    while (pos + 4 <= limit) {
+        uint16_t pcode = ((uint16_t)buf[pos] << 8) | buf[pos + 1];
+        size_t plen = buf[pos + 3];
+        if (pos + 4 + plen > limit) break;
+        if (pcode == 0x0000 && plen >= 4) {
+            unsigned long long mins = 0;
+            for (size_t i = 0; i < 4; i++) mins = (mins << 8) | buf[pos + 4 + i];
+            *out_hours = mins / 60ULL;
+            return 1;
+        }
+        pos += 4 + plen;
+    }
+    return 0;
+}
+
+static int sptd_exec(HANDLE h, const uint8_t *cdb, uint8_t cdb_len, uint8_t *data_buf, DWORD data_len,
+                     uint8_t *out_sense_key, uint8_t *out_asc, uint8_t *out_ascq) {
+    WDI_SPTD_WITH_SENSE sws; memset(&sws, 0, sizeof(sws));
+    sws.spt.Length = (USHORT)sizeof(WDI_SPTD);
+    sws.spt.CdbLength = cdb_len;
+    sws.spt.SenseInfoLength = sizeof(sws.sense);
+    sws.spt.DataIn = 1 /* SCSI_IOCTL_DATA_IN */;
+    sws.spt.DataTransferLength = data_len;
+    sws.spt.TimeOutValue = 10;
+    sws.spt.DataBuffer = data_buf;
+    sws.spt.SenseInfoOffset = (ULONG)offsetof(WDI_SPTD_WITH_SENSE, sense);
+    memcpy(sws.spt.Cdb, cdb, cdb_len);
+    DWORD ret = 0;
+    BOOL ok = DeviceIoControl(h, WDI_IOCTL_SCSI_PASS_THROUGH_DIRECT,
+                              &sws, sizeof(sws), &sws, sizeof(sws), &ret, NULL);
+    if (!ok) return 0;
+    if (sws.spt.ScsiStatus != 0) {
+        if (out_sense_key) *out_sense_key = (uint8_t)(sws.sense[2] & 0x0Fu);
+        if (out_asc) *out_asc = sws.sense[12];
+        if (out_ascq) *out_ascq = sws.sense[13];
+        return 0;
+    }
+    return 1;
+}
+
+static int try_sat_ata_smart(HANDLE h, WdiDiskInfo *disk, wchar_t sense_note[48]) {
+    uint8_t cdb[16]; memset(cdb, 0, sizeof(cdb));
+    cdb[0] = 0x85; /* ATA PASS-THROUGH (16) */
+    cdb[1] = 0x08; /* Protocol = PIO Data-In (4 << 1) */
+    cdb[2] = 0x0E; /* T_DIR=1, BYTE_BLOCK=1, T_LENGTH=2 */
+    cdb[4] = 0xD0; /* ATA SMART READ DATA feature */
+    cdb[6] = 0x01; /* Sector count = 1 */
+    cdb[10] = 0x4F;
+    cdb[12] = 0xC2;
+    cdb[14] = 0xB0; /* ATA SMART command */
+    uint8_t data[512]; memset(data, 0, sizeof(data));
+    uint8_t sk = 0, asc = 0, ascq = 0;
+    if (sptd_exec(h, cdb, 16, data, sizeof(data), &sk, &asc, &ascq)) {
+        if (wdi_decode_ata_smart_table(data, disk)) {
+            wdi_wcopy(disk->smart_source, 64, L"SAT-16:ATA_PASS_THROUGH(0x85)");
+            disk->smart_status = WDI_ST_SUCCESS;
+            return 1;
+        }
+    } else if (sk || asc || ascq) {
+        _snwprintf(sense_note, 48, L"Sense %02X/%02X/%02X", sk, asc, ascq);
+    }
+    return 0;
+}
+
+static int try_scsi_log_sense(HANDLE h, WdiDiskInfo *disk, wchar_t sense_note[48]) {
+    int got_any = 0;
+    static const uint8_t PAGES[3] = { 0x0D, 0x0E, 0x15 };
+    for (int i = 0; i < 3; i++) {
+        uint8_t cdb[10]; memset(cdb, 0, sizeof(cdb));
+        cdb[0] = 0x4D; /* LOG SENSE */
+        cdb[2] = (uint8_t)(0x40u | PAGES[i]); /* Current cumulative values */
+        cdb[7] = 0x00; cdb[8] = 0x80; /* 128 bytes */
+        uint8_t buf[128]; memset(buf, 0, sizeof(buf));
+        uint8_t sk = 0, asc = 0, ascq = 0;
+        if (!sptd_exec(h, cdb, 10, buf, sizeof(buf), &sk, &asc, &ascq)) {
+            if (!sense_note[0] && (sk || asc || ascq))
+                _snwprintf(sense_note, 48, L"Sense %02X/%02X/%02X", sk, asc, ascq);
+            continue;
+        }
+        if (PAGES[i] == 0x0D) {
+            int t = 0;
+            if (wdi_decode_scsi_log_temp(buf, sizeof(buf), &t)) {
+                disk->has_temp = 1; disk->temp_c = t; got_any = 1;
+            }
+        } else if (PAGES[i] == 0x0E) {
+            unsigned long long cyc = 0;
+            if (wdi_decode_scsi_log_cycles(buf, sizeof(buf), &cyc)) {
+                disk->has_cycles = 1; disk->power_cycles = cyc; got_any = 1;
+            }
+        } else if (PAGES[i] == 0x15) {
+            unsigned long long hrs = 0;
+            if (wdi_decode_scsi_log_poh(buf, sizeof(buf), &hrs)) {
+                disk->has_poh = 1; disk->power_on_hours = hrs; got_any = 1;
+            }
+        }
+    }
+    if (got_any) {
+        wdi_wcopy(disk->smart_source, 64, L"SCSI:LOG_SENSE(0x4D)");
+        disk->smart_status = WDI_ST_PARTIAL;
+        return 1;
+    }
+    return 0;
+}
+
 void wdi_collect_storage_and_smart(WdiSnapshot *s, volatile LONG *cancel) {
     if (*cancel) return;
     int any_denied = 0, any_ok = 0;
@@ -806,11 +981,18 @@ void wdi_collect_storage_and_smart(WdiSnapshot *s, volatile LONG *cancel) {
         }
         if (!dk->model[0]) _snwprintf(dk->model, 128, L"PhysicalDrive%d", n);
 
-        /* SMART: NVMe first, then ATA pass-through */
-        if (!try_nvme_health_log(h, dk)) {
-            if (!try_ata_smart_read(h, dk)) {
+        /* SMART: NVMe -> ATA -> SAT-16 (USB bridge) -> SCSI LOG SENSE (SAS enclosure) */
+        if (!try_nvme_health_log(h, dk) && !try_ata_smart_read(h, dk)) {
+            wchar_t snote[48] = L"";
+            if (!try_sat_ata_smart(h, dk, snote) && !try_scsi_log_sense(h, dk, snote)) {
                 dk->smart_status = disk_denied ? WDI_ST_PERMISSION_DENIED : WDI_ST_UNSUPPORTED;
-                wdi_wcopy(dk->smart_source, 64, disk_denied ? L"PermissionDenied (Run as Admin)" : L"Unsupported/RAID/USB Bridge");
+                if (disk_denied) {
+                    wdi_wcopy(dk->smart_source, 64, L"PermissionDenied (Run as Admin)");
+                } else if (snote[0]) {
+                    _snwprintf(dk->smart_source, 64, L"Unsupported/USB (%s)", snote);
+                } else {
+                    wdi_wcopy(dk->smart_source, 64, L"Unsupported/RAID/USB Bridge");
+                }
             }
         }
         CloseHandle(h);

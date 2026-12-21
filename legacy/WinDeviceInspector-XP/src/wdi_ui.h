@@ -157,6 +157,7 @@ void wdi_ui_update_badge(WdiApp *app);
 void wdi_ui_set_status(WdiApp *app, const wchar_t *msg, int pct);
 void wdi_ui_layout(WdiApp *app);
 void wdi_ui_switch_page(WdiApp *app, int page_id);
+void wdi_ui_jump_to_result(WdiApp *app, int page_id, int item_index, const wchar_t *filter_text);
 void wdi_ui_start_scan(WdiApp *app, uint32_t mask, const wchar_t *mode_name);
 void wdi_ui_copy_clipboard(HWND hwnd, const wchar_t *text);
 void wdi_ui_refresh_history(WdiApp *app, int notify);
@@ -181,5 +182,6 @@ void wdi_dlg_text_viewer(WdiApp *app, const wchar_t *title, const wchar_t *conte
 int  wdi_dlg_browse_folder(HWND owner, const wchar_t *title, wchar_t out_dir[MAX_PATH]);
 void wdi_dlg_compare_reports(WdiApp *app);
 void wdi_dlg_import_report(WdiApp *app);
+void wdi_dlg_global_search(WdiApp *app);
 
 #endif /* WDI_UI_H */
