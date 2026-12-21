@@ -1,0 +1,278 @@
+using System.ComponentModel;
+
+namespace WinDeviceInspector.App.Localization;
+
+/// <summary>
+/// Centralized single-language UI text provider (Simplified Chinese / English),
+/// toggled instantaneously via a single compact language switch button or Settings selector.
+/// </summary>
+public sealed class UiLocalizer : INotifyPropertyChanged
+{
+    private bool _isEnglish;
+
+    public bool IsEnglish => _isEnglish;
+
+    public void SetLanguage(bool isEnglish)
+    {
+        if (_isEnglish == isEnglish) return;
+        _isEnglish = isEnglish;
+        PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(string.Empty));
+    }
+
+    public event PropertyChangedEventHandler? PropertyChanged;
+
+    private string T(string zh, string en) => _isEnglish ? en : zh;
+
+    // Window & Classic Menu Bar
+    public string WindowTitle => T("WinDevice-Inspector · 离线便携只读设备诊断工具", "WinDevice-Inspector · Offline Portable Device Diagnostic");
+    public string MenuFile => T("文件(_F)", "_File");
+    public string MenuFileOpenReports => T("打开报告目录", "Open Reports Folder");
+    public string MenuFileImportReport => T("导入/读取报告文件 (.txt)(_I)...", "Import / Read Report (.txt)(_I)...");
+    public string MenuFileExit => T("退出(_X)", "E_xit");
+    public string MenuScan => T("扫描(_S)", "_Scan");
+    public string MenuTools => T("工具(_T)", "_Tools");
+    public string MenuHelp => T("帮助(_H)", "_Help");
+    public string MenuHelpAbout => T("关于 WinDevice-Inspector(_A)", "_About WinDevice-Inspector");
+
+    // Compact Toolbar Buttons
+    public string TopFullScanBtn => T("全面扫描", "Full Scan");
+    public string DiagTargetedScanBtn => T("专项扫描", "Targeted Scan");
+    public string DiagCancelBtn => T("取消扫描", "Cancel");
+    public string ToolCancelShort => T("取消", "Cancel");
+    public string DiagExportShareBtn => T("导出分享副本", "Export Shareable");
+    public string TopOpenReportsBtn => T("打开报告目录", "Reports Folder");
+    public string ToolRefreshHistoryBtn => T("刷新历史", "Refresh History");
+    public string CopyAiBriefBtn => T("复制 AI 简报", "Copy AI Brief");
+    public string LangSwitchBtnText => _isEnglish ? "⇄ 中文" : "⇄ EN";
+    public string LangSwitchBtnTooltip => _isEnglish
+        ? "当前界面语言：English（点击切换为简体中文）"
+        : "当前界面语言：简体中文（点击切换为 English）";
+
+    // Left AIDA64 Tree Sections
+    public string TreeComputerGroup => T("计算机", "Computer");
+    public string TreeDiagDevicesGroup => T("诊断与设备", "Diagnostics & Devices");
+    public string TreeSystemDiagGroup => T("系统诊断", "System Diagnostics");
+    public string TreeHardwareDevicesGroup => T("硬件设备", "Hardware Devices");
+    public string TreeReportsGroup => T("报告与维护", "Reports & Maintenance");
+    public string NavOverview => T("系统概述", "Summary");
+    public string NavMemory => T("内存模块", "Memory (DIMM)");
+    public string NavRuntimes => T("运行库与工具链", "Runtimes & Toolchains");
+    public string NavDiagnostics => T("诊断扫描中心", "Diagnostics");
+    public string NavDevices => T("PnP 设备管理器", "Device Manager");
+    public string NavStorage => T("存储与 SMART", "Storage & SMART");
+    public string NavDisplays => T("显示器与屏幕", "Displays & Monitors");
+    public string NavAudioPeripherals => T("音频与外设", "Audio & Peripherals");
+    public string NavNetwork => T("网络与连接", "Network & Links");
+    public string NavEvents => T("系统错误事件", "Event Logs");
+    public string NavSystemHealth => T("启动与系统健康", "Startup & Health");
+    public string NavReports => T("报告中心", "Reports");
+    public string NavHistory => T("历史记录与对比", "History & Diff");
+    public string NavSettings => T("选项设置", "Preferences");
+
+    public string ColOverviewField => T("项目", "Field");
+    public string ColOverviewValue => T("描述 / 检测值", "Value");
+    public string CardRuntimes => T("运行库与工具链", "Runtimes & Toolchains");
+    public string RuntimesSearchPlaceholder => T("搜索运行库名称、版本、分类或日期...", "Search runtime name, version, category, or date...");
+
+    // Tab 1: Device Overview (Compact Classic Layout)
+    public string StatSuccessLabel => T("成功:", "Success:");
+    public string StatPartialLabel => T("部分:", "Partial:");
+    public string StatIssueLabel => T("受限/异常:", "Issues:");
+    public string StatNotRunLabel => T("未执行:", "NotRun:");
+    public string OverviewEmptyHint => T(
+        "尚未执行设备扫描 — 本工具严格只读且不会自动后台扫描，请点击工具栏“全面扫描”或“专项扫描”开始采集。",
+        "Not scanned yet — strictly read-only with no startup auto-scan. Click Full Scan or Targeted Scan on the toolbar.");
+    public string OverviewGroupTitle => T("系统与硬件信息摘要", "System & Hardware Summary");
+    public string CardHostOs => T("主机与操作系统", "Host & OS");
+    public string CardCpu => T("处理器 (CPU)", "Processor (CPU)");
+    public string CardGpu => T("图形处理器 (GPU)", "Graphics (GPU)");
+    public string CardMemory => T("内存 (RAM)", "Memory (RAM)");
+    public string CardMotherboard => T("主板与 BIOS", "Motherboard & BIOS");
+    public string CardStorage => T("存储设备", "Storage");
+    public string CardDisplayAudio => T("显示器 / 音频", "Display / Audio");
+    public string CardChipsetBt => T("芯片组 / 蓝牙", "Chipset / Bluetooth");
+    public string CardNetwork => T("网络与连接", "Network & Links");
+    public string CardPowerSecurity => T("电源 / 安全", "Power / Security");
+
+    // Tab 2: Diagnostics Center
+    public string DiagFullScanBtn => T("全面扫描", "Full Scan");
+    public string DiagSelectAllBtn => T("全选", "Select All");
+    public string DiagClearAllBtn => T("清空", "Clear All");
+    public string ModuleScopeTitle => T("模块范围 (15 章)", "Modules (15 Chapters)");
+    public string ModuleStatusTableTitle => T("模块执行状态明细 (八态模型)", "Module Execution Details (8-State Model)");
+    public string SelectedModuleDetailTitle => T("选中模块执行详情与错误", "Selected Module Details & Errors");
+    public string DiagSelectedHint => T(
+        "单击表格行可查看该模块详细执行摘要与错误说明，双击可弹窗查看完整日志。",
+        "Click a row to view module execution notes and errors, or double-click for the full summary dialog.");
+    public string ColChapter => T("章节", "Ch");
+    public string ColModuleName => T("模块名称", "Module");
+    public string ColStatus => T("状态", "Status");
+    public string ColDuration => T("耗时", "Duration");
+    public string ColErrors => T("错误数", "Errors");
+    public string ColSource => T("数据来源", "Data Source");
+    public string CopyRowMenu => T("复制所选行信息", "Copy Row Details");
+    public string ViewDetailsMenu => T("查看完整详情", "View Full Details");
+
+    // Tab 3: Device Inventory
+    public string DevicesSearchTooltip => T(
+        "支持按设备名称、类别、厂商、驱动、硬件 ID 或实例路径实时过滤（按 Esc 清除）",
+        "Filter by device name, category, manufacturer, driver, hardware ID, or instance path (Esc to clear)");
+    public string DevicesSearchPlaceholder => T("搜索名称、厂商、驱动或硬件 ID...", "Search name, vendor, driver, or HW ID...");
+    public string ClearSearchBtn => T("清除", "Clear");
+    public string ColDevName => T("设备名称", "Device Name");
+    public string ColDevCategory => T("类别", "Category");
+    public string ColDevStatus => T("状态", "Status");
+    public string ColDevManufacturer => T("制造商", "Manufacturer");
+    public string ColDevDriver => T("驱动信息", "Driver");
+    public string ColDevErrorCode => T("错误码", "Code");
+    public string ColDevSource => T("来源", "Source");
+    public string DevPropTitle => T("选中设备属性 (AIDA64 / 设备管理器视图)", "Selected Device Properties");
+    public string DevPropEmptyHint => T(
+        "单击任意设备行即可在下方查看完整设备实例路径、硬件 ID、INF 文件与服务名称，右键可快速复制。",
+        "Select any device row above to inspect full Instance Path, Hardware IDs, INF driver info, and service name.");
+    public string DevPropInstanceId => T("设备实例路径", "Instance Path");
+    public string DevPropHardwareId => T("硬件 ID", "Hardware ID");
+    public string DevPropDriverDetail => T("驱动 / INF", "Driver / INF");
+    public string DevPropClassService => T("设备类 / 服务", "Class / Service");
+    public string CopyDeviceNameMenu => T("复制设备名称", "Copy Device Name");
+    public string CopyDeviceHardwareMenu => T("复制硬件 ID / 实例路径", "Copy Hardware ID / Instance Path");
+    public string CopyDeviceRowMenu => T("复制整行设备信息", "Copy Full Device Row");
+
+    // Tab 4: Report Center
+    public string RawReportCardTitle => T("原始诊断报告（唯一事实源 · 绝不被覆盖）", "Raw Diagnostic Report (Source of Truth · Never Overwritten)");
+    public string LabelFileName => T("文件名：", "File Name:");
+    public string LabelSummary => T("报告摘要：", "Summary:");
+    public string LabelSha256 => T("SHA-256：", "SHA-256:");
+    public string LabelSavedPath => T("保存路径：", "Saved Path:");
+    public string OpenRawBtn => T("打开原始报告", "Open Raw TXT");
+    public string OpenReportsFolderBtn => T("打开报告目录", "Open Folder");
+    public string ShareableCardTitle => T("独立脱敏分享副本", "Independent Shareable Redacted Copy");
+    public string ExportShareableBtn => T("生成脱敏分享副本", "Export Shareable Copy");
+    public string OpenShareableBtn => T("打开分享副本", "Open Shareable");
+    public string AdjustRedactionBtn => T("调整脱敏策略", "Redaction Settings");
+    public string ImportReportBtn => T("导入/读取报告 (.txt)", "Import / Read Report (.txt)");
+    public string ReportReaderCardTitle => T("内置报告阅读器（支持本机最新报告及他人分享报告）", "In-App Report Reader (Local Latest or External .txt)");
+    public string ReportReaderEmptyHint => T("尚未加载报告内容 — 执行扫描、启动自动恢复或点击「导入/读取报告 (.txt)」即可在此浏览全部 15 章详情。", "No report loaded yet — run a scan, auto-restore on startup, or click Import / Read Report (.txt).");
+
+    // Tab 5: History
+    public string HistorySearchPlaceholder => T("搜索历史文件名、模式或权限...", "Search report filename, mode, or privilege...");
+    public string HistoryRefreshBtn => T("刷新 / 重建索引", "Refresh / Rebuild");
+    public string HistoryOpenBtn => T("打开 TXT", "Open TXT");
+    public string HistoryViewInAppBtn => T("软件内查看", "View In App");
+    public string HistoryCompareBtn => T("对比两份报告", "Compare (Diff)");
+    public string HistoryDeleteBtn => T("删除记录", "Delete");
+    public string LocateFileMenu => T("在文件管理器中定位", "Locate in Explorer");
+    public string ColHistFileName => T("文件名", "File Name");
+    public string ColHistMode => T("模式", "Mode");
+    public string ColHistPrivilege => T("权限", "Privilege");
+    public string ColHistShareable => T("分享副本", "Shareable");
+    public string ColHistBytes => T("字节数", "Size (B)");
+    public string ColHistCreatedUtc => T("时间 (UTC)", "Time (UTC)");
+
+    // Tab 6: Settings
+    public string SettingsAppearanceTitle => T("界面与报告设置", "Appearance & Language");
+    public string SettingsUiLangLabel => T("界面语言：", "UI Language:");
+    public string SettingsThemeLabel => T("主题风格：", "Theme:");
+    public string SettingsReportLangLabel => T("报告输出语言：", "Report Language:");
+    public string ChkAutoElevateStartup => T(
+        "启动时自动请求管理员权限 (UAC) — 关闭后默认以普通用户模式快速启动",
+        "Request Administrator (UAC) on startup — uncheck to launch as StandardUser");
+    public string SettingsRedactionTitle => T("脱敏分享副本策略", "Shareable Copy Redaction Policy");
+    public string EnableUnredactedAgentModeBtn => T("一键开启全量无脱敏（Agent 完整诊断模式）", "One-Click Unredacted Mode (Full Network & Hardware for AI Agent)");
+    public string RestoreDefaultRedactionBtn => T("恢复默认隐私脱敏", "Restore Default Privacy Redaction");
+    public string ChkRedactHostname => T("脱敏计算机名", "Redact Hostname");
+    public string ChkRedactPaths => T("脱敏本地与 UNC 路径 / 用户名", "Redact Local & UNC Paths / Username");
+    public string ChkRedactSerials => T("脱敏硬件序列号", "Redact Hardware Serial Numbers");
+    public string ChkRedactMac => T("脱敏 MAC 地址", "Redact MAC Addresses");
+    public string ChkRedactIpv4 => T("脱敏 IPv4 地址", "Redact IPv4 Addresses");
+    public string ChkRedactPnp => T("脱敏 PnP 唯一实例后缀", "Redact PnP Unique Instance Suffixes");
+    public string ChkIpv6Locked => T(
+        "自动脱敏 IPv6 地址（已关闭：完整保留 IPv6 地址，门禁见 TASK-0003-AUDIT-R7）",
+        "IPv6 Auto-Redaction (Disabled: IPv6 addresses preserved per TASK-0003-AUDIT-R7)");
+    public string SaveSettingsBtn => T("保存便携设置", "Save Settings");
+    public string SettingsPathsTitle => T("便携路径（只读）", "Portable Paths (Read-Only)");
+    public string LabelPortableRoot => T("便携根目录：", "Portable Root:");
+    public string LabelReportsDir => T("报告输出目录：", "Reports Directory:");
+    public string LabelSettingsFile => T("便携配置文件：", "Settings File:");
+
+    // About Dialog (Help Menu -> About)
+    public string AboutTitle => T("关于 WinDevice-Inspector", "About WinDevice-Inspector");
+    public string AboutPrinciple1 => T(
+        "• 系统采集只读：不修改 Windows 系统设置；软件会根据用户操作写入自身报告、分享副本、历史索引和配置文件。",
+        "• Read-Only System Collection: Never modifies Windows system settings; writes only its own reports, shareable copies, history index, and settings per user action.");
+    public string AboutPrinciple2 => T(
+        "• 离线便携优先：支持任意目录或 U 盘直接运行，零外部依赖，绝不联网上传任何设备数据。",
+        "• Offline Portable First: Runs directly from any folder or USB drive with zero external runtime or telemetry.");
+    public string AboutPrinciple3 => T(
+        "• 八态诚实汇报：严格区分 Success / Partial / PermissionDenied / Unsupported / Unavailable / Failed / NotFound / NotRun。",
+        "• Honest 8-State Model: Distinguishes Success, Partial, PermissionDenied, Unsupported, Unavailable, Failed, NotFound, and NotRun.");
+    public string AboutPrinciple4 => T(
+        "• 隐私隔离保护：原始 TXT 报告永不被覆盖；分享副本独立生成，IPv6 自动脱敏严格遵守 TASK-0003-AUDIT-R7 安全门禁。",
+        "• Privacy Isolation: Raw TXT reports remain unmodified; shareable copies are saved separately and IPv6 auto-redaction remains locked.");
+
+    // Memory DIMM Spec Cards
+    public string MemSlotLabel => T("插槽位置 (Slot)：", "Slot:");
+    public string MemBankLabel => T("通道 / Bank：", "Bank / Channel:");
+    public string MemManufacturerLabel => T("制造商：", "Manufacturer:");
+    public string MemPartLabel => T("型号料号 (Part)：", "Part Number:");
+    public string MemCapacityLabel => T("单条容量：", "Capacity:");
+    public string MemSpeedLabel => T("运行频率：", "Speed:");
+    public string MemTypeFormLabel => T("类型 / 形态：", "Type / Form:");
+    public string MemVoltageLabel => T("工作电压：", "Voltage:");
+
+    // System Health Columns
+    public string ColHealthCategory => T("类别", "Category");
+    public string ColHealthName => T("名称", "Name");
+    public string ColHealthStatus => T("状态", "Status");
+    public string ColHealthSummary => T("摘要（选中行可在下方展开全文）", "Summary (select row to expand below)");
+    public string ColHealthSource => T("数据来源", "Data Source");
+
+    // Audio & Peripherals
+    public string AudioDefPlayTitle => T("默认播放设备", "Default Playback Device");
+    public string AudioDefRecTitle => T("默认录音设备", "Default Recording Device");
+    public string AudioActivePlayHeader => T("播放设备 (Active)", "Playback Devices (Active)");
+    public string AudioActiveRecHeader => T("录音设备 (Active)", "Recording Devices (Active)");
+    public string AudioSelDeviceLabel => T("选中设备：", "Device:");
+    public string AudioSelTypeStatusLabel => T("类型 / 状态：", "Type / State:");
+    public string AudioSelEndpointIdLabel => T("端点 / 实例 ID：", "Endpoint / ID:");
+    public string AudioSelDefaultLabel => T("默认标识：", "Default:");
+    public string AudioSelFormatLabel => T("采样率 / 格式：", "Format:");
+    public string AudioSelSourceLabel => T("驱动 / 来源：", "Driver / Source:");
+    public string AudioSelBusLabel => T("总线 / 形态：", "Bus / Type:");
+    public string AudioSelAssocLabel => T("物理关联：", "Association:");
+    public string AudioSelIconReasonLabel => T("图标分类依据：", "Icon Basis:");
+    public string AudioSearchLabel => T("筛选：", "Filter:");
+    public string AudioSearchPlaceholder => T("搜索设备名 / ID / 总线...", "Search name / ID / bus...");
+    public string AudioDirAll => T("全部方向", "All Directions");
+    public string AudioDirPlay => T("播放 (Render)", "Playback (Render)");
+    public string AudioDirRec => T("录音 (Capture)", "Recording (Capture)");
+    public string AudioDirCtrl => T("控制器", "Controllers");
+    public string AudioStateAll => T("全部状态", "All States");
+    public string AudioCatAll => T("全部类别", "All Categories");
+    public string AudioClearFilterBtn => T("清除筛选", "Clear Filters");
+    public string AudioCopyNameBtn => T("复制名称", "Copy Name");
+    public string AudioCopyIdBtn => T("复制 EndpointId / 实例 ID", "Copy Endpoint / ID");
+    public string AudioCopyFormatBtn => T("复制音频参数", "Copy Format");
+    public string AudioCopyFullBtn => T("复制完整设备诊断", "Copy Full Diagnostic");
+    public string ColPeriphKind => T("类型", "Kind");
+    public string ColPeriphName => T("设备名称", "Device Name");
+    public string ColPeriphStatus => T("状态", "Status");
+    public string ColPeriphSpec => T("USB 速率 / 驱动", "USB Speed / Driver");
+    public string ColPeriphVendor => T("厂商", "Manufacturer");
+    public string ColPeriphIdSummary => T("设备标识摘要", "Device ID Summary");
+
+    // Network Ports & Bindings
+    public string NetPortsTabHeader => T("正在使用的端口与连接 (TCP/UDP)", "Active Ports & Connections (TCP/UDP)");
+    public string NetFilterBySelectedChk => T("仅看选中网卡 IP 的连接", "Filter by selected adapter IP");
+    public string NetBindingsTabHeader => T("适配器绑定与高级设置", "Adapter Bindings & Advanced");
+    public string NetBindingsLeftHeader => T("此连接使用下列项目（协议与筛选器绑定）", "Items Used by This Connection (Bindings)");
+    public string NetBindingsRightHeader => T("适配器高级属性（驱动参数）", "Adapter Advanced Properties");
+    public string ColNetProto => T("协议", "Protocol");
+    public string ColNetLocal => T("本地地址:端口", "Local Endpoint");
+    public string ColNetRemote => T("远程地址:端口", "Remote Endpoint");
+    public string ColNetState => T("状态", "State");
+    public string ColNetProcess => T("进程名", "Process");
+    public string ColNetProcessPath => T("进程路径", "Process Path");
+    public string BrowseDirBtn => T("更改目录...", "Browse...");
+    public string ResetDefaultBtn => T("恢复默认", "Reset Default");
+}

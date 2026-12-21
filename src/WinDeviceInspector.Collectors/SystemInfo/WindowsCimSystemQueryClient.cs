@@ -1,0 +1,190 @@
+using System.Diagnostics;
+using System.Management;
+using System.Runtime.InteropServices;
+using WinDeviceInspector.Core.Models;
+
+namespace WinDeviceInspector.Collectors.SystemInfo;
+
+/// <summary>
+/// 真实 Windows 只读 CIM/WMI 查询实现（仅使用 SELECT 只读查询，严禁任何写操作）。
+/// 使用独立 LongRunning 后台线程隔离执行同步 WMI 调用，避免阻塞 WPF UI 线程或耗尽默认线程池；
+/// 若底层 COM/WMI 无法响应取消令牌，如实记录超时及后台线程仍运行状态，绝不伪装为已中止。
+/// </summary>
+public sealed class WindowsCimSystemQueryClient : INativeSystemQueryClient
+{
+    private static readonly TimeSpan CancelGracePeriod = TimeSpan.FromMilliseconds(50);
+
+    public string GetComputerName() => Environment.MachineName;
+
+    public string GetOsArchitecture() => RuntimeInformation.OSArchitecture.ToString();
+
+    public CimQueryOutcome QuerySingleClass(string wmiClassName, string[] propertyNames)
+    {
+        var multi = ExecuteSyncMultiRow(@"\\.\root\cimv2", wmiClassName, propertyNames, TimeSpan.FromSeconds(8), maxRows: 1);
+        var first = multi.Rows.Count > 0 ? multi.Rows[0] : new Dictionary<string, object?>();
+        return new CimQueryOutcome(multi.Succeeded, first, multi.Error, multi.TimedOut, multi.BackgroundWorkerStillRunning, multi.ElapsedMs);
+    }
+
+    public async Task<CimQueryOutcome> QuerySingleClassAsync(
+        string wmiClassName,
+        string[] propertyNames,
+        TimeSpan timeout,
+        CancellationToken cancellationToken)
+    {
+        var multi = await QueryClassRowsAsync(@"\\.\root\cimv2", wmiClassName, propertyNames, timeout, cancellationToken, maxRows: 1).ConfigureAwait(false);
+        var first = multi.Rows.Count > 0 ? multi.Rows[0] : new Dictionary<string, object?>();
+        return new CimQueryOutcome(multi.Succeeded, first, multi.Error, multi.TimedOut, multi.BackgroundWorkerStillRunning, multi.ElapsedMs);
+    }
+
+    public Task<CimMultiRowQueryOutcome> QueryClassRowsAsync(
+        string wmiNamespace,
+        string wmiClassName,
+        string[] propertyNames,
+        TimeSpan timeout,
+        CancellationToken cancellationToken)
+    {
+        return QueryClassRowsAsync(wmiNamespace, wmiClassName, propertyNames, timeout, cancellationToken, maxRows: int.MaxValue);
+    }
+
+    private async Task<CimMultiRowQueryOutcome> QueryClassRowsAsync(
+        string wmiNamespace,
+        string wmiClassName,
+        string[] propertyNames,
+        TimeSpan timeout,
+        CancellationToken cancellationToken,
+        int maxRows)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        var effectiveTimeout = timeout > TimeSpan.Zero ? timeout : TimeSpan.FromSeconds(8);
+        var sw = Stopwatch.StartNew();
+
+        var workerTask = Task.Factory.StartNew(
+            () => ExecuteSyncMultiRow(wmiNamespace, wmiClassName, propertyNames, effectiveTimeout, maxRows),
+            CancellationToken.None,
+            TaskCreationOptions.LongRunning,
+            TaskScheduler.Default);
+
+        using var timeoutCts = new CancellationTokenSource(effectiveTimeout);
+        using var linkedCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, timeoutCts.Token);
+
+        try
+        {
+            var outcome = await workerTask.WaitAsync(linkedCts.Token).ConfigureAwait(false);
+            sw.Stop();
+            return outcome with { ElapsedMs = sw.ElapsedMilliseconds };
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            await Task.WhenAny(workerTask, Task.Delay(CancelGracePeriod)).ConfigureAwait(false);
+            sw.Stop();
+            var stillRunning = !workerTask.IsCompleted;
+            if (stillRunning)
+            {
+                ObserveDetachedFaults(workerTask);
+            }
+
+            var state = stillRunning
+                ? "DetachedBackgroundWorkerStillRunning"
+                : "CooperativelyCancelled";
+            var msg = stillRunning
+                ? $"Cancellation requested during CIM query '{wmiClassName}' after {sw.ElapsedMilliseconds} ms, but the isolated WMI worker thread did not stop immediately and remains detached in background."
+                : $"CIM query '{wmiClassName}' was cancelled after {sw.ElapsedMilliseconds} ms.";
+
+            throw new ScanOperationCanceledException(
+                msg,
+                $"CIM:{wmiClassName}",
+                stillRunning,
+                state,
+                sw.ElapsedMilliseconds,
+                cancellationToken);
+        }
+        catch (OperationCanceledException)
+        {
+            await Task.WhenAny(workerTask, Task.Delay(CancelGracePeriod)).ConfigureAwait(false);
+            sw.Stop();
+            var stillRunning = !workerTask.IsCompleted;
+            if (stillRunning)
+            {
+                ObserveDetachedFaults(workerTask);
+            }
+
+            var stateText = stillRunning
+                ? "Isolated WMI worker thread did not respond to timeout and remains detached/running in background (not falsely marked as cancelled)."
+                : "Isolated WMI worker thread stopped after timeout.";
+            var ex = new TimeoutException(
+                $"CIM query '{wmiClassName}' exceeded timeout of {effectiveTimeout.TotalSeconds:F1}s (elapsed {sw.ElapsedMilliseconds} ms). {stateText}");
+
+            return new CimMultiRowQueryOutcome(
+                Succeeded: false,
+                Rows: Array.Empty<IReadOnlyDictionary<string, object?>>(),
+                Error: ex,
+                TimedOut: true,
+                BackgroundWorkerStillRunning: stillRunning,
+                ElapsedMs: sw.ElapsedMilliseconds);
+        }
+    }
+
+    private static CimMultiRowQueryOutcome ExecuteSyncMultiRow(
+        string wmiNamespace,
+        string wmiClassName,
+        string[] propertyNames,
+        TimeSpan timeout,
+        int maxRows)
+    {
+        var sw = Stopwatch.StartNew();
+        try
+        {
+            var props = propertyNames.Length > 0 ? string.Join(", ", propertyNames) : "*";
+            var scopeOptions = new ConnectionOptions { Timeout = timeout };
+            var scope = new ManagementScope(wmiNamespace, scopeOptions);
+            var query = new ObjectQuery($"SELECT {props} FROM {wmiClassName}");
+            var enumOptions = new System.Management.EnumerationOptions
+            {
+                Timeout = timeout,
+                ReturnImmediately = true,
+                Rewindable = false
+            };
+
+            var rows = new List<IReadOnlyDictionary<string, object?>>();
+            using var searcher = new ManagementObjectSearcher(scope, query, enumOptions);
+            using var collection = searcher.Get();
+            foreach (ManagementBaseObject obj in collection)
+            {
+                using (obj)
+                {
+                    var dict = new Dictionary<string, object?>(StringComparer.OrdinalIgnoreCase);
+                    foreach (var name in propertyNames)
+                    {
+                        try
+                        {
+                            dict[name] = obj[name];
+                        }
+                        catch
+                        {
+                            dict[name] = null;
+                        }
+                    }
+                    rows.Add(dict);
+                    if (rows.Count >= maxRows)
+                        break;
+                }
+            }
+            sw.Stop();
+            return new CimMultiRowQueryOutcome(true, rows, ElapsedMs: sw.ElapsedMilliseconds);
+        }
+        catch (Exception ex)
+        {
+            sw.Stop();
+            return new CimMultiRowQueryOutcome(false, Array.Empty<IReadOnlyDictionary<string, object?>>(), ex, ElapsedMs: sw.ElapsedMilliseconds);
+        }
+    }
+
+    private static void ObserveDetachedFaults(Task task)
+    {
+        _ = task.ContinueWith(
+            static t => _ = t.Exception,
+            CancellationToken.None,
+            TaskContinuationOptions.OnlyOnFaulted | TaskContinuationOptions.ExecuteSynchronously,
+            TaskScheduler.Default);
+    }
+}

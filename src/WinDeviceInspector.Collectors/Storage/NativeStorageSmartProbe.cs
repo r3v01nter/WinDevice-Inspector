@@ -1,0 +1,853 @@
+using System.Collections.Immutable;
+using System.Numerics;
+using System.Runtime.InteropServices;
+using Microsoft.Win32.SafeHandles;
+using WinDeviceInspector.Core.Models;
+
+namespace WinDeviceInspector.Collectors.Storage;
+
+internal sealed record NativeSmartProbeResult(
+    bool Supported,
+    bool AccessDenied,
+    SmartHealthInfo? Smart,
+    string? StandardText,
+    string? SupportedFeaturesText,
+    string? RotationRateText,
+    string? DiagnosticNote);
+
+/// <summary>
+/// 纯只读 DeviceIoControl 物理磁盘 S.M.A.R.T. 探测（NVMe Health Log + ATA SMART_RCV_DRIVE_DATA），零写入、零内核驱动。
+/// </summary>
+internal static class NativeStorageSmartProbe
+{
+    private const uint IOCTL_STORAGE_QUERY_PROPERTY = 0x002D1400;
+    private const uint IOCTL_SCSI_PASS_THROUGH_DIRECT = 0x0004D014;
+    private const uint SMART_RCV_DRIVE_DATA = 0x0007C088;
+    private const uint FILE_SHARE_READ_WRITE = 0x00000001 | 0x00000002;
+    private const uint OPEN_EXISTING = 3;
+    private const uint GENERIC_READ = 0x80000000;
+    private const uint GENERIC_WRITE = 0x40000000;
+
+    public static NativeSmartProbeResult TryQueryPhysicalDrive(int diskNumber, string? busType, string? mediaType)
+    {
+        var path = $@"\\.\PhysicalDrive{diskNumber}";
+        bool isNvme = string.Equals(busType, "NVMe", StringComparison.OrdinalIgnoreCase);
+
+        // 1. NVMe Health Log works with access=0 or GENERIC_READ (no write required)
+        if (isNvme || string.IsNullOrWhiteSpace(busType))
+        {
+            using var hZero = CreateFileW(path, 0, FILE_SHARE_READ_WRITE, IntPtr.Zero, OPEN_EXISTING, 0, IntPtr.Zero);
+            if (!hZero.IsInvalid)
+            {
+                var nvme = TryQueryNvmeHealthLog(hZero);
+                if (nvme is not null)
+                    return nvme;
+            }
+            else
+            {
+                int err = Marshal.GetLastWin32Error();
+                if (err == 5 /* ERROR_ACCESS_DENIED */)
+                    return new NativeSmartProbeResult(false, true, null, null, null, null, $"PhysicalDrive{diskNumber}: AccessDenied (Win32=5)");
+            }
+        }
+
+        // 2. SATA / ATA SMART_RCV_DRIVE_DATA requires GENERIC_READ | GENERIC_WRITE handle on Windows storage port
+        using var hRw = CreateFileW(path, GENERIC_READ | GENERIC_WRITE, FILE_SHARE_READ_WRITE, IntPtr.Zero, OPEN_EXISTING, 0, IntPtr.Zero);
+        if (hRw.IsInvalid)
+        {
+            int err = Marshal.GetLastWin32Error();
+            if (err == 5)
+                return new NativeSmartProbeResult(false, true, null, null, null, null, $"PhysicalDrive{diskNumber}: AccessDenied (Win32=5)");
+
+            // Fallback read-only open for NVMe if busType wasn't tagged NVMe
+            using var hRo = CreateFileW(path, GENERIC_READ, FILE_SHARE_READ_WRITE, IntPtr.Zero, OPEN_EXISTING, 0, IntPtr.Zero);
+            if (!hRo.IsInvalid)
+            {
+                var nvme = TryQueryNvmeHealthLog(hRo);
+                if (nvme is not null)
+                    return nvme;
+            }
+            return new NativeSmartProbeResult(false, false, null, null, null, null, $"PhysicalDrive{diskNumber}: OpenFailed (Win32={err})");
+        }
+
+        if (isNvme)
+        {
+            var nvme = TryQueryNvmeHealthLog(hRw);
+            if (nvme is not null)
+                return nvme;
+        }
+
+        var ata = TryQueryAtaSmart(hRw, diskNumber, mediaType);
+        if (ata is not null)
+            return ata;
+
+        // 3. USB-to-SATA/SAS bridges: try SAT ATA Pass-Through (0x85/0xA1) first, then SCSI Log Sense (0x4D) for native SAS
+        var sat = TryQuerySatSmart(hRw, mediaType);
+        if (sat is not null)
+            return sat;
+
+        var sas = TryQueryScsiLogSense(hRw, mediaType);
+        if (sas is not null)
+            return sas;
+
+        // 4. Final NVMe attempt in case BusType was misreported as SCSI/RAID
+        var nvmeFallback = TryQueryNvmeHealthLog(hRw);
+        if (nvmeFallback is not null)
+            return nvmeFallback;
+
+        // 5. Windows StorageDeviceTemperatureProperty (53) fallback
+        var winTemp = TryQueryWindowsStorageTemperature(hRw, mediaType);
+        if (winTemp is not null)
+            return winTemp;
+
+        return new NativeSmartProbeResult(false, false, null, null, null, null, $"PhysicalDrive{diskNumber}: Controller did not return NVMe, ATA/SAT, or SCSI SMART log.");
+    }
+
+    private static NativeSmartProbeResult? TryQueryNvmeHealthLog(SafeFileHandle handle)
+    {
+        // Try both Adapter (49) and Device (50) protocol-specific queries, with both NSID=0 and NSID=0xFFFFFFFF (NVME_NAMESPACE_ALL),
+        // because Intel RST/VMD (iaStorVD.sys) and third-party NVMe miniports differ on which combination they accept.
+        (int propId, uint subVal)[] attempts =
+        [
+            (49, 0x00000000u),
+            (49, 0xFFFFFFFFu),
+            (50, 0x00000000u),
+            (50, 0xFFFFFFFFu)
+        ];
+
+        const int queryHeaderSize = 12; // PropertyId(4) + QueryType(4) + AdditionalParameters[1](4)
+        const int protoDataSize = 40;
+        const int logSize = 512;
+        const int totalSize = queryHeaderSize - 4 + protoDataSize + logSize; // 8 + 40 + 512 = 560
+        const int logOffset = 48;
+
+        byte[]? outBuf = null;
+        uint bytesReturned = 0;
+        bool succeeded = false;
+        var inBuf = new byte[totalSize];
+        var candidateOut = new byte[totalSize];
+
+        foreach (var (propId, subVal) in attempts)
+        {
+            Array.Clear(inBuf, 0, inBuf.Length);
+            Array.Clear(candidateOut, 0, candidateOut.Length);
+
+            // PropertyId = StorageAdapterProtocolSpecificProperty (49) or StorageDeviceProtocolSpecificProperty (50)
+            BitConverter.GetBytes(propId).CopyTo(inBuf, 0);
+            BitConverter.GetBytes(0).CopyTo(inBuf, 4); // PropertyStandardQuery
+
+            // STORAGE_PROTOCOL_SPECIFIC_DATA at offset 8:
+            BitConverter.GetBytes(3).CopyTo(inBuf, 8);             // ProtocolType = ProtocolTypeNvme (3)
+            BitConverter.GetBytes(2).CopyTo(inBuf, 12);            // DataType = NVMeDataTypeLogPage (2)
+            BitConverter.GetBytes(2).CopyTo(inBuf, 16);            // ProtocolDataRequestValue = 2 (NVMe Health/SMART Log)
+            BitConverter.GetBytes(subVal).CopyTo(inBuf, 20);       // ProtocolDataRequestSubValue = 0 or 0xFFFFFFFF
+            BitConverter.GetBytes(protoDataSize).CopyTo(inBuf, 24);// ProtocolDataOffset = 40
+            BitConverter.GetBytes(logSize).CopyTo(inBuf, 28);      // ProtocolDataLength = 512
+
+            if (DeviceIoControl(handle, IOCTL_STORAGE_QUERY_PROPERTY, inBuf, (uint)inBuf.Length, candidateOut, (uint)candidateOut.Length, out bytesReturned, IntPtr.Zero) &&
+                bytesReturned >= logOffset + 200 && candidateOut.Length >= logOffset + 200)
+            {
+                // Verify temperature byte isn't all zeros from an unpopulated stub buffer
+                ushort tk = BitConverter.ToUInt16(candidateOut, logOffset + 1);
+                if (tk != 0 || candidateOut[logOffset + 3] != 0 || candidateOut[logOffset + 5] != 0)
+                {
+                    outBuf = candidateOut;
+                    succeeded = true;
+                    break;
+                }
+            }
+        }
+
+        if (!succeeded || outBuf is null)
+            return null;
+
+        byte critWarn = outBuf[logOffset + 0];
+        ushort tempKelvin = BitConverter.ToUInt16(outBuf, logOffset + 1);
+        int tempC = tempKelvin > 200 && tempKelvin < 450 ? tempKelvin - 273 : 0;
+        byte availSpare = outBuf[logOffset + 3];
+        byte availSpareThresh = outBuf[logOffset + 4];
+        byte pctUsed = outBuf[logOffset + 5];
+
+        var dataUnitsRead = ReadUInt128(outBuf, logOffset + 32);
+        var dataUnitsWritten = ReadUInt128(outBuf, logOffset + 48);
+        var hostReadCmds = ReadUInt128(outBuf, logOffset + 64);
+        var hostWriteCmds = ReadUInt128(outBuf, logOffset + 80);
+        var ctrlBusyMins = ReadUInt128(outBuf, logOffset + 96);
+        var powerCycles = ReadUInt128(outBuf, logOffset + 112);
+        var powerOnHours = ReadUInt128(outBuf, logOffset + 128);
+        var unsafeShutdowns = ReadUInt128(outBuf, logOffset + 144);
+        var mediaErrors = ReadUInt128(outBuf, logOffset + 160);
+        var errLogEntries = ReadUInt128(outBuf, logOffset + 176);
+        uint warnTempTime = BitConverter.ToUInt32(outBuf, logOffset + 192);
+        uint critTempTime = BitConverter.ToUInt32(outBuf, logOffset + 196);
+
+        // NVMe Data Unit = 1000 * 512 bytes = 512,000 bytes
+        double readsGb = (double)dataUnitsRead * 512000.0 / (1000.0 * 1000.0 * 1000.0);
+        double writesGb = (double)dataUnitsWritten * 512000.0 / (1000.0 * 1000.0 * 1000.0);
+        int healthPct = Math.Clamp(100 - pctUsed, 0, 100);
+        string healthStatus = critWarn != 0 || availSpare < availSpareThresh
+            ? "Warning"
+            : (pctUsed >= 95 ? "Caution" : "Healthy");
+
+        var attrs = ImmutableArray.CreateBuilder<SmartAttributeEntry>();
+        attrs.Add(new SmartAttributeEntry { IdHex = "01", Name = "严重警告标志 (Critical Warning)", RawValueText = $"{critWarn}", RawHexText = $"0x{critWarn:X2}", Status = critWarn != 0 ? "Warning" : "Normal" });
+        attrs.Add(new SmartAttributeEntry { IdHex = "02", Name = "综合温度 (Composite Temperature)", RawValueText = $"{tempC} °C ({tempKelvin} K)", RawHexText = $"0x{tempKelvin:X4}", Status = tempC >= 70 ? "Warning" : "Normal" });
+        attrs.Add(new SmartAttributeEntry { IdHex = "03", Name = "可用备用空间 (Available Spare)", Current = availSpare, Threshold = availSpareThresh, RawValueText = $"{availSpare}%", RawHexText = $"0x{availSpare:X2}", Status = availSpare < availSpareThresh ? "Warning" : "Normal" });
+        attrs.Add(new SmartAttributeEntry { IdHex = "04", Name = "可用备用空间阈值 (Spare Threshold)", RawValueText = $"{availSpareThresh}%", RawHexText = $"0x{availSpareThresh:X2}" });
+        attrs.Add(new SmartAttributeEntry { IdHex = "05", Name = "已用寿命百分比 (Percentage Used)", RawValueText = $"{pctUsed}%", RawHexText = $"0x{pctUsed:X2}", Status = pctUsed >= 95 ? "Warning" : "Normal" });
+        attrs.Add(new SmartAttributeEntry { IdHex = "06", Name = "读取单位计数 (Data Units Read)", RawValueText = $"{dataUnitsRead:N0} ({readsGb:F1} GB)", RawHexText = $"0x{dataUnitsRead:X}" });
+        attrs.Add(new SmartAttributeEntry { IdHex = "07", Name = "写入单位计数 (Data Units Written)", RawValueText = $"{dataUnitsWritten:N0} ({writesGb:F1} GB)", RawHexText = $"0x{dataUnitsWritten:X}" });
+        attrs.Add(new SmartAttributeEntry { IdHex = "08", Name = "主机读命令计数 (Host Read Commands)", RawValueText = $"{hostReadCmds:N0}", RawHexText = $"0x{hostReadCmds:X}" });
+        attrs.Add(new SmartAttributeEntry { IdHex = "09", Name = "主机写命令计数 (Host Write Commands)", RawValueText = $"{hostWriteCmds:N0}", RawHexText = $"0x{hostWriteCmds:X}" });
+        attrs.Add(new SmartAttributeEntry { IdHex = "0A", Name = "控制器忙状态时间 (Controller Busy Time)", RawValueText = $"{ctrlBusyMins:N0} min", RawHexText = $"0x{ctrlBusyMins:X}" });
+        attrs.Add(new SmartAttributeEntry { IdHex = "0B", Name = "通电次数 (Power Cycles)", RawValueText = $"{powerCycles:N0}", RawHexText = $"0x{powerCycles:X}" });
+        attrs.Add(new SmartAttributeEntry { IdHex = "0C", Name = "通电时间 (Power On Hours)", RawValueText = $"{powerOnHours:N0} h", RawHexText = $"0x{powerOnHours:X}" });
+        attrs.Add(new SmartAttributeEntry { IdHex = "0D", Name = "不安全关机计数 (Unsafe Shutdowns)", RawValueText = $"{unsafeShutdowns:N0}", RawHexText = $"0x{unsafeShutdowns:X}" });
+        attrs.Add(new SmartAttributeEntry { IdHex = "0E", Name = "介质与数据完整性错误 (Media Errors)", RawValueText = $"{mediaErrors:N0}", RawHexText = $"0x{mediaErrors:X}", Status = mediaErrors > 0 ? "Warning" : "Normal" });
+        attrs.Add(new SmartAttributeEntry { IdHex = "0F", Name = "错误日志项数 (Error Log Entries)", RawValueText = $"{errLogEntries:N0}", RawHexText = $"0x{errLogEntries:X}" });
+        attrs.Add(new SmartAttributeEntry { IdHex = "10", Name = "警告温度时间 (Warning Temp Time)", RawValueText = $"{warnTempTime:N0} min", RawHexText = $"0x{warnTempTime:X}" });
+        attrs.Add(new SmartAttributeEntry { IdHex = "11", Name = "严重温度时间 (Critical Temp Time)", RawValueText = $"{critTempTime:N0} min", RawHexText = $"0x{critTempTime:X}" });
+
+        var smart = new SmartHealthInfo
+        {
+            CollectionStatus = CollectionItemStatus.Success,
+            CalibrationType = "DeviceReportedUncalibrated",
+            DeviceReportedHealthStatus = healthStatus,
+            HealthPercent = healthPct,
+            TemperatureCelsiusDeviceReported = tempC > 0 ? tempC : null,
+            WearPercentDeviceReported = pctUsed,
+            PowerOnHours = powerOnHours <= ulong.MaxValue ? (ulong)powerOnHours : null,
+            PowerCycles = powerCycles <= ulong.MaxValue ? (ulong)powerCycles : null,
+            UnsafeShutdowns = unsafeShutdowns <= ulong.MaxValue ? (ulong)unsafeShutdowns : null,
+            MediaErrors = mediaErrors <= ulong.MaxValue ? (ulong)mediaErrors : null,
+            HostReadsGb = readsGb,
+            HostWritesGb = writesGb,
+            ReadErrorsUncorrected = mediaErrors <= ulong.MaxValue ? (ulong)mediaErrors : null,
+            WriteErrorsUncorrected = 0,
+            SmartSource = "DeviceIoControl:NVMeHealthLog",
+            LimitationNote = "NVMe SMART / Health Information Log (Log Page 02h) via DeviceIoControl.",
+            Attributes = attrs.ToImmutable()
+        };
+
+        return new NativeSmartProbeResult(
+            Supported: true,
+            AccessDenied: false,
+            Smart: smart,
+            StandardText: "NVM Express",
+            SupportedFeaturesText: "S.M.A.R.T., TRIM, VolatileWriteCache",
+            RotationRateText: "---- (SSD)",
+            DiagnosticNote: "NVMe Health Log OK");
+    }
+
+    private static NativeSmartProbeResult? TryQueryAtaSmart(SafeFileHandle handle, int diskNumber, string? mediaType)
+    {
+        var valData = SendAtaSmartCommand(handle, (byte)diskNumber, 0xD0 /* READ_ATTRIBUTES */);
+        if (valData is null)
+            return null;
+
+        var threshData = SendAtaSmartCommand(handle, (byte)diskNumber, 0xD1 /* READ_THRESHOLDS */);
+        return ParseAtaSmartTables(valData, threshData, mediaType, "DeviceIoControl:ATA_SMART_RCV_DRIVE_DATA", "ATA S.M.A.R.T. attributes via SMART_RCV_DRIVE_DATA.");
+    }
+
+    private static NativeSmartProbeResult? TryQuerySatSmart(SafeFileHandle handle, string? mediaType)
+    {
+        // Try SAT-2 16-byte CDB (0x85) then SAT 12-byte CDB (0xA1) for ATA SMART READ DATA (0xD0)
+        var valData = SendSatAtaSmart(handle, 0xD0, use16Byte: true) ?? SendSatAtaSmart(handle, 0xD0, use16Byte: false);
+        if (valData is null)
+            return null;
+
+        var threshData = SendSatAtaSmart(handle, 0xD1, use16Byte: true) ?? SendSatAtaSmart(handle, 0xD1, use16Byte: false);
+        return ParseAtaSmartTables(valData, threshData, mediaType, "DeviceIoControl:SCSI_SAT_PASS_THROUGH", "ATA S.M.A.R.T. via USB/SCSI SAT Pass-Through.");
+    }
+
+    private static byte[]? SendSatAtaSmart(SafeFileHandle handle, byte smartSubCommand, bool use16Byte)
+    {
+        var cdb = new byte[16];
+        byte cdbLen;
+        if (use16Byte)
+        {
+            cdbLen = 16;
+            cdb[0] = 0x85; // ATA PASS-THROUGH (16)
+            cdb[1] = (4 << 1); // PIO Data-In
+            cdb[2] = 0x0E; // T_DIR=1 (from device), BYT_BLOK=1, T_LENGTH=2 (sector count)
+            cdb[4] = smartSubCommand; // Features
+            cdb[6] = 1;    // Sector Count
+            cdb[8] = 0;    // LBA Low
+            cdb[10] = 0x4F; // LBA Mid
+            cdb[12] = 0xC2; // LBA High
+            cdb[13] = 0xA0; // Device
+            cdb[14] = 0xB0; // SMART_CMD
+        }
+        else
+        {
+            cdbLen = 12;
+            cdb[0] = 0xA1; // ATA PASS-THROUGH (12)
+            cdb[1] = (4 << 1);
+            cdb[2] = 0x0E;
+            cdb[3] = smartSubCommand;
+            cdb[4] = 1;
+            cdb[5] = 0;
+            cdb[6] = 0x4F;
+            cdb[7] = 0xC2;
+            cdb[8] = 0xA0;
+            cdb[9] = 0xB0;
+        }
+
+        var data = new byte[512];
+        if (!SendScsiPassThroughDirect(handle, cdb, cdbLen, data, out byte scsiStatus))
+            return null;
+
+        // Check Status: 0x00 (GOOD) or 0x02 (CHECK CONDITION with ATA Descriptor, which SAT returns if CK_COND=1)
+        if (scsiStatus != 0 && scsiStatus != 2)
+            return null;
+
+        // Basic sanity: at least one non-zero attribute ID in 30 slots
+        bool anyAttr = false;
+        for (int i = 0; i < 30; i++)
+        {
+            if (data[2 + i * 12] != 0) { anyAttr = true; break; }
+        }
+        return anyAttr ? data : null;
+    }
+
+    private static NativeSmartProbeResult? TryQueryScsiLogSense(SafeFileHandle handle, string? mediaType)
+    {
+        int? tempC = null;
+        int? refTempC = null;
+        ulong? powerOnHours = null;
+        ulong? powerCycles = null;
+        ulong? writeErrors = null;
+        ulong? readErrors = null;
+        ulong? verifyErrors = null;
+        ulong? nonMediumErrors = null;
+        byte? asc = null;
+        byte? ascq = null;
+        var attrs = ImmutableArray.CreateBuilder<SmartAttributeEntry>();
+
+        // 1. Page 0x0D: Temperature Log Page
+        var p0D = SendScsiLogSense(handle, 0x0D);
+        if (p0D is not null && p0D.Length >= 8)
+        {
+            int off = 4;
+            while (off + 4 <= p0D.Length)
+            {
+                ushort pCode = (ushort)((p0D[off] << 8) | p0D[off + 1]);
+                byte pLen = p0D[off + 3];
+                if (off + 4 + pLen > p0D.Length) break;
+                if (pCode == 0x0000 && pLen >= 2 && p0D[off + 5] != 0xFF)
+                    tempC = p0D[off + 5];
+                else if (pCode == 0x0001 && pLen >= 2 && p0D[off + 5] != 0xFF)
+                    refTempC = p0D[off + 5];
+                off += 4 + pLen;
+            }
+        }
+
+        // 2. Page 0x2F: Informational Exceptions (SMART health + temp)
+        var p2F = SendScsiLogSense(handle, 0x2F);
+        if (p2F is not null && p2F.Length >= 8)
+        {
+            int off = 4;
+            while (off + 4 <= p2F.Length)
+            {
+                ushort pCode = (ushort)((p2F[off] << 8) | p2F[off + 1]);
+                byte pLen = p2F[off + 3];
+                if (off + 4 + pLen > p2F.Length) break;
+                if (pCode == 0x0000 && pLen >= 3)
+                {
+                    asc = p2F[off + 4];
+                    ascq = p2F[off + 5];
+                    if (!tempC.HasValue && p2F[off + 6] != 0xFF && p2F[off + 6] > 0 && p2F[off + 6] < 110)
+                        tempC = p2F[off + 6];
+                }
+                off += 4 + pLen;
+            }
+        }
+
+        // 3. Page 0x15: Background Scan Results (Accumulated Power-On Minutes)
+        var p15 = SendScsiLogSense(handle, 0x15);
+        if (p15 is not null && p15.Length >= 12)
+        {
+            int off = 4;
+            while (off + 4 <= p15.Length)
+            {
+                ushort pCode = (ushort)((p15[off] << 8) | p15[off + 1]);
+                byte pLen = p15[off + 3];
+                if (off + 4 + pLen > p15.Length) break;
+                if (pCode == 0x0000 && pLen >= 4)
+                {
+                    uint mins = (uint)((p15[off + 4] << 24) | (p15[off + 5] << 16) | (p15[off + 6] << 8) | p15[off + 7]);
+                    if (mins > 0) powerOnHours ??= mins / 60UL;
+                }
+                off += 4 + pLen;
+            }
+        }
+
+        // 4. Page 0x0E: Start-Stop Cycle Counter (Accumulated Start-Stop Cycles)
+        var p0E = SendScsiLogSense(handle, 0x0E);
+        if (p0E is not null && p0E.Length >= 8)
+        {
+            int off = 4;
+            while (off + 4 <= p0E.Length)
+            {
+                ushort pCode = (ushort)((p0E[off] << 8) | p0E[off + 1]);
+                byte pLen = p0E[off + 3];
+                if (off + 4 + pLen > p0E.Length) break;
+                if (pCode == 0x0003 && pLen >= 4)
+                    powerCycles ??= ReadBigEndianUInt(p0E, off + 4, Math.Min((int)pLen, 8));
+                off += 4 + pLen;
+            }
+        }
+
+        // 5. Pages 0x02 / 0x03 / 0x05 / 0x06: Error Counters (Total Uncorrected Errors = param 0x0006)
+        writeErrors = ReadScsiErrorPageTotalUncorrected(handle, 0x02);
+        readErrors = ReadScsiErrorPageTotalUncorrected(handle, 0x03);
+        verifyErrors = ReadScsiErrorPageTotalUncorrected(handle, 0x05);
+        nonMediumErrors = ReadScsiNonMediumErrorPage(handle);
+
+        // Windows StorageDeviceTemperatureProperty fallback if Page 0x0D didn't report temp
+        if (!tempC.HasValue)
+            tempC = TryQueryWindowsStorageTempCelsius(handle);
+
+        if (!tempC.HasValue && !powerOnHours.HasValue && !powerCycles.HasValue &&
+            !writeErrors.HasValue && !readErrors.HasValue && !asc.HasValue)
+            return null;
+
+        bool isSsdTemp = string.Equals(mediaType, "SSD", StringComparison.OrdinalIgnoreCase);
+        if (tempC.HasValue)
+        {
+            string tempStatus = isSsdTemp
+                ? (tempC.Value >= 70 ? "Warning" : (tempC.Value >= 60 ? "Caution" : "Normal"))
+                : (tempC.Value >= 60 ? "Warning" : (tempC.Value >= 50 ? "Caution" : "Normal"));
+            attrs.Add(new SmartAttributeEntry { IdHex = "0D", Name = "SCSI 当前温度 (Temperature)", RawValueText = $"{tempC.Value} °C{(refTempC.HasValue ? $" (参考上限 {refTempC.Value} °C)" : "")}", Status = tempStatus });
+        }
+        if (powerOnHours.HasValue)
+            attrs.Add(new SmartAttributeEntry { IdHex = "15", Name = "通电时间 (Accumulated Power-On)", RawValueText = $"{powerOnHours.Value:N0} h" });
+        if (powerCycles.HasValue)
+            attrs.Add(new SmartAttributeEntry { IdHex = "0E", Name = "启停/通电周期 (Start-Stop Cycles)", RawValueText = $"{powerCycles.Value:N0}" });
+        if (readErrors.HasValue)
+            attrs.Add(new SmartAttributeEntry { IdHex = "03", Name = "未校正读取错误 (Uncorrected Read Errors)", RawValueText = $"{readErrors.Value:N0}", Status = readErrors.Value > 0 ? "Warning" : "Normal" });
+        if (writeErrors.HasValue)
+            attrs.Add(new SmartAttributeEntry { IdHex = "02", Name = "未校正写入错误 (Uncorrected Write Errors)", RawValueText = $"{writeErrors.Value:N0}", Status = writeErrors.Value > 0 ? "Warning" : "Normal" });
+        if (verifyErrors.HasValue)
+            attrs.Add(new SmartAttributeEntry { IdHex = "05", Name = "未校正校验错误 (Uncorrected Verify Errors)", RawValueText = $"{verifyErrors.Value:N0}", Status = verifyErrors.Value > 0 ? "Warning" : "Normal" });
+        if (nonMediumErrors.HasValue)
+            attrs.Add(new SmartAttributeEntry { IdHex = "06", Name = "非介质错误计数 (Non-Medium Errors)", RawValueText = $"{nonMediumErrors.Value:N0}" });
+        if (asc.HasValue)
+            attrs.Add(new SmartAttributeEntry { IdHex = "2F", Name = "信息异常状态 (Informational Exceptions)", RawValueText = $"ASC=0x{asc.Value:X2} ASCQ=0x{ascq ?? 0:X2}", Status = asc.Value != 0 ? "Warning" : "Normal" });
+
+        bool hasWarn = (asc.HasValue && asc.Value != 0) || (readErrors ?? 0) > 0 || (writeErrors ?? 0) > 0 || (verifyErrors ?? 0) > 0;
+        string healthStatus = hasWarn ? "Caution" : "Healthy";
+        bool isSsd = string.Equals(mediaType, "SSD", StringComparison.OrdinalIgnoreCase);
+
+        var smart = new SmartHealthInfo
+        {
+            CollectionStatus = CollectionItemStatus.Success,
+            CalibrationType = "DeviceReportedUncalibrated",
+            DeviceReportedHealthStatus = healthStatus,
+            TemperatureCelsiusDeviceReported = tempC,
+            PowerOnHours = powerOnHours,
+            PowerCycles = powerCycles,
+            ReadErrorsUncorrected = readErrors,
+            WriteErrorsUncorrected = writeErrors,
+            SmartSource = "DeviceIoControl:SCSI_LOG_SENSE",
+            LimitationNote = "SCSI/SAS LOG SENSE (Pages 0Dh/15h/2Fh/0Eh) via SCSI Pass-Through.",
+            Attributes = attrs.ToImmutable()
+        };
+
+        return new NativeSmartProbeResult(
+            Supported: true,
+            AccessDenied: false,
+            Smart: smart,
+            StandardText: "SCSI / SAS",
+            SupportedFeaturesText: "S.M.A.R.T. (SCSI Log Sense)",
+            RotationRateText: isSsd ? "---- (SSD)" : "SAS HDD",
+            DiagnosticNote: "SCSI Log Sense OK");
+    }
+
+    private static NativeSmartProbeResult? TryQueryWindowsStorageTemperature(SafeFileHandle handle, string? mediaType)
+    {
+        var tempC = TryQueryWindowsStorageTempCelsius(handle);
+        if (!tempC.HasValue)
+            return null;
+
+        var attrs = ImmutableArray.Create(
+            new SmartAttributeEntry
+            {
+                IdHex = "T1",
+                Name = "存储温度传感器 (Windows Storage Temp)",
+                RawValueText = $"{tempC.Value} °C",
+                Status = tempC.Value >= 60 ? "Warning" : (tempC.Value >= 50 ? "Caution" : "Normal")
+            });
+
+        var smart = new SmartHealthInfo
+        {
+            CollectionStatus = CollectionItemStatus.Partial,
+            CalibrationType = "DeviceReportedUncalibrated",
+            DeviceReportedHealthStatus = tempC.Value >= 60 ? "Warning" : "Healthy",
+            TemperatureCelsiusDeviceReported = tempC.Value,
+            SmartSource = "DeviceIoControl:StorageDeviceTemperatureProperty",
+            LimitationNote = "USB bridge exposed temperature only (full SMART attributes unavailable).",
+            Attributes = attrs
+        };
+
+        return new NativeSmartProbeResult(
+            Supported: true,
+            AccessDenied: false,
+            Smart: smart,
+            StandardText: "USB / SCSI",
+            SupportedFeaturesText: "Temperature Sensor",
+            RotationRateText: string.Equals(mediaType, "SSD", StringComparison.OrdinalIgnoreCase) ? "---- (SSD)" : "HDD",
+            DiagnosticNote: "StorageDeviceTemperatureProperty OK");
+    }
+
+    private static int? TryQueryWindowsStorageTempCelsius(SafeFileHandle handle)
+    {
+        var inBuf = new byte[12];
+        BitConverter.GetBytes(53).CopyTo(inBuf, 0); // StorageDeviceTemperatureProperty
+        BitConverter.GetBytes(0).CopyTo(inBuf, 4);  // PropertyStandardQuery
+        var outBuf = new byte[128];
+        if (!DeviceIoControl(handle, IOCTL_STORAGE_QUERY_PROPERTY, inBuf, (uint)inBuf.Length, outBuf, (uint)outBuf.Length, out uint bytesRet, IntPtr.Zero))
+            return null;
+        // STORAGE_TEMPERATURE_DATA_DESCRIPTOR: Version(4)+Size(4)+CriticalTemp(2)+WarningTemp(2)+InfoCount(2)+Reserved(2)+STORAGE_TEMPERATURE_INFO[0](Index(2)+Temp(2) at offset 18)
+        if (bytesRet < 22)
+            return null;
+        short infoCount = BitConverter.ToInt16(outBuf, 12);
+        if (infoCount <= 0)
+            return null;
+        short temp = BitConverter.ToInt16(outBuf, 18);
+        return temp is > 0 and < 120 ? temp : null;
+    }
+
+    private static ulong? ReadScsiErrorPageTotalUncorrected(SafeFileHandle handle, byte pageCode)
+    {
+        var page = SendScsiLogSense(handle, pageCode);
+        if (page is null || page.Length < 8) return null;
+        int off = 4;
+        while (off + 4 <= page.Length)
+        {
+            ushort pCode = (ushort)((page[off] << 8) | page[off + 1]);
+            byte pLen = page[off + 3];
+            if (off + 4 + pLen > page.Length) break;
+            if (pCode == 0x0006 && pLen > 0)
+                return ReadBigEndianUInt(page, off + 4, Math.Min((int)pLen, 8));
+            off += 4 + pLen;
+        }
+        return null;
+    }
+
+    private static ulong? ReadScsiNonMediumErrorPage(SafeFileHandle handle)
+    {
+        var page = SendScsiLogSense(handle, 0x06);
+        if (page is null || page.Length < 8) return null;
+        int off = 4;
+        while (off + 4 <= page.Length)
+        {
+            ushort pCode = (ushort)((page[off] << 8) | page[off + 1]);
+            byte pLen = page[off + 3];
+            if (off + 4 + pLen > page.Length) break;
+            if (pCode == 0x0000 && pLen > 0)
+                return ReadBigEndianUInt(page, off + 4, Math.Min((int)pLen, 8));
+            off += 4 + pLen;
+        }
+        return null;
+    }
+
+    private static byte[]? SendScsiLogSense(SafeFileHandle handle, byte pageCode)
+    {
+        var cdb = new byte[16];
+        cdb[0] = 0x4D; // LOG SENSE
+        cdb[2] = (byte)(0x40 | (pageCode & 0x3F)); // PC=1 (Current cumulative) + PageCode
+        cdb[7] = 0x02; // Allocation length = 512 bytes (0x0200)
+        cdb[8] = 0x00;
+        var data = new byte[512];
+        if (!SendScsiPassThroughDirect(handle, cdb, 10, data, out byte scsiStatus) || scsiStatus != 0)
+            return null;
+        if ((data[0] & 0x3F) != (pageCode & 0x3F))
+            return null;
+        int pageLen = (data[2] << 8) | data[3];
+        if (pageLen <= 0 || pageLen + 4 > data.Length)
+            return null;
+        var result = new byte[pageLen + 4];
+        Array.Copy(data, 0, result, 0, result.Length);
+        return result;
+    }
+
+    private static ulong ReadBigEndianUInt(byte[] buf, int offset, int count)
+    {
+        ulong val = 0;
+        for (int i = 0; i < count; i++)
+            val = (val << 8) | buf[offset + i];
+        return val;
+    }
+
+    private static bool SendScsiPassThroughDirect(SafeFileHandle handle, byte[] cdb, byte cdbLength, byte[] dataBuffer, out byte scsiStatus)
+    {
+        scsiStatus = 0xFF;
+        const int sptdSize = 56; // sizeof(SCSI_PASS_THROUGH_DIRECT) on x64 (48+16? No: 44 + 8-byte ptr alignment -> 56 on x64; wait: sizeof(SCSI_PASS_THROUGH_DIRECT) on x64 is 56!)
+        // Allocate sptdSize + 32 bytes sense buffer
+        int totalSize = sptdSize + 32;
+        var pinnedData = GCHandle.Alloc(dataBuffer, GCHandleType.Pinned);
+        IntPtr sptdPtr = Marshal.AllocHGlobal(totalSize);
+        try
+        {
+            for (int i = 0; i < totalSize; i++) Marshal.WriteByte(sptdPtr, i, 0);
+
+            // On x64: Length(0)=56, ScsiStatus(2)=0, PathId(3)=0, TargetId(4)=0, Lun(5)=0,
+            // CdbLength(6), SenseInfoLength(7)=32, DataIn(8)=1 (SCSI_IOCTL_DATA_IN),
+            // DataTransferLength(12), TimeOutValue(16)=10, DataBuffer(24), SenseInfoOffset(32)=56, Cdb(36..51)
+            bool is64 = IntPtr.Size == 8;
+            ushort structLen = is64 ? (ushort)56 : (ushort)44;
+            Marshal.WriteInt16(sptdPtr, 0, (short)structLen);
+            Marshal.WriteByte(sptdPtr, 6, cdbLength);
+            Marshal.WriteByte(sptdPtr, 7, 32); // SenseInfoLength
+            Marshal.WriteByte(sptdPtr, 8, 1);  // SCSI_IOCTL_DATA_IN
+            Marshal.WriteInt32(sptdPtr, 12, dataBuffer.Length);
+            Marshal.WriteInt32(sptdPtr, 16, 10); // TimeOutValue (s)
+            if (is64)
+            {
+                Marshal.WriteIntPtr(sptdPtr, 24, pinnedData.AddrOfPinnedObject());
+                Marshal.WriteInt32(sptdPtr, 32, structLen);
+                Marshal.Copy(cdb, 0, IntPtr.Add(sptdPtr, 36), Math.Min(16, cdb.Length));
+            }
+            else
+            {
+                Marshal.WriteIntPtr(sptdPtr, 20, pinnedData.AddrOfPinnedObject());
+                Marshal.WriteInt32(sptdPtr, 24, structLen);
+                Marshal.Copy(cdb, 0, IntPtr.Add(sptdPtr, 28), Math.Min(16, cdb.Length));
+            }
+
+            bool ok = DeviceIoControlPtr(handle, IOCTL_SCSI_PASS_THROUGH_DIRECT, sptdPtr, (uint)totalSize, sptdPtr, (uint)totalSize, out _, IntPtr.Zero);
+            scsiStatus = Marshal.ReadByte(sptdPtr, 2);
+            return ok;
+        }
+        finally
+        {
+            Marshal.FreeHGlobal(sptdPtr);
+            pinnedData.Free();
+        }
+    }
+
+    private static NativeSmartProbeResult? ParseAtaSmartTables(byte[] valData, byte[]? threshData, string? mediaType, string source, string note)
+    {
+        var threshMap = new Dictionary<byte, byte>();
+        if (threshData is not null)
+        {
+            for (int i = 0; i < 30; i++)
+            {
+                int off = 2 + i * 12;
+                if (off + 2 >= threshData.Length) break;
+                byte id = threshData[off];
+                if (id != 0) threshMap[id] = threshData[off + 1];
+            }
+        }
+
+        int? tempC = null;
+        ulong? powerOnHours = null;
+        ulong? powerCycles = null;
+        int? healthPct = null;
+        ulong? reallocated = null;
+        ulong? pending = null;
+        ulong? uncorrectable = null;
+
+        var attrs = ImmutableArray.CreateBuilder<SmartAttributeEntry>();
+        for (int i = 0; i < 30; i++)
+        {
+            int off = 2 + i * 12;
+            if (off + 11 >= valData.Length) break;
+            byte id = valData[off];
+            if (id == 0) continue;
+
+            byte current = valData[off + 3];
+            byte worst = valData[off + 4];
+            byte? threshold = threshMap.TryGetValue(id, out var th) ? th : null;
+
+            ulong raw48 = 0;
+            for (int b = 0; b < 6; b++)
+                raw48 |= ((ulong)valData[off + 5 + b]) << (8 * b);
+
+            if (id == 0xC2 || id == 0xBE)
+            {
+                int c = valData[off + 5];
+                if (c is > 0 and < 110) tempC ??= c;
+            }
+            else if (id == 0x09)
+            {
+                powerOnHours = raw48 & 0xFFFFFFFFUL;
+            }
+            else if (id == 0x0C || (id == 0x04 && !powerCycles.HasValue))
+            {
+                powerCycles = raw48 & 0xFFFFFFFFUL;
+            }
+            else if (id == 0x05)
+            {
+                reallocated = raw48 & 0xFFFFFFFFUL;
+            }
+            else if (id == 0xC5)
+            {
+                pending = raw48 & 0xFFFFFFFFUL;
+            }
+            else if (id == 0xC6)
+            {
+                uncorrectable = raw48 & 0xFFFFFFFFUL;
+            }
+            else if (id is 0xE7 or 0xCA or 0xAD)
+            {
+                if (current is > 0 and <= 100) healthPct ??= current;
+            }
+
+            string status;
+            if (id is 0xC2 or 0xBE)
+            {
+                int t = valData[off + 5];
+                status = t >= 60 ? "Warning" : (t >= 50 ? "Caution" : "Normal");
+            }
+            else
+            {
+                status = (threshold.HasValue && threshold.Value > 0 && current <= threshold.Value)
+                    ? "Warning"
+                    : ((id is 0x05 or 0xC5 or 0xC6) && raw48 > 0 ? "Caution" : "Normal");
+            }
+
+            attrs.Add(new SmartAttributeEntry
+            {
+                IdHex = $"{id:X2}",
+                Name = MapAtaAttrName(id),
+                Current = current,
+                Worst = worst,
+                Threshold = threshold,
+                RawValueText = $"{raw48:N0}",
+                RawHexText = $"0x{raw48:X12}",
+                Status = status
+            });
+        }
+
+        if (attrs.Count == 0)
+            return null;
+
+        bool hasSectorWarn = (reallocated ?? 0) > 0 || (pending ?? 0) > 0 || (uncorrectable ?? 0) > 0;
+        string healthStatus = hasSectorWarn ? "Caution" : "Healthy";
+        bool isSsd = string.Equals(mediaType, "SSD", StringComparison.OrdinalIgnoreCase);
+
+        var smart = new SmartHealthInfo
+        {
+            CollectionStatus = CollectionItemStatus.Success,
+            CalibrationType = "DeviceReportedUncalibrated",
+            DeviceReportedHealthStatus = healthStatus,
+            HealthPercent = healthPct,
+            TemperatureCelsiusDeviceReported = tempC,
+            WearPercentDeviceReported = healthPct.HasValue ? Math.Clamp(100 - healthPct.Value, 0, 100) : null,
+            PowerOnHours = powerOnHours,
+            PowerCycles = powerCycles,
+            ReadErrorsUncorrected = uncorrectable,
+            WriteErrorsUncorrected = pending,
+            SmartSource = source,
+            LimitationNote = note,
+            Attributes = attrs.ToImmutable()
+        };
+
+        return new NativeSmartProbeResult(
+            Supported: true,
+            AccessDenied: false,
+            Smart: smart,
+            StandardText: "ACS / ATA8-ACS",
+            SupportedFeaturesText: isSsd ? "S.M.A.R.T., TRIM, NCQ" : "S.M.A.R.T., NCQ",
+            RotationRateText: isSsd ? "---- (SSD)" : "HDD",
+            DiagnosticNote: note);
+    }
+
+    private static byte[]? SendAtaSmartCommand(SafeFileHandle handle, byte driveNumber, byte smartSubCommand)
+    {
+        // SENDCMDINPARAMS (32 bytes) -> SENDCMDOUTPARAMS (16 bytes header + 512 bytes buffer = 528 bytes)
+        var inBuf = new byte[32];
+        var outBuf = new byte[528];
+
+        BitConverter.GetBytes(512u).CopyTo(inBuf, 0); // cBufferSize
+        inBuf[4] = smartSubCommand;                   // bFeaturesReg (0xD0 read attr, 0xD1 read thresh)
+        inBuf[5] = 1;                                 // bSectorCountReg
+        inBuf[6] = 1;                                 // bSectorNumberReg
+        inBuf[7] = 0x4F;                              // bCylLowReg
+        inBuf[8] = 0xC2;                              // bCylHighReg
+        inBuf[9] = (byte)(0xA0 | ((driveNumber & 1) << 4)); // bDriveHeadReg
+        inBuf[10] = 0xB0;                             // bCommandReg = SMART_CMD
+        inBuf[11] = driveNumber;                      // bDriveNumber
+
+        if (!DeviceIoControl(handle, SMART_RCV_DRIVE_DATA, inBuf, (uint)inBuf.Length, outBuf, (uint)outBuf.Length, out uint bytesRet, IntPtr.Zero))
+            return null;
+
+        if (bytesRet < 16 + 512)
+            return null;
+
+        var data = new byte[512];
+        Array.Copy(outBuf, 16, data, 0, 512);
+        return data;
+    }
+
+    private static BigInteger ReadUInt128(byte[] buf, int offset)
+    {
+        var bytes = new byte[17]; // extra 0x00 byte forces unsigned positive BigInteger
+        Array.Copy(buf, offset, bytes, 0, 16);
+        return new BigInteger(bytes);
+    }
+
+    private static string MapAtaAttrName(byte id) => id switch
+    {
+        0x01 => "底层数据读取错误率 (Read Error Rate)",
+        0x03 => "马达起转时间 (Spin-Up Time)",
+        0x04 => "启动/停止次数 (Start/Stop Count)",
+        0x05 => "重映射扇区计数 (Reallocated Sectors)",
+        0x07 => "寻道错误率 (Seek Error Rate)",
+        0x09 => "通电时间 (Power-On Hours)",
+        0x0A => "马达重试次数 (Spin Retry Count)",
+        0x0C => "通电周期计数 (Power Cycle Count)",
+        0xAA => "可用保留块 (Available Reserved Space)",
+        0xAB => "编程失败计数 (Program Fail Count)",
+        0xAC => "擦除失败计数 (Erase Fail Count)",
+        0xAD => "平均擦写次数 (Wear Leveling Count)",
+        0xAE => "意外掉电次数 (Unexpected Power Loss)",
+        0xB7 => "SATA 降速计数 (Runtime Bad Block / Downshift)",
+        0xBB => "报告的无法校正错误 (Reported Uncorrectable)",
+        0xBC => "命令超时 (Command Timeout)",
+        0xBE => "气流温度 (Airflow Temperature)",
+        0xC0 => "断电磁头缩回计数 (Power-Off Retract Count)",
+        0xC1 => "磁头加载/卸载周期 (Load/Unload Cycle)",
+        0xC2 => "温度 (Temperature)",
+        0xC4 => "重映射事件计数 (Reallocation Event Count)",
+        0xC5 => "当前待映射扇区计数 (Current Pending Sector)",
+        0xC6 => "无法校正扇区计数 (Uncorrectable Sector)",
+        0xC7 => "UltraDMA CRC 错误计数 (CRC Error Count)",
+        0xC8 => "写入错误率 (Write Error Rate)",
+        0xE7 => "SSD 剩余寿命 (SSD Life Left)",
+        0xF1 => "主机总计写入 (Total LBAs Written)",
+        0xF2 => "主机总计读取 (Total LBAs Read)",
+        _ => $"S.M.A.R.T. 属性 0x{id:X2}"
+    };
+
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+    private static extern SafeFileHandle CreateFileW(
+        string lpFileName, uint dwDesiredAccess, uint dwShareMode, IntPtr lpSecurityAttributes,
+        uint dwCreationDisposition, uint dwFlagsAndAttributes, IntPtr hTemplateFile);
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool DeviceIoControl(
+        SafeFileHandle hDevice,
+        uint dwIoControlCode,
+        [In] byte[] lpInBuffer,
+        uint nInBufferSize,
+        [Out] byte[] lpOutBuffer,
+        uint nOutBufferSize,
+        out uint lpBytesReturned,
+        IntPtr lpOverlapped);
+
+    [DllImport("kernel32.dll", EntryPoint = "DeviceIoControl", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool DeviceIoControlPtr(
+        SafeFileHandle hDevice,
+        uint dwIoControlCode,
+        IntPtr lpInBuffer,
+        uint nInBufferSize,
+        IntPtr lpOutBuffer,
+        uint nOutBufferSize,
+        out uint lpBytesReturned,
+        IntPtr lpOverlapped);
+}
