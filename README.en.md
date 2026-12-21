@@ -27,7 +27,7 @@
 - **Human- & AI-friendly output**: Generates a deterministic 15-chapter UTF-8 BOM CRLF `.txt` report for fast `Ctrl+F`, in-app import viewing, order/duplicate-sensitive LCS Diff, and one-click AI brief copy.
 - **Truly portable**: Zero installer, zero telemetry/upload, zero Windows system setting modifications. Copy it to a folder or USB stick; delete the folder to remove it completely.
 
-> **Current Release (`Latest`)**: **[v1.2.0](https://github.com/r3v01nter/WinDevice-Inspector/releases/tag/v1.2.0)** provides both standalone executables in one place: **Flagship `WinDeviceInspector.exe`** (`.NET 10` WPF, Win10/11 x64, `~62.5 MiB`) and **Legacy XP Edition `WinDeviceInspector-XP.exe`** (native Win32 C11, `XP SP3 – Win11`, `384 KiB`). All source code is consolidated on **`main`**.
+> **Current Release (`Latest`)**: **[v1.2.1](https://github.com/r3v01nter/WinDevice-Inspector/releases/tag/v1.2.1)** provides both standalone executables in one place: **Flagship `WinDeviceInspector.exe`** (`.NET 10` WPF, Win10/11 x64, `~62.5 MiB`) and **Legacy XP Edition `WinDeviceInspector-XP.exe`** (native Win32 C11, `XP SP3 – Win11`, `384 KiB`). All source code is consolidated on **`main`**.
 
 ---
 
@@ -37,26 +37,39 @@
 flowchart LR
     Start(["Pick your Windows environment"]) --> Q1{"OS version?"}
     Q1 -- "Windows 10 / 11 (x64)" --> Q2{"Preference?"}
-    Q1 -- "Windows XP SP3 / Vista / 7 / 8" --> Legacy["Download Legacy XP Edition<br/>WinDeviceInspector-XP.exe (v1.2.0)<br/>(Native Win32 · 384 KiB · Zero deps)"]
-    Q2 -- "Full modern UI & features" --> Flagship["Download Flagship (Recommended)<br/>WinDeviceInspector.exe (v1.2.0)<br/>(.NET 10 WPF · Portable)"]
+    Q1 -- "Windows XP SP3 / Vista / 7 / 8" --> Legacy["Download Legacy XP Edition<br/>WinDeviceInspector-XP.exe (v1.2.1)<br/>(Native Win32 · 384 KiB · Zero deps)"]
+    Q2 -- "Full modern UI & features" --> Flagship["Download Flagship (Recommended)<br/>WinDeviceInspector.exe (v1.2.1)<br/>(.NET 10 WPF · Portable)"]
     Q2 -- "Tiny binary, instant start, older PC" --> Legacy
 ```
 
 | Comparison | Flagship `WinDeviceInspector.exe` (Recommended) | Legacy XP `WinDeviceInspector-XP.exe` |
 | :--- | :--- | :--- |
-| **Download** | [v1.2.0 Release](https://github.com/r3v01nter/WinDevice-Inspector/releases/tag/v1.2.0) | [v1.2.0 Release](https://github.com/r3v01nter/WinDevice-Inspector/releases/tag/v1.2.0) |
+| **Download** | [v1.2.1 Release](https://github.com/r3v01nter/WinDevice-Inspector/releases/tag/v1.2.1) | [v1.2.1 Release](https://github.com/r3v01nter/WinDevice-Inspector/releases/tag/v1.2.1) |
 | **Stack** | C# / `.NET 10` / WPF (x64) | Native Win32 C11 (`PE32 i386`, `5.01`) |
 | **Supported OS** | Windows 10 / 11 x64 | Windows XP SP3 / Vista / 7 / 8 / 10 / 11 |
-| **Size** | **`65,568,199 bytes` (`~62.5 MiB`)** exe | **`393,216 bytes` (`~384 KiB`)** exe |
+| **Size** | **`65,574,707 bytes` (`~62.5 MiB`)** exe | **`393,216 bytes` (`~384 KiB`)** exe |
 | **Dependencies** | Self-contained (no .NET install needed) | Zero (system `msvcrt.dll` only) |
 | **Branch** | `main` | `main` (`legacy/WinDeviceInspector-XP/`) |
-| **Verification** | `182/182` tests · `SAT+LOG_SENSE` · `Ctrl+K` global search · Win11 live verified | `74/74` (admin, incl. real Junction + file Symbolic Link) · 6TB USB SAS live `SAT-16 + LOG_SENSE` (`Temp/POH/Cycles` OK, `Partial` / `Health=N/A`) · XP import audit `PASS` (`268` syms) · 12/12 screenshot QA (XP/Win7 `NOT VERIFIED`) |
+| **Verification** | `182/182` tests · `--scan-and-exit` verified · `Ctrl+K` target jump · narrow-bar safe · Win11 live verified | `74/74` (admin, incl. real Junction + file Symbolic Link) · 6TB USB SAS live `SAT-16 + LOG_SENSE` (`Temp/POH/Cycles` OK, `Partial` / `Health=N/A`) · XP import audit `PASS` (`268` syms) · 12/12 screenshot QA (XP/Win7 `NOT VERIFIED`) |
 
 ---
 
 ## UI Preview
 
-Live screenshots captured at 150% DPI from `v1.2.0-legacy-xp-rc7`. **All hostnames, usernames, serials, IPv4/IPv6 addresses, MACs, SSIDs, scan GUIDs, proxy ports, and local paths are redacted (`<HOST>`, `<USER>`, `<SERIAL>`, etc.) and audited (`ZERO PII LEAK - PASS`).**
+### Flagship `.NET 10` WPF (`v1.2.1` Live Audited Shots)
+
+| Empty-State Onboarding & Flexible Toolbar (150% DPI) | `Ctrl+K` Read-Only Global Search |
+| :---: | :---: |
+| ![Flagship Home](docs/images/flagship-home.png) | ![Flagship Search](docs/images/flagship-search.png) |
+
+<p align="center">
+  <b>About Dialog (Release Link + On-Demand Local SHA-256)</b><br/>
+  <img src="docs/images/flagship-about.png" alt="Flagship About Dialog" width="520"/>
+</p>
+
+### Legacy XP Edition (150% DPI Full Module Gallery)
+
+Live screenshots captured at 150% DPI. **All hostnames, usernames, serials, IPv4/IPv6 addresses, MACs, SSIDs, scan GUIDs, proxy ports, and local paths are redacted (`<HOST>`, `<USER>`, `<SERIAL>`, etc.) and audited (`ZERO PII LEAK - PASS`).**
 
 | System Overview (Summary & double-click jump) | Diagnostics Center (15-chapter selector & status) |
 | :---: | :---: |

@@ -77,6 +77,7 @@
                 Padding="4,2">
             <Grid>
                 <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto"/>
                     <ColumnDefinition Width="*"/>
                     <ColumnDefinition Width="Auto"/>
                 </Grid.ColumnDefinitions>
@@ -147,30 +148,31 @@
                             Padding="10,3"/>
                 </StackPanel>
 
-                <!-- Active Report / Scan Context Badge + Text-only Language Switch Button -->
-                <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
-                    <Border Background="{DynamicResource CardSubtleBrush}"
-                            BorderBrush="{DynamicResource HairlineBorderBrush}"
-                            BorderThickness="1"
-                            Padding="8,3"
-                            Margin="0,0,6,0"
-                            VerticalAlignment="Center">
-                        <TextBlock Text="{Binding ActiveContextBadgeText}"
-                                   FontSize="11.5"
-                                   Foreground="{DynamicResource PrimaryTextBrush}"
-                                   VerticalAlignment="Center"
-                                   MaxWidth="640"
-                                   TextTrimming="CharacterEllipsis"
-                                   ToolTip="{Binding ActiveContextBadgeText}"/>
-                    </Border>
-                    <Button x:Name="LangSwitchButton"
-                            Style="{StaticResource ClassicToolbarButtonStyle}"
-                            Click="OnToggleUiLanguageClick"
-                            ToolTip="{Binding Ui.LangSwitchBtnTooltip}"
-                            Content="{Binding Ui.LangSwitchBtnText}"
-                            FontWeight="SemiBold"
-                            Padding="10,3"/>
-                </StackPanel>
+                <!-- Active Report / Scan Context Badge (shrinks gracefully on narrow / high-DPI windows) -->
+                <Border Grid.Column="1"
+                        Background="{DynamicResource CardSubtleBrush}"
+                        BorderBrush="{DynamicResource HairlineBorderBrush}"
+                        BorderThickness="1"
+                        Padding="8,3"
+                        Margin="8,0,6,0"
+                        HorizontalAlignment="Right"
+                        VerticalAlignment="Center">
+                    <TextBlock Text="{Binding ActiveContextBadgeText}"
+                               FontSize="11.5"
+                               Foreground="{DynamicResource PrimaryTextBrush}"
+                               VerticalAlignment="Center"
+                               TextTrimming="CharacterEllipsis"
+                               ToolTip="{Binding ActiveContextBadgeText}"/>
+                </Border>
+                <Button x:Name="LangSwitchButton"
+                        Grid.Column="2"
+                        Style="{StaticResource ClassicToolbarButtonStyle}"
+                        Click="OnToggleUiLanguageClick"
+                        ToolTip="{Binding Ui.LangSwitchBtnTooltip}"
+                        Content="{Binding Ui.LangSwitchBtnText}"
+                        FontWeight="SemiBold"
+                        Padding="10,3"
+                        VerticalAlignment="Center"/>
             </Grid>
         </Border>
 
@@ -419,8 +421,21 @@
                                 Background="#FFF4CE"
                                 BorderBrush="{DynamicResource HairlineBorderBrush}"
                                 BorderThickness="0,0,0,1"
-                                Padding="8,5">
-                            <TextBlock Text="{Binding Ui.OverviewEmptyHint}" Foreground="{DynamicResource WarningBrush}" TextWrapping="Wrap"/>
+                                Padding="10,8">
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                </Grid.ColumnDefinitions>
+                                <StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="0,0,12,0">
+                                    <TextBlock Text="{Binding Ui.OverviewEmptyHint}" Foreground="{DynamicResource WarningBrush}" FontWeight="SemiBold" TextWrapping="Wrap"/>
+                                    <TextBlock Text="{Binding Ui.EmptyStatePrivilegeTip}" Foreground="{DynamicResource SecondaryTextBrush}" FontSize="11.5" TextWrapping="Wrap" Margin="0,2,0,0"/>
+                                </StackPanel>
+                                <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                                    <Button Style="{StaticResource ClassicPrimaryActionButtonStyle}" Content="{Binding Ui.TopFullScanBtn}" IsEnabled="{Binding CanStart}" Click="OnFullScanClick" Padding="12,4" Margin="0,0,6,0"/>
+                                    <Button Style="{StaticResource ClassicActionButtonStyle}" Content="{Binding Ui.ImportReportBtn}" Click="OnImportTxtReportClick" Padding="10,4"/>
+                                </StackPanel>
+                            </Grid>
                         </Border>
 
                         <Border Grid.Row="2"
@@ -1132,12 +1147,12 @@
                                                    FontSize="11.5"
                                                    TextWrapping="Wrap"/>
                                     </Border>
-                                    <Border Visibility="{Binding SelectedDiskHasNoSmartAttributes, Converter={StaticResource BoolToVis}}"
+                                    <Border Visibility="{Binding HasSelectedDiskSmartNotice, Converter={StaticResource BoolToVis}}"
                                             Background="{DynamicResource WarningSoftBrush}"
                                             BorderBrush="{DynamicResource HairlineBorderBrush}"
                                             BorderThickness="0,0,0,1"
                                             Padding="10,5">
-                                        <TextBlock Text="{Binding SelectedDiskSmartNotice}" Foreground="{DynamicResource WarningBrush}" FontSize="11.5"/>
+                                        <TextBlock Text="{Binding SelectedDiskSmartNotice}" Foreground="{DynamicResource WarningBrush}" FontSize="11.5" TextWrapping="Wrap"/>
                                     </Border>
                                 </StackPanel>
 
@@ -1927,7 +1942,7 @@
                                     <Button Style="{StaticResource ClassicMiniButtonStyle}" Content="{Binding Ui.HistoryViewInAppBtn}" Click="OnViewHistoryInAppClick" IsEnabled="{Binding HasSelectedHistoryEntry}" Margin="0,0,4,0"/>
                                     <Button Style="{StaticResource ClassicMiniButtonStyle}" Content="{Binding Ui.ImportReportBtn}" Click="OnImportTxtReportClick" Margin="0,0,4,0"/>
                                     <Button Style="{StaticResource ClassicMiniButtonStyle}" Content="{Binding Ui.HistoryOpenBtn}" Click="OnOpenHistoryClick" IsEnabled="{Binding HasSelectedHistoryEntry}" Margin="0,0,4,0"/>
-                                    <Button Style="{StaticResource ClassicMiniButtonStyle}" Content="{Binding Ui.HistoryCompareBtn}" Click="OnCompareHistoryClick" IsEnabled="{Binding CanCompareHistory}" Margin="0,0,4,0"/>
+                                    <Button Style="{StaticResource ClassicMiniButtonStyle}" Content="{Binding Ui.HistoryCompareBtn}" ToolTip="{Binding Ui.HistoryCompareTooltip}" Click="OnCompareHistoryClick" IsEnabled="{Binding CanCompareHistory}" Margin="0,0,4,0"/>
                                     <Button Style="{StaticResource ClassicMiniButtonStyle}" Content="{Binding Ui.HistoryDeleteBtn}" Click="OnDeleteHistoryClick" IsEnabled="{Binding CanDeleteHistory}"/>
                                 </StackPanel>
                                 <TextBlock Grid.Column="2" Text="{Binding HistoryStatusNote}" Foreground="{DynamicResource SecondaryTextBrush}" HorizontalAlignment="Right" VerticalAlignment="Center"/>
@@ -1938,6 +1953,7 @@
                                   Grid.Row="2"
                                   Style="{StaticResource ClassicDataGridStyle}"
                                   BorderThickness="0"
+                                  SelectionMode="Extended"
                                   ItemsSource="{Binding HistoryEntries}"
                                   SelectedItem="{Binding SelectedHistoryEntry, Mode=TwoWay}"
                                   MouseDoubleClick="OnHistoryRowDoubleClick">

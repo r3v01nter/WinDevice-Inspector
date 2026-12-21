@@ -44,8 +44,14 @@ public sealed class UiLocalizer : INotifyPropertyChanged
     public string TopOpenReportsBtn => T("打开报告目录", "Reports Folder");
     public string ToolRefreshHistoryBtn => T("刷新历史", "Refresh History");
     public string CopyAiBriefBtn => T("复制 AI 简报", "Copy AI Brief");
-    public string GlobalSearchBtn => T("全局搜索 (Ctrl+K)", "Search (Ctrl+K)");
+    public string GlobalSearchBtn => T("搜索", "Search");
     public string GlobalSearchBtnTooltip => T("跨页搜索当前扫描快照（纯内存只读，快捷键 Ctrl+K）", "Search across all modules in the loaded snapshot (read-only, Ctrl+K)");
+    public string EmptyStatePrivilegeTip => T(
+        "普通权限可采集大多数硬件与系统信息；外接硬盘 SMART、蓝屏转储等建议右键「以管理员身份运行」。",
+        "Standard user mode reads most hardware info; Run as Administrator for USB/SAS SMART and Minidump evidence.");
+    public string HistoryCompareTooltip => T(
+        "在列表中按 Ctrl/Shift 多选 2 份报告即可一键对比；未选满 2 份时默认对比最新两份。",
+        "Ctrl/Shift-select 2 reports to diff them directly; otherwise compares the 2 newest reports.");
     public string LangSwitchBtnText => _isEnglish ? "⇄ 中文" : "⇄ EN";
     public string LangSwitchBtnTooltip => _isEnglish
         ? "当前界面语言：English（点击切换为简体中文）"

@@ -7,9 +7,9 @@
     <AssemblyName>WinDeviceInspector</AssemblyName>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <ApplicationIcon>Assets\AppIcon.ico</ApplicationIcon>
-    <Version>1.2.0</Version>
-    <AssemblyVersion>1.2.0.0</AssemblyVersion>
-    <FileVersion>1.2.0.0</FileVersion>
+    <Version>1.2.1</Version>
+    <AssemblyVersion>1.2.1.0</AssemblyVersion>
+    <FileVersion>1.2.1.0</FileVersion>
     <Product>WinDevice-Inspector</Product>
     <Description>Offline Portable Read-Only Windows Device Diagnostic Tool</Description>
   </PropertyGroup>
