@@ -108,7 +108,7 @@ public sealed class GlobalSnapshotSearcherTests
         Assert.Contains(dimm, h => h.TargetNavIndex == 1 && h.CategoryEn == "Memory DIMM");
 
         var disk = GlobalSnapshotSearcher.Search(snap, "samsung");
-        Assert.Contains(disk, h => h.TargetNavIndex == 5 && h.Title.Contains("980"));
+        Assert.Contains(disk, h => h.TargetNavIndex == 5 && h.Title.Contains("980") && h.FilterKeyword == "Samsung SSD 980 1TB");
 
         var audio = GlobalSnapshotSearcher.Search(snap, "hecate");
         Assert.Contains(audio, h => h.TargetNavIndex == 13 && h.FilterKeyword == "HECATE G1500 BAR");
@@ -120,10 +120,10 @@ public sealed class GlobalSnapshotSearcherTests
         Assert.Contains(rt, h => h.TargetNavIndex == 2 && h.FilterKeyword == ".NET SDK 10.0");
 
         var pathConflict = GlobalSnapshotSearcher.Search(snap, "python.exe");
-        Assert.Contains(pathConflict, h => h.TargetNavIndex == 11);
+        Assert.Contains(pathConflict, h => h.TargetNavIndex == 11 && h.FilterKeyword == "python.exe");
 
         var dmp = GlobalSnapshotSearcher.Search(snap, "120126-9999");
-        Assert.Contains(dmp, h => h.TargetNavIndex == 7);
+        Assert.Contains(dmp, h => h.TargetNavIndex == 7 && h.FilterKeyword == "120126-9999-01.dmp");
     }
 
     [Fact]

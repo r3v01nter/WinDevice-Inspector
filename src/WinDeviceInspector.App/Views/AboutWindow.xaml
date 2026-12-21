@@ -1,0 +1,59 @@
+<Window x:Class="WinDeviceInspector.App.Views.AboutWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Height="530" Width="660" MinHeight="480" MinWidth="560"
+        WindowStartupLocation="CenterOwner"
+        ResizeMode="CanResizeWithGrip"
+        Background="{DynamicResource AppCanvasBrush}"
+        Foreground="{DynamicResource PrimaryTextBrush}"
+        FontFamily="{StaticResource AppFontFamily}"
+        FontSize="12">
+    <DockPanel Margin="14" LastChildFill="True">
+        <Border DockPanel.Dock="Top"
+                Background="{DynamicResource CardSubtleBrush}"
+                BorderBrush="{DynamicResource HairlineBorderBrush}"
+                BorderThickness="1"
+                CornerRadius="2"
+                Padding="12,10"
+                Margin="0,0,0,10">
+            <StackPanel>
+                <TextBlock x:Name="TitleText" FontWeight="Bold" FontSize="15"/>
+                <TextBlock x:Name="SubtitleText" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,3,0,0" TextWrapping="Wrap"/>
+            </StackPanel>
+        </Border>
+
+        <Border DockPanel.Dock="Bottom" Padding="0,10,0,0">
+            <DockPanel LastChildFill="False">
+                <StackPanel DockPanel.Dock="Left" Orientation="Horizontal">
+                    <Button x:Name="OpenReleaseBtn" Style="{StaticResource ClassicPrimaryActionButtonStyle}" Padding="12,4" Margin="0,0,6,0" Click="OnOpenReleaseClick"/>
+                    <Button x:Name="CopyHashBtn" Style="{StaticResource ClassicActionButtonStyle}" Padding="12,4" Click="OnCopySha256Click"/>
+                </StackPanel>
+                <Button x:Name="CloseBtn" DockPanel.Dock="Right" Style="{StaticResource ClassicActionButtonStyle}" Width="80" IsCancel="True" Click="OnCloseClick"/>
+            </DockPanel>
+        </Border>
+
+        <ScrollViewer VerticalScrollBarVisibility="Auto">
+            <StackPanel>
+                <TextBlock x:Name="BodyText" TextWrapping="Wrap" LineHeight="20"/>
+                <Border Background="{DynamicResource CardSurfaceBrush}"
+                        BorderBrush="{DynamicResource HairlineBorderBrush}"
+                        BorderThickness="1"
+                        CornerRadius="2"
+                        Padding="10,7"
+                        Margin="0,12,0,0">
+                    <StackPanel>
+                        <TextBlock x:Name="HashLabel" Foreground="{DynamicResource SecondaryTextBrush}" FontSize="11.5"/>
+                        <TextBox x:Name="HashBox"
+                                 Style="{StaticResource SelectableValueTextStyle}"
+                                 FontFamily="Consolas"
+                                 FontSize="11.5"
+                                 MinHeight="34"
+                                 Margin="0,4,0,0"
+                                 VerticalContentAlignment="Center"
+                                 TextWrapping="Wrap"/>
+                    </StackPanel>
+                </Border>
+            </StackPanel>
+        </ScrollViewer>
+    </DockPanel>
+</Window>

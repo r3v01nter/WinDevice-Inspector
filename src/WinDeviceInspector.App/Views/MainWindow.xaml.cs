@@ -32,19 +32,12 @@ public partial class MainWindow : Window, IScanConfirmationGate
 {
     private readonly MainViewModel _vm;
 
-    public MainWindow(
-        PortablePathInfo paths,
-        ExecutionPrivilegeLevel privilege,
-        ElevationAttemptResult elevation,
-        IPortableReportStore store)
+    internal static IDiagnosticCollectorModule[] CreateDefaultCollectors()
     {
-        InitializeComponent();
-        Icon = NativeSystemIconProvider.WindowAppIcon;
-
         var cim = new WindowsCimSystemQueryClient();
         var cfgMgr = new NativeCfgMgr32Client();
-        var collectors = new IDiagnosticCollectorModule[]
-        {
+        return
+        [
             new BasicSystemAndHardwareCollector(cim),
             new GpuInfoCollector(cim, cfgMgr),
             new PnpDevicesAndDriversCollector(cim, cfgMgr),
@@ -58,7 +51,19 @@ public partial class MainWindow : Window, IScanConfirmationGate
             new PowerAndBatteryCollector(new NativePowerClient(cim)),
             new WindowsSecurityCollector(new NativeSecurityQueryClient()),
             new TargetedEventsCollector(new NativeEventLogQueryClient())
-        };
+        ];
+    }
+
+    public MainWindow(
+        PortablePathInfo paths,
+        ExecutionPrivilegeLevel privilege,
+        ElevationAttemptResult elevation,
+        IPortableReportStore store)
+    {
+        InitializeComponent();
+        Icon = NativeSystemIconProvider.WindowAppIcon;
+
+        var collectors = CreateDefaultCollectors();
 
         var logger = new InMemorySafeLogger();
         var engine = new ScanEngine(this, collectors, maxConcurrency: 2, logger: logger);
@@ -73,7 +78,40 @@ public partial class MainWindow : Window, IScanConfirmationGate
             PromptFallbackPathAsync, ConfirmDialogAsync, ApplyTheme);
         DataContext = _vm;
         _vm.PropertyChanged += OnViewModelPropertyChanged;
+        _vm.ShareableExportCompleted += OnShareableExportCompleted;
         Loaded += async (_, _) => await _vm.InitializeOnStartupAsync();
+    }
+
+    private void OnShareableExportCompleted(string savedPath, int redactedCount)
+    {
+        var msg = _vm.IsEnglishUi
+            ? $"Shareable redacted copy saved (raw report untouched).\n" +
+              $"Items redacted: {redactedCount}\n" +
+              $"Path: {savedPath}\n\n" +
+              $"⚠ IPv6 auto-redaction is DISABLED per TASK-0003-AUDIT-R7. Please review IPv6 addresses before sharing.\n\n" +
+              $"Yes = Open file   |   No = Copy path   |   Cancel = Close"
+            : $"脱敏分享副本已生成（原始报告未改动）。\n" +
+              $"已脱敏替换项数：{redactedCount}\n" +
+              $"文件路径：{savedPath}\n\n" +
+              $"⚠ 注意：IPv6 自动脱敏当前仍锁定关闭（TASK-0003-AUDIT-R7），外发前请人工复核 IPv6 地址。\n\n" +
+              $"「是」= 打开文件   |   「否」= 复制路径   |   「取消」= 关闭";
+
+        var ans = MessageBox.Show(
+            this,
+            msg,
+            _vm.IsEnglishUi ? "Shareable Copy Ready" : "分享副本已生成",
+            MessageBoxButton.YesNoCancel,
+            MessageBoxImage.Information);
+
+        if (ans == MessageBoxResult.Yes)
+        {
+            try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(savedPath) { UseShellExecute = true }); }
+            catch (Exception ex) { MessageBox.Show(this, ex.Message, _vm.Ui.DiagExportShareBtn, MessageBoxButton.OK, MessageBoxImage.Warning); }
+        }
+        else if (ans == MessageBoxResult.No)
+        {
+            SafeCopyText(savedPath);
+        }
     }
 
     private bool _syncingTreeSelection;
@@ -247,14 +285,14 @@ public partial class MainWindow : Window, IScanConfirmationGate
 
     private void OnOpenAboutDialogClick(object sender, RoutedEventArgs e)
     {
-        var msg = $"WinDevice-Inspector {_vm.SoftwareVersionDisplay}\n\n" +
-                  $"{_vm.Ui.AboutPrinciple1}\n" +
-                  $"{_vm.Ui.AboutPrinciple2}\n" +
-                  $"{_vm.Ui.AboutPrinciple3}\n" +
-                  $"{_vm.Ui.AboutPrinciple4}\n\n" +
-                  $"{_vm.Ipv6GateNotice}\n" +
-                  $"{_vm.ElevationBanner}";
-        MessageBox.Show(this, msg, _vm.Ui.AboutTitle, MessageBoxButton.OK, MessageBoxImage.Information);
+        var body = $"{_vm.Ui.AboutPrinciple1}\n" +
+                   $"{_vm.Ui.AboutPrinciple2}\n" +
+                   $"{_vm.Ui.AboutPrinciple3}\n" +
+                   $"{_vm.Ui.AboutPrinciple4}\n\n" +
+                   $"{_vm.Ipv6GateNotice}\n" +
+                   $"{_vm.ElevationBanner}";
+        var dlg = new AboutWindow(_vm.SoftwareVersionDisplay, body, _vm.Ui.AboutTitle, _vm.IsEnglishUi) { Owner = this };
+        dlg.ShowDialog();
     }
 
     private void OnNavSettingsClick(object sender, RoutedEventArgs e)
@@ -281,27 +319,8 @@ public partial class MainWindow : Window, IScanConfirmationGate
             return;
 
         var hit = dlg.SelectedHit;
-        _vm.SelectedNavIndex = hit.TargetNavIndex;
+        _vm.ApplyGlobalSearchSelection(hit.TargetNavIndex, hit.FilterKeyword);
         SelectTreeItemByIndex(hit.TargetNavIndex);
-
-        if (!string.IsNullOrWhiteSpace(hit.FilterKeyword))
-        {
-            switch (hit.TargetNavIndex)
-            {
-                case 2:
-                    _vm.RuntimeSearchText = hit.FilterKeyword;
-                    break;
-                case 4:
-                    _vm.DeviceSearchText = hit.FilterKeyword;
-                    break;
-                case 6:
-                    _vm.PortSearchText = hit.FilterKeyword;
-                    break;
-                case 13:
-                    _vm.AudioSearchQuery = hit.FilterKeyword;
-                    break;
-            }
-        }
     }
 
     private void OnClearRuntimeSearchClick(object sender, RoutedEventArgs e) => _vm.ClearRuntimeSearch();

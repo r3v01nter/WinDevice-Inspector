@@ -1300,6 +1300,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
             OnPropertyChanged(nameof(SelectedDiskHasNoSmartAttributes));
             OnPropertyChanged(nameof(SelectedDiskHasNormalizedColumns));
             OnPropertyChanged(nameof(SelectedDiskSmartNotice));
+            OnPropertyChanged(nameof(HasSelectedDiskSmartNotice));
         }
     }
 
@@ -1344,7 +1345,126 @@ public sealed class MainViewModel : INotifyPropertyChanged
         ? T("原始值: 十六进制 (HEX)", "Raw: HEX")
         : T("原始值: 十进制 (DEC)", "Raw: DEC");
     public void ToggleSmartRawFormat() => UseHexSmartRaw = !UseHexSmartRaw;
-    public string SelectedDiskSmartNotice => SelectedStorageDisk?.LimitationNote ?? string.Empty;
+    public bool HasSelectedDiskSmartNotice => !string.IsNullOrWhiteSpace(SelectedDiskSmartNotice);
+    public string SelectedDiskSmartNotice
+    {
+        get
+        {
+            if (SelectedStorageDisk is not { } d)
+                return string.Empty;
+
+            var parts = new List<string>();
+            if (!string.IsNullOrWhiteSpace(d.LimitationNote))
+                parts.Add(d.LimitationNote);
+
+            if (d.SmartSource.Contains("LOG_SENSE", StringComparison.OrdinalIgnoreCase) &&
+                (d.HealthKind == "Unknown" || string.Equals(d.HealthText, "未知", StringComparison.OrdinalIgnoreCase)))
+            {
+                parts.Add(T(
+                    "说明：SAS/SCSI LOG SENSE 协议本身不返回百分比健康度，因此健康度显示未知/N/A 属于正常现象；已读出的温度、通电时间与次数为真实硬件回报。",
+                    "Note: SCSI LOG SENSE does not expose percentage health, so N/A health is expected; reported temperature, POH, and cycle counters are genuine hardware values."));
+            }
+            else if (d.SmartSource.Contains("AccessDenied", StringComparison.OrdinalIgnoreCase) ||
+                     d.SmartSource.Contains("PermissionDenied", StringComparison.OrdinalIgnoreCase))
+            {
+                parts.Add(T(
+                    "说明：当前权限无法读取物理盘 SMART，请右键「以管理员身份运行」后重试。",
+                    "Note: Physical drive SMART requires Administrator privileges. Re-run as Administrator and retry."));
+            }
+            else if (d.SmartSource.Contains("StorageDeviceTemperatureProperty", StringComparison.OrdinalIgnoreCase))
+            {
+                parts.Add(T(
+                    "说明：当前 USB 硬盘盒桥接芯片仅暴露温度传感器，未透传完整 SMART 属性表。",
+                    "Note: This USB bridge only exposes a temperature sensor and does not pass through full SMART attributes."));
+            }
+            else if (d.Attributes.IsEmpty && parts.Count == 0)
+            {
+                parts.Add(T(
+                    "说明：该磁盘控制器未返回 SMART 属性表（可能是 RAID/VMD 驱动如 iaStorVD 或 USB 桥接限制，并不代表磁盘损坏）。",
+                    "Note: Controller did not return SMART attributes (may be RAID/VMD miniport such as iaStorVD or USB bridge limitation; does not indicate drive failure)."));
+            }
+
+            return string.Join(" ", parts);
+        }
+    }
+
+    public event Action<string, int>? ShareableExportCompleted;
+
+    public void ApplyGlobalSearchSelection(int targetNavIndex, string? keyword)
+    {
+        SelectedNavIndex = targetNavIndex;
+        if (string.IsNullOrWhiteSpace(keyword))
+            return;
+
+        var needle = keyword.Trim();
+        switch (targetNavIndex)
+        {
+            case 2:
+                RuntimeSearchText = needle;
+                break;
+            case 4:
+                DeviceSearchText = needle;
+                break;
+            case 5:
+                var disk = StorageDiskCards.FirstOrDefault(d =>
+                    d.Model.Contains(needle, StringComparison.OrdinalIgnoreCase) ||
+                    d.DriveLettersText.Contains(needle, StringComparison.OrdinalIgnoreCase) ||
+                    d.SmartSource.Contains(needle, StringComparison.OrdinalIgnoreCase));
+                if (disk is not null)
+                {
+                    IsStorageTileMode = false;
+                    SelectedStorageDisk = disk;
+                }
+                break;
+            case 6:
+                PortSearchText = needle;
+                break;
+            case 7:
+                foreach (var topic in EventTopicCards)
+                {
+                    var ev = topic.Events.FirstOrDefault(r =>
+                        r.Provider.Contains(needle, StringComparison.OrdinalIgnoreCase) ||
+                        r.Message.Contains(needle, StringComparison.OrdinalIgnoreCase) ||
+                        r.Topic.Contains(needle, StringComparison.OrdinalIgnoreCase) ||
+                        r.EventId.Contains(needle, StringComparison.OrdinalIgnoreCase));
+                    if (ev is not null)
+                    {
+                        SelectedEventTopicCard = topic;
+                        SelectedEventLogRow = ev;
+                        break;
+                    }
+                }
+                break;
+            case 11:
+                foreach (var card in SystemHealthTopicCards)
+                {
+                    var row = card.Rows.FirstOrDefault(r =>
+                        r.Name.Contains(needle, StringComparison.OrdinalIgnoreCase) ||
+                        r.Detail.Contains(needle, StringComparison.OrdinalIgnoreCase) ||
+                        r.Category.Contains(needle, StringComparison.OrdinalIgnoreCase));
+                    if (row is not null)
+                    {
+                        SelectedSystemHealthTopicCard = card;
+                        SelectedSystemHealthRow = row;
+                        break;
+                    }
+                }
+                break;
+            case 12:
+                var disp = DisplayMonitorCards.FirstOrDefault(m =>
+                    m.HeaderTitle.Contains(needle, StringComparison.OrdinalIgnoreCase) ||
+                    m.FriendlyName.Contains(needle, StringComparison.OrdinalIgnoreCase) ||
+                    m.ConnectedGpuName.Contains(needle, StringComparison.OrdinalIgnoreCase) ||
+                    m.CardSubtitle.Contains(needle, StringComparison.OrdinalIgnoreCase) ||
+                    m.EdidIdentityText.Contains(needle, StringComparison.OrdinalIgnoreCase));
+                if (disp is not null)
+                    SelectedDisplayMonitor = disp;
+                break;
+            case 13:
+                AudioSearchQuery = needle;
+                break;
+        }
+    }
     public string StorageLayoutToggleText => IsStorageTileMode
         ? T("切换到单盘详情", "Disk Detail View")
         : T("切换到平铺总览", "Tile Overview");
@@ -1427,7 +1547,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
         StatusMessage = T($"已恢复默认报告目录：{_defaultReportsDirectory}", $"Restored default reports directory: {_defaultReportsDirectory}");
     }
     public string SettingsPathDisplay => UserSettingsStore.GetSettingsFilePath(_paths);
-    public string SoftwareVersionDisplay => IsEnglishUi ? "v1.2.0" : "v1.2.0";
+    public string SoftwareVersionDisplay => IsEnglishUi ? "v1.2.1" : "v1.2.1";
     public LoadedTxtChapter? SelectedReportChapter
     {
         get => _selectedReportChapter;
@@ -3381,6 +3501,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
             UpdateShareableMetadata(save.SavedFilePath, _lastShareableRedactedCount);
             StatusMessage = T($"分享副本已生成（原始报告未改动）：{save.SavedFilePath}", $"Shareable copy saved (raw unchanged): {save.SavedFilePath}");
             await RefreshHistoryAsync();
+            ShareableExportCompleted?.Invoke(save.SavedFilePath, _lastShareableRedactedCount);
         }
         else
         {

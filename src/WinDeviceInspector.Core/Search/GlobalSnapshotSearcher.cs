@@ -78,13 +78,13 @@ public static class GlobalSnapshotSearcher
                     {
                         if (IsFull()) break;
                         if (Match(d.FriendlyName, d.Model, d.SerialNumber, d.BusType, d.MediaType, d.FirmwareVersion, d.DriveLetters, d.Smart.SmartSource))
-                            Add("存储", "Storage", 5, d.FriendlyName ?? d.Model, JoinNonEmpty(d.BusType, d.MediaType, d.DriveLetters, d.FirmwareVersion, d.Smart.SmartSource));
+                            Add("存储", "Storage", 5, d.FriendlyName ?? d.Model, JoinNonEmpty(d.BusType, d.MediaType, d.DriveLetters, d.FirmwareVersion, d.Smart.SmartSource), d.FriendlyName ?? d.Model);
                     }
                     foreach (var v in storage.Volumes)
                     {
                         if (IsFull()) break;
                         if (Match(v.DriveLetter, v.FileSystemLabel, v.FileSystemType, v.VolumePath))
-                            Add("卷", "Volume", 5, JoinNonEmpty(v.DriveLetter, v.FileSystemLabel), JoinNonEmpty(v.FileSystemType, v.HealthStatus, v.VolumePath));
+                            Add("卷", "Volume", 5, JoinNonEmpty(v.DriveLetter, v.FileSystemLabel), JoinNonEmpty(v.FileSystemType, v.HealthStatus, v.VolumePath), v.DriveLetter);
                     }
                     break;
                 case DisplaySnapshotDto disp:
@@ -92,7 +92,7 @@ public static class GlobalSnapshotSearcher
                     {
                         if (IsFull()) break;
                         if (Match(m.MonitorFriendlyName, m.DisplayDeviceName, m.ConnectedGpuName, m.PnpInstanceId, m.EdidManufacturerId, m.EdidSerialNumber))
-                            Add("显示器", "Display", 12, m.MonitorFriendlyName ?? m.DisplayDeviceName, JoinNonEmpty(m.ConnectedGpuName, m.CurrentWidthPx.HasValue && m.CurrentHeightPx.HasValue ? $"{m.CurrentWidthPx}x{m.CurrentHeightPx}" : null, m.PnpInstanceId));
+                            Add("显示器", "Display", 12, m.MonitorFriendlyName ?? m.DisplayDeviceName, JoinNonEmpty(m.ConnectedGpuName, m.CurrentWidthPx.HasValue && m.CurrentHeightPx.HasValue ? $"{m.CurrentWidthPx}x{m.CurrentHeightPx}" : null, m.PnpInstanceId), m.MonitorFriendlyName ?? m.DisplayDeviceName);
                     }
                     break;
                 case AudioSnapshotDto audio:
@@ -238,43 +238,43 @@ public static class GlobalSnapshotSearcher
         {
             if (isFull()) break;
             if (match([s.Name, s.Command, s.Scope, s.Location]))
-                add("启动项", "Startup", 11, s.Name, JoinNonEmpty(s.Scope, s.Command));
+                add("启动项", "Startup", 11, s.Name, JoinNonEmpty(s.Scope, s.Command), s.Name);
         }
         foreach (var sv in sys.NonMicrosoftAutoServices)
         {
             if (isFull()) break;
             if (match([sv.ServiceName, sv.DisplayName, sv.State, sv.BinaryPath]))
-                add("服务", "Service", 11, sv.DisplayName, JoinNonEmpty(sv.ServiceName, sv.State, sv.BinaryPath));
+                add("服务", "Service", 11, sv.DisplayName, JoinNonEmpty(sv.ServiceName, sv.State, sv.BinaryPath), sv.DisplayName);
         }
         foreach (var sv in sys.KeyServices)
         {
             if (isFull()) break;
             if (match([sv.ServiceName, sv.DisplayName, sv.RunState]))
-                add("关键服务", "Key Service", 11, sv.DisplayName ?? sv.ServiceName, JoinNonEmpty(sv.ServiceName, sv.RunState, sv.StartType));
+                add("关键服务", "Key Service", 11, sv.DisplayName ?? sv.ServiceName, JoinNonEmpty(sv.ServiceName, sv.RunState, sv.StartType), sv.DisplayName ?? sv.ServiceName);
         }
         foreach (var hf in sys.RecentHotfixes)
         {
             if (isFull()) break;
             if (match([hf.HotFixId, hf.Description, hf.InstalledOnRaw]))
-                add("补丁", "Hotfix", 11, hf.HotFixId, JoinNonEmpty(hf.Description, hf.InstalledOnRaw));
+                add("补丁", "Hotfix", 11, hf.HotFixId, JoinNonEmpty(hf.Description, hf.InstalledOnRaw), hf.HotFixId);
         }
         foreach (var pc in sys.PathConflicts)
         {
             if (isFull()) break;
             if (match([pc.ToolName, pc.EffectivePath]))
-                add("PATH 冲突", "PATH Conflict", 11, pc.ToolName, pc.EffectivePath);
+                add("PATH 冲突", "PATH Conflict", 11, pc.ToolName, pc.EffectivePath, pc.ToolName);
         }
         foreach (var ef in sys.EnvFlags)
         {
             if (isFull()) break;
             if (match([ef.Name, ef.Status, ef.ValuePreview]))
-                add("环境变量", "Env Var", 11, ef.Name, JoinNonEmpty(ef.Status, ef.ValuePreview));
+                add("环境变量", "Env Var", 11, ef.Name, JoinNonEmpty(ef.Status, ef.ValuePreview), ef.Name);
         }
         foreach (var t in sys.ScheduledTasks)
         {
             if (isFull()) break;
             if (match([t.Name, t.TaskPath, t.Author, t.ActionSummary]))
-                add("计划任务", "Scheduled Task", 11, t.Name, JoinNonEmpty(t.TaskPath, t.State, t.Author));
+                add("计划任务", "Scheduled Task", 11, t.Name, JoinNonEmpty(t.TaskPath, t.State, t.Author), t.Name);
         }
     }
 
@@ -291,20 +291,20 @@ public static class GlobalSnapshotSearcher
                 if (isFull()) break;
                 var idStr = ev.EventId?.ToString();
                 if (match([topic.TopicNameZh, topic.TopicNameEn, ev.Channel, ev.ProviderName, idStr, ev.LevelName, ev.MessageRaw]))
-                    add("错误事件", "Event", 7, $"{ev.ProviderName ?? ev.Channel} (ID {idStr ?? "-"})", JoinNonEmpty(ev.LevelName, ev.MessageRaw));
+                    add("错误事件", "Event", 7, $"{ev.ProviderName ?? ev.Channel} (ID {idStr ?? "-"})", JoinNonEmpty(ev.LevelName, ev.MessageRaw), ev.ProviderName ?? ev.Channel);
             }
         }
         foreach (var md in evts.Minidumps)
         {
             if (isFull()) break;
             if (match([md.FileName, md.FullPath]))
-                add("蓝屏转储", "Minidump", 7, md.FileName, md.FullPath);
+                add("蓝屏转储", "Minidump", 7, md.FileName, md.FullPath, md.FileName);
         }
         foreach (var wer in evts.WerCrashes)
         {
             if (isFull()) break;
             if (match([wer.ReportName, wer.AppName, wer.ExceptionCode, wer.FaultModule]))
-                add("WER 崩溃", "WER Crash", 7, wer.AppName ?? wer.ReportName, JoinNonEmpty(wer.FaultModule, wer.ExceptionCode, wer.ReportName));
+                add("WER 崩溃", "WER Crash", 7, wer.AppName ?? wer.ReportName, JoinNonEmpty(wer.FaultModule, wer.ExceptionCode, wer.ReportName), wer.ReportName);
         }
     }
 
