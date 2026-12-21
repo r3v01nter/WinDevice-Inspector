@@ -257,16 +257,17 @@ public sealed class NativeCoreAudioClient : ICoreAudioQueryClient
                     string? propNote = null;
 
                     var propHr = dev.OpenPropertyStore(STGM_READ, out store);
+                    string endpointLabel = id ?? $"{flowLabel}[{i}]";
                     if (propHr == 0 && store is not null)
                     {
-                        friendly = TryReadStringProperty(store, PKEY_Device_FriendlyName);
-                        adapterName = TryReadStringProperty(store, PKEY_DeviceInterface_FriendlyName);
-                        pnpInstanceId = TryReadStringProperty(store, PKEY_Device_InstanceId);
-                        parentPnpId = TryReadStringProperty(store, PKEY_Device_Parent);
-                        enumeratorName = TryReadStringProperty(store, PKEY_Device_EnumeratorName);
-                        containerId = TryReadGuidProperty(store, PKEY_Device_ContainerId);
-                        formFactor = TryReadFormFactorProperty(store, PKEY_AudioEndpoint_FormFactor);
-                        TryReadWaveFormat(store, PKEY_AudioEngine_DeviceFormat, out sampleRate, out bits, out channels);
+                        friendly = TryReadStringProperty(store, PKEY_Device_FriendlyName, endpointLabel, "FriendlyName", errors);
+                        adapterName = TryReadStringProperty(store, PKEY_DeviceInterface_FriendlyName, endpointLabel, "AdapterName", errors);
+                        pnpInstanceId = TryReadStringProperty(store, PKEY_Device_InstanceId, endpointLabel, "InstanceId", errors);
+                        parentPnpId = TryReadStringProperty(store, PKEY_Device_Parent, endpointLabel, "ParentPnpId", errors);
+                        enumeratorName = TryReadStringProperty(store, PKEY_Device_EnumeratorName, endpointLabel, "EnumeratorName", errors);
+                        containerId = TryReadGuidProperty(store, PKEY_Device_ContainerId, endpointLabel, "ContainerId", errors);
+                        formFactor = TryReadFormFactorProperty(store, PKEY_AudioEndpoint_FormFactor, endpointLabel, "FormFactor", errors);
+                        TryReadWaveFormat(store, PKEY_AudioEngine_DeviceFormat, endpointLabel, "DeviceFormat", errors, out sampleRate, out bits, out channels);
                     }
                     else
                     {
@@ -331,15 +332,62 @@ public sealed class NativeCoreAudioClient : ICoreAudioQueryClient
         _ => $"Unknown(0x{state:X})"
     };
 
-    private static string? TryReadStringProperty(IPropertyStore store, PropertyKey key)
+    private static void RecordPropertyHrError(
+        ImmutableArray<CollectionErrorDetail>.Builder errors,
+        string endpointLabel,
+        string propName,
+        int hr)
+    {
+        if (hr == 0 || hr == E_NOTFOUND)
+            return;
+        errors.Add(new CollectionErrorDetail
+        {
+            DataSource = $"CoreAudio:PropertyStore({endpointLabel}).{propName}",
+            ErrorCode = "COREAUDIO_PROPERTY_READ_FAILED",
+            HResult = hr,
+            RawErrorMessage = $"IPropertyStore.GetValue({propName}) failed with HRESULT 0x{hr:X8}."
+        });
+    }
+
+    private static void RecordPropertyException(
+        ImmutableArray<CollectionErrorDetail>.Builder errors,
+        string endpointLabel,
+        string propName,
+        Exception ex)
+    {
+        errors.Add(new CollectionErrorDetail
+        {
+            DataSource = $"CoreAudio:PropertyStore({endpointLabel}).{propName}",
+            ErrorCode = "COREAUDIO_PROPERTY_READ_EXCEPTION",
+            HResult = ex.HResult,
+            ExceptionType = ex.GetType().FullName,
+            RawErrorMessage = ex.Message
+        });
+    }
+
+    private static string? TryReadStringProperty(
+        IPropertyStore store,
+        PropertyKey key,
+        string endpointLabel,
+        string propName,
+        ImmutableArray<CollectionErrorDetail>.Builder errors)
     {
         var pv = new PropVariant();
         try
         {
-            if (store.GetValue(ref key, out pv) == 0 && pv.vt == 31 && pv.ptrVal != IntPtr.Zero)
+            var hr = store.GetValue(ref key, out pv);
+            if (hr != 0)
+            {
+                RecordPropertyHrError(errors, endpointLabel, propName, hr);
+                return null;
+            }
+            if (pv.vt == 31 && pv.ptrVal != IntPtr.Zero)
                 return Marshal.PtrToStringUni(pv.ptrVal);
         }
-        catch { }
+        catch (Exception ex)
+        {
+            RecordPropertyException(errors, endpointLabel, propName, ex);
+        }
         finally
         {
             PropVariantClear(ref pv);
@@ -347,19 +395,33 @@ public sealed class NativeCoreAudioClient : ICoreAudioQueryClient
         return null;
     }
 
-    private static string? TryReadGuidProperty(IPropertyStore store, PropertyKey key)
+    private static string? TryReadGuidProperty(
+        IPropertyStore store,
+        PropertyKey key,
+        string endpointLabel,
+        string propName,
+        ImmutableArray<CollectionErrorDetail>.Builder errors)
     {
         var pv = new PropVariant();
         try
         {
             // VT_CLSID = 72
-            if (store.GetValue(ref key, out pv) == 0 && pv.vt == 72 && pv.ptrVal != IntPtr.Zero)
+            var hr = store.GetValue(ref key, out pv);
+            if (hr != 0)
+            {
+                RecordPropertyHrError(errors, endpointLabel, propName, hr);
+                return null;
+            }
+            if (pv.vt == 72 && pv.ptrVal != IntPtr.Zero)
             {
                 var guid = Marshal.PtrToStructure<Guid>(pv.ptrVal);
                 return guid == Guid.Empty ? null : guid.ToString("B");
             }
         }
-        catch { }
+        catch (Exception ex)
+        {
+            RecordPropertyException(errors, endpointLabel, propName, ex);
+        }
         finally
         {
             PropVariantClear(ref pv);
@@ -367,13 +429,24 @@ public sealed class NativeCoreAudioClient : ICoreAudioQueryClient
         return null;
     }
 
-    private static string? TryReadFormFactorProperty(IPropertyStore store, PropertyKey key)
+    private static string? TryReadFormFactorProperty(
+        IPropertyStore store,
+        PropertyKey key,
+        string endpointLabel,
+        string propName,
+        ImmutableArray<CollectionErrorDetail>.Builder errors)
     {
         var pv = new PropVariant();
         try
         {
             // VT_UI4 = 19, VT_I4 = 3
-            if (store.GetValue(ref key, out pv) == 0 && (pv.vt == 19 || pv.vt == 3))
+            var hr = store.GetValue(ref key, out pv);
+            if (hr != 0)
+            {
+                RecordPropertyHrError(errors, endpointLabel, propName, hr);
+                return null;
+            }
+            if (pv.vt == 19 || pv.vt == 3)
             {
                 uint ff = unchecked((uint)pv.ptrVal.ToInt64());
                 return ff switch
@@ -393,7 +466,10 @@ public sealed class NativeCoreAudioClient : ICoreAudioQueryClient
                 };
             }
         }
-        catch { }
+        catch (Exception ex)
+        {
+            RecordPropertyException(errors, endpointLabel, propName, ex);
+        }
         finally
         {
             PropVariantClear(ref pv);
@@ -431,7 +507,15 @@ public sealed class NativeCoreAudioClient : ICoreAudioQueryClient
         return null;
     }
 
-    private static void TryReadWaveFormat(IPropertyStore store, PropertyKey key, out int? sampleRate, out int? bits, out int? channels)
+    private static void TryReadWaveFormat(
+        IPropertyStore store,
+        PropertyKey key,
+        string endpointLabel,
+        string propName,
+        ImmutableArray<CollectionErrorDetail>.Builder errors,
+        out int? sampleRate,
+        out int? bits,
+        out int? channels)
     {
         sampleRate = null;
         bits = null;
@@ -439,14 +523,23 @@ public sealed class NativeCoreAudioClient : ICoreAudioQueryClient
         var pv = new PropVariant();
         try
         {
-            if (store.GetValue(ref key, out pv) == 0 && pv.vt == 65 && pv.blobSize >= 16 && pv.blobPtr != IntPtr.Zero)
+            var hr = store.GetValue(ref key, out pv);
+            if (hr != 0)
+            {
+                RecordPropertyHrError(errors, endpointLabel, propName, hr);
+                return;
+            }
+            if (pv.vt == 65 && pv.blobSize >= 16 && pv.blobPtr != IntPtr.Zero)
             {
                 channels = Marshal.ReadInt16(pv.blobPtr, 2);
                 sampleRate = Marshal.ReadInt32(pv.blobPtr, 4);
                 bits = Marshal.ReadInt16(pv.blobPtr, 14);
             }
         }
-        catch { }
+        catch (Exception ex)
+        {
+            RecordPropertyException(errors, endpointLabel, propName, ex);
+        }
         finally
         {
             PropVariantClear(ref pv);

@@ -81,10 +81,19 @@ internal static class NativeStorageSmartProbe
         if (ata is not null)
             return ata;
 
-        // 3. USB-to-SATA/SAS bridges: try SAT ATA Pass-Through (0x85/0xA1) first, then SCSI Log Sense (0x4D) for native SAS
+        // 3. USB-to-SATA/SAS bridges: try SAT ATA Pass-Through (0x85/0xA1) first, then enrich missing fields via SCSI Log Sense (0x4D)
         var sat = TryQuerySatSmart(hRw, mediaType);
         if (sat is not null)
+        {
+            var s = sat.Smart;
+            if (s is null || !s.TemperatureCelsiusDeviceReported.HasValue || !s.PowerOnHours.HasValue || !s.PowerCycles.HasValue)
+            {
+                var sasEnrich = TryQueryScsiLogSense(hRw, mediaType);
+                if (sasEnrich is not null)
+                    return MergeSatAndScsiLogSense(sat, sasEnrich);
+            }
             return sat;
+        }
 
         var sas = TryQueryScsiLogSense(hRw, mediaType);
         if (sas is not null)
@@ -247,6 +256,75 @@ internal static class NativeStorageSmartProbe
 
         var threshData = SendAtaSmartCommand(handle, (byte)diskNumber, 0xD1 /* READ_THRESHOLDS */);
         return ParseAtaSmartTables(valData, threshData, mediaType, "DeviceIoControl:ATA_SMART_RCV_DRIVE_DATA", "ATA S.M.A.R.T. attributes via SMART_RCV_DRIVE_DATA.");
+    }
+
+    internal static NativeSmartProbeResult MergeSatAndScsiLogSense(NativeSmartProbeResult sat, NativeSmartProbeResult sas)
+    {
+        if (sat.Smart is null || sas.Smart is null)
+            return sat;
+
+        var a = sat.Smart;
+        var b = sas.Smart;
+
+        bool fillTemp = !a.TemperatureCelsiusDeviceReported.HasValue && b.TemperatureCelsiusDeviceReported.HasValue;
+        bool fillHealth = !a.HealthPercent.HasValue && b.HealthPercent.HasValue;
+        bool fillPoh = !a.PowerOnHours.HasValue && b.PowerOnHours.HasValue;
+        bool fillCycles = !a.PowerCycles.HasValue && b.PowerCycles.HasValue;
+        bool fillReadErr = !a.ReadErrorsUncorrected.HasValue && b.ReadErrorsUncorrected.HasValue;
+        bool fillWriteErr = !a.WriteErrorsUncorrected.HasValue && b.WriteErrorsUncorrected.HasValue;
+
+        var attrs = a.Attributes.ToBuilder();
+        bool addedAttr = false;
+        foreach (var entry in b.Attributes)
+        {
+            // Only append unambiguous SCSI enrichment pages so ATA attr IDs (e.g. 0x05) never collide with SCSI page IDs
+            bool shouldAdd = (entry.IdHex == "0D" && fillTemp)
+                || (entry.IdHex == "15" && fillPoh)
+                || (entry.IdHex == "0E" && fillCycles)
+                || (entry.IdHex == "2F" && attrs.All(x => !string.Equals(x.IdHex, "2F", StringComparison.OrdinalIgnoreCase)));
+            if (shouldAdd)
+            {
+                attrs.Add(entry);
+                addedAttr = true;
+            }
+        }
+
+        if (!fillTemp && !fillHealth && !fillPoh && !fillCycles && !fillReadErr && !fillWriteErr && !addedAttr)
+            return sat;
+
+        int? temp = fillTemp ? b.TemperatureCelsiusDeviceReported : a.TemperatureCelsiusDeviceReported;
+        int? health = fillHealth ? b.HealthPercent : a.HealthPercent;
+        ulong? poh = fillPoh ? b.PowerOnHours : a.PowerOnHours;
+        ulong? cycles = fillCycles ? b.PowerCycles : a.PowerCycles;
+        ulong? readErr = fillReadErr ? b.ReadErrorsUncorrected : a.ReadErrorsUncorrected;
+        ulong? writeErr = fillWriteErr ? b.WriteErrorsUncorrected : a.WriteErrorsUncorrected;
+
+        bool hasAllCore = temp.HasValue && health.HasValue && poh.HasValue && cycles.HasValue;
+        string mergedHealthStatus = (a.DeviceReportedHealthStatus == "Warning" || b.DeviceReportedHealthStatus == "Warning")
+            ? "Warning"
+            : ((a.DeviceReportedHealthStatus == "Caution" || b.DeviceReportedHealthStatus == "Caution") ? "Caution" : "Healthy");
+
+        var merged = a with
+        {
+            CollectionStatus = hasAllCore ? CollectionItemStatus.Success : CollectionItemStatus.Partial,
+            DeviceReportedHealthStatus = mergedHealthStatus,
+            TemperatureCelsiusDeviceReported = temp,
+            HealthPercent = health,
+            WearPercentDeviceReported = a.WearPercentDeviceReported ?? (health.HasValue ? Math.Clamp(100 - health.Value, 0, 100) : null),
+            PowerOnHours = poh,
+            PowerCycles = cycles,
+            ReadErrorsUncorrected = readErr,
+            WriteErrorsUncorrected = writeErr,
+            SmartSource = $"{a.SmartSource} + SCSI_LOG_SENSE",
+            LimitationNote = $"{a.LimitationNote} Missing fields enriched via SCSI LOG SENSE (Pages 0Dh/15h/2Fh/0Eh).",
+            Attributes = attrs.ToImmutable()
+        };
+
+        return sat with
+        {
+            Smart = merged,
+            DiagnosticNote = $"{sat.DiagnosticNote} + SCSI Log Sense enrichment"
+        };
     }
 
     private static NativeSmartProbeResult? TryQuerySatSmart(SafeFileHandle handle, string? mediaType)
@@ -441,7 +519,8 @@ internal static class NativeStorageSmartProbe
 
         var smart = new SmartHealthInfo
         {
-            CollectionStatus = CollectionItemStatus.Success,
+            // SCSI LOG SENSE does not expose percentage health, so report Partial honestly
+            CollectionStatus = CollectionItemStatus.Partial,
             CalibrationType = "DeviceReportedUncalibrated",
             DeviceReportedHealthStatus = healthStatus,
             TemperatureCelsiusDeviceReported = tempC,
@@ -728,9 +807,10 @@ internal static class NativeStorageSmartProbe
         string healthStatus = hasSectorWarn ? "Caution" : "Healthy";
         bool isSsd = string.Equals(mediaType, "SSD", StringComparison.OrdinalIgnoreCase);
 
+        bool hasAllCore = tempC.HasValue && healthPct.HasValue && powerOnHours.HasValue && powerCycles.HasValue;
         var smart = new SmartHealthInfo
         {
-            CollectionStatus = CollectionItemStatus.Success,
+            CollectionStatus = hasAllCore ? CollectionItemStatus.Success : CollectionItemStatus.Partial,
             CalibrationType = "DeviceReportedUncalibrated",
             DeviceReportedHealthStatus = healthStatus,
             HealthPercent = healthPct,

@@ -176,7 +176,8 @@ public static class NativeSystemIconProvider
             {
                 var info = new ShStockIconInfo
                 {
-                    cbSize = (uint)Marshal.SizeOf<ShStockIconInfo>()
+                    cbSize = (uint)Marshal.SizeOf<ShStockIconInfo>(),
+                    szPath = string.Empty
                 };
                 uint flags = ShgsiIcon | (small ? ShgsiSmallIcon : 0u);
                 int hr = SHGetStockIconInfo(stockIconId, flags, ref info);
@@ -282,33 +283,40 @@ public static class NativeSystemIconProvider
         });
     }
 
+    private sealed class NullIconSentinelException : Exception;
+
+    private static void RemoveIfExact(ConcurrentDictionary<string, Lazy<ImageSource>> dict, string key, Lazy<ImageSource> expected)
+        => ((ICollection<KeyValuePair<string, Lazy<ImageSource>>>)dict).Remove(new KeyValuePair<string, Lazy<ImageSource>>(key, expected));
+
     internal static ImageSource? GetOrLoadNonNull(string cacheKey, Func<ImageSource?> loader, ConcurrentDictionary<string, Lazy<ImageSource>>? targetCache = null)
     {
         var dict = targetCache ?? Cache;
         if (dict.TryGetValue(cacheKey, out var existing))
         {
             try { return existing.Value; }
-            catch { dict.TryRemove(cacheKey, out _); return null; }
+            catch { RemoveIfExact(dict, cacheKey, existing); return null; }
         }
 
-        ImageSource? loaded;
+        var candidate = new Lazy<ImageSource>(() =>
+        {
+            var loaded = loader();
+            if (loaded is null)
+                throw new NullIconSentinelException();
+            if (!loaded.IsFrozen && loaded.CanFreeze)
+                loaded.Freeze();
+            return loaded;
+        }, LazyThreadSafetyMode.ExecutionAndPublication);
+
+        var active = dict.GetOrAdd(cacheKey, candidate);
         try
         {
-            loaded = loader();
+            return active.Value;
         }
         catch
         {
+            RemoveIfExact(dict, cacheKey, active);
             return null;
         }
-
-        if (loaded is null)
-            return null;
-
-        if (!loaded.IsFrozen && loaded.CanFreeze)
-            loaded.Freeze();
-
-        var lazy = dict.GetOrAdd(cacheKey, _ => new Lazy<ImageSource>(() => loaded, LazyThreadSafetyMode.ExecutionAndPublication));
-        return lazy.Value;
     }
 
     private static BitmapSource? CreateFrozenBitmapSource(IntPtr hIcon, int targetPixels)

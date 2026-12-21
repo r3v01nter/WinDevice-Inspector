@@ -1,5 +1,6 @@
 using System.Collections.Immutable;
 using WinDeviceInspector.Collectors.Native;
+using WinDeviceInspector.Collectors.Storage;
 using WinDeviceInspector.Collectors.WindowsSystem;
 using WinDeviceInspector.Core.Models;
 using Xunit;
@@ -44,8 +45,79 @@ public sealed class Task0008CollectorBoundaryTests
     [Fact]
     public void GptEspGuid_DistinguishesEfiSystemPartitionFromOrdinaryFat32BasicData()
     {
-        Assert.Equal("{C12A7328-F81F-11D2-BA4B-00A0C93EC93B}", EfiSystemPartitionGptGuid, ignoreCase: true);
-        Assert.NotEqual(BasicDataPartitionGptGuid, EfiSystemPartitionGptGuid, StringComparer.OrdinalIgnoreCase);
+        // Calls real production mapper instead of comparing test-only constants
+        Assert.Equal("EFI", NativeStorageQueryClient.MapPartitionTypeLabel(EfiSystemPartitionGptGuid, null));
+        Assert.Equal("EFI", NativeStorageQueryClient.MapPartitionTypeLabel(EfiSystemPartitionGptGuid.ToUpperInvariant(), null));
+        Assert.Equal("BasicData", NativeStorageQueryClient.MapPartitionTypeLabel(BasicDataPartitionGptGuid, null));
+        Assert.Equal("MSR", NativeStorageQueryClient.MapPartitionTypeLabel("{e3c9e316-0b5c-4db8-817d-f92df00215ae}", null));
+        Assert.Equal("Recovery", NativeStorageQueryClient.MapPartitionTypeLabel("{de94bba4-06d1-4d40-a16a-bfd50179d6ac}", null));
+        Assert.Equal("EFI", NativeStorageQueryClient.MapPartitionTypeLabel(null, 239));
+        Assert.Equal("FAT32", NativeStorageQueryClient.MapPartitionTypeLabel(null, 12));
+    }
+
+    [Fact]
+    public void MergeSatAndScsiLogSense_EnrichesMissingFieldsWithoutOverwritingSatValues_AndReportsPartial()
+    {
+        var sat = new NativeSmartProbeResult(
+            Supported: true,
+            AccessDenied: false,
+            Smart: new SmartHealthInfo
+            {
+                CollectionStatus = CollectionItemStatus.Partial,
+                DeviceReportedHealthStatus = "Healthy",
+                TemperatureCelsiusDeviceReported = 24,
+                HealthPercent = null,
+                PowerOnHours = null,
+                PowerCycles = null,
+                SmartSource = "DeviceIoControl:SCSI_SAT_PASS_THROUGH",
+                LimitationNote = "SAT partial.",
+                Attributes = ImmutableArray.Create(
+                    new SmartAttributeEntry { IdHex = "05", Name = "ATA Reallocated", RawValueText = "0", Status = "Normal" },
+                    new SmartAttributeEntry { IdHex = "C2", Name = "ATA Temp", RawValueText = "24", Status = "Normal" })
+            },
+            StandardText: "ACS / ATA8-ACS",
+            SupportedFeaturesText: "S.M.A.R.T.",
+            RotationRateText: "HDD",
+            DiagnosticNote: "SAT OK");
+
+        var sas = new NativeSmartProbeResult(
+            Supported: true,
+            AccessDenied: false,
+            Smart: new SmartHealthInfo
+            {
+                CollectionStatus = CollectionItemStatus.Partial,
+                DeviceReportedHealthStatus = "Caution",
+                TemperatureCelsiusDeviceReported = 99, // Must NOT overwrite SAT's 24C
+                HealthPercent = null,
+                PowerOnHours = 12345,
+                PowerCycles = 67,
+                SmartSource = "DeviceIoControl:SCSI_LOG_SENSE",
+                LimitationNote = "SCSI Log Sense.",
+                Attributes = ImmutableArray.Create(
+                    new SmartAttributeEntry { IdHex = "0D", Name = "SCSI Temp", RawValueText = "99 °C", Status = "Warning" },
+                    new SmartAttributeEntry { IdHex = "15", Name = "SCSI POH", RawValueText = "12,345 h" },
+                    new SmartAttributeEntry { IdHex = "0E", Name = "SCSI Cycles", RawValueText = "67" },
+                    new SmartAttributeEntry { IdHex = "05", Name = "SCSI Verify Errors", RawValueText = "0", Status = "Normal" })
+            },
+            StandardText: "SCSI / SAS",
+            SupportedFeaturesText: "S.M.A.R.T. (SCSI Log Sense)",
+            RotationRateText: "SAS HDD",
+            DiagnosticNote: "SCSI Log Sense OK");
+
+        var merged = NativeStorageSmartProbe.MergeSatAndScsiLogSense(sat, sas);
+        Assert.NotNull(merged.Smart);
+        Assert.Equal(24, merged.Smart!.TemperatureCelsiusDeviceReported);
+        Assert.Null(merged.Smart.HealthPercent);
+        Assert.Equal(12345UL, merged.Smart.PowerOnHours);
+        Assert.Equal(67UL, merged.Smart.PowerCycles);
+        Assert.Equal(CollectionItemStatus.Partial, merged.Smart.CollectionStatus);
+        Assert.Equal("Caution", merged.Smart.DeviceReportedHealthStatus);
+        Assert.Equal("DeviceIoControl:SCSI_SAT_PASS_THROUGH + SCSI_LOG_SENSE", merged.Smart.SmartSource);
+        // Must append SCSI 15 & 0E, must NOT duplicate 0D (temp already from SAT) or collide ATA 05 with SCSI 05
+        Assert.Contains(merged.Smart.Attributes, a => a.IdHex == "15");
+        Assert.Contains(merged.Smart.Attributes, a => a.IdHex == "0E");
+        Assert.DoesNotContain(merged.Smart.Attributes, a => a.IdHex == "0D");
+        Assert.Single(merged.Smart.Attributes, a => a.IdHex == "05");
     }
 
     [Fact]

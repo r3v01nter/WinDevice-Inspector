@@ -70,6 +70,9 @@ public sealed record AudioStatisticsSummary
     public int DisabledCount { get; init; }
     public int DisconnectedCount { get; init; }
     public int UnknownCount { get; init; }
+    /// <summary>
+    /// Distinct non-empty ContainerId count across endpoints (not an unconditional guarantee of unique physical devices).
+    /// </summary>
     public int ConfirmedPhysicalDeviceCount { get; init; }
     public int ControllerCount { get; init; }
     public string StatisticsNote { get; init; } = string.Empty;
@@ -302,8 +305,8 @@ public static class AudioPageOrganizer
             ConfirmedPhysicalDeviceCount = confirmedContainers,
             ControllerCount = audio.ControllersAndDevices.Length,
             StatisticsNote = T(
-                $"端点数={audio.Endpoints.Length}（按 EndpointId 独立计数不合并）；已确认物理容器={confirmedContainers}（仅依据 ContainerId 去重）；声卡控制器={audio.ControllersAndDevices.Length}",
-                $"Endpoints={audio.Endpoints.Length} (counted per EndpointId); Confirmed Physical Containers={confirmedContainers} (distinct ContainerId); Controllers={audio.ControllersAndDevices.Length}")
+                $"端点数={audio.Endpoints.Length}（按 EndpointId 独立计数不合并）；去重 ContainerId 容器={confirmedContainers}（仅依据非空 ContainerId 去重，不等同于物理设备唯一性确认）；音频控制器/设备={audio.ControllersAndDevices.Length}",
+                $"Endpoints={audio.Endpoints.Length} (counted per EndpointId); Distinct ContainerId={confirmedContainers} (distinct non-empty ContainerId only; not unconditional physical uniqueness); Audio Controllers/Devices={audio.ControllersAndDevices.Length}")
         };
 
         return new OrganizedAudioPageResult

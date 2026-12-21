@@ -5,6 +5,9 @@
     <AssemblyName>WinDeviceInspector.Collectors</AssemblyName>
   </PropertyGroup>
   <ItemGroup>
+    <InternalsVisibleTo Include="WinDeviceInspector.Collectors.Tests" />
+  </ItemGroup>
+  <ItemGroup>
     <PackageReference Include="System.Management" Version="10.0.0" />
   </ItemGroup>
   <ItemGroup>
