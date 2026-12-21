@@ -16,7 +16,7 @@
 - **交互增强与测试**
   - 表格新增 `LVN_COLUMNCLICK` 点击表头升降序排序（`ListView_SortItemsEx` 数值感知且保留 `lParam`）。
   - 新增单元测试覆盖 `dimms`/`displays` 序列号脱敏（开/关 + IPv6 保留）、自定义 `PortableRoot` 持久化往返，并加入真实符号链接探针（无权限时诚实标记 `NOT VERIFIED`）。
-- **验证**：`build.bat` `0` 警告 `0` 错误、`266` 个 XP 安全静态符号（PE32 `5.1` `PASS`）、单元测试 **`62 / 62 PASS`**、`380,928 bytes`（`~372 KiB`）、`SHA-256: 73e8a1cc218c26a58e53e44aea3590e526241f05dd85f661f91f9a3654bef437`、无界面冒烟扫描 `EXIT=0`；物理/虚拟机 XP SP3、Win7 与无权限会话符号链接仍为 `NOT VERIFIED`。
+- **验证**：`build.bat` `0` 警告 `0` 错误、`266` 个 XP 安全静态符号（PE32 `5.1` `PASS`）、单元测试 **`64 / 64 PASS`**（管理员实跑含真实 NTFS Junction + 文件 Symbolic Link 拦截与外部哨兵 SHA-256 未改动；无符号链接权限标准用户为 `62 / 62 PASS` + `[SKIP]`）、`380,928 bytes`（`~372 KiB`）、`SHA-256: 73e8a1cc218c26a58e53e44aea3590e526241f05dd85f661f91f9a3654bef437`、无界面冒烟扫描 `EXIT=0`；物理/虚拟机 XP SP3 与 Win7 实机仍为 `NOT VERIFIED`。
 
 ### `v1.2.0-legacy-xp-rc4` — 2026-12-20（Pre-release）
 - **界面与报告细节精修**

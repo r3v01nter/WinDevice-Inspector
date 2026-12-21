@@ -50,7 +50,7 @@ flowchart LR
 | **文件体积** | `~62.5 MiB` 单文件 / `~57 MiB` ZIP | **`380,928 bytes` (`~372 KiB`)** 单文件 | `~62.4 MiB` 单文件 |
 | **运行库依赖** | 自包含单文件（无需另装 .NET） | 零依赖（仅系统原生 `msvcrt.dll`） | 自包含单文件 |
 | **分支来源** | `delivery/TASK-0008-audio-ui-refinement` | `feat/legacy-xp-win32` | 历史快照 |
-| **当前验证状态** | `177/177` 测试 · Win11 实机验证 | `62/62` 测试 · XP 导入审计 `PASS` (`266` 符号) · 12/12 实机截图 QA 通过（XP/Win7 实机 `NOT VERIFIED`） | 历史 `Latest` 标记 |
+| **当前验证状态** | `177/177` 测试 · Win11 实机验证 | `64/64` 测试（管理员含真实 Junction + 文件 Symbolic Link）· XP 导入审计 `PASS` (`266` 符号) · 12/12 实机截图 QA 通过（XP/Win7 实机 `NOT VERIFIED`） | 历史 `Latest` 标记 |
 
 > **提示**：如下载 `v1.2.0-legacy-xp-rc5`，可前往 [legacy/WinDeviceInspector-XP/README.md](legacy/WinDeviceInspector-XP/README.md) 查看兼容版专属使用说明、动态 API 升级机制与已知限制。
 
@@ -237,7 +237,7 @@ flowchart LR
 <details>
 <summary><b>7. 老电脑（Windows XP / 7）应该用哪个版本？有哪些已知限制？</b></summary>
 
-请下载 `v1.2.0-legacy-xp-rc5`（原生 Win32 C11，`PE32 i386` `5.01`）。当前**诚实披露**：该版本已通过 PE32 静态导入审计（`266` 符号、零 Vista+ 静态依赖）、`62/62` 自动化单元测试及 Win11 Build 26300 实机验证，但**物理/虚拟机 Windows XP SP3 与 Win7 实机尚未验证（`NOT VERIFIED`）**；且工具链运行库要求 SSE2，不支持 Pentium III 等无 SSE2 老 CPU。详见 [legacy/WinDeviceInspector-XP/README.md](legacy/WinDeviceInspector-XP/README.md)。
+请下载 `v1.2.0-legacy-xp-rc5`（原生 Win32 C11，`PE32 i386` `5.01`）。当前**诚实披露**：该版本已通过 PE32 静态导入审计（`266` 符号、零 Vista+ 静态依赖）、`64/64` 自动化单元测试（管理员会话实跑含真实 NTFS Junction + 文件 Symbolic Link 拦截）及 Win11 Build 26300 实机验证，但**物理/虚拟机 Windows XP SP3 与 Win7 实机尚未验证（`NOT VERIFIED`）**；且工具链运行库要求 SSE2，不支持 Pentium III 等无 SSE2 老 CPU。详见 [legacy/WinDeviceInspector-XP/README.md](legacy/WinDeviceInspector-XP/README.md)。
 </details>
 
 <details>
