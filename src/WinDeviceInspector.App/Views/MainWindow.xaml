@@ -2003,6 +2003,7 @@
                                             <RowDefinition Height="Auto"/>
                                             <RowDefinition Height="Auto"/>
                                             <RowDefinition Height="Auto"/>
+                                            <RowDefinition Height="Auto"/>
                                         </Grid.RowDefinitions>
                                         <TextBlock Grid.Row="0" Grid.Column="0" Text="{Binding Ui.SettingsUiLangLabel}" VerticalAlignment="Center" Margin="0,4"/>
                                         <ComboBox Grid.Row="0" Grid.Column="1" ItemsSource="{Binding UiLanguageOptions}" DisplayMemberPath="Display" SelectedValuePath="Value" SelectedValue="{Binding UiLanguage, Mode=TwoWay}" Height="23" Margin="0,4"/>
@@ -2011,6 +2012,7 @@
                                         <TextBlock Grid.Row="2" Grid.Column="0" Text="{Binding Ui.SettingsReportLangLabel}" VerticalAlignment="Center" Margin="0,4"/>
                                         <ComboBox Grid.Row="2" Grid.Column="1" ItemsSource="{Binding ReportLanguageOptions}" DisplayMemberPath="Display" SelectedValuePath="Value" SelectedValue="{Binding Language, Mode=TwoWay}" Height="23" Margin="0,4"/>
                                         <CheckBox Grid.Row="3" Grid.Column="0" Grid.ColumnSpan="2" IsChecked="{Binding AutoElevateOnStartup, Mode=TwoWay}" Content="{Binding Ui.ChkAutoElevateStartup}" Margin="0,8,0,2"/>
+                                        <CheckBox Grid.Row="4" Grid.Column="0" Grid.ColumnSpan="2" IsChecked="{Binding SkipUsbSmartPassThrough, Mode=TwoWay}" Content="{Binding Ui.ChkSkipUsbSmartPassThrough}" Margin="0,4,0,2"/>
                                     </Grid>
                                 </Border>
 

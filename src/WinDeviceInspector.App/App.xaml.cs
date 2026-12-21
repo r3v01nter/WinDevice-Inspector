@@ -72,14 +72,17 @@ public partial class App : Application
                 ? ExecutionPrivilegeLevel.Administrator
                 : ExecutionPrivilegeLevel.StandardUser;
 
-            var collectors = Views.MainWindow.CreateDefaultCollectors();
+            var settings = new UserSettingsStore().Load(cliPaths);
+            bool skipUsb = settings.SkipUsbSmartPassThrough ||
+                args.Any(a => string.Equals(a, "--skip-usb-smart", StringComparison.OrdinalIgnoreCase));
+            var collectors = Views.MainWindow.CreateDefaultCollectors(() => skipUsb);
             var engine = new ScanEngine(new AutoConfirmGate(), collectors, maxConcurrency: 2, logger: new InMemorySafeLogger());
             var outcome = await engine.ExecuteAsync(
                 ScanMode.Full,
                 collectors.Select(c => c.ModuleId).ToHashSet(StringComparer.OrdinalIgnoreCase),
                 privilege,
                 cliPaths.PortableRoot,
-                "v1.2.2",
+                "v1.2.3",
                 progress: null,
                 cancellationToken: CancellationToken.None);
 

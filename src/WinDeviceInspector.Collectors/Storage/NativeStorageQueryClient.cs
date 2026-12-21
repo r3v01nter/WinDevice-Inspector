@@ -18,12 +18,17 @@ public interface IStorageQueryClient
 
 public sealed class NativeStorageQueryClient : IStorageQueryClient
 {
+    private readonly Func<bool>? _skipUsbSmartPassThrough;
+
+    public NativeStorageQueryClient(Func<bool>? skipUsbSmartPassThrough = null)
+        => _skipUsbSmartPassThrough = skipUsbSmartPassThrough;
+
     public Task<StorageQueryOutcome> QueryStorageAsync(ExecutionPrivilegeLevel privilege, CancellationToken cancellationToken)
     {
-        return Task.Run(() => QueryCore(privilege, cancellationToken), cancellationToken);
+        return Task.Run(() => QueryCore(privilege, _skipUsbSmartPassThrough?.Invoke() == true, cancellationToken), cancellationToken);
     }
 
-    private static StorageQueryOutcome QueryCore(ExecutionPrivilegeLevel privilege, CancellationToken ct)
+    private static StorageQueryOutcome QueryCore(ExecutionPrivilegeLevel privilege, bool skipUsbSmartPassThrough, CancellationToken ct)
     {
         var errors = new List<CollectionErrorDetail>();
         var disks = new List<PhysicalDiskInfo>();
@@ -294,7 +299,13 @@ public sealed class NativeStorageQueryClient : IStorageQueryClient
                 .ToList();
             string? driveLetters = letters.Count > 0 ? string.Join(" ", letters) : null;
 
-            var probe = NativeStorageSmartProbe.TryQueryPhysicalDrive(d.DiskNumber.Value, d.BusType, d.MediaType);
+            var probe = NativeStorageSmartProbe.TryQueryPhysicalDrive(
+                d.DiskNumber.Value,
+                d.BusType,
+                d.MediaType,
+                skipUsbPassThrough: skipUsbSmartPassThrough,
+                diskSizeBytes: d.SizeBytes,
+                operationalStatus: d.WindowsDiskOperationalStatus);
             var smart = d.Smart;
             if (probe.Supported && probe.Smart is { } ps)
             {
@@ -314,6 +325,13 @@ public sealed class NativeStorageQueryClient : IStorageQueryClient
                 {
                     CollectionStatus = CollectionItemStatus.PermissionDenied,
                     LimitationNote = probe.DiagnosticNote ?? smart.LimitationNote
+                };
+            }
+            else if (!probe.Supported && !string.IsNullOrWhiteSpace(probe.DiagnosticNote) && smart.CollectionStatus != CollectionItemStatus.Success)
+            {
+                smart = smart with
+                {
+                    LimitationNote = probe.DiagnosticNote
                 };
             }
 

@@ -6,7 +6,19 @@
 
 ## 统一正式版（`main` 主分支）
 
-### `v1.2.2` — 2026-12-21（`Latest` · 紧急修复）
+### `v1.2.3` — 2026-12-21（`Latest` · 外接 USB SMART 安全门禁与 `LOG SENSE` 页长截断修复）
+- **自动跳过 `NoMedia` / 0 字节空盘位**（`NativeStorageSmartProbe.cs`）：避免向卡死或空载的 USB 桥接 LUN 发送 `CreateFileW` 与透传 IOCTL，并将跳过原因保留至报告 `LimitationNote`。
+- **新增用户开关与命令行参数**：
+  - 持久化配置 `SkipUsbSmartPassThrough`（默认 `false`），在「选项设置」提供中英文复选框（`ChkSkipUsbSmartPassThrough`）；
+  - 无界面模式 `--scan-and-exit` 同步读取配置并支持 `--skip-usb-smart` 参数。
+- **修复截断 `SCSI LOG SENSE` 页被丢弃导致的 `POH=N/A`**（`SliceScsiLogSensePayload`）：当桥接返回的页声明长度大于 `128` 字节接收缓冲区（如 Page `0x15` Background Scan Results）时，改为按 `min(pageLen + 4, data.Length)` 截取头部可用参数，而非直接丢弃整页。
+- **版本号同步**：程序集、窗口显示及 CLI 版本均升级至 `v1.2.3`。
+- **资产校验**：
+  - `WinDeviceInspector.exe`：`65,575,526 bytes` · `SHA-256: 219eb3e0bd1eb3b3cd37ac6c549b2a21eac5c815e0b1dbf8be703a2b1b75ec6a`
+  - `WinDeviceInspector-XP.exe`：`393,216 bytes` · `SHA-256: 870d469657c078ec1f9e7458f57fead47ea35b3339cf9bbdda911efcfaca96d5`（未改动）
+- **验证**：旗舰版 Release `0` 警告 `0` 错误、单测 **`186 / 186 PASS`**（Core `40`、App `6`、ReportingAndPersistence `67`、Collectors `73`）；`--scan-and-exit --skip-usb-smart` 冒烟实测 `EXIT=0` 且报告准确记录 `Skipped USB SMART pass-through per user setting.`。外接 USB-SAS 硬盘盒提权复测 Page `0x15` `POH` 恢复情况待实机确认；XP SP3 / Win7 实机与交互式 UAC 弹窗仍为 `NOT VERIFIED`。
+
+### `v1.2.2` — 2026-12-21（紧急修复）
 - **修复旗舰版管理员模式下外接 USB-SAS 硬盘盒触发 USB 重置 / `Ch08` 缺失问题**（`NativeStorageSmartProbe.cs`）：
   - USB 总线跳过 `ATA SMART_RCV_DRIVE_DATA`、`SAT-12 (0xA1)`、`READ THRESHOLDS (0xD1)`、`LOG SENSE` 扩展错误页（`0x2F`/`0x02`/`0x03`/`0x05`/`0x06`）与 NVMe 回退，仅发送经兼容版 `rc7` 真盘验证通过的温和序列：`SAT-16 (0x85, 0xD0)` → 仅按需请求 128 字节 `LOG SENSE`（`0x0D` / `0x0E` / `0x15`）→ 温度传感器回退。
   - `SendScsiPassThroughDirect` 超时由 `10s` 缩短至 `3s`，区分传输/超时失败（`ioFailed`）并立即中止后续透传，避免反复撞击不稳定桥接芯片。
@@ -15,7 +27,7 @@
 - **资产校验**：
   - `WinDeviceInspector.exe`：`65,574,544 bytes` · `SHA-256: 362f01d90ef755f64bcd8a6aa87f796aca622de0569c6d4eac30d0df76bab7ed`
   - `WinDeviceInspector-XP.exe`：`393,216 bytes` · `SHA-256: 870d469657c078ec1f9e7458f57fead47ea35b3339cf9bbdda911efcfaca96d5`（未改动）
-- **验证**：旗舰版 Release `0` 警告 `0` 错误、单测 **`184 / 184 PASS`**；请将管理员实测结果更新后确认该 USB-SAS 桥接芯片恢复正常读取。
+- **验证**：旗舰版 Release `0` 警告 `0` 错误、单测 **`184 / 184 PASS`**；断电重插后管理员实测 6TB USB-SAS 硬盘盒安全恢复读取（`Online` / `Dirty=Clean` / 读出温度、周期与 7 项 ATA 属性、`部分成功`，**零 USB 复位**）。
 
 ### `v1.2.1` — 2026-12-21
 - **旗舰版体验全面打磨（6 项 UX 升级）**：
@@ -113,7 +125,7 @@
 
 ---
 
-## 现代旗舰版（`.NET 10` WPF x64，分支 `delivery/TASK-0008-audio-ui-refinement`）
+## 现代旗舰版历史候选（`.NET 10` WPF x64，原分支 `delivery/TASK-0008-audio-ui-refinement`，已合入 `main`）
 
 - **`v1.2.0-rc6`**（2026-12-19，Pre-release）：OEM 兼容性与采集准确性修复（含华硕天选 3 类场景），`177/177` 单元测试通过。
 - **`v1.2.0-rc5`**（2026-12-14，Pre-release）：`TASK-0008` 清晰 32px 图标、父级 PnP 联动与完整可追溯性。
