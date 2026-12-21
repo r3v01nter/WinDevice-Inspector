@@ -6,7 +6,18 @@
 
 ## 统一正式版（`main` 主分支）
 
-### `v1.2.3` — 2026-12-21（`Latest` · 外接 USB SMART 安全门禁与 `LOG SENSE` 页长截断修复）
+### `v1.2.4` — 2026-12-21（`Latest` · 机械硬盘标称转速 `RPM` 只读探测）
+- **新增标称介质转速（`RPM`）只读探测**（`NativeStorageSmartProbe.cs`）：
+  - 对非 SSD 磁盘发送单次温和的 64 字节 **`SCSI INQUIRY VPD 0xB1`**（Block Device Characteristics），支持 SAS、USB-SAS 及大部分兼容桥接；非 USB 盘若未返回则在 `!ioFailed` 时回退 **`SAT-16 ATA IDENTIFY (0xEC)` Word 217**。
+  - 严格沿用 3 秒超时、`scsiStatus == 0` 与 `ioFailed` 立即中止策略；报告 `0x0001` 时显示 `---- (SSD)`，`0x0401..0xFFFE` 显示实际转速（如 `7200 RPM`），未报告/保留值保持原状不编造。
+  - **`0xF1` / `0xF2` 主机读写量说明**：因 ATA/USB-SAS 桥接原始计数单位不统一，继续仅在属性表展示原始值，不强行按 512 B 换算填入顶部 GB 汇总。
+- **版本号同步**：程序集、窗口显示及 CLI 版本均升级至 `v1.2.4`。
+- **资产校验**：
+  - `WinDeviceInspector.exe`：`65,575,841 bytes` · `SHA-256: ab7af05a3552aa48831160a3db36aedfca62274d471317a841faeed311998b5b`
+  - `WinDeviceInspector-XP.exe`：`393,216 bytes` · `SHA-256: 870d469657c078ec1f9e7458f57fead47ea35b3339cf9bbdda911efcfaca96d5`（未改动）
+- **验证**：旗舰版 Release `0` 警告 `0` 错误、单测 **`187 / 187 PASS`**（Core `40`、App `6`、ReportingAndPersistence `67`、Collectors `74`，含 `VPD 0xB1` 与 `ATA IDENTIFY` Word 217 解码测试）。外接 USB-SAS 实盘转速返回情况待管理员复测确认；XP SP3 / Win7 实机与交互式 UAC 弹窗仍为 `NOT VERIFIED`。
+
+### `v1.2.3` — 2026-12-21（外接 USB SMART 安全门禁与 `LOG SENSE` 页长截断修复）
 - **自动跳过 `NoMedia` / 0 字节空盘位**（`NativeStorageSmartProbe.cs`）：避免向卡死或空载的 USB 桥接 LUN 发送 `CreateFileW` 与透传 IOCTL，并将跳过原因保留至报告 `LimitationNote`。
 - **新增用户开关与命令行参数**：
   - 持久化配置 `SkipUsbSmartPassThrough`（默认 `false`），在「选项设置」提供中英文复选框（`ChkSkipUsbSmartPassThrough`）；
@@ -16,7 +27,7 @@
 - **资产校验**：
   - `WinDeviceInspector.exe`：`65,575,526 bytes` · `SHA-256: 219eb3e0bd1eb3b3cd37ac6c549b2a21eac5c815e0b1dbf8be703a2b1b75ec6a`
   - `WinDeviceInspector-XP.exe`：`393,216 bytes` · `SHA-256: 870d469657c078ec1f9e7458f57fead47ea35b3339cf9bbdda911efcfaca96d5`（未改动）
-- **验证**：旗舰版 Release `0` 警告 `0` 错误、单测 **`186 / 186 PASS`**（Core `40`、App `6`、ReportingAndPersistence `67`、Collectors `73`）；`--scan-and-exit --skip-usb-smart` 冒烟实测 `EXIT=0` 且报告准确记录 `Skipped USB SMART pass-through per user setting.`。外接 USB-SAS 硬盘盒提权复测 Page `0x15` `POH` 恢复情况待实机确认；XP SP3 / Win7 实机与交互式 UAC 弹窗仍为 `NOT VERIFIED`。
+- **验证**：旗舰版 Release `0` 警告 `0` 错误、单测 **`186 / 186 PASS`**（Core `40`、App `6`、ReportingAndPersistence `67`、Collectors `73`）；`--scan-and-exit --skip-usb-smart` 冒烟实测 `EXIT=0`；**管理员 GUI 与 CLI 实盘复测 6TB USB-SAS 硬盘盒确认 `Page 0x15` `POH` 与 7 项 ATA 属性及温度/周期均已安全恢复读取且零 USB 复位**。
 
 ### `v1.2.2` — 2026-12-21（紧急修复）
 - **修复旗舰版管理员模式下外接 USB-SAS 硬盘盒触发 USB 重置 / `Ch08` 缺失问题**（`NativeStorageSmartProbe.cs`）：

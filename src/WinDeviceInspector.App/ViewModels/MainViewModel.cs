@@ -1547,7 +1547,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
         StatusMessage = T($"已恢复默认报告目录：{_defaultReportsDirectory}", $"Restored default reports directory: {_defaultReportsDirectory}");
     }
     public string SettingsPathDisplay => UserSettingsStore.GetSettingsFilePath(_paths);
-    public string SoftwareVersionDisplay => IsEnglishUi ? "v1.2.3" : "v1.2.3";
+    public string SoftwareVersionDisplay => IsEnglishUi ? "v1.2.4" : "v1.2.4";
     public LoadedTxtChapter? SelectedReportChapter
     {
         get => _selectedReportChapter;
