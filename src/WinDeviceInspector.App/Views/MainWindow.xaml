@@ -17,7 +17,8 @@
         FontFamily="{DynamicResource AppFontFamily}"
         FontSize="12"
         UseLayoutRounding="True"
-        SnapsToDevicePixels="True">
+        SnapsToDevicePixels="True"
+        PreviewKeyDown="OnWindowPreviewKeyDown">
 
     <Window.Resources>
         <BooleanToVisibilityConverter x:Key="BoolToVis"/>
@@ -56,6 +57,8 @@
                 <MenuItem Header="{Binding Ui.DiagCancelBtn}" Click="OnCancelClick" IsEnabled="{Binding IsBusy}"/>
             </MenuItem>
             <MenuItem Header="{Binding Ui.MenuTools}">
+                <MenuItem Header="{Binding Ui.MenuToolsGlobalSearch}" Click="OnOpenGlobalSearchClick"/>
+                <Separator/>
                 <MenuItem Header="{Binding Ui.DiagExportShareBtn}" Click="OnExportShareableClick" IsEnabled="{Binding CanExportShareable}"/>
                 <MenuItem Header="{Binding Ui.ToolRefreshHistoryBtn}" Click="OnRefreshHistoryClick"/>
                 <Separator/>
@@ -132,6 +135,15 @@
                             Click="OnCopyAiBriefClick"
                             Content="{Binding Ui.CopyAiBriefBtn}"
                             AutomationProperties.Name="{Binding Ui.CopyAiBriefBtn}"
+                            Padding="10,3"/>
+
+                    <Rectangle Width="1" Height="16" Fill="{DynamicResource HairlineBorderBrush}" Margin="5,0"/>
+
+                    <Button Style="{StaticResource ClassicToolbarButtonStyle}"
+                            Click="OnOpenGlobalSearchClick"
+                            Content="{Binding Ui.GlobalSearchBtn}"
+                            ToolTip="{Binding Ui.GlobalSearchBtnTooltip}"
+                            AutomationProperties.Name="{Binding Ui.GlobalSearchBtn}"
                             Padding="10,3"/>
                 </StackPanel>
 

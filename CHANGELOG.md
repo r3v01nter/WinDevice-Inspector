@@ -4,7 +4,26 @@
 
 ---
 
-## 经典兼容版（原生 Win32 C11，`XP SP3 – Win11`，分支 `feat/legacy-xp-win32`）
+## 统一正式版（`main` 主分支）
+
+### `v1.2.0` — 2026-12-21（`Latest`）
+- **仓库全面收敛至唯一主分支 `main`**：整合 `.NET 10` 旗舰版、原生 Win32 经典兼容版（`legacy/WinDeviceInspector-XP/`）、双端 GitHub Actions CI、MIT `LICENSE`、中英文文档与历史归档（38 条历史分支均打 `archive/*` 标签保留，删除 3 个空标签残缺草稿）。
+- **旗舰版（`.NET 10` WPF x64）新增与修复**：
+  - **新增 `Ctrl+K` 纯内存全局跨页搜索**：遍历 `DiagnosticScanSnapshot`（系统/CPU/GPU/主板/内存/存储/显示器/音频/网络与端口/PnP/USB/驱动/运行库/启动健康/电源/安全/错误事件/Minidump/WER），零额外系统调用，双击或回车跳转并预填页内筛选框。
+  - **修复 `SAT` + `SCSI LOG SENSE` 短路 Bug**：`SAT` 仅返回部分字段时继续执行 `SCSI LOG SENSE (0x4D)` 仅补全缺失项（不覆盖 `SAT` 数值、避免 ATA `0x05` 与 SCSI `0x05` 页码冲突），缺失核心指标时诚实标记 `Partial`。
+  - **修复图标缓存并发竞争**：`NativeSystemIconProvider.GetOrLoadNonNull` 改为真正单次执行的 `GetOrAdd(Lazy)` + 精确实例移除，并显式初始化 `ShStockIconInfo.szPath = string.Empty`。
+  - **消除 `NativeCoreAudioClient` 4 处空 `catch { }`**：记录非预期 `HRESULT` 与异常来源（正常缺失 `S_OK`/`VT_EMPTY`/`E_NOTFOUND` 不误报）。
+  - **修正音频统计文案与生产逻辑测试**：明确 `ConfirmedPhysicalDeviceCount` 为非空 `ContainerId` 去重计数，测试改为调用生产 `MapPartitionTypeLabel`、`MergeSatAndScsiLogSense` 及 16 独立线程并发单次加载断言。
+  - **版本号同步**：程序集与窗口显示版本升级至 `1.2.0`。
+- **经典兼容版（原生 Win32 C11，`XP SP3 – Win11`）**：沿用已完成管理员真盘实测的 `rc7` 构建（`74/74 PASS`，含真实 NTFS Junction + 文件 Symbolic Link 与 6TB USB SAS `SAT-16 + LOG_SENSE`）。
+- **资产校验**：
+  - `WinDeviceInspector.exe`：`65,568,199 bytes` · `SHA-256: c54508b50deb700697e8e1420660055c80a5c4e450e24faa16dc4fe501d8aa14`
+  - `WinDeviceInspector-XP.exe`：`393,216 bytes` · `SHA-256: 870d469657c078ec1f9e7458f57fead47ea35b3339cf9bbdda911efcfaca96d5`
+- **验证与诚实边界**：旗舰版 Release 构建 `0` 警告 `0` 错误、单测 **`182 / 182 PASS`**（Core `40`、App `6`、ReportingAndPersistence `67`、Collectors `69`）。XP SP3 / Win7 物理机或虚拟机实测、交互式 UAC 同意/拒绝弹窗点击仍为 **`NOT VERIFIED`**；经典兼容版运行库需 SSE2；未配备商业代码签名证书。
+
+---
+
+## 经典兼容版（原生 Win32 C11，`XP SP3 – Win11`，原分支 `feat/legacy-xp-win32`，已合入 `main`）
 
 ### `v1.2.0-legacy-xp-rc7` — 2026-12-21（Pre-release）
 - **外接盘 `SAT-16` + `SCSI LOG SENSE` 联合补全与状态诚实性修复**

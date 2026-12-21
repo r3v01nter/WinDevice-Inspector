@@ -31,6 +31,7 @@ public sealed class UiLocalizer : INotifyPropertyChanged
     public string MenuFileExit => T("退出(_X)", "E_xit");
     public string MenuScan => T("扫描(_S)", "_Scan");
     public string MenuTools => T("工具(_T)", "_Tools");
+    public string MenuToolsGlobalSearch => T("全局搜索 (Ctrl+K)(_F)...", "Global Search (Ctrl+K)(_F)...");
     public string MenuHelp => T("帮助(_H)", "_Help");
     public string MenuHelpAbout => T("关于 WinDevice-Inspector(_A)", "_About WinDevice-Inspector");
 
@@ -43,6 +44,8 @@ public sealed class UiLocalizer : INotifyPropertyChanged
     public string TopOpenReportsBtn => T("打开报告目录", "Reports Folder");
     public string ToolRefreshHistoryBtn => T("刷新历史", "Refresh History");
     public string CopyAiBriefBtn => T("复制 AI 简报", "Copy AI Brief");
+    public string GlobalSearchBtn => T("全局搜索 (Ctrl+K)", "Search (Ctrl+K)");
+    public string GlobalSearchBtnTooltip => T("跨页搜索当前扫描快照（纯内存只读，快捷键 Ctrl+K）", "Search across all modules in the loaded snapshot (read-only, Ctrl+K)");
     public string LangSwitchBtnText => _isEnglish ? "⇄ 中文" : "⇄ EN";
     public string LangSwitchBtnTooltip => _isEnglish
         ? "当前界面语言：English（点击切换为简体中文）"

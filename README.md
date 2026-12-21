@@ -27,7 +27,7 @@
 - **报告对人和 AI 都友好**：每次扫描自动生成固定 15 章、UTF-8 BOM、CRLF 的纯文本 `.txt` 报告，支持 `Ctrl+F` 快速检索、软件内导入查看、两份报告对比（Diff）以及一键「复制 AI 简报」。
 - **安心便携**：无需安装、不自动联网上传、不修改目标电脑系统设置；拷贝到 U 盘即可即插即用，删掉文件夹即可彻底清理。
 
-> **项目当前发布说明**：仓库目前提供两套并行候选版本（**Pre-release**）供测试与使用：现代旗舰版 [v1.2.0-rc6](https://github.com/r3v01nter/WinDevice-Inspector/releases/tag/v1.2.0-rc6)（`.NET 10` WPF，Win10/11 x64）与经典兼容版 [v1.2.0-legacy-xp-rc7](https://github.com/r3v01nter/WinDevice-Inspector/releases/tag/v1.2.0-legacy-xp-rc7)（原生 Win32 C11，`XP SP3 – Win11`，仅 `384 KiB`）。历史版本 [v1.1.3-preview](https://github.com/r3v01nter/WinDevice-Inspector/releases/tag/v1.1.3-preview) 目前保留 GitHub `Latest` 标签。
+> **当前正式推荐版本**：统一入口 **[v1.2.0](https://github.com/r3v01nter/WinDevice-Inspector/releases/tag/v1.2.0)**（GitHub `Latest`）同时提供两个独立单文件：现代旗舰版 **`WinDeviceInspector.exe`**（`.NET 10` WPF，Win10/11 x64，`~62.5 MiB`）与经典兼容版 **`WinDeviceInspector-XP.exe`**（原生 Win32 C11，`XP SP3 – Win11`，`384 KiB`）。源码均已收敛至唯一主分支 **`main`**。
 
 ---
 
@@ -37,22 +37,22 @@
 flowchart LR
     Start(["选择你的 Windows 环境"]) --> Q1{"系统版本是什么？"}
     Q1 -- "Windows 10 / 11 (64 位)" --> Q2{"更看重什么体验？"}
-    Q1 -- "Windows XP SP3 / Vista / 7 / 8" --> Legacy["下载 XP 兼容版<br/>v1.2.0-legacy-xp-rc7<br/>(原生 Win32 · 384 KiB · 零依赖)"]
-    Q2 -- "完整现代 UI 与全部功能" --> Flagship["下载旗舰版 (推荐)<br/>v1.2.0-rc6<br/>(.NET 10 WPF · 免安装便携)"]
+    Q1 -- "Windows XP SP3 / Vista / 7 / 8" --> Legacy["下载 XP 兼容版<br/>WinDeviceInspector-XP.exe (v1.2.0)<br/>(原生 Win32 · 384 KiB · 零依赖)"]
+    Q2 -- "完整现代 UI 与全部功能" --> Flagship["下载旗舰版 (推荐)<br/>WinDeviceInspector.exe (v1.2.0)<br/>(.NET 10 WPF · 免安装便携)"]
     Q2 -- "极致小巧、秒开、老硬件" --> Legacy
 ```
 
-| 对比维度 | 旗舰版 `v1.2.0-rc6`（推荐） | 经典兼容版 `v1.2.0-legacy-xp-rc7` | 历史预览 `v1.1.3-preview` |
-| :--- | :--- | :--- | :--- |
-| **下载入口** | [Release 页面](https://github.com/r3v01nter/WinDevice-Inspector/releases/tag/v1.2.0-rc6) | [Release 页面](https://github.com/r3v01nter/WinDevice-Inspector/releases/tag/v1.2.0-legacy-xp-rc7) | [Release 页面](https://github.com/r3v01nter/WinDevice-Inspector/releases/tag/v1.1.3-preview) |
-| **技术栈** | C# / `.NET 10` / WPF (x64) | 原生 Win32 C11 (`PE32 i386`, `5.01`) | C# / `.NET 10` / WPF (x64) |
-| **支持系统** | Windows 10 / 11 x64 | Windows XP SP3 / Vista / 7 / 8 / 10 / 11 | Windows 10 / 11 x64 |
-| **文件体积** | `~62.5 MiB` 单文件 / `~57 MiB` ZIP | **`393,216 bytes` (`~384 KiB`)** 单文件 | `~62.4 MiB` 单文件 |
-| **运行库依赖** | 自包含单文件（无需另装 .NET） | 零依赖（仅系统原生 `msvcrt.dll`） | 自包含单文件 |
-| **分支来源** | `delivery/TASK-0008-audio-ui-refinement` | `feat/legacy-xp-win32` | 历史快照 |
-| **当前验证状态** | `177/177` 测试 · Win11 实机验证 | `74/74`（管理员，含 Junction + 文件 Symbolic Link）· 6TB USB SAS 实测 `SAT-16 + LOG_SENSE` 补齐 `Temp / POH / Cycles`（`部分成功` / `Health=N/A`）· XP 导入审计 `PASS` (`268` 符号) · 12/12 截图 QA（XP/Win7 实机 `NOT VERIFIED`） | 历史 `Latest` 标记 |
+| 对比维度 | 旗舰版 `WinDeviceInspector.exe`（推荐） | 经典兼容版 `WinDeviceInspector-XP.exe` |
+| :--- | :--- | :--- |
+| **统一下载入口** | [v1.2.0 Release 页面](https://github.com/r3v01nter/WinDevice-Inspector/releases/tag/v1.2.0) | [v1.2.0 Release 页面](https://github.com/r3v01nter/WinDevice-Inspector/releases/tag/v1.2.0) |
+| **技术栈** | C# / `.NET 10` / WPF (x64) | 原生 Win32 C11 (`PE32 i386`, `5.01`) |
+| **支持系统** | Windows 10 / 11 x64 | Windows XP SP3 / Vista / 7 / 8 / 10 / 11 |
+| **文件体积** | **`65,568,199 bytes` (`~62.5 MiB`)** 单文件 | **`393,216 bytes` (`~384 KiB`)** 单文件 |
+| **运行库依赖** | 自包含单文件（无需另装 .NET） | 零依赖（仅系统原生 `msvcrt.dll`） |
+| **分支来源** | `main` | `main`（`legacy/WinDeviceInspector-XP/`） |
+| **当前验证状态** | `182/182` 测试 · `SAT+LOG_SENSE` 合并修复 · `Ctrl+K` 全局搜索 · Win11 实机验证 | `74/74`（管理员，含 Junction + 文件 Symbolic Link）· 6TB USB SAS 实测 `SAT-16 + LOG_SENSE`（`部分成功` / `Health=N/A`）· XP 导入审计 `PASS` (`268` 符号) · 12/12 截图 QA（XP/Win7 实机 `NOT VERIFIED`） |
 
-> **提示**：如下载 `v1.2.0-legacy-xp-rc7`，可前往 [legacy/WinDeviceInspector-XP/README.md](legacy/WinDeviceInspector-XP/README.md) 查看兼容版专属使用说明、动态 API 升级机制与已知限制。
+> **提示**：如下载 `WinDeviceInspector-XP.exe`，可前往 [legacy/WinDeviceInspector-XP/README.md](legacy/WinDeviceInspector-XP/README.md) 查看兼容版专属使用说明、动态 API 升级机制与已知限制。
 
 ---
 
@@ -237,7 +237,7 @@ flowchart LR
 <details>
 <summary><b>7. 老电脑（Windows XP / 7）应该用哪个版本？有哪些已知限制？</b></summary>
 
-请下载 `v1.2.0-legacy-xp-rc7`（原生 Win32 C11，`PE32 i386` `5.01`）。当前**诚实披露**：该版本已通过 PE32 静态导入审计（`268` 符号、零 Vista+ 静态依赖）、`74/74` 自动化单元测试（管理员会话实跑通过真实 NTFS Junction + 文件 Symbolic Link 拦截）、6TB USB SAS 硬盘盒 `SAT-16 + LOG_SENSE` 实测（`Temp / POH / Cycles` 读出，`Health=N/A` / `部分成功`）及 Win11 Build 26300 实机验证，但**物理/虚拟机 Windows XP SP3 与 Win7 实机尚未验证（`NOT VERIFIED`）**；且工具链运行库要求 SSE2，不支持 Pentium III 等无 SSE2 老 CPU。详见 [legacy/WinDeviceInspector-XP/README.md](legacy/WinDeviceInspector-XP/README.md)。
+请从 [v1.2.0 Release](https://github.com/r3v01nter/WinDevice-Inspector/releases/tag/v1.2.0) 下载 `WinDeviceInspector-XP.exe`（原生 Win32 C11，`PE32 i386` `5.01`）。当前**诚实披露**：该版本已通过 PE32 静态导入审计（`268` 符号、零 Vista+ 静态依赖）、`74/74` 自动化单元测试（管理员会话实跑通过真实 NTFS Junction + 文件 Symbolic Link 拦截）、6TB USB SAS 硬盘盒 `SAT-16 + LOG_SENSE` 实测（`Temp / POH / Cycles` 读出，`Health=N/A` / `部分成功`）及 Win11 Build 26300 实机验证，但**物理/虚拟机 Windows XP SP3 与 Win7 实机尚未验证（`NOT VERIFIED`）**；且工具链运行库要求 SSE2，不支持 Pentium III 等无 SSE2 老 CPU。详见 [legacy/WinDeviceInspector-XP/README.md](legacy/WinDeviceInspector-XP/README.md)。
 </details>
 
 <details>

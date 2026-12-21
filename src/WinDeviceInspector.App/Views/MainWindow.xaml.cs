@@ -263,6 +263,47 @@ public partial class MainWindow : Window, IScanConfirmationGate
         SelectTreeItemByIndex(10);
     }
 
+    private void OnWindowPreviewKeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Key == Key.K && (Keyboard.Modifiers & ModifierKeys.Control) == ModifierKeys.Control)
+        {
+            OpenGlobalSearch();
+            e.Handled = true;
+        }
+    }
+
+    private void OnOpenGlobalSearchClick(object sender, RoutedEventArgs e) => OpenGlobalSearch();
+
+    private void OpenGlobalSearch()
+    {
+        var dlg = new GlobalSearchWindow(_vm.CurrentSnapshot, _vm.IsEnglishUi) { Owner = this };
+        if (dlg.ShowDialog() != true || dlg.SelectedHit is null)
+            return;
+
+        var hit = dlg.SelectedHit;
+        _vm.SelectedNavIndex = hit.TargetNavIndex;
+        SelectTreeItemByIndex(hit.TargetNavIndex);
+
+        if (!string.IsNullOrWhiteSpace(hit.FilterKeyword))
+        {
+            switch (hit.TargetNavIndex)
+            {
+                case 2:
+                    _vm.RuntimeSearchText = hit.FilterKeyword;
+                    break;
+                case 4:
+                    _vm.DeviceSearchText = hit.FilterKeyword;
+                    break;
+                case 6:
+                    _vm.PortSearchText = hit.FilterKeyword;
+                    break;
+                case 13:
+                    _vm.AudioSearchQuery = hit.FilterKeyword;
+                    break;
+            }
+        }
+    }
+
     private void OnClearRuntimeSearchClick(object sender, RoutedEventArgs e) => _vm.ClearRuntimeSearch();
 
     private void OnRuntimeSearchKeyDown(object sender, KeyEventArgs e)
