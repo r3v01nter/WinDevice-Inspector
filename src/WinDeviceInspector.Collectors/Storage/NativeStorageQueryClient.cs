@@ -376,7 +376,7 @@ public sealed class NativeStorageQueryClient : IStorageQueryClient
         };
     }
 
-    private static string? MapPartitionTypeLabel(string? gptType, object? mbrType)
+    internal static string? MapPartitionTypeLabel(string? gptType, object? mbrType)
     {
         if (!string.IsNullOrWhiteSpace(gptType))
         {

@@ -138,4 +138,44 @@ public sealed class AudioUiAndIconReliabilityTests
 
         Assert.Equal(7, loadCalls);
     }
+
+    [Fact]
+    public void GetOrLoadNonNull_ConcurrentFirstAccess_InvokesLoaderExactlyOnce()
+    {
+        var cache = new ConcurrentDictionary<string, Lazy<ImageSource>>(StringComparer.OrdinalIgnoreCase);
+        const int threadCount = 16;
+        using var startGate = new Barrier(threadCount);
+        int loadCalls = 0;
+        var results = new ImageSource?[threadCount];
+
+        var threads = new Thread[threadCount];
+        for (int i = 0; i < threadCount; i++)
+        {
+            int idx = i;
+            threads[i] = new Thread(() =>
+            {
+                startGate.SignalAndWait();
+                results[idx] = NativeSystemIconProvider.GetOrLoadNonNull(
+                    "single-flight-key",
+                    () =>
+                    {
+                        Interlocked.Increment(ref loadCalls);
+                        Thread.Sleep(25);
+                        return CreateDummyFrozenBitmap();
+                    },
+                    cache);
+            }) { IsBackground = true };
+            threads[i].Start();
+        }
+        foreach (var t in threads)
+            Assert.True(t.Join(TimeSpan.FromSeconds(10)), "Worker thread timed out.");
+
+        Assert.Equal(1, loadCalls);
+        Assert.All(results, r =>
+        {
+            Assert.NotNull(r);
+            Assert.True(r!.IsFrozen);
+            Assert.Same(results[0], r);
+        });
+    }
 }
