@@ -11,7 +11,7 @@
   - 当 `SAT-16` 仅返回部分字段（如缺通电时间/次数/温度）时继续执行 `SCSI LOG SENSE (0x4D)` 补充缺失字段（不覆盖已有数值），并将源标记合并为 `... + LOG_SENSE`。
   - 仅获取部分关键 SMART 字段时如实标记 `Partial`（部分），不再虚标 `Success`。
   - 修复文本报告 `Summary:` 将缺失的 `Health / Temp / POH / Cycles` 输出为 `-1%` / `0` 的问题，统一显示为 `N/A`。
-- **验证**：`build.bat` `0` 警告 `0` 错误、`268` 个 XP 安全静态符号（PE32 `5.1` `PASS`）、标准用户单测 **`72 / 72 PASS`**（`rc6` 管理员已实跑 **`74 / 74 PASS`** 含真实文件 Symbolic Link，且 6TB USB SAS 盘 `SAT-16` 实测读出 `Temp=22C`）、`393,216 bytes`（`~384 KiB`）、`SHA-256: 870d469657c078ec1f9e7458f57fead47ea35b3339cf9bbdda911efcfaca96d5`。
+- **验证**：`build.bat` `0` 警告 `0` 错误、`268` 个 XP 安全静态符号（PE32 `5.1` `PASS`）、**管理员实跑单测 `74 / 74 PASS`**（含真实 NTFS Junction + 文件 Symbolic Link 拦截与外部哨兵 SHA-256 未改动）、**6TB USB SAS 硬盘盒管理员实测**：`Source=SAT-16:ATA_PASS_THROUGH(0x85) + LOG_SENSE`、`Status=部分成功`、`Temp=OK / Health=N/A / POH=OK / Cycles=OK`、`Summary:` 缺失字段显示 `Health=N/A`；`393,216 bytes`（`~384 KiB`）、`SHA-256: 870d469657c078ec1f9e7458f57fead47ea35b3339cf9bbdda911efcfaca96d5`。
 
 ### `v1.2.0-legacy-xp-rc6` — 2026-12-21（Pre-release）
 - **新增跨页全局搜索（`Ctrl+K`）**：纯内存遍历 `WdiSnapshot`（OS/CPU/GPU/主板/内存条/磁盘/显示器/音频/网卡与连接/PnP/运行库/启动健康/错误事件），零额外系统调用，双击或回车直接跳转对应页面并预填筛选关键词。

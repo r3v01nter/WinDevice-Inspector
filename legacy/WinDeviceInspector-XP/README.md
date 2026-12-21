@@ -74,13 +74,14 @@ flowchart LR
 
 ## 三、已验证证据（`v1.2.0-legacy-xp-rc7`）
 
-验证环境：Windows 11 Build 26300，150% DPI，非管理员标准用户：
+验证环境：Windows 11 Build 26300，150% DPI，管理员与标准用户双路径：
 
 | 验证项 | 结果 | 详情 |
 | :--- | :---: | :--- |
 | **Release 编译** | `PASS` | `0` 警告、`0` 错误（`w64devkit` GCC 16.2.0 `i686-w64-mingw32`，`-std=c11 -O2 -Wall -Wextra`） |
 | **XP PE32 静态导入审计** | `PASS` | `pei-i386`，`SubsystemVersion 5.1`，`14` 个 XP 系统 DLL，`268` 个静态符号，零 Vista+/UCRT 静态导入 |
-| **自动化单元测试** | `72 / 72 PASS`（标准用户） | `rc6` 管理员会话已实跑 `74 / 74 PASS`（含真实 NTFS Junction + 文件 Symbolic Link 拦截与外部哨兵 SHA-256 未改动），并实测通过 6TB USB SAS 硬盘盒 `SAT-16` 温度读取（`22 °C`） |
+| **自动化单元测试** | `74 / 74 PASS`（管理员） | 管理员会话实跑 `74 / 74 PASS`（含真实 NTFS Junction + 文件 Symbolic Link 拦截与外部哨兵 SHA-256 未改动）；标准用户 `72 / 72 PASS`（符号链接项按预期 `SKIP`） |
+| **外接 6TB USB SAS 真盘实测** | `PASS`（部分成功） | 管理员实跑 `Source=SAT-16:ATA_PASS_THROUGH(0x85) + LOG_SENSE`、`Status=部分成功`、`Temp=OK / Health=N/A / POH=OK / Cycles=OK`、`Summary:` 输出 `Health=N/A` |
 | **全分辨率实时截图 QA** | `PASS WITH MINOR NOTES` | `12/12` 张（`1770x1110` 与 `1320x840` 窄窗口 @ 150% DPI），独立子代理逐张核验零 P0/P1 缺陷；8 张对外展示图通过 `ZERO PII LEAK - PASS` |
 
 ---
@@ -119,6 +120,6 @@ build\wdi_legacy_tests.exe
 `WinDeviceInspector-XP.exe` (`v1.2.0-legacy-xp-rc7`) is a standalone 384 KiB native Win32 C11 (`PE32 i386`, `SubsystemVersion 5.01`) build targeting Windows XP SP3 through Windows 11 with zero `.NET` or external runtime dependencies.
 
 - **Download**: [v1.2.0-legacy-xp-rc7](https://github.com/r3v01nter/WinDevice-Inspector/releases/tag/v1.2.0-legacy-xp-rc7) (`393,216` bytes, SHA-256 `870d469657c078ec1f9e7458f57fead47ea35b3339cf9bbdda911efcfaca96d5`).
-- **Build & Audit**: `build.bat && build\wdi_legacy_tests.exe` (0 warnings/errors, `268` XP-safe static imports, `72/72` tests passing (std user; `rc5` admin passed real NTFS Junction & file Symbolic Link), `12/12` live full-DPI screenshot QA `PASS WITH MINOR NOTES`, 8 public showcase PNGs `ZERO PII LEAK - PASS`).
+- **Build & Audit**: `build.bat && build\wdi_legacy_tests.exe` (0 warnings/errors, `268` XP-safe static imports, `74/74` admin tests passing incl. real NTFS Junction & file Symbolic Link, live 6TB USB SAS `SAT-16 + LOG_SENSE` returning `Temp/POH/Cycles` with honest `Partial` & `Health=N/A`, `12/12` live full-DPI screenshot QA `PASS WITH MINOR NOTES`, 8 public showcase PNGs `ZERO PII LEAK - PASS`).
 - **Read-Only Boundary**: System collection is read-only and never modifies Windows settings; the app writes only its own reports, shareable copies, local history index, and INI config per user action. IPv6 auto-redaction remains permanently locked OFF (`TASK-0003-AUDIT-R7`).
 - **Not Verified**: Live physical/VM Windows XP SP3 and Windows 7 execution, pre-SSE2 CPUs (e.g., Pentium III), `iaStorVD` vendor miniport SMART passthrough, and interactive UAC consent/decline prompts.

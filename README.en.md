@@ -50,7 +50,7 @@ flowchart LR
 | **Size** | `~62.5 MiB` exe / `~57 MiB` ZIP | **`393,216 bytes` (`~384 KiB`)** exe | `~62.4 MiB` exe |
 | **Dependencies** | Self-contained (no .NET install needed) | Zero (system `msvcrt.dll` only) | Self-contained |
 | **Branch** | `delivery/TASK-0008-audio-ui-refinement` | `feat/legacy-xp-win32` | Historical snapshot |
-| **Verification** | `177/177` tests · Win11 live verified | `72/72` (std; `rc6` admin `74/74` incl. real Junction + file Symbolic Link) · `SAT-16` live 6TB USB SAS `Temp=22C` · XP import audit `PASS` (`268` syms) · 12/12 screenshot QA (XP/Win7 `NOT VERIFIED`) | Legacy `Latest` tag |
+| **Verification** | `177/177` tests · Win11 live verified | `74/74` (admin, incl. real Junction + file Symbolic Link) · 6TB USB SAS live `SAT-16 + LOG_SENSE` (`Temp/POH/Cycles` OK, `Partial` / `Health=N/A`) · XP import audit `PASS` (`268` syms) · 12/12 screenshot QA (XP/Win7 `NOT VERIFIED`) | Legacy `Latest` tag |
 
 ---
 
