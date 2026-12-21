@@ -77,32 +77,50 @@ internal static class NativeStorageSmartProbe
                 return nvme;
         }
 
-        var ata = TryQueryAtaSmart(hRw, diskNumber, mediaType);
-        if (ata is not null)
-            return ata;
+        bool isUsb = string.Equals(busType, "USB", StringComparison.OrdinalIgnoreCase);
 
-        // 3. USB-to-SATA/SAS bridges: try SAT ATA Pass-Through (0x85/0xA1) first, then enrich missing fields via SCSI Log Sense (0x4D)
-        var sat = TryQuerySatSmart(hRw, mediaType);
+        if (!isUsb)
+        {
+            var ata = TryQueryAtaSmart(hRw, diskNumber, mediaType);
+            if (ata is not null)
+                return ata;
+        }
+
+        // 3. USB-to-SATA/SAS bridges: gentle SAT-16 (0x85, 0xD0) -> only needed 128-byte SCSI LOG SENSE pages (0x0D/0x0E/0x15).
+        //    Skip SAT-12 (0xA1), READ THRESHOLDS (0xD1), and error log pages on USB to avoid resetting fragile bridge chips.
+        var sat = TryQuerySatSmart(hRw, mediaType, isUsb, out bool ioFailed);
         if (sat is not null)
         {
             var s = sat.Smart;
-            if (s is null || !s.TemperatureCelsiusDeviceReported.HasValue || !s.PowerOnHours.HasValue || !s.PowerCycles.HasValue)
+            bool needTemp = s is null || !s.TemperatureCelsiusDeviceReported.HasValue;
+            bool needPoh = s is null || !s.PowerOnHours.HasValue;
+            bool needCycles = s is null || !s.PowerCycles.HasValue;
+            if (!ioFailed && (needTemp || needPoh || needCycles))
             {
-                var sasEnrich = TryQueryScsiLogSense(hRw, mediaType);
+                var sasEnrich = TryQueryScsiLogSense(hRw, mediaType, isUsb, needTemp, needCycles, needPoh, out _);
                 if (sasEnrich is not null)
                     return MergeSatAndScsiLogSense(sat, sasEnrich);
             }
             return sat;
         }
 
-        var sas = TryQueryScsiLogSense(hRw, mediaType);
+        if (ioFailed)
+            return new NativeSmartProbeResult(false, false, null, null, null, null, $"PhysicalDrive{diskNumber}: Bridge I/O failed or timed out during SAT probe; aborted further pass-through to avoid USB reset.");
+
+        var sas = TryQueryScsiLogSense(hRw, mediaType, isUsb, needTemp: true, needCycles: true, needPoh: true, out ioFailed);
         if (sas is not null)
             return sas;
 
-        // 4. Final NVMe attempt in case BusType was misreported as SCSI/RAID
-        var nvmeFallback = TryQueryNvmeHealthLog(hRw);
-        if (nvmeFallback is not null)
-            return nvmeFallback;
+        if (ioFailed)
+            return new NativeSmartProbeResult(false, false, null, null, null, null, $"PhysicalDrive{diskNumber}: Bridge I/O failed or timed out during SCSI LOG SENSE; aborted further pass-through to avoid USB reset.");
+
+        // 4. Final NVMe attempt only for non-USB controllers where BusType may be misreported as SCSI/RAID
+        if (!isUsb)
+        {
+            var nvmeFallback = TryQueryNvmeHealthLog(hRw);
+            if (nvmeFallback is not null)
+                return nvmeFallback;
+        }
 
         // 5. Windows StorageDeviceTemperatureProperty (53) fallback
         var winTemp = TryQueryWindowsStorageTemperature(hRw, mediaType);
@@ -327,18 +345,34 @@ internal static class NativeStorageSmartProbe
         };
     }
 
-    private static NativeSmartProbeResult? TryQuerySatSmart(SafeFileHandle handle, string? mediaType)
+    private static NativeSmartProbeResult? TryQuerySatSmart(SafeFileHandle handle, string? mediaType, bool isUsb, out bool ioFailed)
     {
-        // Try SAT-2 16-byte CDB (0x85) then SAT 12-byte CDB (0xA1) for ATA SMART READ DATA (0xD0)
-        var valData = SendSatAtaSmart(handle, 0xD0, use16Byte: true) ?? SendSatAtaSmart(handle, 0xD0, use16Byte: false);
+        ioFailed = false;
+        // On USB bridges, send ONLY SAT-16 (0x85) ATA SMART READ DATA (0xD0); skip SAT-12 (0xA1) and READ THRESHOLDS (0xD1)
+        // which are known to wedge/reset some USB-to-SAS/SATA bridge firmware.
+        var valData = SendSatAtaSmart(handle, 0xD0, use16Byte: true, out ioFailed);
+        if (ioFailed)
+            return null;
+        if (valData is null && !isUsb)
+        {
+            valData = SendSatAtaSmart(handle, 0xD0, use16Byte: false, out ioFailed);
+            if (ioFailed)
+                return null;
+        }
         if (valData is null)
             return null;
 
-        var threshData = SendSatAtaSmart(handle, 0xD1, use16Byte: true) ?? SendSatAtaSmart(handle, 0xD1, use16Byte: false);
+        byte[]? threshData = null;
+        if (!isUsb)
+        {
+            threshData = SendSatAtaSmart(handle, 0xD1, use16Byte: true, out bool thIoFail);
+            if (!thIoFail && threshData is null)
+                threshData = SendSatAtaSmart(handle, 0xD1, use16Byte: false, out _);
+        }
         return ParseAtaSmartTables(valData, threshData, mediaType, "DeviceIoControl:SCSI_SAT_PASS_THROUGH", "ATA S.M.A.R.T. via USB/SCSI SAT Pass-Through.");
     }
 
-    private static byte[]? SendSatAtaSmart(SafeFileHandle handle, byte smartSubCommand, bool use16Byte)
+    private static byte[]? SendSatAtaSmart(SafeFileHandle handle, byte smartSubCommand, bool use16Byte, out bool ioFailed)
     {
         var cdb = new byte[16];
         byte cdbLen;
@@ -372,11 +406,11 @@ internal static class NativeStorageSmartProbe
         }
 
         var data = new byte[512];
-        if (!SendScsiPassThroughDirect(handle, cdb, cdbLen, data, out byte scsiStatus))
+        if (!SendScsiPassThroughDirect(handle, cdb, cdbLen, data, out byte scsiStatus, out ioFailed))
             return null;
 
-        // Check Status: 0x00 (GOOD) or 0x02 (CHECK CONDITION with ATA Descriptor, which SAT returns if CK_COND=1)
-        if (scsiStatus != 0 && scsiStatus != 2)
+        // Require GOOD status (0x00); reject CHECK CONDITION (0x02) so stale/empty buffers are never parsed as SMART data
+        if (scsiStatus != 0)
             return null;
 
         // Basic sanity: at least one non-zero attribute ID in 30 slots
@@ -388,8 +422,33 @@ internal static class NativeStorageSmartProbe
         return anyAttr ? data : null;
     }
 
-    private static NativeSmartProbeResult? TryQueryScsiLogSense(SafeFileHandle handle, string? mediaType)
+    internal static ulong? DecodeScsiLogCycles(byte[] page)
     {
+        if (page.Length < 8) return null;
+        int off = 4;
+        while (off + 4 <= page.Length)
+        {
+            ushort pCode = (ushort)((page[off] << 8) | page[off + 1]);
+            byte pLen = page[off + 3];
+            if (off + 4 + pLen > page.Length) break;
+            // SPC-4 Page 0x0E: 0x0003 = accumulated power-on start-stop cycles; 0x0004 = accumulated load-unload cycles (used by SAS HDD enclosures)
+            if ((pCode == 0x0003 || pCode == 0x0004) && pLen >= 4)
+                return ReadBigEndianUInt(page, off + 4, Math.Min((int)pLen, 8));
+            off += 4 + pLen;
+        }
+        return null;
+    }
+
+    private static NativeSmartProbeResult? TryQueryScsiLogSense(
+        SafeFileHandle handle,
+        string? mediaType,
+        bool isUsb,
+        bool needTemp,
+        bool needCycles,
+        bool needPoh,
+        out bool ioFailed)
+    {
+        ioFailed = false;
         int? tempC = null;
         int? refTempC = null;
         ulong? powerOnHours = null;
@@ -403,87 +462,95 @@ internal static class NativeStorageSmartProbe
         var attrs = ImmutableArray.CreateBuilder<SmartAttributeEntry>();
 
         // 1. Page 0x0D: Temperature Log Page
-        var p0D = SendScsiLogSense(handle, 0x0D);
-        if (p0D is not null && p0D.Length >= 8)
+        if (needTemp)
         {
-            int off = 4;
-            while (off + 4 <= p0D.Length)
+            var p0D = SendScsiLogSense(handle, 0x0D, out ioFailed);
+            if (ioFailed) return null;
+            if (p0D is not null && p0D.Length >= 8)
             {
-                ushort pCode = (ushort)((p0D[off] << 8) | p0D[off + 1]);
-                byte pLen = p0D[off + 3];
-                if (off + 4 + pLen > p0D.Length) break;
-                if (pCode == 0x0000 && pLen >= 2 && p0D[off + 5] != 0xFF)
-                    tempC = p0D[off + 5];
-                else if (pCode == 0x0001 && pLen >= 2 && p0D[off + 5] != 0xFF)
-                    refTempC = p0D[off + 5];
-                off += 4 + pLen;
-            }
-        }
-
-        // 2. Page 0x2F: Informational Exceptions (SMART health + temp)
-        var p2F = SendScsiLogSense(handle, 0x2F);
-        if (p2F is not null && p2F.Length >= 8)
-        {
-            int off = 4;
-            while (off + 4 <= p2F.Length)
-            {
-                ushort pCode = (ushort)((p2F[off] << 8) | p2F[off + 1]);
-                byte pLen = p2F[off + 3];
-                if (off + 4 + pLen > p2F.Length) break;
-                if (pCode == 0x0000 && pLen >= 3)
+                int off = 4;
+                while (off + 4 <= p0D.Length)
                 {
-                    asc = p2F[off + 4];
-                    ascq = p2F[off + 5];
-                    if (!tempC.HasValue && p2F[off + 6] != 0xFF && p2F[off + 6] > 0 && p2F[off + 6] < 110)
-                        tempC = p2F[off + 6];
+                    ushort pCode = (ushort)((p0D[off] << 8) | p0D[off + 1]);
+                    byte pLen = p0D[off + 3];
+                    if (off + 4 + pLen > p0D.Length) break;
+                    if (pCode == 0x0000 && pLen >= 2 && p0D[off + 5] != 0xFF)
+                        tempC = p0D[off + 5];
+                    else if (pCode == 0x0001 && pLen >= 2 && p0D[off + 5] != 0xFF)
+                        refTempC = p0D[off + 5];
+                    off += 4 + pLen;
                 }
-                off += 4 + pLen;
             }
         }
 
-        // 3. Page 0x15: Background Scan Results (Accumulated Power-On Minutes)
-        var p15 = SendScsiLogSense(handle, 0x15);
-        if (p15 is not null && p15.Length >= 12)
+        // 2. Page 0x15: Background Scan Results (Accumulated Power-On Minutes)
+        if (needPoh)
         {
-            int off = 4;
-            while (off + 4 <= p15.Length)
+            var p15 = SendScsiLogSense(handle, 0x15, out ioFailed);
+            if (ioFailed) return null;
+            if (p15 is not null && p15.Length >= 12)
             {
-                ushort pCode = (ushort)((p15[off] << 8) | p15[off + 1]);
-                byte pLen = p15[off + 3];
-                if (off + 4 + pLen > p15.Length) break;
-                if (pCode == 0x0000 && pLen >= 4)
+                int off = 4;
+                while (off + 4 <= p15.Length)
                 {
-                    uint mins = (uint)((p15[off + 4] << 24) | (p15[off + 5] << 16) | (p15[off + 6] << 8) | p15[off + 7]);
-                    if (mins > 0) powerOnHours ??= mins / 60UL;
+                    ushort pCode = (ushort)((p15[off] << 8) | p15[off + 1]);
+                    byte pLen = p15[off + 3];
+                    if (off + 4 + pLen > p15.Length) break;
+                    if (pCode == 0x0000 && pLen >= 4)
+                    {
+                        uint mins = (uint)((p15[off + 4] << 24) | (p15[off + 5] << 16) | (p15[off + 6] << 8) | p15[off + 7]);
+                        if (mins > 0) powerOnHours ??= mins / 60UL;
+                    }
+                    off += 4 + pLen;
                 }
-                off += 4 + pLen;
             }
         }
 
-        // 4. Page 0x0E: Start-Stop Cycle Counter (Accumulated Start-Stop Cycles)
-        var p0E = SendScsiLogSense(handle, 0x0E);
-        if (p0E is not null && p0E.Length >= 8)
+        // 3. Page 0x0E: Start-Stop / Load-Unload Cycle Counter (0x0003 or 0x0004)
+        if (needCycles)
         {
-            int off = 4;
-            while (off + 4 <= p0E.Length)
-            {
-                ushort pCode = (ushort)((p0E[off] << 8) | p0E[off + 1]);
-                byte pLen = p0E[off + 3];
-                if (off + 4 + pLen > p0E.Length) break;
-                if (pCode == 0x0003 && pLen >= 4)
-                    powerCycles ??= ReadBigEndianUInt(p0E, off + 4, Math.Min((int)pLen, 8));
-                off += 4 + pLen;
-            }
+            var p0E = SendScsiLogSense(handle, 0x0E, out ioFailed);
+            if (ioFailed) return null;
+            if (p0E is not null)
+                powerCycles ??= DecodeScsiLogCycles(p0E);
         }
 
-        // 5. Pages 0x02 / 0x03 / 0x05 / 0x06: Error Counters (Total Uncorrected Errors = param 0x0006)
-        writeErrors = ReadScsiErrorPageTotalUncorrected(handle, 0x02);
-        readErrors = ReadScsiErrorPageTotalUncorrected(handle, 0x03);
-        verifyErrors = ReadScsiErrorPageTotalUncorrected(handle, 0x05);
-        nonMediumErrors = ReadScsiNonMediumErrorPage(handle);
+        // 4. Extra diagnostic pages ONLY for native non-USB SAS controllers (skip on USB bridges for safety)
+        if (!isUsb)
+        {
+            var p2F = SendScsiLogSense(handle, 0x2F, out ioFailed);
+            if (ioFailed) return null;
+            if (p2F is not null && p2F.Length >= 8)
+            {
+                int off = 4;
+                while (off + 4 <= p2F.Length)
+                {
+                    ushort pCode = (ushort)((p2F[off] << 8) | p2F[off + 1]);
+                    byte pLen = p2F[off + 3];
+                    if (off + 4 + pLen > p2F.Length) break;
+                    if (pCode == 0x0000 && pLen >= 3)
+                    {
+                        asc = p2F[off + 4];
+                        ascq = p2F[off + 5];
+                        if (!tempC.HasValue && p2F[off + 6] != 0xFF && p2F[off + 6] > 0 && p2F[off + 6] < 110)
+                            tempC = p2F[off + 6];
+                    }
+                    off += 4 + pLen;
+                }
+            }
+
+            writeErrors = ReadScsiErrorPageTotalUncorrected(handle, 0x02, out ioFailed);
+            if (ioFailed) return null;
+            readErrors = ReadScsiErrorPageTotalUncorrected(handle, 0x03, out ioFailed);
+            if (ioFailed) return null;
+            verifyErrors = ReadScsiErrorPageTotalUncorrected(handle, 0x05, out ioFailed);
+            if (ioFailed) return null;
+            nonMediumErrors = ReadScsiNonMediumErrorPage(handle, out ioFailed);
+            if (ioFailed) return null;
+        }
 
         // Windows StorageDeviceTemperatureProperty fallback if Page 0x0D didn't report temp
-        if (!tempC.HasValue)
+        if (needTemp && !tempC.HasValue)
             tempC = TryQueryWindowsStorageTempCelsius(handle);
 
         if (!tempC.HasValue && !powerOnHours.HasValue && !powerCycles.HasValue &&
@@ -597,10 +664,10 @@ internal static class NativeStorageSmartProbe
         return temp is > 0 and < 120 ? temp : null;
     }
 
-    private static ulong? ReadScsiErrorPageTotalUncorrected(SafeFileHandle handle, byte pageCode)
+    private static ulong? ReadScsiErrorPageTotalUncorrected(SafeFileHandle handle, byte pageCode, out bool ioFailed)
     {
-        var page = SendScsiLogSense(handle, pageCode);
-        if (page is null || page.Length < 8) return null;
+        var page = SendScsiLogSense(handle, pageCode, out ioFailed);
+        if (ioFailed || page is null || page.Length < 8) return null;
         int off = 4;
         while (off + 4 <= page.Length)
         {
@@ -614,10 +681,10 @@ internal static class NativeStorageSmartProbe
         return null;
     }
 
-    private static ulong? ReadScsiNonMediumErrorPage(SafeFileHandle handle)
+    private static ulong? ReadScsiNonMediumErrorPage(SafeFileHandle handle, out bool ioFailed)
     {
-        var page = SendScsiLogSense(handle, 0x06);
-        if (page is null || page.Length < 8) return null;
+        var page = SendScsiLogSense(handle, 0x06, out ioFailed);
+        if (ioFailed || page is null || page.Length < 8) return null;
         int off = 4;
         while (off + 4 <= page.Length)
         {
@@ -631,15 +698,16 @@ internal static class NativeStorageSmartProbe
         return null;
     }
 
-    private static byte[]? SendScsiLogSense(SafeFileHandle handle, byte pageCode)
+    private static byte[]? SendScsiLogSense(SafeFileHandle handle, byte pageCode, out bool ioFailed)
     {
         var cdb = new byte[16];
         cdb[0] = 0x4D; // LOG SENSE
         cdb[2] = (byte)(0x40 | (pageCode & 0x3F)); // PC=1 (Current cumulative) + PageCode
-        cdb[7] = 0x02; // Allocation length = 512 bytes (0x0200)
-        cdb[8] = 0x00;
-        var data = new byte[512];
-        if (!SendScsiPassThroughDirect(handle, cdb, 10, data, out byte scsiStatus) || scsiStatus != 0)
+        // 128-byte allocation length matches proven-safe Win32 C11 probe on USB-to-SAS bridges
+        cdb[7] = 0x00;
+        cdb[8] = 0x80;
+        var data = new byte[128];
+        if (!SendScsiPassThroughDirect(handle, cdb, 10, data, out byte scsiStatus, out ioFailed) || scsiStatus != 0)
             return null;
         if ((data[0] & 0x3F) != (pageCode & 0x3F))
             return null;
@@ -659,10 +727,11 @@ internal static class NativeStorageSmartProbe
         return val;
     }
 
-    private static bool SendScsiPassThroughDirect(SafeFileHandle handle, byte[] cdb, byte cdbLength, byte[] dataBuffer, out byte scsiStatus)
+    private static bool SendScsiPassThroughDirect(SafeFileHandle handle, byte[] cdb, byte cdbLength, byte[] dataBuffer, out byte scsiStatus, out bool ioFailed)
     {
         scsiStatus = 0xFF;
-        const int sptdSize = 56; // sizeof(SCSI_PASS_THROUGH_DIRECT) on x64 (48+16? No: 44 + 8-byte ptr alignment -> 56 on x64; wait: sizeof(SCSI_PASS_THROUGH_DIRECT) on x64 is 56!)
+        ioFailed = false;
+        const int sptdSize = 56; // sizeof(SCSI_PASS_THROUGH_DIRECT) on x64
         // Allocate sptdSize + 32 bytes sense buffer
         int totalSize = sptdSize + 32;
         var pinnedData = GCHandle.Alloc(dataBuffer, GCHandleType.Pinned);
@@ -671,9 +740,6 @@ internal static class NativeStorageSmartProbe
         {
             for (int i = 0; i < totalSize; i++) Marshal.WriteByte(sptdPtr, i, 0);
 
-            // On x64: Length(0)=56, ScsiStatus(2)=0, PathId(3)=0, TargetId(4)=0, Lun(5)=0,
-            // CdbLength(6), SenseInfoLength(7)=32, DataIn(8)=1 (SCSI_IOCTL_DATA_IN),
-            // DataTransferLength(12), TimeOutValue(16)=10, DataBuffer(24), SenseInfoOffset(32)=56, Cdb(36..51)
             bool is64 = IntPtr.Size == 8;
             ushort structLen = is64 ? (ushort)56 : (ushort)44;
             Marshal.WriteInt16(sptdPtr, 0, (short)structLen);
@@ -681,7 +747,7 @@ internal static class NativeStorageSmartProbe
             Marshal.WriteByte(sptdPtr, 7, 32); // SenseInfoLength
             Marshal.WriteByte(sptdPtr, 8, 1);  // SCSI_IOCTL_DATA_IN
             Marshal.WriteInt32(sptdPtr, 12, dataBuffer.Length);
-            Marshal.WriteInt32(sptdPtr, 16, 10); // TimeOutValue (s)
+            Marshal.WriteInt32(sptdPtr, 16, 3); // TimeOutValue (s) — keep short so fragile USB bridges never exhaust module timeout
             if (is64)
             {
                 Marshal.WriteIntPtr(sptdPtr, 24, pinnedData.AddrOfPinnedObject());
@@ -696,8 +762,13 @@ internal static class NativeStorageSmartProbe
             }
 
             bool ok = DeviceIoControlPtr(handle, IOCTL_SCSI_PASS_THROUGH_DIRECT, sptdPtr, (uint)totalSize, sptdPtr, (uint)totalSize, out _, IntPtr.Zero);
+            if (!ok)
+            {
+                ioFailed = true;
+                return false;
+            }
             scsiStatus = Marshal.ReadByte(sptdPtr, 2);
-            return ok;
+            return true;
         }
         finally
         {
