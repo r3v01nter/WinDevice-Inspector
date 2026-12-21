@@ -884,17 +884,17 @@ static int try_scsi_log_sense(HANDLE h, WdiDiskInfo *disk, wchar_t sense_note[48
                 _snwprintf(sense_note, 48, L"Sense %02X/%02X/%02X", sk, asc, ascq);
             continue;
         }
-        if (PAGES[i] == 0x0D) {
+        if (PAGES[i] == 0x0D && !disk->has_temp) {
             int t = 0;
             if (wdi_decode_scsi_log_temp(buf, sizeof(buf), &t)) {
                 disk->has_temp = 1; disk->temp_c = t; got_any = 1;
             }
-        } else if (PAGES[i] == 0x0E) {
+        } else if (PAGES[i] == 0x0E && !disk->has_cycles) {
             unsigned long long cyc = 0;
             if (wdi_decode_scsi_log_cycles(buf, sizeof(buf), &cyc)) {
                 disk->has_cycles = 1; disk->power_cycles = cyc; got_any = 1;
             }
-        } else if (PAGES[i] == 0x15) {
+        } else if (PAGES[i] == 0x15 && !disk->has_poh) {
             unsigned long long hrs = 0;
             if (wdi_decode_scsi_log_poh(buf, sizeof(buf), &hrs)) {
                 disk->has_poh = 1; disk->power_on_hours = hrs; got_any = 1;
@@ -902,8 +902,16 @@ static int try_scsi_log_sense(HANDLE h, WdiDiskInfo *disk, wchar_t sense_note[48
         }
     }
     if (got_any) {
-        wdi_wcopy(disk->smart_source, 64, L"SCSI:LOG_SENSE(0x4D)");
-        disk->smart_status = WDI_ST_PARTIAL;
+        if (disk->smart_source[0]) {
+            wchar_t merged[64];
+            _snwprintf(merged, 64, L"%s + LOG_SENSE", disk->smart_source);
+            merged[63] = L'\0';
+            wdi_wcopy(disk->smart_source, 64, merged);
+        } else {
+            wdi_wcopy(disk->smart_source, 64, L"SCSI:LOG_SENSE(0x4D)");
+        }
+        disk->smart_status = (disk->has_temp && disk->has_health && disk->has_poh && disk->has_cycles)
+            ? WDI_ST_SUCCESS : WDI_ST_PARTIAL;
         return 1;
     }
     return 0;
@@ -981,10 +989,18 @@ void wdi_collect_storage_and_smart(WdiSnapshot *s, volatile LONG *cancel) {
         }
         if (!dk->model[0]) _snwprintf(dk->model, 128, L"PhysicalDrive%d", n);
 
-        /* SMART: NVMe -> ATA -> SAT-16 (USB bridge) -> SCSI LOG SENSE (SAS enclosure) */
+        /* SMART: NVMe -> ATA -> SAT-16 (USB bridge) + SCSI LOG SENSE enrichment (SAS enclosure) */
         if (!try_nvme_health_log(h, dk) && !try_ata_smart_read(h, dk)) {
             wchar_t snote[48] = L"";
-            if (!try_sat_ata_smart(h, dk, snote) && !try_scsi_log_sense(h, dk, snote)) {
+            int sat_ok = try_sat_ata_smart(h, dk, snote);
+            int ls_ok = 0;
+            if (!sat_ok || !dk->has_temp || !dk->has_poh || !dk->has_cycles) {
+                ls_ok = try_scsi_log_sense(h, dk, snote);
+            }
+            if (sat_ok || ls_ok) {
+                dk->smart_status = (dk->has_temp && dk->has_health && dk->has_poh && dk->has_cycles)
+                    ? WDI_ST_SUCCESS : WDI_ST_PARTIAL;
+            } else {
                 dk->smart_status = disk_denied ? WDI_ST_PERMISSION_DENIED : WDI_ST_UNSUPPORTED;
                 if (disk_denied) {
                     wdi_wcopy(dk->smart_source, 64, L"PermissionDenied (Run as Admin)");

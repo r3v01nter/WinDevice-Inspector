@@ -6,9 +6,9 @@
 
 本目录是 **WinDevice-Inspector** 针对老旧 Windows 系统及极致便携场景推出的独立原生 Win32 C11 版本，所在分支为 **`feat/legacy-xp-win32`**（完全隔离，不改动 `main` 或现代 `.NET 10` 旗舰版分支 `delivery/TASK-0008-audio-ui-refinement`）。
 
-- **最新候选发布**：[v1.2.0-legacy-xp-rc6 (Pre-release)](https://github.com/r3v01nter/WinDevice-Inspector/releases/tag/v1.2.0-legacy-xp-rc6)
-- **文件大小**：`392,704 bytes`（`~384 KiB`）
-- **SHA-256**：`1719055bb981aa693037cf1d990a7b4015b03d5dc6eedb3610d1855b987a84e3`
+- **最新候选发布**：[v1.2.0-legacy-xp-rc7 (Pre-release)](https://github.com/r3v01nter/WinDevice-Inspector/releases/tag/v1.2.0-legacy-xp-rc7)
+- **文件大小**：`393,216 bytes`（`~384 KiB`）
+- **SHA-256**：`870d469657c078ec1f9e7458f57fead47ea35b3339cf9bbdda911efcfaca96d5`
 - **返回仓库首页说明**：[../../README.md](../../README.md) · [English](../../README.en.md) · [更新日志](../../CHANGELOG.md) · [安全说明](../../SECURITY.md)
 
 ---
@@ -16,7 +16,7 @@
 ## 一、快速使用指南
 
 ### 1. 下载与启动
-1. 从 [v1.2.0-legacy-xp-rc6](https://github.com/r3v01nter/WinDevice-Inspector/releases/tag/v1.2.0-legacy-xp-rc6) 下载 `WinDeviceInspector-XP.exe` 与 `SHA256SUMS.txt`；
+1. 从 [v1.2.0-legacy-xp-rc7](https://github.com/r3v01nter/WinDevice-Inspector/releases/tag/v1.2.0-legacy-xp-rc7) 下载 `WinDeviceInspector-XP.exe` 与 `SHA256SUMS.txt`；
 2. 放在任意可写文件夹或 U 盘中，双击直接运行（**不需要安装 .NET，不写注册表，不会启动时自动扫描**）；
 3. 如需完整读取硬盘 SMART、蓝屏 `Minidump` 或更多进程路径，请右键「以管理员身份运行」。
 
@@ -72,7 +72,7 @@ flowchart LR
 
 ---
 
-## 三、已验证证据（`v1.2.0-legacy-xp-rc6`）
+## 三、已验证证据（`v1.2.0-legacy-xp-rc7`）
 
 验证环境：Windows 11 Build 26300，150% DPI，非管理员标准用户：
 
@@ -80,7 +80,7 @@ flowchart LR
 | :--- | :---: | :--- |
 | **Release 编译** | `PASS` | `0` 警告、`0` 错误（`w64devkit` GCC 16.2.0 `i686-w64-mingw32`，`-std=c11 -O2 -Wall -Wextra`） |
 | **XP PE32 静态导入审计** | `PASS` | `pei-i386`，`SubsystemVersion 5.1`，`14` 个 XP 系统 DLL，`268` 个静态符号，零 Vista+/UCRT 静态导入 |
-| **自动化单元测试** | `72 / 72 PASS`（标准用户） | 新增 `Ctrl+K` 全局搜索（6 项）与 `SCSI LOG SENSE` 解码（4 项）；`rc5` 管理员会话已实跑通过真实 NTFS Junction + 文件 Symbolic Link 拦截与外部哨兵 SHA-256 未改动（`rc6` 待管理员复跑 `74 / 74`） |
+| **自动化单元测试** | `72 / 72 PASS`（标准用户） | `rc6` 管理员会话已实跑 `74 / 74 PASS`（含真实 NTFS Junction + 文件 Symbolic Link 拦截与外部哨兵 SHA-256 未改动），并实测通过 6TB USB SAS 硬盘盒 `SAT-16` 温度读取（`22 °C`） |
 | **全分辨率实时截图 QA** | `PASS WITH MINOR NOTES` | `12/12` 张（`1770x1110` 与 `1320x840` 窄窗口 @ 150% DPI），独立子代理逐张核验零 P0/P1 缺陷；8 张对外展示图通过 `ZERO PII LEAK - PASS` |
 
 ---
@@ -116,9 +116,9 @@ build\wdi_legacy_tests.exe
 
 ## 六、English Quick Summary
 
-`WinDeviceInspector-XP.exe` (`v1.2.0-legacy-xp-rc6`) is a standalone 384 KiB native Win32 C11 (`PE32 i386`, `SubsystemVersion 5.01`) build targeting Windows XP SP3 through Windows 11 with zero `.NET` or external runtime dependencies.
+`WinDeviceInspector-XP.exe` (`v1.2.0-legacy-xp-rc7`) is a standalone 384 KiB native Win32 C11 (`PE32 i386`, `SubsystemVersion 5.01`) build targeting Windows XP SP3 through Windows 11 with zero `.NET` or external runtime dependencies.
 
-- **Download**: [v1.2.0-legacy-xp-rc6](https://github.com/r3v01nter/WinDevice-Inspector/releases/tag/v1.2.0-legacy-xp-rc6) (`392,704` bytes, SHA-256 `1719055bb981aa693037cf1d990a7b4015b03d5dc6eedb3610d1855b987a84e3`).
+- **Download**: [v1.2.0-legacy-xp-rc7](https://github.com/r3v01nter/WinDevice-Inspector/releases/tag/v1.2.0-legacy-xp-rc7) (`393,216` bytes, SHA-256 `870d469657c078ec1f9e7458f57fead47ea35b3339cf9bbdda911efcfaca96d5`).
 - **Build & Audit**: `build.bat && build\wdi_legacy_tests.exe` (0 warnings/errors, `268` XP-safe static imports, `72/72` tests passing (std user; `rc5` admin passed real NTFS Junction & file Symbolic Link), `12/12` live full-DPI screenshot QA `PASS WITH MINOR NOTES`, 8 public showcase PNGs `ZERO PII LEAK - PASS`).
 - **Read-Only Boundary**: System collection is read-only and never modifies Windows settings; the app writes only its own reports, shareable copies, local history index, and INI config per user action. IPv6 auto-redaction remains permanently locked OFF (`TASK-0003-AUDIT-R7`).
 - **Not Verified**: Live physical/VM Windows XP SP3 and Windows 7 execution, pre-SSE2 CPUs (e.g., Pentium III), `iaStorVD` vendor miniport SMART passthrough, and interactive UAC consent/decline prompts.
