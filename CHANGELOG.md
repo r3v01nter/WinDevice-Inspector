@@ -6,7 +6,18 @@
 
 ## 统一正式版（`main` 主分支）
 
-### `v1.2.1` — 2026-12-21（`Latest`）
+### `v1.2.2` — 2026-12-21（`Latest` · 紧急修复）
+- **修复旗舰版管理员模式下外接 USB-SAS 硬盘盒触发 USB 重置 / `Ch08` 缺失问题**（`NativeStorageSmartProbe.cs`）：
+  - USB 总线跳过 `ATA SMART_RCV_DRIVE_DATA`、`SAT-12 (0xA1)`、`READ THRESHOLDS (0xD1)`、`LOG SENSE` 扩展错误页（`0x2F`/`0x02`/`0x03`/`0x05`/`0x06`）与 NVMe 回退，仅发送经兼容版 `rc7` 真盘验证通过的温和序列：`SAT-16 (0x85, 0xD0)` → 仅按需请求 128 字节 `LOG SENSE`（`0x0D` / `0x0E` / `0x15`）→ 温度传感器回退。
+  - `SendScsiPassThroughDirect` 超时由 `10s` 缩短至 `3s`，区分传输/超时失败（`ioFailed`）并立即中止后续透传，避免反复撞击不稳定桥接芯片。
+  - `SAT` 拒绝 `CHECK CONDITION (0x02)`，仅接受 `GOOD (0x00)`。
+  - 修复 `Page 0x0E` 启停周期解析仅认 `0x0003` 的遗漏，新增兼容 SAS 常用的 `0x0004` 参数码并附单测。
+- **资产校验**：
+  - `WinDeviceInspector.exe`：`65,574,544 bytes` · `SHA-256: 362f01d90ef755f64bcd8a6aa87f796aca622de0569c6d4eac30d0df76bab7ed`
+  - `WinDeviceInspector-XP.exe`：`393,216 bytes` · `SHA-256: 870d469657c078ec1f9e7458f57fead47ea35b3339cf9bbdda911efcfaca96d5`（未改动）
+- **验证**：旗舰版 Release `0` 警告 `0` 错误、单测 **`184 / 184 PASS`**；请将管理员实测结果更新后确认该 USB-SAS 桥接芯片恢复正常读取。
+
+### `v1.2.1` — 2026-12-21
 - **旗舰版体验全面打磨（6 项 UX 升级）**：
   1. **`Ctrl+K` 跳转直达具体对象**：除运行库 / PnP / 端口 / 音频预填筛选框外，新增跳转**存储（直选对应硬盘并切换单盘详情）/ 显示器 / 系统健康 / 错误事件**时自动选中目标卡片与条目。
   2. **窄窗口 / 高 DPI 顶栏防拥挤**：工具栏按钮精简为 `搜索`（悬停提示 `Ctrl+K`），右侧上下文徽章改为弹性列自适应截断，实机验证 `960×620` DIP（`1422×921` 物理像素）下零重叠、零裁切。

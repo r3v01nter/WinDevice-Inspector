@@ -79,7 +79,7 @@ public partial class App : Application
                 collectors.Select(c => c.ModuleId).ToHashSet(StringComparer.OrdinalIgnoreCase),
                 privilege,
                 cliPaths.PortableRoot,
-                "v1.2.1",
+                "v1.2.2",
                 progress: null,
                 cancellationToken: CancellationToken.None);
 

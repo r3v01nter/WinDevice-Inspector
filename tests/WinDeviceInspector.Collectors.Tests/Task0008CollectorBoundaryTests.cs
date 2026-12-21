@@ -120,6 +120,20 @@ public sealed class Task0008CollectorBoundaryTests
         Assert.Single(merged.Smart.Attributes, a => a.IdHex == "05");
     }
 
+    [Theory]
+    [InlineData(0x03, 123u)]
+    [InlineData(0x04, 248u)]
+    public void DecodeScsiLogCycles_AcceptsBothParam0003And0004(byte paramCode, uint expected)
+    {
+        var page = new byte[]
+        {
+            0x0E, 0x00, 0x00, 0x08, // Page 0x0E, length 8
+            0x00, paramCode, 0x00, 0x04,
+            (byte)(expected >> 24), (byte)(expected >> 16), (byte)(expected >> 8), (byte)expected
+        };
+        Assert.Equal((ulong)expected, NativeStorageSmartProbe.DecodeScsiLogCycles(page));
+    }
+
     [Fact]
     public async Task NativeCoreAudioClient_QueryEndpointsAsync_CompletesCleanly()
     {
