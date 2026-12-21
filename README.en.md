@@ -13,7 +13,7 @@
   <a href="#15-chapter-report-structure">15 Chapters</a> ·
   <a href="#read-only-boundary--privacy">Privacy & Security</a> ·
   <a href="#faq">FAQ</a> ·
-  <a href="https://github.com/r3v01nter/WinDevice-Inspector/blob/feat/legacy-xp-win32/legacy/WinDeviceInspector-XP/README.md">XP Edition Docs</a> ·
+  <a href="legacy/WinDeviceInspector-XP/README.md">XP Edition Docs</a> ·
   <a href="README.md">简体中文</a>
 </p>
 
@@ -155,7 +155,7 @@ flowchart TD
 
 ## Docs & Links
 
-- [中文主页 (README.md)](README.md) · [XP Edition Guide](https://github.com/r3v01nter/WinDevice-Inspector/blob/feat/legacy-xp-win32/legacy/WinDeviceInspector-XP/README.md)
+- [中文主页 (README.md)](README.md) · [XP Edition Guide](legacy/WinDeviceInspector-XP/README.md)
 - [CHANGELOG.md](CHANGELOG.md) · [SECURITY.md](SECURITY.md) · [CONTRIBUTING.md](CONTRIBUTING.md)
 - [Technical Architecture](docs/TECHNICAL_ARCHITECTURE.md) · [Product Requirements Summary](docs/PRODUCT_REQUIREMENTS.md)
 

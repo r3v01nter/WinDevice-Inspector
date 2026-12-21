@@ -1,6 +1,8 @@
 # .NET build outputs
 **/bin/
 **/obj/
+**/publish/
+Reports/
 .vs/
 *.user
 *.suo
@@ -24,6 +26,7 @@ DELIVERY/LOCAL_STAGING/
 # Temporary delivery extraction
 *.tmp
 *.log
+!DELIVERY/TASK-0005/**/*.log
 
 # OS/editor noise
 .DS_Store

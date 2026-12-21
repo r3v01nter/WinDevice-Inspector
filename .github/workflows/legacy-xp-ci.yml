@@ -1,0 +1,61 @@
+name: Legacy XP Win32 CI
+
+on:
+  push:
+    branches:
+      - main
+      - feat/legacy-xp-win32
+    paths:
+      - "legacy/WinDeviceInspector-XP/**"
+      - ".github/workflows/legacy-xp-ci.yml"
+  pull_request:
+    paths:
+      - "legacy/WinDeviceInspector-XP/**"
+      - ".github/workflows/legacy-xp-ci.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  build-audit-test:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+
+      - name: Install portable w64devkit x86 (i686-w64-mingw32)
+        shell: pwsh
+        run: |
+          $url = "https://github.com/skeeto/w64devkit/releases/download/v2.12.1/w64devkit-x86-2.12.1.7z.exe"
+          $expected = "58deaaa79fea67fea6ee87e3af4bd10bf82d185980acb9ec2477d3bb3a81df9e"
+          $dl = Join-Path $env:RUNNER_TEMP "w64devkit.7z.exe"
+          Invoke-WebRequest -Uri $url -OutFile $dl
+          $actual = (Get-FileHash -LiteralPath $dl -Algorithm SHA256).Hash.ToLower()
+          if ($actual -ne $expected) {
+            throw "SHA-256 mismatch for w64devkit: expected $expected, got $actual"
+          }
+          & $dl -o"$env:RUNNER_TEMP" -y | Out-Null
+          $bin = Join-Path $env:RUNNER_TEMP "w64devkit\bin"
+          if (-not (Test-Path "$bin\gcc.exe")) { throw "gcc.exe not extracted to $bin" }
+          "W64DEVKIT_BIN=$bin" | Out-File -FilePath $env:GITHUB_ENV -Append
+
+      - name: Build WinDeviceInspector-XP.exe and audit PE32 5.01 imports
+        shell: cmd
+        run: |
+          cd /d legacy\WinDeviceInspector-XP
+          call build.bat
+
+      - name: Run unit tests (incl. NTFS Junction, redact_pnp, atomic write)
+        shell: cmd
+        run: |
+          legacy\WinDeviceInspector-XP\build\wdi_legacy_tests.exe
+
+      - name: Upload built artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: WinDeviceInspector-XP-win32
+          path: legacy/WinDeviceInspector-XP/build/WinDeviceInspector-XP.exe
+          if-no-files-found: error

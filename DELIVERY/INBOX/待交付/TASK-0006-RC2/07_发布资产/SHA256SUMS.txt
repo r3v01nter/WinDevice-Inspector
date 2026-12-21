@@ -1,0 +1,2 @@
+69a952c74a7994ef3ae40833228acbdfe76bd883982ffc615302918b69496423 *WinDeviceInspector.exe
+a3d04db80881b1d1c70c66db399163a08f4cf9236b42f2562a2832a53a006bc4 *WinDeviceInspector-v1.2.0-rc2-win-x64-portable.zip

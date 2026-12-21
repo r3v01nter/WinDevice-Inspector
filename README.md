@@ -13,7 +13,7 @@
   <a href="#15-章报告结构">15 章报告</a> ·
   <a href="#只读边界与隐私安全">隐私安全</a> ·
   <a href="#常见问题-faq">常见问题</a> ·
-  <a href="https://github.com/r3v01nter/WinDevice-Inspector/blob/feat/legacy-xp-win32/legacy/WinDeviceInspector-XP/README.md">XP 兼容版说明</a> ·
+  <a href="legacy/WinDeviceInspector-XP/README.md">XP 兼容版说明</a> ·
   <a href="README.en.md">English</a>
 </p>
 
@@ -52,7 +52,7 @@ flowchart LR
 | **分支来源** | `delivery/TASK-0008-audio-ui-refinement` | `feat/legacy-xp-win32` | 历史快照 |
 | **当前验证状态** | `177/177` 测试 · Win11 实机验证 | `74/74`（管理员，含 Junction + 文件 Symbolic Link）· 6TB USB SAS 实测 `SAT-16 + LOG_SENSE` 补齐 `Temp / POH / Cycles`（`部分成功` / `Health=N/A`）· XP 导入审计 `PASS` (`268` 符号) · 12/12 截图 QA（XP/Win7 实机 `NOT VERIFIED`） | 历史 `Latest` 标记 |
 
-> **提示**：如下载 `v1.2.0-legacy-xp-rc7`，可前往 [legacy/WinDeviceInspector-XP/README.md](https://github.com/r3v01nter/WinDevice-Inspector/blob/feat/legacy-xp-win32/legacy/WinDeviceInspector-XP/README.md) 查看兼容版专属使用说明、动态 API 升级机制与已知限制。
+> **提示**：如下载 `v1.2.0-legacy-xp-rc7`，可前往 [legacy/WinDeviceInspector-XP/README.md](legacy/WinDeviceInspector-XP/README.md) 查看兼容版专属使用说明、动态 API 升级机制与已知限制。
 
 ---
 
@@ -237,7 +237,7 @@ flowchart LR
 <details>
 <summary><b>7. 老电脑（Windows XP / 7）应该用哪个版本？有哪些已知限制？</b></summary>
 
-请下载 `v1.2.0-legacy-xp-rc7`（原生 Win32 C11，`PE32 i386` `5.01`）。当前**诚实披露**：该版本已通过 PE32 静态导入审计（`268` 符号、零 Vista+ 静态依赖）、`74/74` 自动化单元测试（管理员会话实跑通过真实 NTFS Junction + 文件 Symbolic Link 拦截）、6TB USB SAS 硬盘盒 `SAT-16 + LOG_SENSE` 实测（`Temp / POH / Cycles` 读出，`Health=N/A` / `部分成功`）及 Win11 Build 26300 实机验证，但**物理/虚拟机 Windows XP SP3 与 Win7 实机尚未验证（`NOT VERIFIED`）**；且工具链运行库要求 SSE2，不支持 Pentium III 等无 SSE2 老 CPU。详见 [legacy/WinDeviceInspector-XP/README.md](https://github.com/r3v01nter/WinDevice-Inspector/blob/feat/legacy-xp-win32/legacy/WinDeviceInspector-XP/README.md)。
+请下载 `v1.2.0-legacy-xp-rc7`（原生 Win32 C11，`PE32 i386` `5.01`）。当前**诚实披露**：该版本已通过 PE32 静态导入审计（`268` 符号、零 Vista+ 静态依赖）、`74/74` 自动化单元测试（管理员会话实跑通过真实 NTFS Junction + 文件 Symbolic Link 拦截）、6TB USB SAS 硬盘盒 `SAT-16 + LOG_SENSE` 实测（`Temp / POH / Cycles` 读出，`Health=N/A` / `部分成功`）及 Win11 Build 26300 实机验证，但**物理/虚拟机 Windows XP SP3 与 Win7 实机尚未验证（`NOT VERIFIED`）**；且工具链运行库要求 SSE2，不支持 Pentium III 等无 SSE2 老 CPU。详见 [legacy/WinDeviceInspector-XP/README.md](legacy/WinDeviceInspector-XP/README.md)。
 </details>
 
 <details>
@@ -258,7 +258,7 @@ build.bat
 build\wdi_legacy_tests.exe
 ```
 
-需要 `w64devkit`（`i686-w64-mingw32` GCC + `windres` + `objdump`）与 Python 3（运行 `tools\check_xp_imports.py` 审计 PE32 XP 静态导入）。详见 [legacy/WinDeviceInspector-XP/README.md](https://github.com/r3v01nter/WinDevice-Inspector/blob/feat/legacy-xp-win32/legacy/WinDeviceInspector-XP/README.md)。
+需要 `w64devkit`（`i686-w64-mingw32` GCC + `windres` + `objdump`）与 Python 3（运行 `tools\check_xp_imports.py` 审计 PE32 XP 静态导入）。详见 [legacy/WinDeviceInspector-XP/README.md](legacy/WinDeviceInspector-XP/README.md)。
 
 ### 现代旗舰版（`.NET 10` / WPF）
 
@@ -270,7 +270,7 @@ build\wdi_legacy_tests.exe
 
 - **English Overview**：[README.en.md](README.en.md)
 - **更新日志与安全说明**：[CHANGELOG.md](CHANGELOG.md) · [SECURITY.md](SECURITY.md)
-- **兼容版使用与开发文档**：[legacy/WinDeviceInspector-XP/README.md](https://github.com/r3v01nter/WinDevice-Inspector/blob/feat/legacy-xp-win32/legacy/WinDeviceInspector-XP/README.md)
+- **兼容版使用与开发文档**：[legacy/WinDeviceInspector-XP/README.md](legacy/WinDeviceInspector-XP/README.md)
 - **中文任务中心**：[docs/任务中心/README.md](docs/任务中心/README.md)
 - **产品需求总纲**：[docs/完整设备诊断与报告导出需求.md](docs/完整设备诊断与报告导出需求.md) · [English Summary](docs/PRODUCT_REQUIREMENTS.md)
 - **技术架构与文档索引**：[docs/TECHNICAL_ARCHITECTURE.md](docs/TECHNICAL_ARCHITECTURE.md) · [docs/README.md](docs/README.md)

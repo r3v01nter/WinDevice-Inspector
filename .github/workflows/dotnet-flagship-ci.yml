@@ -1,0 +1,42 @@
+name: Flagship .NET 10 CI
+
+on:
+  push:
+    branches:
+      - delivery/TASK-0008-audio-ui-refinement
+      - main
+    paths:
+      - "src/**"
+      - "tests/**"
+      - "Directory.Build.props"
+      - "WinDeviceInspector.sln"
+      - ".github/workflows/dotnet-flagship-ci.yml"
+  pull_request:
+    paths:
+      - "src/**"
+      - "tests/**"
+      - "Directory.Build.props"
+      - "WinDeviceInspector.sln"
+      - ".github/workflows/dotnet-flagship-ci.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  build-and-test:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: "10.0.x"
+
+      - name: Restore solution
+        run: dotnet restore WinDeviceInspector.sln
+
+      - name: Build Release
+        run: dotnet build WinDeviceInspector.sln -c Release --no-restore
+
+      - name: Test Release
+        run: dotnet test WinDeviceInspector.sln -c Release --no-build --verbosity normal

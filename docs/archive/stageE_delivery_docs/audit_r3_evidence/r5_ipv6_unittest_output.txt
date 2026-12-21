@@ -1,0 +1,12 @@
+test_already_redacted_ipv6_not_flagged_as_residual (__main__.TestIpv6AndIpv4Sanitizer.test_already_redacted_ipv6_not_flagged_as_residual) ... ok
+test_ipv4_regression_version_vs_stray_ip_on_same_line (__main__.TestIpv6AndIpv4Sanitizer.test_ipv4_regression_version_vs_stray_ip_on_same_line) ... ok
+test_multiple_mixed_ipv6_and_time_and_version_on_same_line (__main__.TestIpv6AndIpv4Sanitizer.test_multiple_mixed_ipv6_and_time_and_version_on_same_line) ... ok
+test_negative_non_ipv6_forms (__main__.TestIpv6AndIpv4Sanitizer.test_negative_non_ipv6_forms) ... ok
+test_positive_ipv6_forms (__main__.TestIpv6AndIpv4Sanitizer.test_positive_ipv6_forms) ... ok
+test_unredacted_ipv6_caught_as_fail_in_verify_only (__main__.TestIpv6AndIpv4Sanitizer.test_unredacted_ipv6_caught_as_fail_in_verify_only) ... ok
+test_verify_only_without_raw_reference_returns_exit_2_not_verified (__main__.TestIpv6AndIpv4Sanitizer.test_verify_only_without_raw_reference_returns_exit_2_not_verified) ... ok
+
+----------------------------------------------------------------------
+Ran 7 tests in 0.173s
+
+OK
