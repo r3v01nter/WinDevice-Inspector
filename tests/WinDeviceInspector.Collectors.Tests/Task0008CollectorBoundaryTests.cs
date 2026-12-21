@@ -168,6 +168,43 @@ public sealed class Task0008CollectorBoundaryTests
     }
 
     [Fact]
+    public void DecodeNominalRotationRate_HandlesScsiVpdB1AndAtaIdentify()
+    {
+        var vpd7200 = new byte[64];
+        vpd7200[1] = 0xB1;
+        vpd7200[3] = 0x3C;
+        vpd7200[4] = 0x1C; // 7200 = 0x1C20 BE
+        vpd7200[5] = 0x20;
+        Assert.Equal("7200 RPM", NativeStorageSmartProbe.DecodeScsiVpdB1RotationRate(vpd7200));
+
+        var vpdSsd = new byte[64];
+        vpdSsd[1] = 0xB1;
+        vpdSsd[3] = 0x3C;
+        vpdSsd[5] = 0x01;
+        Assert.Equal("---- (SSD)", NativeStorageSmartProbe.DecodeScsiVpdB1RotationRate(vpdSsd));
+
+        var vpdUnreported = new byte[64];
+        vpdUnreported[1] = 0xB1;
+        vpdUnreported[3] = 0x3C;
+        Assert.Null(NativeStorageSmartProbe.DecodeScsiVpdB1RotationRate(vpdUnreported));
+
+        var vpdWrongPage = new byte[64];
+        vpdWrongPage[1] = 0x80;
+        vpdWrongPage[3] = 0x3C;
+        Assert.Null(NativeStorageSmartProbe.DecodeScsiVpdB1RotationRate(vpdWrongPage));
+
+        var id5400 = new byte[512];
+        id5400[434] = 0x18; // 5400 = 0x1518 LE
+        id5400[435] = 0x15;
+        Assert.Equal("5400 RPM", NativeStorageSmartProbe.DecodeAtaIdentifyRotationRate(id5400));
+
+        var idReserved = new byte[512];
+        idReserved[434] = 0xFF;
+        idReserved[435] = 0xFF;
+        Assert.Null(NativeStorageSmartProbe.DecodeAtaIdentifyRotationRate(idReserved));
+    }
+
+    [Fact]
     public async Task NativeCoreAudioClient_QueryEndpointsAsync_CompletesCleanly()
     {
         var client = new NativeCoreAudioClient();

@@ -106,7 +106,7 @@ internal static class NativeStorageSmartProbe
         {
             var ata = TryQueryAtaSmart(hRw, diskNumber, mediaType);
             if (ata is not null)
-                return ata;
+                return TryAttachRotationRate(hRw, ata, mediaType, isUsb: false);
         }
 
         // 3. USB-to-SATA/SAS bridges: gentle SAT-16 (0x85, 0xD0) -> only needed 128-byte SCSI LOG SENSE pages (0x0D/0x0E/0x15).
@@ -118,13 +118,15 @@ internal static class NativeStorageSmartProbe
             bool needTemp = s is null || !s.TemperatureCelsiusDeviceReported.HasValue;
             bool needPoh = s is null || !s.PowerOnHours.HasValue;
             bool needCycles = s is null || !s.PowerCycles.HasValue;
+            bool enrichIoFailed = false;
+            var result = sat;
             if (!ioFailed && (needTemp || needPoh || needCycles))
             {
-                var sasEnrich = TryQueryScsiLogSense(hRw, mediaType, isUsb, needTemp, needCycles, needPoh, out _);
+                var sasEnrich = TryQueryScsiLogSense(hRw, mediaType, isUsb, needTemp, needCycles, needPoh, out enrichIoFailed);
                 if (sasEnrich is not null)
-                    return MergeSatAndScsiLogSense(sat, sasEnrich);
+                    result = MergeSatAndScsiLogSense(sat, sasEnrich);
             }
-            return sat;
+            return (ioFailed || enrichIoFailed) ? result : TryAttachRotationRate(hRw, result, mediaType, isUsb);
         }
 
         if (ioFailed)
@@ -132,7 +134,7 @@ internal static class NativeStorageSmartProbe
 
         var sas = TryQueryScsiLogSense(hRw, mediaType, isUsb, needTemp: true, needCycles: true, needPoh: true, out ioFailed);
         if (sas is not null)
-            return sas;
+            return ioFailed ? sas : TryAttachRotationRate(hRw, sas, mediaType, isUsb);
 
         if (ioFailed)
             return new NativeSmartProbeResult(false, false, null, null, null, null, $"PhysicalDrive{diskNumber}: Bridge I/O failed or timed out during SCSI LOG SENSE; aborted further pass-through to avoid USB reset.");
@@ -719,6 +721,81 @@ internal static class NativeStorageSmartProbe
             off += 4 + pLen;
         }
         return null;
+    }
+
+    internal static string? DecodeScsiVpdB1RotationRate(byte[] data)
+    {
+        // SBC-3/4 VPD Page 0xB1 (Block Device Characteristics): byte 1 = page code, bytes 2-3 = page length, bytes 4-5 = Medium Rotation Rate (BE16)
+        if (data.Length < 6 || data[1] != 0xB1)
+            return null;
+        int pageLen = (data[2] << 8) | data[3];
+        if (pageLen < 2)
+            return null;
+        ushort rpm = (ushort)((data[4] << 8) | data[5]);
+        return FormatNominalRotationRate(rpm);
+    }
+
+    internal static string? DecodeAtaIdentifyRotationRate(byte[] data)
+    {
+        // ATA IDENTIFY DEVICE (512 bytes): Word 217 (bytes 434-435, LE16) = Nominal Media Rotation Rate
+        if (data.Length < 436)
+            return null;
+        ushort rpm = (ushort)(data[434] | (data[435] << 8));
+        return FormatNominalRotationRate(rpm);
+    }
+
+    private static string? FormatNominalRotationRate(ushort rpm) => rpm switch
+    {
+        0x0001 => "---- (SSD)",
+        >= 0x0401 and <= 0xFFFE => $"{rpm} RPM",
+        _ => null
+    };
+
+    private static NativeSmartProbeResult TryAttachRotationRate(
+        SafeFileHandle handle,
+        NativeSmartProbeResult result,
+        string? mediaType,
+        bool isUsb)
+    {
+        if (string.Equals(mediaType, "SSD", StringComparison.OrdinalIgnoreCase) ||
+            (result.RotationRateText?.Contains("RPM", StringComparison.OrdinalIgnoreCase) == true) ||
+            (result.RotationRateText?.Contains("SSD", StringComparison.OrdinalIgnoreCase) == true))
+            return result;
+
+        // Gentle read-only SCSI INQUIRY VPD 0xB1 (64 bytes, 3s timeout, immediate abort on ioFailed)
+        string? rpmText = TryQueryScsiRotationRate(handle, out bool ioFailed);
+        if (rpmText is null && !isUsb && !ioFailed)
+            rpmText = TryQueryAtaIdentifyRotationRate(handle);
+
+        return rpmText is not null ? result with { RotationRateText = rpmText } : result;
+    }
+
+    private static string? TryQueryScsiRotationRate(SafeFileHandle handle, out bool ioFailed)
+    {
+        var cdb = new byte[16];
+        cdb[0] = 0x12; // INQUIRY
+        cdb[1] = 0x01; // EVPD = 1
+        cdb[2] = 0xB1; // Block Device Characteristics
+        cdb[3] = 0x00;
+        cdb[4] = 0x40; // 64 bytes
+        var data = new byte[64];
+        if (!SendScsiPassThroughDirect(handle, cdb, 6, data, out byte scsiStatus, out ioFailed) || scsiStatus != 0)
+            return null;
+        return DecodeScsiVpdB1RotationRate(data);
+    }
+
+    private static string? TryQueryAtaIdentifyRotationRate(SafeFileHandle handle)
+    {
+        var cdb = new byte[16];
+        cdb[0] = 0x85; // ATA PASS-THROUGH (16)
+        cdb[1] = (4 << 1); // PIO Data-In
+        cdb[2] = 0x0E; // T_DIR=1, BYT_BLOK=1, T_LENGTH=2 (sector count)
+        cdb[6] = 1;    // Sector Count
+        cdb[14] = 0xEC; // IDENTIFY DEVICE
+        var data = new byte[512];
+        if (!SendScsiPassThroughDirect(handle, cdb, 16, data, out byte scsiStatus, out _) || scsiStatus != 0)
+            return null;
+        return DecodeAtaIdentifyRotationRate(data);
     }
 
     internal static byte[]? SliceScsiLogSensePayload(byte[] data, byte pageCode)

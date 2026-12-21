@@ -11,7 +11,7 @@
 ## 支持的版本
 
 当前活跃维护版本（均位于唯一主分支 `main`）：
-- 统一发布 **[v1.2.3](https://github.com/r3v01nter/WinDevice-Inspector/releases/tag/v1.2.3)**（含旗舰版 `WinDeviceInspector.exe` `.NET 10` WPF x64 与经典兼容版 `WinDeviceInspector-XP.exe` 原生 Win32 C11）
+- 统一发布 **[v1.2.4](https://github.com/r3v01nter/WinDevice-Inspector/releases/tag/v1.2.4)**（含旗舰版 `WinDeviceInspector.exe` `.NET 10` WPF x64 与经典兼容版 `WinDeviceInspector-XP.exe` 原生 Win32 C11）
 
 更早的 `rc1` / `rc2` / `v1.1.x` 仅作历史留档，不单独回移安全修复。
 
