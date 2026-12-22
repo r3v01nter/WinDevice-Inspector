@@ -747,19 +747,19 @@ public sealed class MainViewModel : INotifyPropertyChanged
     internal static string FormatHostTransferSummary(double? gbValue, ImmutableArray<SmartAttributeEntry> attrs, string fallbackIdHex, bool isEnglish)
     {
         if (gbValue is double gb)
-            return FormatGbAutoUnit(gb);
+            return SmartAttributeEntry.FormatGbAutoUnit(gb);
         var raw = attrs.FirstOrDefault(a => string.Equals(a.IdHex, fallbackIdHex, StringComparison.OrdinalIgnoreCase))?.RawValueText;
         if (!string.IsNullOrWhiteSpace(raw) && raw != "-")
+        {
+            if (raw.Contains("LBA", StringComparison.OrdinalIgnoreCase) ||
+                raw.Contains("GB", StringComparison.OrdinalIgnoreCase) ||
+                raw.Contains("TB", StringComparison.OrdinalIgnoreCase) ||
+                raw.Contains("PB", StringComparison.OrdinalIgnoreCase) ||
+                raw.Contains("EB", StringComparison.OrdinalIgnoreCase))
+                return raw;
             return isEnglish ? $"{raw} (raw)" : $"{raw} (原始)";
+        }
         return "-";
-    }
-
-    internal static string FormatGbAutoUnit(double gb)
-    {
-        if (gb >= 1_000_000_000.0) return $"{gb / 1_000_000_000.0:F2} EB";
-        if (gb >= 1_000_000.0) return $"{gb / 1_000_000.0:F2} PB";
-        if (gb >= 1_000.0) return $"{gb / 1_000.0:F2} TB";
-        return $"{gb:F0} GB";
     }
 
     internal static string ResolveSmartDotKind(string? status) => status?.Trim().ToLowerInvariant() switch
@@ -1587,7 +1587,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
         StatusMessage = T($"已恢复默认报告目录：{_defaultReportsDirectory}", $"Restored default reports directory: {_defaultReportsDirectory}");
     }
     public string SettingsPathDisplay => UserSettingsStore.GetSettingsFilePath(_paths);
-    public string SoftwareVersionDisplay => IsEnglishUi ? "v1.2.5" : "v1.2.5";
+    public string SoftwareVersionDisplay => IsEnglishUi ? "v1.2.6" : "v1.2.6";
     public LoadedTxtChapter? SelectedReportChapter
     {
         get => _selectedReportChapter;

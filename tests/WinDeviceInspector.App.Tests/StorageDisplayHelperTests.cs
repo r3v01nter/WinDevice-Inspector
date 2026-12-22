@@ -11,15 +11,16 @@ public sealed class StorageDisplayHelperTests
     public void FormatHostTransferSummary_PrefersGbThenFallsBackToRawAttr()
     {
         var attrs = ImmutableArray.Create(
-            new SmartAttributeEntry { IdHex = "F1", Name = "Total LBAs Written", RawValueText = "167,641,495,336" },
+            new SmartAttributeEntry { IdHex = "F1", Name = "Total LBAs Written", RawValueText = "167,641,495,336 LBA" },
             new SmartAttributeEntry { IdHex = "F2", Name = "Total LBAs Read", RawValueText = "4,101,989,957,592" });
 
         Assert.Equal("512 GB", MainViewModel.FormatHostTransferSummary(512.3, attrs, "F2", isEnglish: false));
         Assert.Equal("107.33 TB", MainViewModel.FormatHostTransferSummary(107325.8, attrs, "F2", isEnglish: false));
         Assert.Equal("1.50 PB", MainViewModel.FormatHostTransferSummary(1_500_000.0, attrs, "F2", isEnglish: false));
         Assert.Equal("2.00 EB", MainViewModel.FormatHostTransferSummary(2_000_000_000.0, attrs, "F2", isEnglish: false));
+        Assert.Equal("167,641,495,336 LBA", MainViewModel.FormatHostTransferSummary(null, attrs, "F1", isEnglish: false));
         Assert.Equal("4,101,989,957,592 (原始)", MainViewModel.FormatHostTransferSummary(null, attrs, "F2", isEnglish: false));
-        Assert.Equal("167,641,495,336 (raw)", MainViewModel.FormatHostTransferSummary(null, attrs, "F1", isEnglish: true));
+        Assert.Equal("4,101,989,957,592 (raw)", MainViewModel.FormatHostTransferSummary(null, attrs, "F2", isEnglish: true));
         Assert.Equal("-", MainViewModel.FormatHostTransferSummary(null, ImmutableArray<SmartAttributeEntry>.Empty, "F2", isEnglish: false));
     }
 

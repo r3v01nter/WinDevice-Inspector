@@ -243,12 +243,12 @@ internal static class NativeStorageSmartProbe
 
         var attrs = ImmutableArray.CreateBuilder<SmartAttributeEntry>();
         attrs.Add(new SmartAttributeEntry { IdHex = "01", Name = "严重警告标志 (Critical Warning)", RawValueText = $"{critWarn}", RawHexText = $"0x{critWarn:X2}", Status = critWarn != 0 ? "Warning" : "Normal" });
-        attrs.Add(new SmartAttributeEntry { IdHex = "02", Name = "综合温度 (Composite Temperature)", RawValueText = $"{tempC} °C ({tempKelvin} K)", RawHexText = $"0x{tempKelvin:X4}", Status = tempC >= 70 ? "Warning" : "Normal" });
+        attrs.Add(new SmartAttributeEntry { IdHex = "02", Name = "综合温度 (Composite Temperature)", RawValueText = $"{tempC} °C ({tempKelvin} K)", RawHexText = $"0x{tempKelvin:X4}", Status = tempC >= 70 ? "Warning" : (tempC >= 55 ? "Caution" : "Normal") });
         attrs.Add(new SmartAttributeEntry { IdHex = "03", Name = "可用备用空间 (Available Spare)", Current = availSpare, Threshold = availSpareThresh, RawValueText = $"{availSpare}%", RawHexText = $"0x{availSpare:X2}", Status = availSpare < availSpareThresh ? "Warning" : "Normal" });
         attrs.Add(new SmartAttributeEntry { IdHex = "04", Name = "可用备用空间阈值 (Spare Threshold)", RawValueText = $"{availSpareThresh}%", RawHexText = $"0x{availSpareThresh:X2}" });
-        attrs.Add(new SmartAttributeEntry { IdHex = "05", Name = "已用寿命百分比 (Percentage Used)", RawValueText = $"{pctUsed}%", RawHexText = $"0x{pctUsed:X2}", Status = pctUsed >= 95 ? "Warning" : "Normal" });
-        attrs.Add(new SmartAttributeEntry { IdHex = "06", Name = "读取单位计数 (Data Units Read)", RawValueText = $"{dataUnitsRead:N0} ({readsGb:F1} GB)", RawHexText = $"0x{dataUnitsRead:X}" });
-        attrs.Add(new SmartAttributeEntry { IdHex = "07", Name = "写入单位计数 (Data Units Written)", RawValueText = $"{dataUnitsWritten:N0} ({writesGb:F1} GB)", RawHexText = $"0x{dataUnitsWritten:X}" });
+        attrs.Add(new SmartAttributeEntry { IdHex = "05", Name = "已用寿命百分比 (Percentage Used)", RawValueText = $"{pctUsed}%", RawHexText = $"0x{pctUsed:X2}", Status = pctUsed >= 95 ? "Warning" : (pctUsed >= 90 ? "Caution" : "Normal") });
+        attrs.Add(new SmartAttributeEntry { IdHex = "06", Name = "读取单位计数 (Data Units Read)", RawValueText = $"{dataUnitsRead:N0} ({SmartAttributeEntry.FormatGbAutoUnit(readsGb)})", RawHexText = $"0x{dataUnitsRead:X}" });
+        attrs.Add(new SmartAttributeEntry { IdHex = "07", Name = "写入单位计数 (Data Units Written)", RawValueText = $"{dataUnitsWritten:N0} ({SmartAttributeEntry.FormatGbAutoUnit(writesGb)})", RawHexText = $"0x{dataUnitsWritten:X}" });
         attrs.Add(new SmartAttributeEntry { IdHex = "08", Name = "主机读命令计数 (Host Read Commands)", RawValueText = $"{hostReadCmds:N0}", RawHexText = $"0x{hostReadCmds:X}" });
         attrs.Add(new SmartAttributeEntry { IdHex = "09", Name = "主机写命令计数 (Host Write Commands)", RawValueText = $"{hostWriteCmds:N0}", RawHexText = $"0x{hostWriteCmds:X}" });
         attrs.Add(new SmartAttributeEntry { IdHex = "0A", Name = "控制器忙状态时间 (Controller Busy Time)", RawValueText = $"{ctrlBusyMins:N0} min", RawHexText = $"0x{ctrlBusyMins:X}" });
@@ -257,8 +257,8 @@ internal static class NativeStorageSmartProbe
         attrs.Add(new SmartAttributeEntry { IdHex = "0D", Name = "不安全关机计数 (Unsafe Shutdowns)", RawValueText = $"{unsafeShutdowns:N0}", RawHexText = $"0x{unsafeShutdowns:X}" });
         attrs.Add(new SmartAttributeEntry { IdHex = "0E", Name = "介质与数据完整性错误 (Media Errors)", RawValueText = $"{mediaErrors:N0}", RawHexText = $"0x{mediaErrors:X}", Status = mediaErrors > 0 ? "Warning" : "Normal" });
         attrs.Add(new SmartAttributeEntry { IdHex = "0F", Name = "错误日志项数 (Error Log Entries)", RawValueText = $"{errLogEntries:N0}", RawHexText = $"0x{errLogEntries:X}" });
-        attrs.Add(new SmartAttributeEntry { IdHex = "10", Name = "警告温度时间 (Warning Temp Time)", RawValueText = $"{warnTempTime:N0} min", RawHexText = $"0x{warnTempTime:X}" });
-        attrs.Add(new SmartAttributeEntry { IdHex = "11", Name = "严重温度时间 (Critical Temp Time)", RawValueText = $"{critTempTime:N0} min", RawHexText = $"0x{critTempTime:X}" });
+        attrs.Add(new SmartAttributeEntry { IdHex = "10", Name = "警告温度时间 (Warning Temp Time)", RawValueText = $"{warnTempTime:N0} min", RawHexText = $"0x{warnTempTime:X}", Status = warnTempTime > 0 ? "Caution" : "Normal" });
+        attrs.Add(new SmartAttributeEntry { IdHex = "11", Name = "严重温度时间 (Critical Temp Time)", RawValueText = $"{critTempTime:N0} min", RawHexText = $"0x{critTempTime:X}", Status = critTempTime > 0 ? "Warning" : "Normal" });
 
         var smart = new SmartHealthInfo
         {
@@ -601,7 +601,7 @@ internal static class NativeStorageSmartProbe
         if (verifyErrors.HasValue)
             attrs.Add(new SmartAttributeEntry { IdHex = "05", Name = "未校正校验错误 (Uncorrected Verify Errors)", RawValueText = $"{verifyErrors.Value:N0}", Status = verifyErrors.Value > 0 ? "Warning" : "Normal" });
         if (nonMediumErrors.HasValue)
-            attrs.Add(new SmartAttributeEntry { IdHex = "06", Name = "非介质错误计数 (Non-Medium Errors)", RawValueText = $"{nonMediumErrors.Value:N0}" });
+            attrs.Add(new SmartAttributeEntry { IdHex = "06", Name = "非介质错误计数 (Non-Medium Errors)", RawValueText = $"{nonMediumErrors.Value:N0}", Status = nonMediumErrors.Value > 0 ? "Caution" : "Normal" });
         if (asc.HasValue)
             attrs.Add(new SmartAttributeEntry { IdHex = "2F", Name = "信息异常状态 (Informational Exceptions)", RawValueText = $"ASC=0x{asc.Value:X2} ASCQ=0x{ascq ?? 0:X2}", Status = asc.Value != 0 ? "Warning" : "Normal" });
 
@@ -885,6 +885,14 @@ internal static class NativeStorageSmartProbe
         }
     }
 
+    internal static string FormatAtaRawValue(byte id, ulong raw48, byte lowByte) => id switch
+    {
+        0xC2 or 0xBE when lowByte is > 0 and < 110 => $"{lowByte} °C",
+        0x09 => $"{raw48 & 0xFFFFFFFFUL:N0} h",
+        0xF1 or 0xF2 => $"{raw48:N0} LBA",
+        _ => $"{raw48:N0}"
+    };
+
     private static NativeSmartProbeResult? ParseAtaSmartTables(byte[] valData, byte[]? threshData, string? mediaType, string source, string note)
     {
         var threshMap = new Dictionary<byte, byte>();
@@ -963,7 +971,7 @@ internal static class NativeStorageSmartProbe
             {
                 status = (threshold.HasValue && threshold.Value > 0 && current <= threshold.Value)
                     ? "Warning"
-                    : ((id is 0x05 or 0xC5 or 0xC6) && raw48 > 0 ? "Caution" : "Normal");
+                    : ((id is 0x05 or 0xC5 or 0xC6 or 0xC7 or 0x0A or 0xBB) && raw48 > 0 ? "Caution" : "Normal");
             }
 
             attrs.Add(new SmartAttributeEntry
@@ -973,7 +981,7 @@ internal static class NativeStorageSmartProbe
                 Current = current,
                 Worst = worst,
                 Threshold = threshold,
-                RawValueText = $"{raw48:N0}",
+                RawValueText = FormatAtaRawValue(id, raw48, valData[off + 5]),
                 RawHexText = $"0x{raw48:X12}",
                 Status = status
             });

@@ -205,6 +205,17 @@ public sealed class Task0008CollectorBoundaryTests
     }
 
     [Fact]
+    public void FormatAtaRawValue_IncludesHonestUnitsForTempPohAndLba()
+    {
+        Assert.Equal("35 °C", NativeStorageSmartProbe.FormatAtaRawValue(0xC2, 35, 35));
+        Assert.Equal("42 °C", NativeStorageSmartProbe.FormatAtaRawValue(0xBE, 0x002A002A, 42));
+        Assert.Equal("48,825 h", NativeStorageSmartProbe.FormatAtaRawValue(0x09, 48825, 0xB9));
+        Assert.Equal("167,641,495,336 LBA", NativeStorageSmartProbe.FormatAtaRawValue(0xF1, 167641495336UL, 0));
+        Assert.Equal("4,101,989,957,592 LBA", NativeStorageSmartProbe.FormatAtaRawValue(0xF2, 4101989957592UL, 0));
+        Assert.Equal("250", NativeStorageSmartProbe.FormatAtaRawValue(0x04, 250, 250));
+    }
+
+    [Fact]
     public async Task NativeCoreAudioClient_QueryEndpointsAsync_CompletesCleanly()
     {
         var client = new NativeCoreAudioClient();
