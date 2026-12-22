@@ -103,7 +103,7 @@ IPV4_RE = re.compile(
     r"(?<![\d.])((?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)(?:\.(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)){3})(?![\d.])"
 )
 IPV4_VERSION_CONTEXT_RE = re.compile(
-    r"(?i)(?:[A-Za-z_]*(?:version|ver(?:\s*/\s*date)?|build|driver|sdk|runtime|release|assembly|bios|firmware|windows|win10|win11|dotnet|oid|schema)[\"'`>]?\s*[:=#>\"'`-]?\s*[\"'`]?\s*|\bv)$"
+    r"(?i)(?:(?:[A-Za-z_]*(?:version|ver(?:\s*/\s*date)?|build|driver|sdk|runtime|release|assembly|bios|firmware|windows|win10|win11|dotnet|oid|schema)|驱动版本(?:\s*/\s*日期)?|版本)[\"'`>]?\s*[:=#>\"'`-]?\s*[\"'`]?\s*|Driver=[^|\r\n]+?\s+|\bv)$"
 )
 IPV4_DOC_NETWORKS = (
     ipaddress.IPv4Network("192.0.2.0/24"),
