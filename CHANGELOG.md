@@ -6,7 +6,19 @@
 
 ## 统一正式版（`main` 主分支）
 
-### `v1.2.5` — 2026-12-21（`Latest` · SMART `ID` 列状态圆点与顶部读写原始值同步）
+### `v1.2.6` — 2026-12-22（`Latest` · 全盘型 SMART 单位统一与状态圆点漏判修复）
+- **机械盘 / ATA 表内单位补齐**（`NativeStorageSmartProbe.FormatAtaRawValue`）：
+  - `0xF1` / `0xF2`（主机写入/读取）统一标注为 **`LBA`**（如 `167,641,495,336 LBA`），顶部同步时不再重复拼接 `(原始)`。
+  - `0xC2` / `0xBE`（温度）补齐 **`°C`**。
+  - `0x09`（通电时间）补齐 **`h`**。
+- **NVMe 表内与顶部单位统一**：将 `FormatGbAutoUnit` 上提至 `SmartAttributeEntry`（`Core`），NVMe `0x06` / `0x07` 表格行与顶部汇总同步按 `1000` 进制自动升级为 **`GB / TB / PB / EB`**。
+- **状态圆点漏判修复**：补齐 NVMe `0x02`/`0x05`/`0x10`/`0x11`、SCSI `0x06` 与 ATA `0xC7`/`0x0A`/`0xBB` 的告警/注意状态判定，避免默认值 `"Normal"` 误标绿点。
+- **资产校验**：
+  - `WinDeviceInspector.exe`：`65,577,506 bytes` · `SHA-256: 89a5f81b20152667e6006d84131a42380bf7884dd5c25095a9d0908fc0418bc1`
+  - `WinDeviceInspector-XP.exe`：`393,216 bytes` · `SHA-256: 870d469657c078ec1f9e7458f57fead47ea35b3339cf9bbdda911efcfaca96d5`（未改动）
+- **验证**：旗舰版 Release `0` 警告 `0` 错误、单测 **`190 / 190 PASS`**（Core `40`、App `8`、ReportingAndPersistence `67`、Collectors `75`）。
+
+### `v1.2.5` — 2026-12-21（SMART `ID` 列状态圆点与顶部读写原始值同步）
 - **顶部「主机总计读取 / 写入」同步下方表格并自动进位**：有换算 GB 时按 `1000` 进制自动升级显示 `GB / TB / PB / EB`（如 `107,325.8 GB` → `107.33 TB`）；无换算 GB 但表内存在 `F2` / `F1` 属性时同步显示 `原始计数 (原始)` / `(raw)` 并附悬停说明，不再留空 `-`，也不强行按 512 B 编造 GB。
 - **SMART 表格 `ID` 列内新增状态圆点（保持 `Width="40"` 列宽不变）**：复用软件主题色（正常绿点 `SuccessBrush`、注意/未知黄点 `WarningBrush`、异常告警红点 `DangerBrush`），鼠标悬停圆点显示中英文状态说明与参考标准。
 - **版本号同步**：程序集、窗口显示及 CLI 版本均升级至 `v1.2.5`。

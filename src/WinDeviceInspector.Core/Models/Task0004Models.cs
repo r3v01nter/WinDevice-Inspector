@@ -102,6 +102,14 @@ public sealed record SmartAttributeEntry
     public string RawValueText { get; init; } = "-";
     public string? RawHexText { get; init; }
     public string Status { get; init; } = "Normal";
+
+    public static string FormatGbAutoUnit(double gb)
+    {
+        if (gb >= 1_000_000_000.0) return $"{gb / 1_000_000_000.0:F2} EB";
+        if (gb >= 1_000_000.0) return $"{gb / 1_000_000.0:F2} PB";
+        if (gb >= 1_000.0) return $"{gb / 1_000.0:F2} TB";
+        return $"{gb:F0} GB";
+    }
 }
 
 public sealed record SmartHealthInfo
