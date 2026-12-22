@@ -84,34 +84,8 @@ public partial class MainWindow : Window, IScanConfirmationGate
 
     private void OnShareableExportCompleted(string savedPath, int redactedCount)
     {
-        var msg = _vm.IsEnglishUi
-            ? $"Shareable redacted copy saved (raw report untouched).\n" +
-              $"Items redacted: {redactedCount}\n" +
-              $"Path: {savedPath}\n\n" +
-              $"⚠ IPv6 auto-redaction is DISABLED per TASK-0003-AUDIT-R7. Please review IPv6 addresses before sharing.\n\n" +
-              $"Yes = Open file   |   No = Copy path   |   Cancel = Close"
-            : $"脱敏分享副本已生成（原始报告未改动）。\n" +
-              $"已脱敏替换项数：{redactedCount}\n" +
-              $"文件路径：{savedPath}\n\n" +
-              $"⚠ 注意：IPv6 自动脱敏当前仍锁定关闭（TASK-0003-AUDIT-R7），外发前请人工复核 IPv6 地址。\n\n" +
-              $"「是」= 打开文件   |   「否」= 复制路径   |   「取消」= 关闭";
-
-        var ans = MessageBox.Show(
-            this,
-            msg,
-            _vm.IsEnglishUi ? "Shareable Copy Ready" : "分享副本已生成",
-            MessageBoxButton.YesNoCancel,
-            MessageBoxImage.Information);
-
-        if (ans == MessageBoxResult.Yes)
-        {
-            try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(savedPath) { UseShellExecute = true }); }
-            catch (Exception ex) { MessageBox.Show(this, ex.Message, _vm.Ui.DiagExportShareBtn, MessageBoxButton.OK, MessageBoxImage.Warning); }
-        }
-        else if (ans == MessageBoxResult.No)
-        {
-            SafeCopyText(savedPath);
-        }
+        var dlg = new ShareableSavedWindow(savedPath, redactedCount, _vm.IsEnglishUi) { Owner = this };
+        dlg.ShowDialog();
     }
 
     private bool _syncingTreeSelection;
@@ -301,12 +275,52 @@ public partial class MainWindow : Window, IScanConfirmationGate
         SelectTreeItemByIndex(10);
     }
 
-    private void OnWindowPreviewKeyDown(object sender, KeyEventArgs e)
+    private async void OnWindowPreviewKeyDown(object sender, KeyEventArgs e)
     {
-        if (e.Key == Key.K && (Keyboard.Modifiers & ModifierKeys.Control) == ModifierKeys.Control)
+        bool ctrl = (Keyboard.Modifiers & ModifierKeys.Control) == ModifierKeys.Control;
+        if (ctrl && e.Key == Key.K)
         {
             OpenGlobalSearch();
             e.Handled = true;
+        }
+        else if (ctrl && e.Key == Key.O)
+        {
+            OnImportTxtReportClick(sender, new RoutedEventArgs());
+            e.Handled = true;
+        }
+        else if (ctrl && e.Key == Key.F)
+        {
+            FocusCurrentPageSearchBox();
+            e.Handled = true;
+        }
+        else if (e.Key == Key.F5)
+        {
+            if (_vm.SelectedNavIndex == 9)
+                await _vm.RefreshHistoryAsync();
+            else if (_vm.CanStart)
+                await _vm.RunScanAsync(ScanMode.Full);
+            e.Handled = true;
+        }
+        else if (e.Key == Key.Escape && _vm.IsBusy)
+        {
+            _vm.CancelScan();
+            e.Handled = true;
+        }
+    }
+
+    private void FocusCurrentPageSearchBox()
+    {
+        switch (_vm.SelectedNavIndex)
+        {
+            case 2: RuntimeSearchTextBox.Focus(); RuntimeSearchTextBox.SelectAll(); break;
+            case 4: DeviceSearchTextBox.Focus(); DeviceSearchTextBox.SelectAll(); break;
+            case 6: PortSearchTextBox.Focus(); PortSearchTextBox.SelectAll(); break;
+            case 7: EventSearchTextBox.Focus(); EventSearchTextBox.SelectAll(); break;
+            case 8: ReportSearchTextBox.Focus(); ReportSearchTextBox.SelectAll(); break;
+            case 9: HistorySearchTextBox.Focus(); HistorySearchTextBox.SelectAll(); break;
+            case 11: HealthSearchTextBox.Focus(); HealthSearchTextBox.SelectAll(); break;
+            case 13: AudioSearchTextBox.Focus(); AudioSearchTextBox.SelectAll(); break;
+            default: OpenGlobalSearch(); break;
         }
     }
 
@@ -511,6 +525,12 @@ public partial class MainWindow : Window, IScanConfirmationGate
     {
         if (_vm.HistoryEntries.Count < 2) return;
         var selected = HistoryDataGrid.SelectedItems.OfType<ScanHistoryEntry>().ToList();
+        if (selected.Count == 1)
+        {
+            MessageBox.Show(this, _vm.Ui.HistoryCompareNeedTwoMsg, _vm.Ui.HistoryCompareBtn,
+                MessageBoxButton.OK, MessageBoxImage.Information);
+            return;
+        }
         ScanHistoryEntry first, second;
         if (selected.Count >= 2)
         {
@@ -596,8 +616,8 @@ public partial class MainWindow : Window, IScanConfirmationGate
                       $"{_vm.Ui.DevPropHardwareId}: {d.HardwareIdSummary}\n" +
                       $"{_vm.Ui.DevPropDriverDetail}: {d.DriverDetailSummary}\n" +
                       $"{_vm.Ui.DevPropClassService}: {d.ClassAndServiceSummary}";
-        MessageBox.Show(this, summary, d.Name, MessageBoxButton.OK,
-            d.HasProblem ? MessageBoxImage.Warning : MessageBoxImage.Information);
+        var dlg = new TextDetailWindow(d.Name, summary, _vm.IsEnglishUi) { Owner = this };
+        dlg.ShowDialog();
     }
 
     private void OnCopyDeviceNameClick(object sender, RoutedEventArgs e) =>
@@ -632,5 +652,206 @@ public partial class MainWindow : Window, IScanConfirmationGate
     private void OnHistoryRowDoubleClick(object sender, MouseButtonEventArgs e)
     {
         if (IsRowDoubleClick(sender, e)) _vm.OpenSelectedHistoryTxt();
+    }
+
+    // Universal DataGrid Right-Click Copy Helpers
+    private static System.Windows.Controls.DataGrid? ResolveOwnerDataGrid(object sender)
+    {
+        if (sender is System.Windows.Controls.MenuItem mi &&
+            mi.Parent is System.Windows.Controls.ContextMenu cm &&
+            cm.PlacementTarget is System.Windows.Controls.DataGrid grid)
+            return grid;
+        return null;
+    }
+
+    private void OnGridCopyCellClick(object sender, RoutedEventArgs e)
+    {
+        var grid = ResolveOwnerDataGrid(sender);
+        if (grid is null) return;
+        var cellInfo = grid.CurrentCell;
+        if (cellInfo.Column is null || cellInfo.Item is null) return;
+        var content = cellInfo.Column.GetCellContent(cellInfo.Item);
+        if (content is System.Windows.Controls.TextBlock tb)
+            SafeCopyText(tb.Text);
+        else if (content is System.Windows.Controls.CheckBox cb)
+            SafeCopyText(cb.IsChecked?.ToString());
+        else if (content is FrameworkElement fe)
+        {
+            var inner = FindFirstTextBlock(fe);
+            SafeCopyText(inner?.Text);
+        }
+    }
+
+    private static System.Windows.Controls.TextBlock? FindFirstTextBlock(DependencyObject root)
+    {
+        int count = VisualTreeHelper.GetChildrenCount(root);
+        for (int i = 0; i < count; i++)
+        {
+            var child = VisualTreeHelper.GetChild(root, i);
+            if (child is System.Windows.Controls.TextBlock tb) return tb;
+            var nested = FindFirstTextBlock(child);
+            if (nested is not null) return nested;
+        }
+        return null;
+    }
+
+    private void OnGridCopyRowClick(object sender, RoutedEventArgs e)
+    {
+        var grid = ResolveOwnerDataGrid(sender);
+        if (grid?.SelectedItem is null) return;
+        var parts = new List<string>();
+        foreach (var col in grid.Columns)
+        {
+            var cell = col.GetCellContent(grid.SelectedItem);
+            if (cell is System.Windows.Controls.TextBlock tb)
+                parts.Add(tb.Text);
+            else if (cell is System.Windows.Controls.CheckBox cb)
+                parts.Add(cb.IsChecked?.ToString() ?? string.Empty);
+            else if (cell is FrameworkElement fe && FindFirstTextBlock(fe) is { } inner)
+                parts.Add(inner.Text);
+        }
+        if (parts.Count > 0)
+            SafeCopyText(string.Join("\t", parts));
+    }
+
+    // Overview Attention Link Jump
+    private void OnAttentionLinkClick(object sender, RoutedEventArgs e)
+    {
+        if (sender is FrameworkElement fe && fe.Tag is MainViewModel.OverviewAttentionLink link)
+        {
+            _vm.SelectedNavIndex = link.TargetNavIndex;
+            SelectTreeItemByIndex(link.TargetNavIndex);
+        }
+    }
+
+    // Memory Copy All
+    private void OnCopyAllMemoryClick(object sender, RoutedEventArgs e) =>
+        SafeCopyText(_vm.BuildAllMemoryCopyText());
+
+    // Runtimes Detail Popup
+    private void OnRuntimeRowDoubleClick(object sender, MouseButtonEventArgs e)
+    {
+        if (!IsRowDoubleClick(sender, e) || sender is not System.Windows.Controls.DataGrid grid) return;
+        if (grid.SelectedItem is not RuntimeGridRow rt) return;
+        var body = $"{rt.Name}\n" +
+                   $"{_vm.Ui.ColRtCategory}: {rt.Category}\n" +
+                   $"{_vm.Ui.ColRtVersion}: {rt.Version}\n" +
+                   $"{_vm.Ui.ColRtArch}: {rt.Architecture}\n" +
+                   $"{_vm.Ui.ColRtDate}: {rt.InstallOrUpdateDate}\n" +
+                   $"{_vm.Ui.ColRtDateSource}: {rt.DateSource}\n" +
+                   $"{_vm.Ui.ColRtLocation}: {rt.InstallLocation}\n" +
+                   $"{_vm.Ui.ColRtSource}: {rt.DataSource}";
+        new TextDetailWindow(rt.Name, body, _vm.IsEnglishUi) { Owner = this }.ShowDialog();
+    }
+
+    // Diagnostics Re-run Issues Only
+    private async void OnRetryIssueModulesClick(object sender, RoutedEventArgs e)
+    {
+        int count = _vm.SelectIssueModulesOnly();
+        if (count == 0)
+        {
+            MessageBox.Show(this,
+                _vm.IsEnglishUi ? "All modules succeeded in the last scan — nothing to re-run." : "上次扫描所有模块均已成功，没有需要重跑的异常/受限项。",
+                _vm.Ui.RetryIssuesOnlyBtn, MessageBoxButton.OK, MessageBoxImage.Information);
+            return;
+        }
+        await _vm.RunScanAsync(ScanMode.Targeted);
+    }
+
+    // Storage Back to Tile Overview
+    private void OnBackToStorageTileClick(object sender, RoutedEventArgs e) => _vm.IsStorageTileMode = true;
+
+    // Network Ports Context Menu Copy Actions
+    private void OnNetCopyPidClick(object sender, RoutedEventArgs e) => SafeCopyText(_vm.SelectedNetworkPort?.PidText);
+    private void OnNetCopyEndpointClick(object sender, RoutedEventArgs e)
+    {
+        var p = _vm.SelectedNetworkPort;
+        if (p is null) return;
+        SafeCopyText($"{p.Protocol} {p.LocalEndpoint} -> {p.RemoteEndpoint} ({p.State})");
+    }
+    private void OnNetCopyProcessPathClick(object sender, RoutedEventArgs e) => SafeCopyText(_vm.SelectedNetworkPort?.ProcessPath);
+
+    // Events Search
+    private void OnClearEventSearchClick(object sender, RoutedEventArgs e) => _vm.ClearEventSearch();
+    private void OnEventSearchKeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Key == Key.Escape) { _vm.ClearEventSearch(); e.Handled = true; }
+    }
+
+    // System Health Search & Detail Popup
+    private void OnClearHealthSearchClick(object sender, RoutedEventArgs e) => _vm.ClearHealthSearch();
+    private void OnHealthSearchKeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Key == Key.Escape) { _vm.ClearHealthSearch(); e.Handled = true; }
+    }
+    private void OnSystemHealthRowDoubleClick(object sender, MouseButtonEventArgs e)
+    {
+        if (!IsRowDoubleClick(sender, e) || _vm.SelectedSystemHealthRow is not { } row) return;
+        var body = $"[{row.Category}] {row.Name}\n{_vm.Ui.ColHealthStatus}: {row.Status}\n{_vm.Ui.ColHealthSource}: {row.Source}\n\n{row.Detail}";
+        new TextDetailWindow(row.Name, body, _vm.IsEnglishUi) { Owner = this }.ShowDialog();
+    }
+
+    // Reports Reader Search & Quick Copy
+    private int _lastReportSearchIdx = -1;
+    private void OnCopyReportFullClick(object sender, RoutedEventArgs e) => SafeCopyText(_vm.SelectedReportChapterText);
+    private void OnCopyReportSha256Click(object sender, RoutedEventArgs e) => SafeCopyText(_vm.LastRawSha256Full);
+    private void OnReportChapterSearchKeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Key == Key.Enter) { FindNextInReportChapter(); e.Handled = true; }
+        else if (e.Key == Key.Escape) { ReportSearchTextBox.Text = string.Empty; _lastReportSearchIdx = -1; e.Handled = true; }
+    }
+    private void OnReportFindNextClick(object sender, RoutedEventArgs e) => FindNextInReportChapter();
+    private void FindNextInReportChapter()
+    {
+        string q = ReportSearchTextBox.Text ?? string.Empty;
+        string text = ReportChapterTextBox.Text ?? string.Empty;
+        if (string.IsNullOrEmpty(q) || string.IsNullOrEmpty(text)) return;
+        int start = Math.Clamp(_lastReportSearchIdx + 1, 0, text.Length);
+        int idx = text.IndexOf(q, start, StringComparison.OrdinalIgnoreCase);
+        if (idx < 0 && start > 0)
+            idx = text.IndexOf(q, 0, StringComparison.OrdinalIgnoreCase);
+        if (idx >= 0)
+        {
+            _lastReportSearchIdx = idx;
+            ReportChapterTextBox.Focus();
+            ReportChapterTextBox.Select(idx, q.Length);
+            ReportChapterTextBox.ScrollToLine(ReportChapterTextBox.GetLineIndexFromCharacterIndex(idx));
+        }
+    }
+
+    // Audio Expand / Collapse All Non-Active Expanders
+    private void OnExpandAllAudioClick(object sender, RoutedEventArgs e) => SetAudioExpandersState(true);
+    private void OnCollapseAllAudioClick(object sender, RoutedEventArgs e) => SetAudioExpandersState(false);
+    private void SetAudioExpandersState(bool expanded)
+    {
+        AudioDisabledExpander.IsExpanded = expanded;
+        AudioDisconnectedExpander.IsExpanded = expanded;
+        AudioUnknownExpander.IsExpanded = expanded;
+        AudioControllersExpander.IsExpanded = expanded;
+        AudioPeripheralsExpander.IsExpanded = expanded;
+    }
+
+    // Settings Restart as Administrator (UAC)
+    private void OnRestartAsAdminClick(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            var exe = Environment.ProcessPath;
+            if (string.IsNullOrWhiteSpace(exe)) return;
+            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(exe)
+            {
+                UseShellExecute = true,
+                Verb = "runas"
+            });
+            Close();
+        }
+        catch (System.ComponentModel.Win32Exception ex) when (ex.NativeErrorCode == 1223)
+        {
+            // User declined UAC prompt — stay open safely
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show(this, ex.Message, _vm.Ui.RestartAsAdminBtn, MessageBoxButton.OK, MessageBoxImage.Warning);
+        }
     }
 }

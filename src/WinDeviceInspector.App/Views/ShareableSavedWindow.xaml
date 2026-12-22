@@ -1,0 +1,56 @@
+<Window x:Class="WinDeviceInspector.App.Views.ShareableSavedWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Height="290" Width="540" MinHeight="250" MinWidth="460"
+        ResizeMode="NoResize"
+        WindowStartupLocation="CenterOwner"
+        Background="{DynamicResource AppCanvasBrush}"
+        Foreground="{DynamicResource PrimaryTextBrush}"
+        FontFamily="{DynamicResource AppFontFamily}"
+        FontSize="12">
+    <DockPanel Margin="14" LastChildFill="True">
+        <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,12,0,0">
+            <Button x:Name="OpenFileBtn"
+                    Style="{StaticResource ClassicPrimaryActionButtonStyle}"
+                    MinWidth="92"
+                    Padding="12,4"
+                    Margin="0,0,8,0"
+                    Click="OnOpenFileClick"/>
+            <Button x:Name="CopyPathBtn"
+                    Style="{StaticResource ClassicActionButtonStyle}"
+                    MinWidth="92"
+                    Padding="12,4"
+                    Margin="0,0,8,0"
+                    Click="OnCopyPathClick"/>
+            <Button x:Name="CloseBtn"
+                    Style="{StaticResource ClassicActionButtonStyle}"
+                    MinWidth="76"
+                    Padding="12,4"
+                    IsCancel="True"
+                    Click="OnCloseClick"/>
+        </StackPanel>
+
+        <StackPanel>
+            <TextBlock x:Name="HeaderText" FontSize="13.5" FontWeight="SemiBold" Margin="0,0,0,8"/>
+            <TextBlock x:Name="CountText" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,0,0,6"/>
+            <TextBox x:Name="PathBox"
+                     IsReadOnly="True"
+                     TextWrapping="Wrap"
+                     Padding="6,4"
+                     Background="{DynamicResource CardSurfaceBrush}"
+                     Foreground="{DynamicResource PrimaryTextBrush}"
+                     BorderBrush="{DynamicResource HairlineBorderBrush}"
+                     BorderThickness="1"
+                     Margin="0,0,0,10"/>
+            <Border Background="{DynamicResource WarningSoftBrush}"
+                    BorderBrush="{DynamicResource HairlineBorderBrush}"
+                    BorderThickness="1"
+                    Padding="8,6">
+                <TextBlock x:Name="Ipv6WarnText"
+                           Foreground="{DynamicResource WarningBrush}"
+                           TextWrapping="Wrap"
+                           FontSize="11.5"/>
+            </Border>
+        </StackPanel>
+    </DockPanel>
+</Window>

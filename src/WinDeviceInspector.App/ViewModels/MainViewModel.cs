@@ -549,6 +549,14 @@ public sealed class MainViewModel : INotifyPropertyChanged
     private string _lastRawFileName = string.Empty;
     private string _lastRawMeta = string.Empty;
     private string _lastRawSha256Short = "-";
+    private string _lastRawSha256Full = string.Empty;
+    private bool _isSettingsDirty;
+    private bool _isImportedExternalReport;
+    private string _memorySummaryText = string.Empty;
+    private string _runtimeCategoryFilter = "All";
+    private string _eventSearchText = string.Empty;
+    private string _healthSearchText = string.Empty;
+    private bool _healthIssuesOnly;
     private string _lastShareablePath = string.Empty;
     private string _lastShareableMeta = string.Empty;
     private string _historyFilter = string.Empty;
@@ -988,6 +996,8 @@ public sealed class MainViewModel : INotifyPropertyChanged
         }
     }
     public ObservableCollection<string> OverviewAttentionItems { get; } = new();
+    public ObservableCollection<OverviewAttentionLink> OverviewAttentionLinks { get; } = new();
+    public sealed record OverviewAttentionLink(string Text, int TargetNavIndex);
     public LocalizedOption<string>[] PortFilterOptions { get; }
 
     public NetworkAdapterRow? SelectedNetworkAdapter
@@ -1090,6 +1100,43 @@ public sealed class MainViewModel : INotifyPropertyChanged
 
     public string EventLogSummaryText { get => _eventLogSummaryText; private set { if (_eventLogSummaryText != value) { _eventLogSummaryText = value; OnPropertyChanged(); } } }
 
+    public string EventSearchText
+    {
+        get => _eventSearchText;
+        set
+        {
+            if (_eventSearchText == value) return;
+            _eventSearchText = value;
+            OnPropertyChanged();
+            OnPropertyChanged(nameof(HasEventSearchText));
+            ApplyEventFilter();
+        }
+    }
+    public bool HasEventSearchText => !string.IsNullOrEmpty(_eventSearchText);
+    public void ClearEventSearch() => EventSearchText = string.Empty;
+
+    private void ApplyEventFilter()
+    {
+        FilteredEventLogRows.Clear();
+        if (_selectedEventTopicCard is not null)
+        {
+            var q = _eventSearchText?.Trim() ?? string.Empty;
+            foreach (var ev in _selectedEventTopicCard.Events)
+            {
+                if (!string.IsNullOrEmpty(q) &&
+                    !ev.Level.Contains(q, StringComparison.OrdinalIgnoreCase) &&
+                    !ev.Provider.Contains(q, StringComparison.OrdinalIgnoreCase) &&
+                    !ev.EventId.Contains(q, StringComparison.OrdinalIgnoreCase) &&
+                    !ev.Message.Contains(q, StringComparison.OrdinalIgnoreCase))
+                {
+                    continue;
+                }
+                FilteredEventLogRows.Add(ev);
+            }
+        }
+        SelectedEventLogRow = FilteredEventLogRows.FirstOrDefault();
+    }
+
     public EventTopicCard? SelectedEventTopicCard
     {
         get => _selectedEventTopicCard;
@@ -1099,13 +1146,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
             _selectedEventTopicCard = value;
             foreach (var c in EventTopicCards)
                 c.IsSelected = ReferenceEquals(c, value);
-            FilteredEventLogRows.Clear();
-            if (value is not null)
-            {
-                foreach (var ev in value.Events)
-                    FilteredEventLogRows.Add(ev);
-            }
-            SelectedEventLogRow = FilteredEventLogRows.FirstOrDefault();
+            ApplyEventFilter();
             OnPropertyChanged();
         }
     }
@@ -1142,6 +1183,66 @@ public sealed class MainViewModel : INotifyPropertyChanged
         }
     }
 
+    public string HealthSearchText
+    {
+        get => _healthSearchText;
+        set
+        {
+            if (_healthSearchText == value) return;
+            _healthSearchText = value;
+            OnPropertyChanged();
+            OnPropertyChanged(nameof(HasHealthSearchText));
+            ApplySystemHealthFilter();
+        }
+    }
+    public bool HasHealthSearchText => !string.IsNullOrEmpty(_healthSearchText);
+    public void ClearHealthSearch() => HealthSearchText = string.Empty;
+
+    public bool HealthIssuesOnly
+    {
+        get => _healthIssuesOnly;
+        set
+        {
+            if (_healthIssuesOnly == value) return;
+            _healthIssuesOnly = value;
+            OnPropertyChanged();
+            ApplySystemHealthFilter();
+        }
+    }
+
+    private void ApplySystemHealthFilter()
+    {
+        FilteredSystemHealthRows.Clear();
+        if (_selectedSystemHealthTopicCard is not null)
+        {
+            var q = _healthSearchText?.Trim() ?? string.Empty;
+            foreach (var r in _selectedSystemHealthTopicCard.Rows)
+            {
+                if (_healthIssuesOnly)
+                {
+                    bool isIssue = r.Status.Contains("Warn", StringComparison.OrdinalIgnoreCase) ||
+                                   r.Status.Contains("Fail", StringComparison.OrdinalIgnoreCase) ||
+                                   r.Status.Contains("Error", StringComparison.OrdinalIgnoreCase) ||
+                                   r.Status.Contains("Pending", StringComparison.OrdinalIgnoreCase) ||
+                                   r.Status.Contains("Conflict", StringComparison.OrdinalIgnoreCase) ||
+                                   r.Status.Contains("警") || r.Status.Contains("异") || r.Status.Contains("待重启") || r.Status.Contains("冲突");
+                    if (!isIssue) continue;
+                }
+                if (!string.IsNullOrEmpty(q) &&
+                    !r.Category.Contains(q, StringComparison.OrdinalIgnoreCase) &&
+                    !r.Name.Contains(q, StringComparison.OrdinalIgnoreCase) &&
+                    !r.Status.Contains(q, StringComparison.OrdinalIgnoreCase) &&
+                    !r.Detail.Contains(q, StringComparison.OrdinalIgnoreCase) &&
+                    !r.Source.Contains(q, StringComparison.OrdinalIgnoreCase))
+                {
+                    continue;
+                }
+                FilteredSystemHealthRows.Add(r);
+            }
+        }
+        SelectedSystemHealthRow = FilteredSystemHealthRows.FirstOrDefault();
+    }
+
     public SystemHealthTopicCard? SelectedSystemHealthTopicCard
     {
         get => _selectedSystemHealthTopicCard;
@@ -1151,13 +1252,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
             _selectedSystemHealthTopicCard = value;
             foreach (var c in SystemHealthTopicCards)
                 c.IsSelected = ReferenceEquals(c, value);
-            FilteredSystemHealthRows.Clear();
-            if (value is not null)
-            {
-                foreach (var r in value.Rows)
-                    FilteredSystemHealthRows.Add(r);
-            }
-            SelectedSystemHealthRow = FilteredSystemHealthRows.FirstOrDefault();
+            ApplySystemHealthFilter();
             OnPropertyChanged();
         }
     }
@@ -1306,14 +1401,17 @@ public sealed class MainViewModel : INotifyPropertyChanged
             OnPropertyChanged();
             OnPropertyChanged(nameof(HasSelectedDisplayMonitor));
             OnPropertyChanged(nameof(ShowDisplayEmptyHint));
+            OnPropertyChanged(nameof(SelectedDisplayHasNoTimings));
         }
     }
 
     public bool HasSelectedDisplayMonitor => _selectedDisplayMonitor is not null;
     public bool ShowDisplayEmptyHint => DisplayMonitorCards.Count == 0;
+    public bool SelectedDisplayHasNoTimings => _selectedDisplayMonitor is not null && SelectedDisplayTimingRows.Count == 0;
     public void SelectDisplayMonitor(DisplayMonitorCard? card)
     {
         if (card is not null) SelectedDisplayMonitor = card;
+        OnPropertyChanged(nameof(SelectedDisplayHasNoTimings));
     }
 
     public StorageDiskCard? SelectedStorageDisk
@@ -1587,7 +1685,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
         StatusMessage = T($"已恢复默认报告目录：{_defaultReportsDirectory}", $"Restored default reports directory: {_defaultReportsDirectory}");
     }
     public string SettingsPathDisplay => UserSettingsStore.GetSettingsFilePath(_paths);
-    public string SoftwareVersionDisplay => IsEnglishUi ? "v1.2.7" : "v1.2.7";
+    public string SoftwareVersionDisplay => IsEnglishUi ? "v1.3.0" : "v1.3.0";
     public LoadedTxtChapter? SelectedReportChapter
     {
         get => _selectedReportChapter;
@@ -1760,6 +1858,17 @@ public sealed class MainViewModel : INotifyPropertyChanged
     public bool IsDisplayVisible => _selectedNavIndex == 12;
     public bool IsAudioPeripheralsVisible => _selectedNavIndex == 13;
 
+    public bool IsImportedExternalReport
+    {
+        get => _isImportedExternalReport;
+        private set
+        {
+            if (_isImportedExternalReport == value) return;
+            _isImportedExternalReport = value;
+            OnPropertyChanged();
+        }
+    }
+
     public string ActiveContextBadgeText
     {
         get => string.IsNullOrEmpty(_activeContextBadgeText)
@@ -1811,6 +1920,59 @@ public sealed class MainViewModel : INotifyPropertyChanged
     public string LastRawFileName { get => _lastRawFileName; private set { if (_lastRawFileName != value) { _lastRawFileName = value; OnPropertyChanged(); } } }
     public string LastRawMeta { get => _lastRawMeta; private set { if (_lastRawMeta != value) { _lastRawMeta = value; OnPropertyChanged(); } } }
     public string LastRawSha256Short { get => _lastRawSha256Short; private set { if (_lastRawSha256Short != value) { _lastRawSha256Short = value; OnPropertyChanged(); } } }
+    public string LastRawSha256Full => _lastRawSha256Full;
+    public string MemorySummaryText { get => _memorySummaryText; private set { if (_memorySummaryText != value) { _memorySummaryText = value; OnPropertyChanged(); } } }
+    public string BuildAllMemoryCopyText()
+    {
+        if (MemoryDimmRows.Count == 0) return string.Empty;
+        var sb = new System.Text.StringBuilder();
+        sb.AppendLine(MemorySummaryText);
+        sb.AppendLine();
+        foreach (var m in MemoryDimmRows)
+            sb.AppendLine($"{m.Slot} | {m.Bank} | {m.Manufacturer} | {m.PartNumber} | {m.Capacity} | {m.SpeedMHz} MHz | {m.MemoryType} | {m.FormFactor} | {m.Voltage}");
+        return sb.ToString();
+    }
+
+    public string RuntimeCategoryFilter
+    {
+        get => _runtimeCategoryFilter;
+        set
+        {
+            if (_runtimeCategoryFilter == value || string.IsNullOrWhiteSpace(value)) return;
+            _runtimeCategoryFilter = value;
+            OnPropertyChanged();
+            ApplyRuntimeFilter();
+        }
+    }
+
+    public int SelectIssueModulesOnly()
+    {
+        if (_lastSnapshot is null) return 0;
+        var issueIds = _lastSnapshot.ModuleResults
+            .Where(r => r.Status != CollectionItemStatus.Success)
+            .Select(r => r.ModuleId)
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+        int count = 0;
+        foreach (var m in Modules)
+        {
+            bool pick = issueIds.Contains(m.ModuleId);
+            m.IsSelected = pick;
+            if (pick) count++;
+        }
+        OnPropertyChanged(nameof(ModuleScopeHeaderText));
+        return count;
+    }
+
+    public bool IsSettingsDirty
+    {
+        get => _isSettingsDirty;
+        private set
+        {
+            if (_isSettingsDirty == value) return;
+            _isSettingsDirty = value;
+            OnPropertyChanged();
+        }
+    }
     public string LastShareablePath { get => _lastShareablePath; private set { if (_lastShareablePath != value) { _lastShareablePath = value; OnPropertyChanged(); OnPropertyChanged(nameof(CanOpenLastShareable)); } } }
     public string LastShareableMeta { get => _lastShareableMeta; private set { if (_lastShareableMeta != value) { _lastShareableMeta = value; OnPropertyChanged(); } } }
     public string HistoryStatusNote { get => _historyStatusNote; private set { if (_historyStatusNote != value) { _historyStatusNote = value; OnPropertyChanged(); } } }
@@ -1943,12 +2105,12 @@ public sealed class MainViewModel : INotifyPropertyChanged
     public int StatNotRunCount { get => _statNotRunCount; private set { if (_statNotRunCount != value) { _statNotRunCount = value; OnPropertyChanged(); } } }
 
     // Settings bound properties
-    public bool RedactHostname { get => _redactHostname; set { if (_redactHostname != value) { _redactHostname = value; OnPropertyChanged(); } } }
-    public bool RedactUsernameAndPaths { get => _redactUsernameAndPaths; set { if (_redactUsernameAndPaths != value) { _redactUsernameAndPaths = value; OnPropertyChanged(); } } }
-    public bool RedactSerialNumbers { get => _redactSerialNumbers; set { if (_redactSerialNumbers != value) { _redactSerialNumbers = value; OnPropertyChanged(); } } }
-    public bool RedactMacAddresses { get => _redactMacAddresses; set { if (_redactMacAddresses != value) { _redactMacAddresses = value; OnPropertyChanged(); } } }
-    public bool RedactIpv4Addresses { get => _redactIpv4Addresses; set { if (_redactIpv4Addresses != value) { _redactIpv4Addresses = value; OnPropertyChanged(); } } }
-    public bool RedactPnpUniqueInstances { get => _redactPnpUniqueInstances; set { if (_redactPnpUniqueInstances != value) { _redactPnpUniqueInstances = value; OnPropertyChanged(); } } }
+    public bool RedactHostname { get => _redactHostname; set { if (_redactHostname != value) { _redactHostname = value; IsSettingsDirty = true; OnPropertyChanged(); } } }
+    public bool RedactUsernameAndPaths { get => _redactUsernameAndPaths; set { if (_redactUsernameAndPaths != value) { _redactUsernameAndPaths = value; IsSettingsDirty = true; OnPropertyChanged(); } } }
+    public bool RedactSerialNumbers { get => _redactSerialNumbers; set { if (_redactSerialNumbers != value) { _redactSerialNumbers = value; IsSettingsDirty = true; OnPropertyChanged(); } } }
+    public bool RedactMacAddresses { get => _redactMacAddresses; set { if (_redactMacAddresses != value) { _redactMacAddresses = value; IsSettingsDirty = true; OnPropertyChanged(); } } }
+    public bool RedactIpv4Addresses { get => _redactIpv4Addresses; set { if (_redactIpv4Addresses != value) { _redactIpv4Addresses = value; IsSettingsDirty = true; OnPropertyChanged(); } } }
+    public bool RedactPnpUniqueInstances { get => _redactPnpUniqueInstances; set { if (_redactPnpUniqueInstances != value) { _redactPnpUniqueInstances = value; IsSettingsDirty = true; OnPropertyChanged(); } } }
 
     public DiagnosticScanSnapshot? CurrentSnapshot => _lastSnapshot;
 
@@ -1957,19 +2119,19 @@ public sealed class MainViewModel : INotifyPropertyChanged
     public bool AutoElevateOnStartup
     {
         get => _autoElevateOnStartup;
-        set { if (_autoElevateOnStartup != value) { _autoElevateOnStartup = value; OnPropertyChanged(); } }
+        set { if (_autoElevateOnStartup != value) { _autoElevateOnStartup = value; IsSettingsDirty = true; OnPropertyChanged(); } }
     }
 
     public bool SkipUsbSmartPassThrough
     {
         get => _skipUsbSmartPassThrough;
-        set { if (_skipUsbSmartPassThrough != value) { _skipUsbSmartPassThrough = value; OnPropertyChanged(); } }
+        set { if (_skipUsbSmartPassThrough != value) { _skipUsbSmartPassThrough = value; IsSettingsDirty = true; OnPropertyChanged(); } }
     }
 
     public ReportLanguage Language
     {
         get => _language;
-        set { if (_language != value) { _language = value; OnPropertyChanged(); } }
+        set { if (_language != value) { _language = value; IsSettingsDirty = true; OnPropertyChanged(); } }
     }
 
     public string ThemeMode
@@ -1979,6 +2141,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
         {
             if (_themeMode == value || string.IsNullOrWhiteSpace(value)) return;
             _themeMode = value;
+            IsSettingsDirty = true;
             OnPropertyChanged();
             _applyThemeCallback(string.Equals(_themeMode, "SoftDark", StringComparison.OrdinalIgnoreCase));
         }
@@ -2017,6 +2180,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
         OnPropertyChanged(nameof(SmartRawFormatButtonText));
         OnPropertyChanged(nameof(StorageLayoutToggleText));
         OnPropertyChanged(nameof(SelectedDiskSmartNotice));
+        OnPropertyChanged(nameof(OtherNetworkAdaptersHeader));
         OnPropertyChanged(nameof(Ipv6GateNotice));
         OnPropertyChanged(nameof(SelectedModuleDetailLine));
 
@@ -2136,6 +2300,8 @@ public sealed class MainViewModel : INotifyPropertyChanged
         };
 
         var result = _settingsStore.Save(_paths, dto);
+        if (result.Succeeded)
+            IsSettingsDirty = false;
         SettingsStatusNote = result.Succeeded
             ? T($"设置已保存至本地便携配置：{result.SettingsFilePath}", $"Settings saved: {result.SettingsFilePath}")
             : T($"设置保存失败（当前会话仍生效）：{result.ErrorMessage}", $"Save failed (active this session): {result.ErrorMessage}");
@@ -2341,6 +2507,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
     private void UpdateRawReportMetadata(DiagnosticScanSnapshot snap, byte[] rawBytes, string savedPath)
     {
         var sha = Convert.ToHexString(SHA256.HashData(rawBytes)).ToLowerInvariant();
+        _lastRawSha256Full = sha;
         LastRawFileName = Path.GetFileName(savedPath);
         LastRawSha256Short = T($"SHA-256 前缀：{sha[..16]}...", $"SHA-256 Prefix: {sha[..16]}...");
         LastRawMeta = T(
@@ -2361,6 +2528,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
 
         var modeText = snap.ScanMode == ScanMode.Full ? T("全面扫描", "Full Scan") : T("专项扫描", "Targeted Scan");
         var privText = _privilege == ExecutionPrivilegeLevel.Administrator ? T("管理员", "Admin") : T("标准用户", "Standard");
+        IsImportedExternalReport = false;
         ActiveContextBadgeText = T(
             $"{snap.ComputerName} · {snap.StartedAtUtc.ToLocalTime():yyyy-MM-dd HH:mm:ss} · {modeText} [{privText} · 未脱敏原件]",
             $"{snap.ComputerName} · {snap.StartedAtUtc.ToLocalTime():yyyy-MM-dd HH:mm:ss} · {modeText} [{privText} · Raw]");
@@ -2459,8 +2627,13 @@ public sealed class MainViewModel : INotifyPropertyChanged
         MemoryDimmRows.Clear();
         if (basic is not null)
         {
+            ulong totalMemBytes = 0;
+            uint maxMhz = 0;
             foreach (var m in basic.MemoryModules)
             {
+                if (m.CapacityBytes is ulong cap) totalMemBytes += cap;
+                uint mhz = m.ConfiguredClockSpeedMhz ?? m.SpeedMhz ?? 0;
+                if (mhz > maxMhz) maxMhz = mhz;
                 MemoryDimmRows.Add(new MemoryDimmRow(
                     Slot: m.DeviceLocator ?? "-",
                     Bank: m.BankLabel ?? "-",
@@ -2472,6 +2645,15 @@ public sealed class MainViewModel : INotifyPropertyChanged
                     FormFactor: m.FormFactorLabel ?? "-",
                     Voltage: m.ConfiguredVoltageMv.HasValue ? $"{m.ConfiguredVoltageMv.Value / 1000.0:0.00} V" : "-"));
             }
+            string totalText = totalMemBytes > 0 ? $"{totalMemBytes / (1024.0 * 1024 * 1024):F1} GB" : "-";
+            string speedText = maxMhz > 0 ? $"{maxMhz} MHz" : "-";
+            MemorySummaryText = T(
+                $"已插 {MemoryDimmRows.Count} 条 · 合计容量 {totalText} · 最高速率 {speedText}",
+                $"{MemoryDimmRows.Count} DIMM(s) populated · Total {totalText} · Max {speedText}");
+        }
+        else
+        {
+            MemorySummaryText = string.Empty;
         }
 
         _allRuntimes.Clear();
@@ -3185,30 +3367,36 @@ public sealed class MainViewModel : INotifyPropertyChanged
 
         // Cross-Module Health & Anomaly Summary (Strictly factual observations across collected chapters)
         OverviewAttentionItems.Clear();
+        OverviewAttentionLinks.Clear();
+        void AddAttention(string text, int targetNav)
+        {
+            OverviewAttentionItems.Add(text);
+            OverviewAttentionLinks.Add(new OverviewAttentionLink(text, targetNav));
+        }
         if (pnp is not null)
         {
             foreach (var prob in pnp.Devices.Where(d => d.ProblemCode is > 0).Take(5))
-                OverviewAttentionItems.Add(T($"[设备异常] {prob.Name} (ProblemCode={prob.ProblemCode})", $"[Device Problem] {prob.Name} (Code={prob.ProblemCode})"));
+                AddAttention(T($"[设备异常] {prob.Name} (ProblemCode={prob.ProblemCode})", $"[Device Problem] {prob.Name} (Code={prob.ProblemCode})"), 4);
         }
         if (storage is not null)
         {
             foreach (var dk in storage.PhysicalDisks)
             {
                 if (dk.Smart.TemperatureCelsiusDeviceReported is >= 55)
-                    OverviewAttentionItems.Add(T($"[磁盘温度偏高] {dk.Model}: {dk.Smart.TemperatureCelsiusDeviceReported}°C", $"[Disk High Temp] {dk.Model}: {dk.Smart.TemperatureCelsiusDeviceReported}°C"));
+                    AddAttention(T($"[磁盘温度偏高] {dk.Model}: {dk.Smart.TemperatureCelsiusDeviceReported}°C", $"[Disk High Temp] {dk.Model}: {dk.Smart.TemperatureCelsiusDeviceReported}°C"), 5);
                 var health = dk.Smart.DeviceReportedHealthStatus ?? dk.DeviceReportedHealth;
                 if (!string.IsNullOrWhiteSpace(health) && !health.Contains("Good", StringComparison.OrdinalIgnoreCase) && !health.Contains("Healthy", StringComparison.OrdinalIgnoreCase) && !health.Contains("Unknown", StringComparison.OrdinalIgnoreCase))
-                    OverviewAttentionItems.Add(T($"[磁盘健康异常] {dk.Model}: {health}", $"[Disk Health] {dk.Model}: {health}"));
+                    AddAttention(T($"[磁盘健康异常] {dk.Model}: {health}", $"[Disk Health] {dk.Model}: {health}"), 5);
             }
             foreach (var v in storage.Volumes.Where(v => v.IsDirty == true))
-                OverviewAttentionItems.Add(T($"[卷脏位标记] {v.DriveLetter ?? v.VolumePath} 存在 Dirty Bit，建议重启自检", $"[Volume Dirty Bit] {v.DriveLetter ?? v.VolumePath} is marked dirty"));
+                AddAttention(T($"[卷脏位标记] {v.DriveLetter ?? v.VolumePath} 存在 Dirty Bit，建议重启自检", $"[Volume Dirty Bit] {v.DriveLetter ?? v.VolumePath} is marked dirty"), 5);
         }
         if (winSys?.PendingReboot?.IsRebootPending == true)
-            OverviewAttentionItems.Add(T("[系统待重启] 检测到 Windows 更新或组件安装待重启信号", "[Pending Reboot] Windows reboot pending signal detected"));
+            AddAttention(T("[系统待重启] 检测到 Windows 更新或组件安装待重启信号", "[Pending Reboot] Windows reboot pending signal detected"), 11);
         if (events is not null && !events.Minidumps.IsEmpty)
-            OverviewAttentionItems.Add(T($"[蓝屏转储] 检测到 {events.Minidumps.Length} 个 Minidump 崩溃转储文件", $"[BSOD Minidumps] Found {events.Minidumps.Length} dump file(s)"));
+            AddAttention(T($"[蓝屏转储] 检测到 {events.Minidumps.Length} 个 Minidump 崩溃转储文件", $"[BSOD Minidumps] Found {events.Minidumps.Length} dump file(s)"), 7);
         if (events is not null && !events.WerCrashes.IsEmpty)
-            OverviewAttentionItems.Add(T($"[应用崩溃] 检测到 {events.WerCrashes.Length} 条 WER 崩溃记录", $"[WER Crashes] Found {events.WerCrashes.Length} crash report(s)"));
+            AddAttention(T($"[应用崩溃] 检测到 {events.WerCrashes.Length} 条 WER 崩溃记录", $"[WER Crashes] Found {events.WerCrashes.Length} crash report(s)"), 7);
 
         AttentionSummaryHeader = OverviewAttentionItems.Count > 0
             ? T($"跨模块体检关注项（共 {OverviewAttentionItems.Count} 项显性异常）", $"Cross-Module Attention Items ({OverviewAttentionItems.Count} findings)")
@@ -3386,8 +3574,15 @@ public sealed class MainViewModel : INotifyPropertyChanged
         }
 
         var q = _runtimeSearchText?.Trim() ?? string.Empty;
+        var cat = _runtimeCategoryFilter ?? "All";
         foreach (var item in _allRuntimes)
         {
+            if (!string.Equals(cat, "All", StringComparison.OrdinalIgnoreCase) &&
+                !item.Category.Contains(cat, StringComparison.OrdinalIgnoreCase) &&
+                !item.Name.Contains(cat, StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
+            }
             if (!string.IsNullOrEmpty(q) &&
                 !item.Category.Contains(q, StringComparison.OrdinalIgnoreCase) &&
                 !item.Name.Contains(q, StringComparison.OrdinalIgnoreCase) &&
@@ -3694,6 +3889,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
         var shortTime = DateTimeOffset.TryParse(report.StartedLocal, out var dto)
             ? dto.LocalDateTime.ToString("yyyy-MM-dd HH:mm:ss")
             : (report.StartedLocal.Length > 19 ? report.StartedLocal[..19] : report.StartedLocal);
+        IsImportedExternalReport = true;
         ActiveContextBadgeText = $"{report.ComputerName} · {shortTime} · {modeLabel} [{redactionLabel}]";
 
         SelectedReportChapter = ReportReaderChapters.Count > 1 ? ReportReaderChapters[1] : ReportReaderChapters.FirstOrDefault();
@@ -3871,6 +4067,8 @@ public sealed class MainViewModel : INotifyPropertyChanged
         FilteredAudioPeripheralRows.Clear();
         SelectedAudioPeripheralRow = null;
         OverviewAttentionItems.Clear();
+        OverviewAttentionLinks.Clear();
+        MemorySummaryText = string.Empty;
         ModuleStatusRows.Clear();
         DefaultPlaybackSummary = AudioPageOrganizer.Organize(null, IsEnglishUi).DefaultPlayback;
         DefaultRecordingSummary = AudioPageOrganizer.Organize(null, IsEnglishUi).DefaultRecording;

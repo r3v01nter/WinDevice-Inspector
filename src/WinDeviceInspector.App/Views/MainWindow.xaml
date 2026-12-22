@@ -23,6 +23,10 @@
     <Window.Resources>
         <BooleanToVisibilityConverter x:Key="BoolToVis"/>
         <helpers:BindingProxy x:Key="VmProxy" Data="{Binding}"/>
+        <ContextMenu x:Key="UniversalGridCopyMenu">
+            <MenuItem Header="{Binding Data.Ui.CopyCellMenu, Source={StaticResource VmProxy}}" Click="OnGridCopyCellClick"/>
+            <MenuItem Header="{Binding Data.Ui.CopyFullRowMenu, Source={StaticResource VmProxy}}" Click="OnGridCopyRowClick"/>
+        </ContextMenu>
     </Window.Resources>
 
     <Grid>
@@ -46,18 +50,18 @@
                 <Style TargetType="Separator" BasedOn="{StaticResource ClassicMenuSeparatorStyle}"/>
             </Menu.Resources>
             <MenuItem Header="{Binding Ui.MenuFile}">
-                <MenuItem Header="{Binding Ui.MenuFileImportReport}" Click="OnImportTxtReportClick"/>
+                <MenuItem Header="{Binding Ui.MenuFileImportReport}" InputGestureText="Ctrl+O" Click="OnImportTxtReportClick"/>
                 <MenuItem Header="{Binding Ui.MenuFileOpenReports}" Click="OnOpenReportsFolderClick"/>
                 <Separator/>
                 <MenuItem Header="{Binding Ui.MenuFileExit}" Click="OnExitClick"/>
             </MenuItem>
             <MenuItem Header="{Binding Ui.MenuScan}">
-                <MenuItem Header="{Binding Ui.TopFullScanBtn}" Click="OnFullScanClick" IsEnabled="{Binding CanStart}"/>
+                <MenuItem Header="{Binding Ui.TopFullScanBtn}" InputGestureText="F5" Click="OnFullScanClick" IsEnabled="{Binding CanStart}"/>
                 <MenuItem Header="{Binding Ui.DiagTargetedScanBtn}" Click="OnTargetedScanClick" IsEnabled="{Binding CanStart}"/>
-                <MenuItem Header="{Binding Ui.DiagCancelBtn}" Click="OnCancelClick" IsEnabled="{Binding IsBusy}"/>
+                <MenuItem Header="{Binding Ui.DiagCancelBtn}" InputGestureText="Esc" Click="OnCancelClick" IsEnabled="{Binding IsBusy}"/>
             </MenuItem>
             <MenuItem Header="{Binding Ui.MenuTools}">
-                <MenuItem Header="{Binding Ui.MenuToolsGlobalSearch}" Click="OnOpenGlobalSearchClick"/>
+                <MenuItem Header="{Binding Ui.MenuToolsGlobalSearch}" InputGestureText="Ctrl+K" Click="OnOpenGlobalSearchClick"/>
                 <Separator/>
                 <MenuItem Header="{Binding Ui.DiagExportShareBtn}" Click="OnExportShareableClick" IsEnabled="{Binding CanExportShareable}"/>
                 <MenuItem Header="{Binding Ui.ToolRefreshHistoryBtn}" Click="OnRefreshHistoryClick"/>
@@ -148,15 +152,25 @@
                             Padding="10,3"/>
                 </StackPanel>
 
-                <!-- Active Report / Scan Context Badge (shrinks gracefully on narrow / high-DPI windows) -->
+                <!-- Active Report / Scan Context Badge (accented when viewing imported external report) -->
                 <Border Grid.Column="1"
-                        Background="{DynamicResource CardSubtleBrush}"
-                        BorderBrush="{DynamicResource HairlineBorderBrush}"
                         BorderThickness="1"
                         Padding="8,3"
                         Margin="8,0,6,0"
                         HorizontalAlignment="Right"
                         VerticalAlignment="Center">
+                    <Border.Style>
+                        <Style TargetType="Border">
+                            <Setter Property="Background" Value="{DynamicResource CardSubtleBrush}"/>
+                            <Setter Property="BorderBrush" Value="{DynamicResource HairlineBorderBrush}"/>
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding IsImportedExternalReport}" Value="True">
+                                    <Setter Property="Background" Value="{DynamicResource AccentSoftBrush}"/>
+                                    <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}"/>
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </Border.Style>
                     <TextBlock Text="{Binding ActiveContextBadgeText}"
                                FontSize="11.5"
                                Foreground="{DynamicResource PrimaryTextBrush}"
@@ -418,7 +432,7 @@
 
                         <Border Grid.Row="1"
                                 Visibility="{Binding ShowOverviewEmptyState, Converter={StaticResource BoolToVis}}"
-                                Background="#FFF4CE"
+                                Background="{DynamicResource WarningSoftBrush}"
                                 BorderBrush="{DynamicResource HairlineBorderBrush}"
                                 BorderThickness="0,0,0,1"
                                 Padding="10,8">
@@ -446,10 +460,19 @@
                                 Padding="10,6">
                             <StackPanel>
                                 <TextBlock Text="{Binding AttentionSummaryHeader}" FontWeight="SemiBold" Foreground="{DynamicResource AccentBrush}"/>
-                                <ItemsControl ItemsSource="{Binding OverviewAttentionItems}" Margin="0,3,0,0">
+                                <ItemsControl ItemsSource="{Binding OverviewAttentionLinks}" Margin="0,3,0,0">
                                     <ItemsControl.ItemTemplate>
                                         <DataTemplate>
-                                            <TextBlock Text="{Binding}" Foreground="{DynamicResource WarningBrush}" FontSize="11.5" Margin="8,1,0,0"/>
+                                            <Button Click="OnAttentionLinkClick"
+                                                    Tag="{Binding}"
+                                                    Cursor="Hand"
+                                                    HorizontalAlignment="Left"
+                                                    Background="Transparent"
+                                                    BorderThickness="0"
+                                                    Padding="6,1"
+                                                    Margin="2,1,0,0">
+                                                <TextBlock Text="{Binding Text}" Foreground="{DynamicResource WarningBrush}" FontSize="11.5" TextDecorations="Underline"/>
+                                            </Button>
                                         </DataTemplate>
                                     </ItemsControl.ItemTemplate>
                                 </ItemsControl>
@@ -462,7 +485,8 @@
                                   ItemsSource="{Binding OverviewRows}"
                                   SelectedItem="{Binding SelectedOverviewRow, Mode=TwoWay}"
                                   MouseDoubleClick="OnOverviewRowDoubleClick"
-                                  ToolTip="双击任意摘要行可跳转到对应详情页面">
+                                  ContextMenu="{StaticResource UniversalGridCopyMenu}"
+                                  ToolTip="{Binding Ui.OverviewRowDoubleClickTip}">
                             <DataGrid.Columns>
                                 <DataGridTemplateColumn Width="28" CanUserResize="False">
                                     <DataGridTemplateColumn.CellTemplate>
@@ -487,15 +511,24 @@
                     <Grid Visibility="{Binding IsMemoryVisible, Converter={StaticResource BoolToVis}}">
                         <Grid.RowDefinitions>
                             <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="Auto"/>
                             <RowDefinition Height="*"/>
                         </Grid.RowDefinitions>
                         <Border Grid.Row="0" Style="{StaticResource ClassicSectionHeaderStyle}">
-                            <StackPanel Orientation="Horizontal">
-                                <Image Source="{x:Static helpers:NativeSystemIconProvider.SystemBoardIcon}" Style="{StaticResource NativeIcon16Style}" Margin="0,0,6,0"/>
-                                <TextBlock Text="{Binding Ui.NavMemory}" FontWeight="SemiBold" VerticalAlignment="Center"/>
-                            </StackPanel>
+                            <DockPanel LastChildFill="False">
+                                <StackPanel Orientation="Horizontal" DockPanel.Dock="Left">
+                                    <Image Source="{x:Static helpers:NativeSystemIconProvider.SystemBoardIcon}" Style="{StaticResource NativeIcon16Style}" Margin="0,0,6,0"/>
+                                    <TextBlock Text="{Binding Ui.NavMemory}" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                                </StackPanel>
+                                <Button DockPanel.Dock="Right" Style="{StaticResource ClassicMiniButtonStyle}" Content="{Binding Ui.CopyAllBtn}" Click="OnCopyAllMemoryClick" Padding="10,2"/>
+                            </DockPanel>
                         </Border>
-                        <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Padding="12,10">
+                        <Border Grid.Row="1" Background="{DynamicResource CardSubtleBrush}" BorderBrush="{DynamicResource HairlineBorderBrush}" BorderThickness="0,0,0,1" Padding="12,5">
+                            <TextBlock FontSize="12" Foreground="{DynamicResource PrimaryTextBrush}" FontWeight="SemiBold">
+                                <Run Text="{Binding Ui.MemorySummaryPrefix, Mode=OneWay}"/><Run Text="{Binding MemorySummaryText, Mode=OneWay}"/>
+                            </TextBlock>
+                        </Border>
+                        <ScrollViewer Grid.Row="2" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Padding="12,10">
                             <ItemsControl ItemsSource="{Binding MemoryDimmRows}">
                                 <ItemsControl.ItemTemplate>
                                     <DataTemplate>
@@ -583,23 +616,45 @@
                                 Padding="6,4">
                             <Grid>
                                 <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="320"/>
+                                    <ColumnDefinition Width="260"/>
                                     <ColumnDefinition Width="Auto"/>
+                                    <ColumnDefinition Width="150"/>
                                     <ColumnDefinition Width="*"/>
                                 </Grid.ColumnDefinitions>
-                                <TextBox x:Name="RuntimeSearchTextBox"
-                                         Grid.Column="0"
-                                         Style="{StaticResource ClassicTextBoxStyle}"
-                                         Text="{Binding RuntimeSearchText, UpdateSourceTrigger=PropertyChanged}"
-                                         KeyDown="OnRuntimeSearchKeyDown"
-                                         ToolTip="{Binding Ui.RuntimesSearchPlaceholder}"/>
+                                <Grid Grid.Column="0">
+                                    <TextBox x:Name="RuntimeSearchTextBox"
+                                             Style="{StaticResource ClassicTextBoxStyle}"
+                                             Text="{Binding RuntimeSearchText, UpdateSourceTrigger=PropertyChanged}"
+                                             KeyDown="OnRuntimeSearchKeyDown"
+                                             ToolTip="{Binding Ui.RuntimesSearchPlaceholder}"/>
+                                    <TextBlock Text="{Binding Ui.RuntimesSearchPlaceholder}" IsHitTestVisible="False" Foreground="{DynamicResource SecondaryTextBrush}" Opacity="0.6" Margin="7,0,4,0" VerticalAlignment="Center">
+                                        <TextBlock.Style>
+                                            <Style TargetType="TextBlock">
+                                                <Setter Property="Visibility" Value="Collapsed"/>
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding Text, ElementName=RuntimeSearchTextBox}" Value="">
+                                                        <Setter Property="Visibility" Value="Visible"/>
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </TextBlock.Style>
+                                    </TextBlock>
+                                </Grid>
                                 <Button Grid.Column="1"
                                         Style="{StaticResource ClassicMiniButtonStyle}"
                                         Content="{Binding Ui.ClearSearchBtn}"
                                         Click="OnClearRuntimeSearchClick"
                                         IsEnabled="{Binding HasRuntimeSearchText}"
-                                        Margin="6,0,0,0"/>
-                                <TextBlock Grid.Column="2"
+                                        Margin="6,0"/>
+                                <ComboBox Grid.Column="2" SelectedValuePath="Tag" SelectedValue="{Binding RuntimeCategoryFilter, Mode=TwoWay}" Height="22" FontSize="12">
+                                    <ComboBoxItem Content="{Binding Ui.RuntimesCatAll}" Tag="All"/>
+                                    <ComboBoxItem Content="VC++" Tag="VC++"/>
+                                    <ComboBoxItem Content=".NET" Tag=".NET"/>
+                                    <ComboBoxItem Content="WebView2" Tag="WebView2"/>
+                                    <ComboBoxItem Content="DirectX" Tag="DirectX"/>
+                                    <ComboBoxItem Content="Toolchain" Tag="Toolchain"/>
+                                </ComboBox>
+                                <TextBlock Grid.Column="3"
                                            Text="{Binding RuntimeInventoryNote}"
                                            Foreground="{DynamicResource SecondaryTextBrush}"
                                            HorizontalAlignment="Right"
@@ -609,16 +664,18 @@
                         <DataGrid Grid.Row="2"
                                   Style="{StaticResource ClassicDataGridStyle}"
                                   BorderThickness="0"
-                                  ItemsSource="{Binding FilteredRuntimes}">
+                                  ItemsSource="{Binding FilteredRuntimes}"
+                                  ContextMenu="{StaticResource UniversalGridCopyMenu}"
+                                  MouseDoubleClick="OnRuntimeRowDoubleClick">
                             <DataGrid.Columns>
-                                <DataGridTextColumn Header="Category" Binding="{Binding Category}" Width="140" ElementStyle="{StaticResource DataGridTextCellLeftStyle}"/>
-                                <DataGridTextColumn Header="Name" Binding="{Binding Name}" Width="240" ElementStyle="{StaticResource DataGridTextCellLeftStyle}"/>
-                                <DataGridTextColumn Header="Version" Binding="{Binding Version}" Width="120" ElementStyle="{StaticResource DataGridTextCellLeftStyle}"/>
-                                <DataGridTextColumn Header="Arch" Binding="{Binding Architecture}" Width="75" ElementStyle="{StaticResource DataGridTextCellLeftStyle}"/>
-                                <DataGridTextColumn Header="Date (Install / Ref)" Binding="{Binding InstallOrUpdateDate}" Width="130" ElementStyle="{StaticResource DataGridTextCellLeftStyle}"/>
-                                <DataGridTextColumn Header="Date Source" Binding="{Binding DateSource}" Width="150" ElementStyle="{StaticResource DataGridTextCellLeftStyle}"/>
-                                <DataGridTextColumn Header="Install Location" Binding="{Binding InstallLocation}" Width="240" ElementStyle="{StaticResource DataGridTextCellLeftStyle}"/>
-                                <DataGridTextColumn Header="Data Source" Binding="{Binding DataSource}" Width="170" ElementStyle="{StaticResource DataGridTextCellLeftStyle}"/>
+                                <DataGridTextColumn Header="{Binding Data.Ui.ColRtCategory, Source={StaticResource VmProxy}}" Binding="{Binding Category}" Width="140" ElementStyle="{StaticResource DataGridTextCellLeftStyle}"/>
+                                <DataGridTextColumn Header="{Binding Data.Ui.ColRtName, Source={StaticResource VmProxy}}" Binding="{Binding Name}" Width="240" ElementStyle="{StaticResource DataGridTextCellLeftStyle}"/>
+                                <DataGridTextColumn Header="{Binding Data.Ui.ColRtVersion, Source={StaticResource VmProxy}}" Binding="{Binding Version}" Width="120" ElementStyle="{StaticResource DataGridTextCellLeftStyle}"/>
+                                <DataGridTextColumn Header="{Binding Data.Ui.ColRtArch, Source={StaticResource VmProxy}}" Binding="{Binding Architecture}" Width="75" ElementStyle="{StaticResource DataGridTextCellLeftStyle}"/>
+                                <DataGridTextColumn Header="{Binding Data.Ui.ColRtDate, Source={StaticResource VmProxy}}" Binding="{Binding InstallOrUpdateDate}" Width="130" ElementStyle="{StaticResource DataGridTextCellLeftStyle}"/>
+                                <DataGridTextColumn Header="{Binding Data.Ui.ColRtDateSource, Source={StaticResource VmProxy}}" Binding="{Binding DateSource}" Width="150" ElementStyle="{StaticResource DataGridTextCellLeftStyle}"/>
+                                <DataGridTextColumn Header="{Binding Data.Ui.ColRtLocation, Source={StaticResource VmProxy}}" Binding="{Binding InstallLocation}" Width="240" ElementStyle="{StaticResource DataGridTextCellLeftStyle}"/>
+                                <DataGridTextColumn Header="{Binding Data.Ui.ColRtSource, Source={StaticResource VmProxy}}" Binding="{Binding DataSource}" Width="170" ElementStyle="{StaticResource DataGridTextCellLeftStyle}"/>
                             </DataGrid.Columns>
                         </DataGrid>
                     </Grid>
@@ -631,10 +688,18 @@
                         </Grid.RowDefinitions>
 
                         <Border Grid.Row="0" Style="{StaticResource ClassicSectionHeaderStyle}">
-                            <StackPanel Orientation="Horizontal">
-                                <Image Source="{x:Static helpers:NativeSystemIconProvider.TabDiagnosticsIcon}" Style="{StaticResource NativeIcon16Style}" Margin="0,0,6,0"/>
-                                <TextBlock Text="{Binding Ui.NavDiagnostics}" FontWeight="SemiBold" VerticalAlignment="Center"/>
-                            </StackPanel>
+                            <DockPanel LastChildFill="False">
+                                <StackPanel Orientation="Horizontal" DockPanel.Dock="Left">
+                                    <Image Source="{x:Static helpers:NativeSystemIconProvider.TabDiagnosticsIcon}" Style="{StaticResource NativeIcon16Style}" Margin="0,0,6,0"/>
+                                    <TextBlock Text="{Binding Ui.NavDiagnostics}" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                                </StackPanel>
+                                <Button DockPanel.Dock="Right"
+                                        Style="{StaticResource ClassicMiniButtonStyle}"
+                                        Content="{Binding Ui.RetryIssuesOnlyBtn}"
+                                        Click="OnRetryIssueModulesClick"
+                                        IsEnabled="{Binding CanStart}"
+                                        Padding="10,2"/>
+                            </DockPanel>
                         </Border>
 
                         <Grid Grid.Row="1">
@@ -782,12 +847,25 @@
                                     <ColumnDefinition Width="150"/>
                                     <ColumnDefinition Width="*"/>
                                 </Grid.ColumnDefinitions>
-                                <TextBox x:Name="DeviceSearchTextBox"
-                                         Grid.Column="0"
-                                         Style="{StaticResource ClassicTextBoxStyle}"
-                                         Text="{Binding DeviceSearchText, UpdateSourceTrigger=PropertyChanged}"
-                                         KeyDown="OnDeviceSearchKeyDown"
-                                         ToolTip="{Binding Ui.DevicesSearchTooltip}"/>
+                                <Grid Grid.Column="0">
+                                    <TextBox x:Name="DeviceSearchTextBox"
+                                             Style="{StaticResource ClassicTextBoxStyle}"
+                                             Text="{Binding DeviceSearchText, UpdateSourceTrigger=PropertyChanged}"
+                                             KeyDown="OnDeviceSearchKeyDown"
+                                             ToolTip="{Binding Ui.DevicesSearchTooltip}"/>
+                                    <TextBlock Text="{Binding Ui.DevicesSearchPlaceholder}" IsHitTestVisible="False" Foreground="{DynamicResource SecondaryTextBrush}" Opacity="0.6" Margin="7,0,4,0" VerticalAlignment="Center">
+                                        <TextBlock.Style>
+                                            <Style TargetType="TextBlock">
+                                                <Setter Property="Visibility" Value="Collapsed"/>
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding Text, ElementName=DeviceSearchTextBox}" Value="">
+                                                        <Setter Property="Visibility" Value="Visible"/>
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </TextBlock.Style>
+                                    </TextBlock>
+                                </Grid>
                                 <Button Grid.Column="1"
                                         Style="{StaticResource ClassicMiniButtonStyle}"
                                         Content="{Binding Ui.ClearSearchBtn}"
@@ -1064,7 +1142,10 @@
 
                                 <!-- Disk Title Header -->
                                 <Border Grid.Row="0" Background="{DynamicResource CardSurfaceBrush}" BorderBrush="{DynamicResource HairlineBorderBrush}" BorderThickness="0,0,0,1" Padding="12,8">
-                                    <TextBlock Text="{Binding SelectedStorageDisk.HeaderTitle}" FontSize="16" FontWeight="SemiBold" Foreground="{DynamicResource PrimaryTextBrush}"/>
+                                    <DockPanel LastChildFill="False">
+                                        <TextBlock DockPanel.Dock="Left" Text="{Binding SelectedStorageDisk.HeaderTitle}" FontSize="16" FontWeight="SemiBold" Foreground="{DynamicResource PrimaryTextBrush}" VerticalAlignment="Center"/>
+                                        <Button DockPanel.Dock="Right" Style="{StaticResource ClassicMiniButtonStyle}" Content="{Binding Ui.BackToTileBtn}" Click="OnBackToStorageTileClick" Padding="8,2" VerticalAlignment="Center"/>
+                                    </DockPanel>
                                 </Border>
 
                                 <!-- Two-Column Key-Value Dashboard (No Horizontal Scrollbar) -->
@@ -1173,6 +1254,7 @@
                                           Style="{StaticResource ClassicDataGridStyle}"
                                           BorderThickness="0"
                                           ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                                          ContextMenu="{StaticResource UniversalGridCopyMenu}"
                                           ItemsSource="{Binding SelectedDiskSmartRows}">
                                     <DataGrid.Columns>
                                         <DataGridTemplateColumn Header="ID" Width="40">
@@ -1315,11 +1397,11 @@
                                 </StackPanel>
                                 <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
                                     <CheckBox IsChecked="{Binding ShowVirtualNetworkAdapters, Mode=TwoWay}"
-                                              Content="显示虚拟/筛选器接口"
+                                              Content="{Binding Ui.NetShowVirtualChk}"
                                               VerticalAlignment="Center"
                                               Margin="0,0,10,0"/>
-                                    <Button Style="{StaticResource ClassicMiniButtonStyle}" Content="Windows 网络设置" Click="OnOpenWindowsNetworkSettingsClick" Margin="0,0,6,0"/>
-                                    <Button Style="{StaticResource ClassicMiniButtonStyle}" Content="适配器选项 (ncpa.cpl)" Click="OnOpenNcpaCplClick"/>
+                                    <Button Style="{StaticResource ClassicMiniButtonStyle}" Content="{Binding Ui.NetWinSettingsBtn}" Click="OnOpenWindowsNetworkSettingsClick" Margin="0,0,6,0"/>
+                                    <Button Style="{StaticResource ClassicMiniButtonStyle}" Content="{Binding Ui.NetNcpaBtn}" Click="OnOpenNcpaCplClick"/>
                                 </StackPanel>
                             </Grid>
                         </Border>
@@ -1332,7 +1414,7 @@
                                         BorderThickness="0,0,0,1"
                                         Padding="8,6">
                                     <StackPanel>
-                                        <TextBlock Text="已连接的网络适配器" FontWeight="SemiBold" FontSize="11.5" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,0,0,4"/>
+                                        <TextBlock Text="{Binding Ui.NetConnectedAdaptersHeader}" FontWeight="SemiBold" FontSize="11.5" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,0,0,4"/>
                                         <ItemsControl ItemsSource="{Binding ConnectedNetworkAdapters}">
                                             <ItemsControl.ItemsPanel>
                                                 <ItemsPanelTemplate>
@@ -1360,11 +1442,11 @@
                                                         </Button.Style>
                                                         <StackPanel>
                                                             <StackPanel Orientation="Horizontal">
-                                                                <Ellipse Width="7" Height="7" Fill="#107C10" VerticalAlignment="Center" Margin="0,0,5,0"/>
+                                                                <Ellipse Width="6" Height="6" Fill="{DynamicResource SuccessBrush}" VerticalAlignment="Center" Margin="0,0,5,0" SnapsToDevicePixels="True"/>
                                                                 <TextBlock Text="{Binding Name}" FontWeight="SemiBold" FontSize="12"/>
                                                                 <TextBlock Text="{Binding SpeedDisplay, StringFormat=' · {0}'}" Foreground="{DynamicResource SecondaryTextBrush}" FontSize="11" VerticalAlignment="Center"/>
                                                             </StackPanel>
-                                                            <TextBlock Text="{Binding CardSubtitle}" Foreground="{DynamicResource SecondaryTextBrush}" FontSize="11" Margin="12,1,0,0"/>
+                                                            <TextBlock Text="{Binding CardSubtitle}" Foreground="{DynamicResource SecondaryTextBrush}" FontSize="11" Margin="11,1,0,0"/>
                                                         </StackPanel>
                                                     </Button>
                                                 </DataTemplate>
@@ -1400,8 +1482,22 @@
                                                                     </Style>
                                                                 </Button.Style>
                                                                 <StackPanel>
-                                                                    <TextBlock Text="{Binding Name}" FontWeight="SemiBold" FontSize="11.5"/>
-                                                                    <TextBlock Text="{Binding CardSubtitle}" Foreground="{DynamicResource SecondaryTextBrush}" FontSize="10.5"/>
+                                                                    <StackPanel Orientation="Horizontal">
+                                                                        <Ellipse Width="6" Height="6" VerticalAlignment="Center" Margin="0,0,5,0" SnapsToDevicePixels="True">
+                                                                            <Ellipse.Style>
+                                                                                <Style TargetType="Ellipse">
+                                                                                    <Setter Property="Fill" Value="{DynamicResource SecondaryTextBrush}"/>
+                                                                                    <Style.Triggers>
+                                                                                        <DataTrigger Binding="{Binding IsUp}" Value="True">
+                                                                                            <Setter Property="Fill" Value="{DynamicResource SuccessBrush}"/>
+                                                                                        </DataTrigger>
+                                                                                    </Style.Triggers>
+                                                                                </Style>
+                                                                            </Ellipse.Style>
+                                                                        </Ellipse>
+                                                                        <TextBlock Text="{Binding Name}" FontWeight="SemiBold" FontSize="11.5"/>
+                                                                    </StackPanel>
+                                                                    <TextBlock Text="{Binding CardSubtitle}" Foreground="{DynamicResource SecondaryTextBrush}" FontSize="10.5" Margin="11,0,0,0"/>
                                                                 </StackPanel>
                                                             </Button>
                                                         </DataTemplate>
@@ -1438,9 +1534,9 @@
                                 </Grid.RowDefinitions>
 
                                 <!-- Left Column: Hardware & WLAN -->
-                                <TextBlock Grid.Row="0" Grid.Column="0" Text="描述：" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,2"/>
+                                <TextBlock Grid.Row="0" Grid.Column="0" Text="{Binding Data.Ui.NetDescLabel, Source={StaticResource VmProxy}}" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,2"/>
                                 <TextBox Grid.Row="0" Grid.Column="1" Style="{StaticResource SelectableValueTextStyle}" Text="{Binding Description, Mode=OneWay}" FontWeight="SemiBold" Margin="0,2"/>
-                                <TextBlock Grid.Row="1" Grid.Column="0" Text="制造商 / 驱动：" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,2"/>
+                                <TextBlock Grid.Row="1" Grid.Column="0" Text="{Binding Data.Ui.NetVendorDriverLabel, Source={StaticResource VmProxy}}" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,2"/>
                                 <TextBox Grid.Row="1" Grid.Column="1" Style="{StaticResource SelectableValueTextStyle}" Margin="0,2">
                                     <TextBox.Text>
                                         <MultiBinding StringFormat="{}{0} · v{1}">
@@ -1449,7 +1545,7 @@
                                         </MultiBinding>
                                     </TextBox.Text>
                                 </TextBox>
-                                <TextBlock Grid.Row="2" Grid.Column="0" Text="SSID / BSSID：" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,2"/>
+                                <TextBlock Grid.Row="2" Grid.Column="0" Text="{Binding Data.Ui.NetSsidBssidLabel, Source={StaticResource VmProxy}}" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,2"/>
                                 <TextBox Grid.Row="2" Grid.Column="1" Style="{StaticResource SelectableValueTextStyle}" Margin="0,2">
                                     <TextBox.Text>
                                         <MultiBinding StringFormat="{}{0} ({1})">
@@ -1458,22 +1554,23 @@
                                         </MultiBinding>
                                     </TextBox.Text>
                                 </TextBox>
-                                <TextBlock Grid.Row="3" Grid.Column="0" Text="协议 / 类型：" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,2"/>
+                                <TextBlock Grid.Row="3" Grid.Column="0" Text="{Binding Data.Ui.NetProtocolTypeLabel, Source={StaticResource VmProxy}}" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,2"/>
                                 <TextBox Grid.Row="3" Grid.Column="1" Style="{StaticResource SelectableValueTextStyle}" Text="{Binding InterfaceType, Mode=OneWay}" Margin="0,2"/>
-                                <TextBlock Grid.Row="4" Grid.Column="0" Text="安全类型：" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,2"/>
+                                <TextBlock Grid.Row="4" Grid.Column="0" Text="{Binding Data.Ui.NetSecurityLabel, Source={StaticResource VmProxy}}" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,2"/>
                                 <TextBox Grid.Row="4" Grid.Column="1" Style="{StaticResource SelectableValueTextStyle}" Text="{Binding WlanSecurity, Mode=OneWay}" Margin="0,2"/>
-                                <TextBlock Grid.Row="5" Grid.Column="0" Text="波段(通道) / 信号：" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,2"/>
+                                <TextBlock Grid.Row="5" Grid.Column="0" Text="{Binding Data.Ui.NetBandSignalLabel, Source={StaticResource VmProxy}}" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,2"/>
                                 <TextBox Grid.Row="5" Grid.Column="1" Style="{StaticResource SelectableValueTextStyle}" Margin="0,2">
                                     <TextBox.Text>
-                                        <MultiBinding StringFormat="{}{0} · 信号 {1}">
+                                        <MultiBinding StringFormat="{}{0} · {1}{2}">
                                             <Binding Path="WlanBandChannel" Mode="OneWay"/>
+                                            <Binding Path="Data.Ui.NetSignalPrefix" Source="{StaticResource VmProxy}" Mode="OneWay"/>
                                             <Binding Path="WlanSignalDisplay" Mode="OneWay"/>
                                         </MultiBinding>
                                     </TextBox.Text>
                                 </TextBox>
-                                <TextBlock Grid.Row="6" Grid.Column="0" Text="链接速度：" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,2"/>
+                                <TextBlock Grid.Row="6" Grid.Column="0" Text="{Binding Data.Ui.NetLinkSpeedLabel, Source={StaticResource VmProxy}}" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,2"/>
                                 <TextBox Grid.Row="6" Grid.Column="1" Style="{StaticResource SelectableValueTextStyle}" Text="{Binding SpeedDisplay, Mode=OneWay}" Margin="0,2"/>
-                                <TextBlock Grid.Row="7" Grid.Column="0" Text="MAC / 数据流量：" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,2"/>
+                                <TextBlock Grid.Row="7" Grid.Column="0" Text="{Binding Data.Ui.NetMacTrafficLabel, Source={StaticResource VmProxy}}" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,2"/>
                                 <TextBox Grid.Row="7" Grid.Column="1" Style="{StaticResource SelectableValueTextStyle}" Margin="0,2">
                                     <TextBox.Text>
                                         <MultiBinding StringFormat="{}{0}  ({1})">
@@ -1484,9 +1581,9 @@
                                 </TextBox>
 
                                 <!-- Right Column: IP / DHCP / DNS / Gateway -->
-                                <TextBlock Grid.Row="0" Grid.Column="3" Text="IP 分配：" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,2"/>
+                                <TextBlock Grid.Row="0" Grid.Column="3" Text="{Binding Data.Ui.NetDhcpLabel, Source={StaticResource VmProxy}}" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,2"/>
                                 <TextBox Grid.Row="0" Grid.Column="4" Style="{StaticResource SelectableValueTextStyle}" Text="{Binding DhcpDisplay, Mode=OneWay}" Margin="0,2"/>
-                                <TextBlock Grid.Row="1" Grid.Column="3" Text="网络配置 / MTU：" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,2"/>
+                                <TextBlock Grid.Row="1" Grid.Column="3" Text="{Binding Data.Ui.NetProfileMtuLabel, Source={StaticResource VmProxy}}" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,2"/>
                                 <TextBox Grid.Row="1" Grid.Column="4" Style="{StaticResource SelectableValueTextStyle}" Margin="0,2">
                                     <TextBox.Text>
                                         <MultiBinding StringFormat="{}{0} · MTU {1}">
@@ -1495,17 +1592,17 @@
                                         </MultiBinding>
                                     </TextBox.Text>
                                 </TextBox>
-                                <TextBlock Grid.Row="2" Grid.Column="3" Text="IPv4 地址：" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,2"/>
+                                <TextBlock Grid.Row="2" Grid.Column="3" Text="{Binding Data.Ui.NetIpv4Label, Source={StaticResource VmProxy}}" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,2"/>
                                 <TextBox Grid.Row="2" Grid.Column="4" Style="{StaticResource SelectableValueTextStyle}" Text="{Binding Ipv4, Mode=OneWay}" FontWeight="SemiBold" Margin="0,2"/>
-                                <TextBlock Grid.Row="3" Grid.Column="3" Text="IPv4 默认网关：" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,2"/>
+                                <TextBlock Grid.Row="3" Grid.Column="3" Text="{Binding Data.Ui.NetIpv4GwLabel, Source={StaticResource VmProxy}}" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,2"/>
                                 <TextBox Grid.Row="3" Grid.Column="4" Style="{StaticResource SelectableValueTextStyle}" Text="{Binding Ipv4Gateway, Mode=OneWay}" Margin="0,2"/>
-                                <TextBlock Grid.Row="4" Grid.Column="3" Text="IPv4 DNS 服务器：" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,2"/>
+                                <TextBlock Grid.Row="4" Grid.Column="3" Text="{Binding Data.Ui.NetIpv4DnsLabel, Source={StaticResource VmProxy}}" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,2"/>
                                 <TextBox Grid.Row="4" Grid.Column="4" Style="{StaticResource SelectableValueTextStyle}" Text="{Binding Ipv4Dns, Mode=OneWay}" Margin="0,2"/>
-                                <TextBlock Grid.Row="5" Grid.Column="3" Text="IPv6 地址：" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,2"/>
+                                <TextBlock Grid.Row="5" Grid.Column="3" Text="{Binding Data.Ui.NetIpv6Label, Source={StaticResource VmProxy}}" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,2"/>
                                 <TextBox Grid.Row="5" Grid.Column="4" Style="{StaticResource SelectableValueTextStyle}" Text="{Binding Ipv6, Mode=OneWay}" Margin="0,2"/>
-                                <TextBlock Grid.Row="6" Grid.Column="3" Text="本地链接 IPv6：" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,2"/>
+                                <TextBlock Grid.Row="6" Grid.Column="3" Text="{Binding Data.Ui.NetLinkLocalV6Label, Source={StaticResource VmProxy}}" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,2"/>
                                 <TextBox Grid.Row="6" Grid.Column="4" Style="{StaticResource SelectableValueTextStyle}" Text="{Binding LinkLocalIpv6, Mode=OneWay}" Margin="0,2"/>
-                                <TextBlock Grid.Row="7" Grid.Column="3" Text="IPv6 网关 / DNS：" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,2"/>
+                                <TextBlock Grid.Row="7" Grid.Column="3" Text="{Binding Data.Ui.NetIpv6GwDnsLabel, Source={StaticResource VmProxy}}" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,2"/>
                                 <TextBox Grid.Row="7" Grid.Column="4" Style="{StaticResource SelectableValueTextStyle}" Margin="0,2">
                                     <TextBox.Text>
                                         <MultiBinding StringFormat="GW: {0} | DNS: {1}">
@@ -1518,12 +1615,12 @@
                         </Border>
 
                         <!-- Bottom 3-Tab Panel: Active Ports, Bindings & Advanced, Routes/Proxy/VPN -->
-                        <TabControl MinHeight="340" Background="{DynamicResource CardSurfaceBrush}" BorderThickness="0" Padding="0">
+                        <TabControl MinHeight="380" Background="{DynamicResource CardSurfaceBrush}" BorderThickness="0" Padding="0">
                             <TabItem Header="{Binding Ui.NetPortsTabHeader}">
                                 <Grid>
                                     <Grid.RowDefinitions>
                                         <RowDefinition Height="Auto"/>
-                                        <RowDefinition Height="240"/>
+                                        <RowDefinition Height="*" MinHeight="220"/>
                                         <RowDefinition Height="Auto"/>
                                     </Grid.RowDefinitions>
                                     <Border Grid.Row="0" Background="{DynamicResource CardSubtleBrush}" BorderBrush="{DynamicResource HairlineBorderBrush}" BorderThickness="0,0,0,1" Padding="6,4">
@@ -1536,10 +1633,24 @@
                                                           SelectedValue="{Binding PortStateFilter, Mode=TwoWay}"
                                                           Height="22"
                                                           Margin="0,0,6,0"/>
-                                                <TextBox Width="180"
-                                                         Style="{StaticResource ClassicTextBoxStyle}"
-                                                         Text="{Binding PortSearchText, UpdateSourceTrigger=PropertyChanged}"
-                                                         Margin="0,0,8,0"/>
+                                                <Grid Width="190" Margin="0,0,8,0">
+                                                    <TextBox x:Name="PortSearchTextBox"
+                                                             Style="{StaticResource ClassicTextBoxStyle}"
+                                                             Text="{Binding PortSearchText, UpdateSourceTrigger=PropertyChanged}"
+                                                             ToolTip="{Binding Ui.NetPortsSearchPlaceholder}"/>
+                                                    <TextBlock Text="{Binding Ui.NetPortsSearchPlaceholder}" IsHitTestVisible="False" Foreground="{DynamicResource SecondaryTextBrush}" Opacity="0.6" Margin="7,0,4,0" VerticalAlignment="Center">
+                                                        <TextBlock.Style>
+                                                            <Style TargetType="TextBlock">
+                                                                <Setter Property="Visibility" Value="Collapsed"/>
+                                                                <Style.Triggers>
+                                                                    <DataTrigger Binding="{Binding Text, ElementName=PortSearchTextBox}" Value="">
+                                                                        <Setter Property="Visibility" Value="Visible"/>
+                                                                    </DataTrigger>
+                                                                </Style.Triggers>
+                                                            </Style>
+                                                        </TextBlock.Style>
+                                                    </TextBlock>
+                                                </Grid>
                                                 <CheckBox IsChecked="{Binding FilterPortsBySelectedAdapter, Mode=TwoWay}"
                                                           Content="{Binding Ui.NetFilterBySelectedChk}"
                                                           VerticalAlignment="Center"/>
@@ -1550,6 +1661,15 @@
                                     <DataGrid Grid.Row="1" Style="{StaticResource ClassicDataGridStyle}" BorderThickness="0"
                                               ItemsSource="{Binding FilteredNetworkPorts}"
                                               SelectedItem="{Binding SelectedNetworkPort, Mode=TwoWay}">
+                                        <DataGrid.ContextMenu>
+                                            <ContextMenu>
+                                                <MenuItem Header="{Binding Data.Ui.NetCopyEndpointMenu, Source={StaticResource VmProxy}}" Click="OnNetCopyEndpointClick"/>
+                                                <MenuItem Header="{Binding Data.Ui.NetCopyPidMenu, Source={StaticResource VmProxy}}" Click="OnNetCopyPidClick"/>
+                                                <MenuItem Header="{Binding Data.Ui.NetCopyProcessPathMenu, Source={StaticResource VmProxy}}" Click="OnNetCopyProcessPathClick"/>
+                                                <Separator/>
+                                                <MenuItem Header="{Binding Data.Ui.CopyFullRowMenu, Source={StaticResource VmProxy}}" Click="OnGridCopyRowClick"/>
+                                            </ContextMenu>
+                                        </DataGrid.ContextMenu>
                                         <DataGrid.Columns>
                                             <DataGridTextColumn Header="{Binding Data.Ui.ColNetProto, Source={StaticResource VmProxy}}" Binding="{Binding Protocol}" Width="65" ElementStyle="{StaticResource DataGridTextCellLeftStyle}"/>
                                             <DataGridTextColumn Header="{Binding Data.Ui.ColNetLocal, Source={StaticResource VmProxy}}" Binding="{Binding LocalEndpoint}" Width="190" ElementStyle="{StaticResource DataGridTextCellLeftStyle}"/>
@@ -1584,11 +1704,11 @@
                                         <Border Grid.Row="0" Background="{DynamicResource CardSubtleBrush}" BorderBrush="{DynamicResource HairlineBorderBrush}" BorderThickness="0,0,0,1" Padding="8,4">
                                             <TextBlock Text="{Binding Ui.NetBindingsLeftHeader}" FontWeight="SemiBold"/>
                                         </Border>
-                                        <DataGrid Grid.Row="1" Style="{StaticResource ClassicDataGridStyle}" BorderThickness="0" ItemsSource="{Binding SelectedAdapterBindings}">
+                                        <DataGrid Grid.Row="1" Style="{StaticResource ClassicDataGridStyle}" BorderThickness="0" ContextMenu="{StaticResource UniversalGridCopyMenu}" ItemsSource="{Binding SelectedAdapterBindings}">
                                             <DataGrid.Columns>
-                                                <DataGridCheckBoxColumn Header="Enabled" Binding="{Binding Enabled, Mode=OneWay}" Width="58" IsReadOnly="True"/>
-                                                <DataGridTextColumn Header="Item" Binding="{Binding DisplayName}" Width="*" ElementStyle="{StaticResource DataGridTextCellLeftStyle}"/>
-                                                <DataGridTextColumn Header="Component ID" Binding="{Binding ComponentId}" Width="130" ElementStyle="{StaticResource DataGridTextCellLeftStyle}"/>
+                                                <DataGridCheckBoxColumn Header="{Binding Data.Ui.ColBindEnabled, Source={StaticResource VmProxy}}" Binding="{Binding Enabled, Mode=OneWay}" Width="62" IsReadOnly="True"/>
+                                                <DataGridTextColumn Header="{Binding Data.Ui.ColBindItem, Source={StaticResource VmProxy}}" Binding="{Binding DisplayName}" Width="*" ElementStyle="{StaticResource DataGridTextCellLeftStyle}"/>
+                                                <DataGridTextColumn Header="{Binding Data.Ui.ColBindComponentId, Source={StaticResource VmProxy}}" Binding="{Binding ComponentId}" Width="130" ElementStyle="{StaticResource DataGridTextCellLeftStyle}"/>
                                             </DataGrid.Columns>
                                         </DataGrid>
                                     </Grid>
@@ -1601,21 +1721,21 @@
                                         <Border Grid.Row="0" Background="{DynamicResource CardSubtleBrush}" BorderBrush="{DynamicResource HairlineBorderBrush}" BorderThickness="0,0,0,1" Padding="8,4">
                                             <TextBlock Text="{Binding Ui.NetBindingsRightHeader}" FontWeight="SemiBold"/>
                                         </Border>
-                                        <DataGrid Grid.Row="1" Style="{StaticResource ClassicDataGridStyle}" BorderThickness="0" ItemsSource="{Binding SelectedAdapterAdvancedProps}">
+                                        <DataGrid Grid.Row="1" Style="{StaticResource ClassicDataGridStyle}" BorderThickness="0" ContextMenu="{StaticResource UniversalGridCopyMenu}" ItemsSource="{Binding SelectedAdapterAdvancedProps}">
                                             <DataGrid.Columns>
-                                                <DataGridTextColumn Header="属性名称" Binding="{Binding DisplayName}" Width="210" ElementStyle="{StaticResource DataGridTextCellLeftStyle}"/>
-                                                <DataGridTextColumn Header="当前值" Binding="{Binding DisplayValue}" Width="*" ElementStyle="{StaticResource DataGridTextCellLeftStyle}"/>
+                                                <DataGridTextColumn Header="{Binding Data.Ui.ColAdvName, Source={StaticResource VmProxy}}" Binding="{Binding DisplayName}" Width="210" ElementStyle="{StaticResource DataGridTextCellLeftStyle}"/>
+                                                <DataGridTextColumn Header="{Binding Data.Ui.ColAdvValue, Source={StaticResource VmProxy}}" Binding="{Binding DisplayValue}" Width="*" ElementStyle="{StaticResource DataGridTextCellLeftStyle}"/>
                                             </DataGrid.Columns>
                                         </DataGrid>
                                     </Grid>
                                 </Grid>
                             </TabItem>
 
-                            <TabItem Header="代理 / VPN / 路由表">
+                            <TabItem Header="{Binding Ui.NetProxyVpnRoutesTab}">
                                 <Grid>
                                     <Grid.RowDefinitions>
                                         <RowDefinition Height="Auto"/>
-                                        <RowDefinition Height="260"/>
+                                        <RowDefinition Height="*" MinHeight="220"/>
                                     </Grid.RowDefinitions>
                                     <ScrollViewer Grid.Row="0" MaxHeight="95" VerticalScrollBarVisibility="Auto" Background="{DynamicResource CardSubtleBrush}">
                                         <Border BorderBrush="{DynamicResource HairlineBorderBrush}" BorderThickness="0,0,0,1" Padding="8,6">
@@ -1628,13 +1748,14 @@
                                         </Border>
                                     </ScrollViewer>
                                     <DataGrid Grid.Row="1" Style="{StaticResource ClassicDataGridStyle}" BorderThickness="0"
+                                              ContextMenu="{StaticResource UniversalGridCopyMenu}"
                                               VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto"
                                               ItemsSource="{Binding NetworkRouteRows}">
                                         <DataGrid.Columns>
-                                            <DataGridTextColumn Header="目标网络 (Destination/Mask)" Binding="{Binding Destination}" Width="240" ElementStyle="{StaticResource DataGridTextCellLeftStyle}"/>
-                                            <DataGridTextColumn Header="下一跳 (NextHop)" Binding="{Binding NextHop}" Width="160" ElementStyle="{StaticResource DataGridTextCellLeftStyle}"/>
-                                            <DataGridTextColumn Header="接口索引" Binding="{Binding InterfaceIndexText}" Width="90" ElementStyle="{StaticResource DataGridTextCellRightStyle}"/>
-                                            <DataGridTextColumn Header="跃点数 (Metric)" Binding="{Binding MetricText}" Width="110" ElementStyle="{StaticResource DataGridTextCellRightStyle}"/>
+                                            <DataGridTextColumn Header="{Binding Data.Ui.ColRouteDest, Source={StaticResource VmProxy}}" Binding="{Binding Destination}" Width="240" ElementStyle="{StaticResource DataGridTextCellLeftStyle}"/>
+                                            <DataGridTextColumn Header="{Binding Data.Ui.ColRouteNextHop, Source={StaticResource VmProxy}}" Binding="{Binding NextHop}" Width="160" ElementStyle="{StaticResource DataGridTextCellLeftStyle}"/>
+                                            <DataGridTextColumn Header="{Binding Data.Ui.ColRouteIfIdx, Source={StaticResource VmProxy}}" Binding="{Binding InterfaceIndexText}" Width="90" ElementStyle="{StaticResource DataGridTextCellRightStyle}"/>
+                                            <DataGridTextColumn Header="{Binding Data.Ui.ColRouteMetric, Source={StaticResource VmProxy}}" Binding="{Binding MetricText}" Width="110" ElementStyle="{StaticResource DataGridTextCellRightStyle}"/>
                                         </DataGrid.Columns>
                                     </DataGrid>
                                 </Grid>
@@ -1724,26 +1845,26 @@
                                     <RowDefinition Height="Auto"/>
                                 </Grid.RowDefinitions>
 
-                                <TextBlock Grid.Row="0" Grid.Column="0" Text="显示器型号：" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,2"/>
+                                <TextBlock Grid.Row="0" Grid.Column="0" Text="{Binding Data.Ui.DispModelLabel, Source={StaticResource VmProxy}}" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,2"/>
                                 <TextBox Grid.Row="0" Grid.Column="1" Style="{StaticResource SelectableValueTextStyle}" Text="{Binding FriendlyName, Mode=OneWay}" FontWeight="SemiBold" Margin="0,2"/>
-                                <TextBlock Grid.Row="1" Grid.Column="0" Text="已连接到 GPU：" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,2"/>
+                                <TextBlock Grid.Row="1" Grid.Column="0" Text="{Binding Data.Ui.DispGpuLabel, Source={StaticResource VmProxy}}" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,2"/>
                                 <TextBox Grid.Row="1" Grid.Column="1" Style="{StaticResource SelectableValueTextStyle}" Text="{Binding ConnectedGpuName, Mode=OneWay}" Margin="0,2"/>
-                                <TextBlock Grid.Row="2" Grid.Column="0" Text="桌面模式：" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,2"/>
+                                <TextBlock Grid.Row="2" Grid.Column="0" Text="{Binding Data.Ui.DispDesktopModeLabel, Source={StaticResource VmProxy}}" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,2"/>
                                 <TextBox Grid.Row="2" Grid.Column="1" Style="{StaticResource SelectableValueTextStyle}" Text="{Binding DesktopModeText, Mode=OneWay}" Margin="0,2"/>
-                                <TextBlock Grid.Row="3" Grid.Column="0" Text="活动信号模式：" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,2"/>
+                                <TextBlock Grid.Row="3" Grid.Column="0" Text="{Binding Data.Ui.DispActiveModeLabel, Source={StaticResource VmProxy}}" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,2"/>
                                 <TextBox Grid.Row="3" Grid.Column="1" Style="{StaticResource SelectableValueTextStyle}" Text="{Binding ActiveSignalModeText, Mode=OneWay}" Margin="0,2"/>
-                                <TextBlock Grid.Row="4" Grid.Column="0" Text="刷新率 / 方向：" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,2"/>
+                                <TextBlock Grid.Row="4" Grid.Column="0" Text="{Binding Data.Ui.DispRefreshLabel, Source={StaticResource VmProxy}}" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,2"/>
                                 <TextBox Grid.Row="4" Grid.Column="1" Style="{StaticResource SelectableValueTextStyle}" Text="{Binding RefreshRateText, Mode=OneWay}" Margin="0,2"/>
-                                <TextBlock Grid.Row="5" Grid.Column="0" Text="支持分辨率：" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,2"/>
+                                <TextBlock Grid.Row="5" Grid.Column="0" Text="{Binding Data.Ui.DispSupportedModesLabel, Source={StaticResource VmProxy}}" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,2"/>
                                 <TextBox Grid.Row="5" Grid.Column="1" Style="{StaticResource SelectableValueTextStyle}" Text="{Binding SupportedModesText, Mode=OneWay}" TextWrapping="Wrap" Margin="0,2"/>
 
-                                <TextBlock Grid.Row="0" Grid.Column="3" Text="连接接口：" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,2"/>
+                                <TextBlock Grid.Row="0" Grid.Column="3" Text="{Binding Data.Ui.DispInterfaceLabel, Source={StaticResource VmProxy}}" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,2"/>
                                 <TextBox Grid.Row="0" Grid.Column="4" Style="{StaticResource SelectableValueTextStyle}" Text="{Binding OutputInterfaceText, Mode=OneWay}" FontWeight="SemiBold" Margin="0,2"/>
-                                <TextBlock Grid.Row="1" Grid.Column="3" Text="位深度 / 色彩：" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,2"/>
+                                <TextBlock Grid.Row="1" Grid.Column="3" Text="{Binding Data.Ui.DispColorDepthLabel, Source={StaticResource VmProxy}}" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,2"/>
                                 <TextBox Grid.Row="1" Grid.Column="4" Style="{StaticResource SelectableValueTextStyle}" Text="{Binding ColorDepthText, Mode=OneWay}" Margin="0,2"/>
-                                <TextBlock Grid.Row="2" Grid.Column="3" Text="物理尺寸：" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,2"/>
+                                <TextBlock Grid.Row="2" Grid.Column="3" Text="{Binding Data.Ui.DispPhysicalSizeLabel, Source={StaticResource VmProxy}}" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,2"/>
                                 <TextBox Grid.Row="2" Grid.Column="4" Style="{StaticResource SelectableValueTextStyle}" Text="{Binding PhysicalSizeText, Mode=OneWay}" Margin="0,2"/>
-                                <TextBlock Grid.Row="3" Grid.Column="3" Text="像素时钟 / 扫描：" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,2"/>
+                                <TextBlock Grid.Row="3" Grid.Column="3" Text="{Binding Data.Ui.DispPixelClockLabel, Source={StaticResource VmProxy}}" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,2"/>
                                 <TextBox Grid.Row="3" Grid.Column="4" Style="{StaticResource SelectableValueTextStyle}" Margin="0,2">
                                     <TextBox.Text>
                                         <MultiBinding StringFormat="{}{0} · {1}">
@@ -1752,9 +1873,9 @@
                                         </MultiBinding>
                                     </TextBox.Text>
                                 </TextBox>
-                                <TextBlock Grid.Row="4" Grid.Column="3" Text="EDID 识别信息：" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,2"/>
+                                <TextBlock Grid.Row="4" Grid.Column="3" Text="{Binding Data.Ui.DispEdidIdLabel, Source={StaticResource VmProxy}}" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,2"/>
                                 <TextBox Grid.Row="4" Grid.Column="4" Style="{StaticResource SelectableValueTextStyle}" Text="{Binding EdidIdentityText, Mode=OneWay}" Margin="0,2"/>
-                                <TextBlock Grid.Row="5" Grid.Column="3" Text="HDR 色彩空间：" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,2"/>
+                                <TextBlock Grid.Row="5" Grid.Column="3" Text="{Binding Data.Ui.DispHdrLabel, Source={StaticResource VmProxy}}" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,2"/>
                                 <TextBox Grid.Row="5" Grid.Column="4" Style="{StaticResource SelectableValueTextStyle}" Text="{Binding HdrStatusText, Mode=OneWay}" Margin="0,2"/>
                             </Grid>
                         </Border>
@@ -1763,19 +1884,28 @@
                         <Grid Grid.Row="3">
                             <Grid.RowDefinitions>
                                 <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="Auto"/>
                                 <RowDefinition Height="*"/>
                             </Grid.RowDefinitions>
                             <Border Grid.Row="0" Background="{DynamicResource CardSubtleBrush}" BorderBrush="{DynamicResource HairlineBorderBrush}" BorderThickness="0,0,0,1" Padding="10,5">
-                                <TextBlock Text="EDID 详细时序信息（水平 / 垂直像素与同步参数）" FontWeight="SemiBold"/>
+                                <TextBlock Text="{Binding Ui.DispEdidTimingHeader}" FontWeight="SemiBold"/>
                             </Border>
-                            <DataGrid Grid.Row="1" Style="{StaticResource ClassicDataGridStyle}" BorderThickness="0" ItemsSource="{Binding SelectedDisplayTimingRows}">
+                            <Border Grid.Row="1"
+                                    Visibility="{Binding SelectedDisplayHasNoTimings, Converter={StaticResource BoolToVis}}"
+                                    Background="{DynamicResource WarningSoftBrush}"
+                                    BorderBrush="{DynamicResource HairlineBorderBrush}"
+                                    BorderThickness="0,0,0,1"
+                                    Padding="10,5">
+                                <TextBlock Text="{Binding Ui.DispEdidEmptyNotice}" Foreground="{DynamicResource WarningBrush}" FontSize="11.5" TextWrapping="Wrap"/>
+                            </Border>
+                            <DataGrid Grid.Row="2" Style="{StaticResource ClassicDataGridStyle}" BorderThickness="0" ContextMenu="{StaticResource UniversalGridCopyMenu}" ItemsSource="{Binding SelectedDisplayTimingRows}">
                                 <DataGrid.Columns>
-                                    <DataGridTextColumn Header="时序信息" Binding="{Binding Axis}" Width="160" ElementStyle="{StaticResource DataGridTextCellLeftStyle}"/>
-                                    <DataGridTextColumn Header="总计 (Total)" Binding="{Binding Total}" Width="120" ElementStyle="{StaticResource DataGridTextCellRightStyle}"/>
-                                    <DataGridTextColumn Header="有效显示 (Active)" Binding="{Binding Active}" Width="130" ElementStyle="{StaticResource DataGridTextCellRightStyle}"/>
-                                    <DataGridTextColumn Header="前沿 (Front Porch)" Binding="{Binding FrontPorch}" Width="140" ElementStyle="{StaticResource DataGridTextCellRightStyle}"/>
-                                    <DataGridTextColumn Header="同步宽度 (Sync Width)" Binding="{Binding SyncWidth}" Width="150" ElementStyle="{StaticResource DataGridTextCellRightStyle}"/>
-                                    <DataGridTextColumn Header="极性 (Polarity)" Binding="{Binding Polarity}" Width="120" ElementStyle="{StaticResource DataGridTextCellLeftStyle}"/>
+                                    <DataGridTextColumn Header="{Binding Data.Ui.ColEdidAxis, Source={StaticResource VmProxy}}" Binding="{Binding Axis}" Width="160" ElementStyle="{StaticResource DataGridTextCellLeftStyle}"/>
+                                    <DataGridTextColumn Header="{Binding Data.Ui.ColEdidTotal, Source={StaticResource VmProxy}}" Binding="{Binding Total}" Width="120" ElementStyle="{StaticResource DataGridTextCellRightStyle}"/>
+                                    <DataGridTextColumn Header="{Binding Data.Ui.ColEdidActive, Source={StaticResource VmProxy}}" Binding="{Binding Active}" Width="130" ElementStyle="{StaticResource DataGridTextCellRightStyle}"/>
+                                    <DataGridTextColumn Header="{Binding Data.Ui.ColEdidFrontPorch, Source={StaticResource VmProxy}}" Binding="{Binding FrontPorch}" Width="140" ElementStyle="{StaticResource DataGridTextCellRightStyle}"/>
+                                    <DataGridTextColumn Header="{Binding Data.Ui.ColEdidSyncWidth, Source={StaticResource VmProxy}}" Binding="{Binding SyncWidth}" Width="150" ElementStyle="{StaticResource DataGridTextCellRightStyle}"/>
+                                    <DataGridTextColumn Header="{Binding Data.Ui.ColEdidPolarity, Source={StaticResource VmProxy}}" Binding="{Binding Polarity}" Width="120" ElementStyle="{StaticResource DataGridTextCellLeftStyle}"/>
                                 </DataGrid.Columns>
                             </DataGrid>
                         </Grid>
@@ -1797,7 +1927,7 @@
                                     <TextBlock Text="{Binding Ui.NavEvents}" FontWeight="SemiBold" VerticalAlignment="Center"/>
                                 </StackPanel>
                                 <Button Style="{StaticResource ClassicMiniButtonStyle}"
-                                        Content="查看选中事件详情..."
+                                        Content="{Binding Ui.EventViewDetailBtn}"
                                         Click="OnOpenSelectedEventDetailClick"
                                         HorizontalAlignment="Right"/>
                             </Grid>
@@ -1837,20 +1967,48 @@
                             </ItemsControl>
                         </Border>
                         <Border Grid.Row="2" Background="{DynamicResource CardSurfaceBrush}" BorderBrush="{DynamicResource HairlineBorderBrush}" BorderThickness="0,0,0,1" Padding="8,4">
-                            <TextBlock Text="{Binding EventLogSummaryText}" Foreground="{DynamicResource SecondaryTextBrush}"/>
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="260"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                    <ColumnDefinition Width="*"/>
+                                </Grid.ColumnDefinitions>
+                                <Grid Grid.Column="0">
+                                    <TextBox x:Name="EventSearchTextBox"
+                                             Style="{StaticResource ClassicTextBoxStyle}"
+                                             Text="{Binding EventSearchText, UpdateSourceTrigger=PropertyChanged}"
+                                             KeyDown="OnEventSearchKeyDown"
+                                             ToolTip="{Binding Ui.EventSearchPlaceholder}"/>
+                                    <TextBlock Text="{Binding Ui.EventSearchPlaceholder}" IsHitTestVisible="False" Foreground="{DynamicResource SecondaryTextBrush}" Opacity="0.6" Margin="7,0,4,0" VerticalAlignment="Center">
+                                        <TextBlock.Style>
+                                            <Style TargetType="TextBlock">
+                                                <Setter Property="Visibility" Value="Collapsed"/>
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding Text, ElementName=EventSearchTextBox}" Value="">
+                                                        <Setter Property="Visibility" Value="Visible"/>
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </TextBlock.Style>
+                                    </TextBlock>
+                                </Grid>
+                                <Button Grid.Column="1" Style="{StaticResource ClassicMiniButtonStyle}" Content="{Binding Ui.ClearSearchBtn}" Click="OnClearEventSearchClick" IsEnabled="{Binding HasEventSearchText}" Margin="6,0"/>
+                                <TextBlock Grid.Column="2" Text="{Binding EventLogSummaryText}" Foreground="{DynamicResource SecondaryTextBrush}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+                            </Grid>
                         </Border>
                         <DataGrid Grid.Row="3"
                                   Style="{StaticResource ClassicDataGridStyle}"
                                   BorderThickness="0"
+                                  ContextMenu="{StaticResource UniversalGridCopyMenu}"
                                   ItemsSource="{Binding FilteredEventLogRows}"
                                   SelectedItem="{Binding SelectedEventLogRow, Mode=TwoWay}"
                                   MouseDoubleClick="OnEventRowDoubleClick">
                             <DataGrid.Columns>
-                                <DataGridTextColumn Header="级别" Binding="{Binding Level}" Width="90" ElementStyle="{StaticResource DataGridTextCellLeftStyle}"/>
-                                <DataGridTextColumn Header="时间 (UTC)" Binding="{Binding TimeUtc}" Width="145" ElementStyle="{StaticResource DataGridTextCellLeftStyle}"/>
-                                <DataGridTextColumn Header="事件来源" Binding="{Binding Provider}" Width="180" ElementStyle="{StaticResource DataGridTextCellLeftStyle}"/>
-                                <DataGridTextColumn Header="Event ID" Binding="{Binding EventId}" Width="75" ElementStyle="{StaticResource DataGridTextCellRightStyle}"/>
-                                <DataGridTextColumn Header="摘要（双击展开全文）" Binding="{Binding MessagePreview}" Width="*" ElementStyle="{StaticResource DataGridTextCellLeftStyle}"/>
+                                <DataGridTextColumn Header="{Binding Data.Ui.ColEventLevel, Source={StaticResource VmProxy}}" Binding="{Binding Level}" Width="90" ElementStyle="{StaticResource DataGridTextCellLeftStyle}"/>
+                                <DataGridTextColumn Header="{Binding Data.Ui.ColEventTimeUtc, Source={StaticResource VmProxy}}" Binding="{Binding TimeUtc}" Width="145" ElementStyle="{StaticResource DataGridTextCellLeftStyle}"/>
+                                <DataGridTextColumn Header="{Binding Data.Ui.ColEventProvider, Source={StaticResource VmProxy}}" Binding="{Binding Provider}" Width="180" ElementStyle="{StaticResource DataGridTextCellLeftStyle}"/>
+                                <DataGridTextColumn Header="{Binding Data.Ui.ColEventId, Source={StaticResource VmProxy}}" Binding="{Binding EventId}" Width="75" ElementStyle="{StaticResource DataGridTextCellRightStyle}"/>
+                                <DataGridTextColumn Header="{Binding Data.Ui.ColEventSummary, Source={StaticResource VmProxy}}" Binding="{Binding MessagePreview}" Width="*" ElementStyle="{StaticResource DataGridTextCellLeftStyle}"/>
                             </DataGrid.Columns>
                         </DataGrid>
                         <Border Grid.Row="4" Background="{DynamicResource CardSubtleBrush}" BorderBrush="{DynamicResource HairlineBorderBrush}" BorderThickness="0,1,0,0" Padding="10,8">
@@ -1901,6 +2059,7 @@
                                         <StackPanel Grid.Row="4" Grid.Column="1" Orientation="Horizontal" Margin="0,8,0,0">
                                             <Button Style="{StaticResource ClassicPrimaryActionButtonStyle}" Content="{Binding Ui.ImportReportBtn}" Click="OnImportTxtReportClick" Margin="0,0,8,0"/>
                                             <Button Style="{StaticResource ClassicActionButtonStyle}" Content="{Binding Ui.OpenRawBtn}" Click="OnOpenLastRawClick" IsEnabled="{Binding CanOpenLastRaw}" Margin="0,0,8,0"/>
+                                            <Button Style="{StaticResource ClassicActionButtonStyle}" Content="{Binding Ui.CopySha256Btn}" Click="OnCopyReportSha256Click" IsEnabled="{Binding CanOpenLastRaw}" Margin="0,0,8,0"/>
                                             <Button Style="{StaticResource ClassicActionButtonStyle}" Content="{Binding Ui.OpenReportsFolderBtn}" Click="OnOpenReportsFolderClick"/>
                                         </StackPanel>
                                     </Grid>
@@ -1937,7 +2096,8 @@
                                     <Grid>
                                         <Grid.RowDefinitions>
                                             <RowDefinition Height="Auto"/>
-                                            <RowDefinition Height="360"/>
+                                            <RowDefinition Height="Auto"/>
+                                            <RowDefinition Height="420"/>
                                         </Grid.RowDefinitions>
                                         <TextBlock Grid.Row="0"
                                                    Text="{Binding LoadedReportMeta}"
@@ -1945,7 +2105,28 @@
                                                    FontWeight="SemiBold"
                                                    TextWrapping="Wrap"
                                                    Margin="0,0,0,6"/>
-                                        <Grid Grid.Row="1">
+                                        <DockPanel Grid.Row="1" Margin="0,0,0,6" LastChildFill="False">
+                                            <StackPanel DockPanel.Dock="Left" Orientation="Horizontal">
+                                                <Grid Width="240" Margin="0,0,6,0">
+                                                    <TextBox x:Name="ReportSearchTextBox" Style="{StaticResource ClassicTextBoxStyle}" KeyDown="OnReportChapterSearchKeyDown" ToolTip="{Binding Ui.ReportChapterSearchPlaceholder}"/>
+                                                    <TextBlock Text="{Binding Ui.ReportChapterSearchPlaceholder}" IsHitTestVisible="False" Foreground="{DynamicResource SecondaryTextBrush}" Opacity="0.6" Margin="7,0,4,0" VerticalAlignment="Center">
+                                                        <TextBlock.Style>
+                                                            <Style TargetType="TextBlock">
+                                                                <Setter Property="Visibility" Value="Collapsed"/>
+                                                                <Style.Triggers>
+                                                                    <DataTrigger Binding="{Binding Text, ElementName=ReportSearchTextBox}" Value="">
+                                                                        <Setter Property="Visibility" Value="Visible"/>
+                                                                    </DataTrigger>
+                                                                </Style.Triggers>
+                                                            </Style>
+                                                        </TextBlock.Style>
+                                                    </TextBlock>
+                                                </Grid>
+                                                <Button Style="{StaticResource ClassicMiniButtonStyle}" Content="{Binding Ui.ReportFindNextBtn}" Click="OnReportFindNextClick"/>
+                                            </StackPanel>
+                                            <Button DockPanel.Dock="Right" Style="{StaticResource ClassicMiniButtonStyle}" Content="{Binding Ui.CopyReportFullBtn}" Click="OnCopyReportFullClick"/>
+                                        </DockPanel>
+                                        <Grid Grid.Row="2">
                                             <Grid.ColumnDefinitions>
                                                 <ColumnDefinition Width="230"/>
                                                 <ColumnDefinition Width="8"/>
@@ -1960,7 +2141,7 @@
                                                      BorderBrush="{DynamicResource HairlineBorderBrush}"
                                                      BorderThickness="1"
                                                      FontSize="11.5"/>
-                                            <TextBox Grid.Column="2"
+                                            <TextBox x:Name="ReportChapterTextBox" Grid.Column="2"
                                                      Text="{Binding SelectedReportChapterText, Mode=OneWay}"
                                                      IsReadOnly="True"
                                                      AcceptsReturn="True"
@@ -2001,29 +2182,35 @@
                                 BorderBrush="{DynamicResource HairlineBorderBrush}"
                                 BorderThickness="0,0,0,1"
                                 Padding="6,4">
-                            <Grid>
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="240"/>
-                                    <ColumnDefinition Width="Auto"/>
-                                    <ColumnDefinition Width="*"/>
-                                </Grid.ColumnDefinitions>
-                                <TextBox x:Name="HistorySearchTextBox"
-                                         Grid.Column="0"
-                                         Style="{StaticResource ClassicTextBoxStyle}"
-                                         Text="{Binding HistoryFilter, UpdateSourceTrigger=PropertyChanged}"
-                                         KeyDown="OnHistorySearchKeyDown"
-                                         ToolTip="{Binding Ui.HistorySearchPlaceholder}"/>
-                                <StackPanel Grid.Column="1" Orientation="Horizontal" Margin="6,0,0,0">
-                                    <Button Style="{StaticResource ClassicMiniButtonStyle}" Content="{Binding Ui.ClearSearchBtn}" Click="OnClearHistorySearchClick" IsEnabled="{Binding HasHistoryFilter}" Margin="0,0,4,0"/>
-                                    <Button Style="{StaticResource ClassicMiniButtonStyle}" Content="{Binding Ui.HistoryRefreshBtn}" Click="OnRefreshHistoryClick" Margin="0,0,4,0"/>
-                                    <Button Style="{StaticResource ClassicMiniButtonStyle}" Content="{Binding Ui.HistoryViewInAppBtn}" Click="OnViewHistoryInAppClick" IsEnabled="{Binding HasSelectedHistoryEntry}" Margin="0,0,4,0"/>
-                                    <Button Style="{StaticResource ClassicMiniButtonStyle}" Content="{Binding Ui.ImportReportBtn}" Click="OnImportTxtReportClick" Margin="0,0,4,0"/>
-                                    <Button Style="{StaticResource ClassicMiniButtonStyle}" Content="{Binding Ui.HistoryOpenBtn}" Click="OnOpenHistoryClick" IsEnabled="{Binding HasSelectedHistoryEntry}" Margin="0,0,4,0"/>
-                                    <Button Style="{StaticResource ClassicMiniButtonStyle}" Content="{Binding Ui.HistoryCompareBtn}" ToolTip="{Binding Ui.HistoryCompareTooltip}" Click="OnCompareHistoryClick" IsEnabled="{Binding CanCompareHistory}" Margin="0,0,4,0"/>
-                                    <Button Style="{StaticResource ClassicMiniButtonStyle}" Content="{Binding Ui.HistoryDeleteBtn}" Click="OnDeleteHistoryClick" IsEnabled="{Binding CanDeleteHistory}"/>
-                                </StackPanel>
-                                <TextBlock Grid.Column="2" Text="{Binding HistoryStatusNote}" Foreground="{DynamicResource SecondaryTextBrush}" HorizontalAlignment="Right" VerticalAlignment="Center"/>
-                            </Grid>
+                            <WrapPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                <Grid Width="220" Margin="0,2,6,2">
+                                    <TextBox x:Name="HistorySearchTextBox"
+                                             Style="{StaticResource ClassicTextBoxStyle}"
+                                             Text="{Binding HistoryFilter, UpdateSourceTrigger=PropertyChanged}"
+                                             KeyDown="OnHistorySearchKeyDown"
+                                             ToolTip="{Binding Ui.HistorySearchPlaceholder}"/>
+                                    <TextBlock Text="{Binding Ui.HistorySearchPlaceholder}" IsHitTestVisible="False" Foreground="{DynamicResource SecondaryTextBrush}" Opacity="0.6" Margin="7,0,4,0" VerticalAlignment="Center">
+                                        <TextBlock.Style>
+                                            <Style TargetType="TextBlock">
+                                                <Setter Property="Visibility" Value="Collapsed"/>
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding Text, ElementName=HistorySearchTextBox}" Value="">
+                                                        <Setter Property="Visibility" Value="Visible"/>
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </TextBlock.Style>
+                                    </TextBlock>
+                                </Grid>
+                                <Button Style="{StaticResource ClassicMiniButtonStyle}" Content="{Binding Ui.ClearSearchBtn}" Click="OnClearHistorySearchClick" IsEnabled="{Binding HasHistoryFilter}" Margin="0,2,4,2"/>
+                                <Button Style="{StaticResource ClassicMiniButtonStyle}" Content="{Binding Ui.HistoryRefreshBtn}" Click="OnRefreshHistoryClick" Margin="0,2,4,2"/>
+                                <Button Style="{StaticResource ClassicMiniButtonStyle}" Content="{Binding Ui.HistoryViewInAppBtn}" Click="OnViewHistoryInAppClick" IsEnabled="{Binding HasSelectedHistoryEntry}" Margin="0,2,4,2"/>
+                                <Button Style="{StaticResource ClassicMiniButtonStyle}" Content="{Binding Ui.ImportReportBtn}" Click="OnImportTxtReportClick" Margin="0,2,4,2"/>
+                                <Button Style="{StaticResource ClassicMiniButtonStyle}" Content="{Binding Ui.HistoryOpenBtn}" Click="OnOpenHistoryClick" IsEnabled="{Binding HasSelectedHistoryEntry}" Margin="0,2,4,2"/>
+                                <Button Style="{StaticResource ClassicMiniButtonStyle}" Content="{Binding Ui.HistoryCompareBtn}" ToolTip="{Binding Ui.HistoryCompareTooltip}" Click="OnCompareHistoryClick" IsEnabled="{Binding CanCompareHistory}" Margin="0,2,4,2"/>
+                                <Button Style="{StaticResource ClassicMiniButtonStyle}" Content="{Binding Ui.HistoryDeleteBtn}" Click="OnDeleteHistoryClick" IsEnabled="{Binding CanDeleteHistory}" Margin="0,2,8,2"/>
+                                <TextBlock Text="{Binding HistoryStatusNote}" Foreground="{DynamicResource SecondaryTextBrush}" VerticalAlignment="Center" Margin="0,2"/>
+                            </WrapPanel>
                         </Border>
 
                         <DataGrid x:Name="HistoryDataGrid"
@@ -2120,10 +2307,12 @@
                                     </StackPanel>
                                 </Border>
 
-                                <StackPanel Orientation="Horizontal" Margin="0,0,0,12">
-                                    <Button Style="{StaticResource ClassicPrimaryActionButtonStyle}" Content="{Binding Ui.SaveSettingsBtn}" Click="OnSaveSettingsClick" Margin="0,0,10,0"/>
-                                    <TextBlock Text="{Binding SettingsStatusNote}" Foreground="{DynamicResource SecondaryTextBrush}" VerticalAlignment="Center"/>
-                                </StackPanel>
+                                <WrapPanel Orientation="Horizontal" Margin="0,0,0,12">
+                                    <Button Style="{StaticResource ClassicPrimaryActionButtonStyle}" Content="{Binding Ui.SaveSettingsBtn}" Click="OnSaveSettingsClick" Margin="0,0,10,4"/>
+                                    <Button Style="{StaticResource ClassicActionButtonStyle}" Content="{Binding Ui.RestartAsAdminBtn}" Click="OnRestartAsAdminClick" Margin="0,0,10,4"/>
+                                    <TextBlock Text="{Binding Ui.SettingsUnsavedBadge}" Visibility="{Binding IsSettingsDirty, Converter={StaticResource BoolToVis}}" Foreground="{DynamicResource WarningBrush}" FontWeight="SemiBold" VerticalAlignment="Center" Margin="0,0,10,4"/>
+                                    <TextBlock Text="{Binding SettingsStatusNote}" Foreground="{DynamicResource SecondaryTextBrush}" VerticalAlignment="Center" Margin="0,0,0,4"/>
+                                </WrapPanel>
 
                                 <TextBlock Text="{Binding Ui.SettingsPathsTitle}" FontWeight="SemiBold" Margin="0,0,0,6"/>
                                 <Border BorderBrush="{DynamicResource HairlineBorderBrush}" BorderThickness="1" Background="{DynamicResource CardSubtleBrush}" Padding="10">
@@ -2207,13 +2396,44 @@
                             </ItemsControl>
                         </Border>
                         <Border Grid.Row="2" Background="{DynamicResource CardSurfaceBrush}" BorderBrush="{DynamicResource HairlineBorderBrush}" BorderThickness="0,0,0,1" Padding="8,4">
-                            <TextBlock Text="{Binding SystemHealthSummaryText}" Foreground="{DynamicResource SecondaryTextBrush}"/>
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="240"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                    <ColumnDefinition Width="*"/>
+                                </Grid.ColumnDefinitions>
+                                <Grid Grid.Column="0">
+                                    <TextBox x:Name="HealthSearchTextBox"
+                                             Style="{StaticResource ClassicTextBoxStyle}"
+                                             Text="{Binding HealthSearchText, UpdateSourceTrigger=PropertyChanged}"
+                                             KeyDown="OnHealthSearchKeyDown"
+                                             ToolTip="{Binding Ui.HealthSearchPlaceholder}"/>
+                                    <TextBlock Text="{Binding Ui.HealthSearchPlaceholder}" IsHitTestVisible="False" Foreground="{DynamicResource SecondaryTextBrush}" Opacity="0.6" Margin="7,0,4,0" VerticalAlignment="Center">
+                                        <TextBlock.Style>
+                                            <Style TargetType="TextBlock">
+                                                <Setter Property="Visibility" Value="Collapsed"/>
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding Text, ElementName=HealthSearchTextBox}" Value="">
+                                                        <Setter Property="Visibility" Value="Visible"/>
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </TextBlock.Style>
+                                    </TextBlock>
+                                </Grid>
+                                <Button Grid.Column="1" Style="{StaticResource ClassicMiniButtonStyle}" Content="{Binding Ui.ClearSearchBtn}" Click="OnClearHealthSearchClick" IsEnabled="{Binding HasHealthSearchText}" Margin="6,0"/>
+                                <CheckBox Grid.Column="2" IsChecked="{Binding HealthIssuesOnly, Mode=TwoWay}" Content="{Binding Ui.HealthIssuesOnlyChk}" VerticalAlignment="Center" Margin="0,0,10,0"/>
+                                <TextBlock Grid.Column="3" Text="{Binding SystemHealthSummaryText}" Foreground="{DynamicResource SecondaryTextBrush}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+                            </Grid>
                         </Border>
                         <DataGrid Grid.Row="3"
                                   Style="{StaticResource ClassicDataGridStyle}"
                                   BorderThickness="0"
+                                  ContextMenu="{StaticResource UniversalGridCopyMenu}"
                                   ItemsSource="{Binding FilteredSystemHealthRows}"
-                                  SelectedItem="{Binding SelectedSystemHealthRow, Mode=TwoWay}">
+                                  SelectedItem="{Binding SelectedSystemHealthRow, Mode=TwoWay}"
+                                  MouseDoubleClick="OnSystemHealthRowDoubleClick">
                             <DataGrid.Columns>
                                 <DataGridTextColumn Header="{Binding Data.Ui.ColHealthCategory, Source={StaticResource VmProxy}}" Binding="{Binding Category}" Width="155" ElementStyle="{StaticResource DataGridTextCellLeftStyle}"/>
                                 <DataGridTextColumn Header="{Binding Data.Ui.ColHealthName, Source={StaticResource VmProxy}}" Binding="{Binding Name}" Width="210" ElementStyle="{StaticResource DataGridTextCellLeftStyle}"/>
@@ -2412,24 +2632,26 @@
                                                 <ComboBoxItem Content="{Binding Ui.AudioDirRec}" Tag="Capture"/>
                                                 <ComboBoxItem Content="{Binding Ui.AudioDirCtrl}" Tag="Controller"/>
                                             </ComboBox>
-                                            <ComboBox Width="115" Margin="0,0,8,4" SelectedValuePath="Tag" SelectedValue="{Binding AudioStateFilter, Mode=TwoWay}">
+                                            <ComboBox Width="130" Margin="0,0,8,4" SelectedValuePath="Tag" SelectedValue="{Binding AudioStateFilter, Mode=TwoWay}">
                                                 <ComboBoxItem Content="{Binding Ui.AudioStateAll}" Tag="All"/>
-                                                <ComboBoxItem Content="Active" Tag="Active"/>
-                                                <ComboBoxItem Content="Disabled" Tag="Disabled"/>
-                                                <ComboBoxItem Content="Disconnected" Tag="Disconnected"/>
-                                                <ComboBoxItem Content="Unknown" Tag="Unknown"/>
+                                                <ComboBoxItem Content="{Binding Ui.AudioStateActive}" Tag="Active"/>
+                                                <ComboBoxItem Content="{Binding Ui.AudioStateDisabled}" Tag="Disabled"/>
+                                                <ComboBoxItem Content="{Binding Ui.AudioStateDisconnected}" Tag="Disconnected"/>
+                                                <ComboBoxItem Content="{Binding Ui.AudioStateUnknown}" Tag="Unknown"/>
                                             </ComboBox>
-                                            <ComboBox Width="125" Margin="0,0,8,4" SelectedValuePath="Tag" SelectedValue="{Binding AudioCategoryFilter, Mode=TwoWay}">
+                                            <ComboBox Width="130" Margin="0,0,8,4" SelectedValuePath="Tag" SelectedValue="{Binding AudioCategoryFilter, Mode=TwoWay}">
                                                 <ComboBoxItem Content="{Binding Ui.AudioCatAll}" Tag="All"/>
-                                                <ComboBoxItem Content="Speakers" Tag="Speakers"/>
-                                                <ComboBoxItem Content="Headphones" Tag="Headphones"/>
-                                                <ComboBoxItem Content="DisplayAudio" Tag="DisplayAudio"/>
-                                                <ComboBoxItem Content="UsbAudio" Tag="UsbAudio"/>
-                                                <ComboBoxItem Content="BluetoothAudio" Tag="BluetoothAudio"/>
-                                                <ComboBoxItem Content="Microphone" Tag="Microphone"/>
-                                                <ComboBoxItem Content="LineIn" Tag="LineIn"/>
+                                                <ComboBoxItem Content="{Binding Ui.AudioCatSpeakers}" Tag="Speakers"/>
+                                                <ComboBoxItem Content="{Binding Ui.AudioCatHeadphones}" Tag="Headphones"/>
+                                                <ComboBoxItem Content="{Binding Ui.AudioCatDisplay}" Tag="DisplayAudio"/>
+                                                <ComboBoxItem Content="{Binding Ui.AudioCatUsb}" Tag="UsbAudio"/>
+                                                <ComboBoxItem Content="{Binding Ui.AudioCatBluetooth}" Tag="BluetoothAudio"/>
+                                                <ComboBoxItem Content="{Binding Ui.AudioCatMic}" Tag="Microphone"/>
+                                                <ComboBoxItem Content="{Binding Ui.AudioCatLineIn}" Tag="LineIn"/>
                                             </ComboBox>
-                                            <Button Content="{Binding Ui.AudioClearFilterBtn}" Style="{StaticResource ClassicActionButtonStyle}" Padding="10,3" Margin="0,0,8,4" Click="OnClearAudioFiltersClick"/>
+                                            <Button Content="{Binding Ui.AudioClearFilterBtn}" Style="{StaticResource ClassicActionButtonStyle}" Padding="10,3" Margin="0,0,6,4" Click="OnClearAudioFiltersClick"/>
+                                            <Button Content="{Binding Ui.ExpandAllBtn}" Style="{StaticResource ClassicMiniButtonStyle}" Padding="8,2" Margin="0,0,4,4" Click="OnExpandAllAudioClick"/>
+                                            <Button Content="{Binding Ui.CollapseAllBtn}" Style="{StaticResource ClassicMiniButtonStyle}" Padding="8,2" Margin="0,0,8,4" Click="OnCollapseAllAudioClick"/>
                                             <TextBlock Text="{Binding AudioFilterStatusText}" FontSize="11.5" Foreground="{DynamicResource SecondaryTextBrush}" VerticalAlignment="Center" Margin="0,0,0,4"/>
                                         </WrapPanel>
                                         <TextBlock Text="{Binding AudioStatisticsText}" FontSize="11" Foreground="{DynamicResource SecondaryTextBrush}" TextWrapping="Wrap" Margin="0,2,0,0"/>
@@ -2463,7 +2685,7 @@
                                 </ItemsControl>
 
                                 <!-- 4. Collapsed Non-Active / Hardware / Peripherals Expanders -->
-                                <Expander Header="{Binding DisabledAudioHeaderText}" IsExpanded="False" Margin="0,4,0,4">
+                                <Expander x:Name="AudioDisabledExpander" Header="{Binding DisabledAudioHeaderText}" IsExpanded="False" Margin="0,4,0,4">
                                     <ItemsControl ItemsSource="{Binding DisabledAudioCards}" ItemTemplate="{StaticResource AudioCardItemTemplate}" Margin="0,6,0,0">
                                         <ItemsControl.ItemsPanel>
                                             <ItemsPanelTemplate>
@@ -2472,7 +2694,7 @@
                                         </ItemsControl.ItemsPanel>
                                     </ItemsControl>
                                 </Expander>
-                                <Expander Header="{Binding DisconnectedAudioHeaderText}" IsExpanded="False" Margin="0,4,0,4">
+                                <Expander x:Name="AudioDisconnectedExpander" Header="{Binding DisconnectedAudioHeaderText}" IsExpanded="False" Margin="0,4,0,4">
                                     <ItemsControl ItemsSource="{Binding DisconnectedAudioCards}" ItemTemplate="{StaticResource AudioCardItemTemplate}" Margin="0,6,0,0">
                                         <ItemsControl.ItemsPanel>
                                             <ItemsPanelTemplate>
@@ -2481,7 +2703,7 @@
                                         </ItemsControl.ItemsPanel>
                                     </ItemsControl>
                                 </Expander>
-                                <Expander Header="{Binding UnknownAudioHeaderText}" IsExpanded="False" Margin="0,4,0,4">
+                                <Expander x:Name="AudioUnknownExpander" Header="{Binding UnknownAudioHeaderText}" IsExpanded="False" Margin="0,4,0,4">
                                     <ItemsControl ItemsSource="{Binding UnknownAudioCards}" ItemTemplate="{StaticResource AudioCardItemTemplate}" Margin="0,6,0,0">
                                         <ItemsControl.ItemsPanel>
                                             <ItemsPanelTemplate>
@@ -2490,7 +2712,7 @@
                                         </ItemsControl.ItemsPanel>
                                     </ItemsControl>
                                 </Expander>
-                                <Expander Header="{Binding AudioControllersHeaderText}" IsExpanded="False" Margin="0,4,0,4">
+                                <Expander x:Name="AudioControllersExpander" Header="{Binding AudioControllersHeaderText}" IsExpanded="False" Margin="0,4,0,4">
                                     <ItemsControl ItemsSource="{Binding AudioControllerCards}" ItemTemplate="{StaticResource AudioCardItemTemplate}" Margin="0,6,0,0">
                                         <ItemsControl.ItemsPanel>
                                             <ItemsPanelTemplate>
@@ -2499,11 +2721,12 @@
                                         </ItemsControl.ItemsPanel>
                                     </ItemsControl>
                                 </Expander>
-                                <Expander Header="{Binding PeripheralsHeaderText}" IsExpanded="False" Margin="0,4,0,4">
+                                <Expander x:Name="AudioPeripheralsExpander" Header="{Binding PeripheralsHeaderText}" IsExpanded="False" Margin="0,4,0,4">
                                     <StackPanel Margin="0,6,0,0">
                                         <DataGrid Style="{StaticResource ClassicDataGridStyle}"
                                                   BorderThickness="1"
                                                   MaxHeight="240"
+                                                  ContextMenu="{StaticResource UniversalGridCopyMenu}"
                                                   ItemsSource="{Binding FilteredAudioPeripheralRows}"
                                                   SelectedItem="{Binding SelectedAudioPeripheralRow, Mode=TwoWay}">
                                             <DataGrid.Columns>
@@ -2569,7 +2792,7 @@
                                     <TextBox Grid.Row="1" Grid.Column="4" Style="{StaticResource SelectableValueTextStyle}" Text="{Binding FormatText, Mode=OneWay}" Margin="0,2"/>
                                     <TextBlock Grid.Row="2" Grid.Column="3" Text="{Binding Data.Ui.AudioSelSourceLabel, Source={StaticResource VmProxy}}" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,2"/>
                                     <TextBox Grid.Row="2" Grid.Column="4" Style="{StaticResource SelectableValueTextStyle}" Text="{Binding ManufacturerOrDriver, Mode=OneWay}" Margin="0,2"/>
-                                    <TextBlock Grid.Row="3" Grid.Column="3" Text="FormFactor:" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,2"/>
+                                    <TextBlock Grid.Row="3" Grid.Column="3" Text="{Binding Data.Ui.AudioSelFormFactorLabel, Source={StaticResource VmProxy}}" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,2"/>
                                     <TextBox Grid.Row="3" Grid.Column="4" Style="{StaticResource SelectableValueTextStyle}" Text="{Binding FormFactor, Mode=OneWay}" Margin="0,2"/>
                                     <TextBlock Grid.Row="4" Grid.Column="3" Text="{Binding Data.Ui.AudioSelIconReasonLabel, Source={StaticResource VmProxy}}" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,2"/>
                                     <TextBox Grid.Row="4" Grid.Column="4" Style="{StaticResource SelectableValueTextStyle}" Text="{Binding IconClassificationReason, Mode=OneWay}" Margin="0,2"/>
