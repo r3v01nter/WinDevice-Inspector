@@ -313,6 +313,10 @@ def scan_repository_pii(root: pathlib.Path) -> tuple[int, int, list[str]]:
 
 
 def main() -> int:
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+    if hasattr(sys.stderr, "reconfigure"):
+        sys.stderr.reconfigure(encoding="utf-8", errors="replace")
     errors: list[str] = []
     for rel in MD_LINK_FILES:
         errors.extend(check_markdown_links_and_fences(rel))
