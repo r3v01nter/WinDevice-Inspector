@@ -43,20 +43,32 @@ SKIP_DIR_NAMES = {
     ".git", "bin", "obj", "build", "node_modules", "__pycache__", ".vs",
 }
 
-# Explicit file-level allowlist ONLY for unit-test/specification fixtures that intentionally contain
-# synthetic redaction samples and ZERO real personal identifiers.
+# Explicit file-level allowlist ONLY for unit-test/specification fixtures and validator scripts that
+# intentionally contain synthetic redaction samples or RFC design examples and ZERO real personal IDs.
 # Every entry MUST state a concrete reason; broad directory skips (such as skipping all of tests/)
 # and historical-directory bypasses are prohibited.
 EXPLICIT_SYNTHETIC_FILE_ALLOWLIST: dict[str, str] = {
+    "scripts/validate_docs.py": "Validator script itself containing regex definitions and explanatory comments (no real PII)",
     "scripts/test_validate_docs.py": "Self-tests for validate_docs.py PII detection rules (synthetic samples only)",
     "tests/WinDeviceInspector.ReportingAndPersistence.Tests/SecurityAndRedactionAuditTests.cs": "Unit tests for ReportRedactionService using synthetic fake paths, MACs, SSIDs, serials, and proxy creds",
     "tests/WinDeviceInspector.ReportingAndPersistence.Tests/TxtAndPortableStoreTests.cs": "Unit tests for TXT report generation and redaction using synthetic fake fixtures",
+    "tests/WinDeviceInspector.ReportingAndPersistence.Tests/Task0004RedactionPolicyAndHistoryTests.cs": "Unit tests for redaction policy and history store using synthetic fake PII fixtures",
+    "tests/WinDeviceInspector.ReportingAndPersistence.Tests/Task0004ReportPrivacyHistoryTests.cs": "Unit tests for report privacy and history using synthetic fake PII fixtures",
+    "tests/WinDeviceInspector.ReportingAndPersistence.Tests/Task0006SecurityEnumerationTests.cs": "Unit tests for security enumeration using synthetic fake fixtures",
     "tests/WinDeviceInspector.Collectors.Tests/NetworkCollectorTests.cs": "Unit tests for network collector using synthetic fake IPv4/IPv6/MAC fixtures",
+    "tests/WinDeviceInspector.Collectors.Tests/Task0004FullCollectorsTests.cs": "Unit tests for collectors using synthetic fake IP/MAC/SSID/serial fixtures",
+    "tests/WinDeviceInspector.Core.Tests/Task0004CoreContractTests.cs": "Unit tests for Core contracts using synthetic fake identifiers and fixtures",
     "legacy/WinDeviceInspector-XP/tests/test_wdi_xp.c": "C11 unit tests for XP redaction and formatting using synthetic fake fixtures",
+    "legacy/WinDeviceInspector-XP/tests/wdi_unit_tests.c": "C11 unit tests using synthetic fake IP/MAC/SSID/path fixtures",
     "docs/archive/stageE_delivery_docs/scripts/test_ipv6_and_ipv4_sanitizer.py": "Archived R6 sanitizer unit tests containing synthetic fake IP/MAC fixtures",
     "docs/archive/stageE_delivery_docs/scripts/sanitize_and_verify_stagee_report.py": "Archived R6 sanitizer script containing regex/example patterns only",
     "DELIVERY/TASK-0010/TASK-0010_深度评测与残余风险闭环任务书.md": "Task specification citing synthetic example path C:\\Users\\Alice\\Documents\\ for P1-02 requirement",
+    "DELIVERY/INBOX/待交付/TASK-0003-AUDIT-R7/TASK-0003-AUDIT-R7-Technical-Design-V6.md": "Technical design specification citing synthetic RFC/IPv6 parser test examples",
+    "DELIVERY/INBOX/待交付/TASK-0003-AUDIT-R7/TASK-0003-AUDIT-R7-Technical-Design-V7.md": "Technical design specification citing synthetic RFC/IPv6 parser test examples",
+    "DELIVERY/INBOX/待交付/TASK-0003-AUDIT-R7/TASK-0003-AUDIT-R7-Technical-Design-V8.md": "Technical design specification citing synthetic RFC/IPv6 parser test examples",
+    "DELIVERY/INBOX/待交付/TASK-0003-AUDIT-R7/TASK-0003-AUDIT-R7-Technical-Design-V9.md": "Technical design specification citing synthetic RFC/IPv6 parser test examples",
     "DELIVERY/INBOX/待交付/TASK-0003-AUDIT-R7/TASK-0003-AUDIT-R7-Technical-Design-V10.md": "Technical design specification citing synthetic parser test string C:\\Users\\alice\\fe80::1",
+    "DELIVERY/INBOX/待交付/TASK-0003-AUDIT-R7/TASK-0003-AUDIT-R7-Technical-Design-V11.md": "Technical design specification citing synthetic RFC/IPv6 parser test examples",
 }
 
 # Inline opt-out marker for individual synthetic test lines in non-allowlisted files.
@@ -91,7 +103,7 @@ IPV4_RE = re.compile(
     r"(?<![\d.])((?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)(?:\.(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)){3})(?![\d.])"
 )
 IPV4_VERSION_CONTEXT_RE = re.compile(
-    r"(?i)(?:[A-Za-z]*(?:version|ver|build|driver|sdk|runtime|release|assembly|bios|firmware|windows|win10|win11|dotnet|oid|schema)\s*[:=#-]?\s*|\bv)$"
+    r"(?i)(?:[A-Za-z_]*(?:version|ver(?:\s*/\s*date)?|build|driver|sdk|runtime|release|assembly|bios|firmware|windows|win10|win11|dotnet|oid|schema)[\"'`>]?\s*[:=#>\"'`-]?\s*[\"'`]?\s*|\bv)$"
 )
 IPV4_DOC_NETWORKS = (
     ipaddress.IPv4Network("192.0.2.0/24"),
@@ -107,13 +119,16 @@ IPV4_EXACT_EXCLUDES = {
     "255.0.0.0",
 }
 
+# Require non-identifier boundaries so C#/C++/PowerShell static member syntax (e.g. Type::Add,
+# Enum::E, Foo::A) is never misclassified as compressed IPv6.
 IPV6_CANDIDATE_RE = re.compile(
-    r"(?<![0-9A-Fa-f:])((?:[0-9A-Fa-f]{1,4}:){2,7}[0-9A-Fa-f]{0,4}|(?:[0-9A-Fa-f]{1,4}:){1,6}:[0-9A-Fa-f]{1,4}(?::[0-9A-Fa-f]{1,4})*|::(?:[0-9A-Fa-f]{1,4}:){0,5}[0-9A-Fa-f]{1,4})(?:%[A-Za-z0-9._-]+)?(?![0-9A-Fa-f:])"
+    r"(?<![0-9A-Za-z_:])((?:[0-9A-Fa-f]{1,4}:){2,7}[0-9A-Fa-f]{0,4}|(?:[0-9A-Fa-f]{1,4}:){1,6}:[0-9A-Fa-f]{1,4}(?::[0-9A-Fa-f]{1,4})*|::(?:[0-9A-Fa-f]{1,4}:){0,5}[0-9A-Fa-f]{1,4})(?:%[A-Za-z0-9._-]+)?(?![0-9A-Za-z_:])"
 )
 IPV6_DOC_NETWORK = ipaddress.IPv6Network("2001:db8::/32")
 MAC_RE = re.compile(r"^[0-9A-Fa-f]{2}(?::[0-9A-Fa-f]{2}){5}$")
 
 SSID_RE = re.compile(r"(?i)\b(?:Wi-?Fi\s+|WLAN\s+)?SSID\s*[:=]\s*([^\r\n|;,\]\)\"'`]+)")
+SSID_CODE_EXPR_RE = re.compile(r"^[a-z][A-Za-z0-9_]*\s*(?:[><!=]=?|&&|\|\||[+\-*/]|\?)")
 SERIAL_KV_RE = re.compile(
     r"(?i)\b(?:SerialNumber|S/N|ServiceTag|BoardSerial|DiskSerial)\s*[:=]\s*([^\r\n|;,\]\)\"'`]+)"
 )
@@ -138,8 +153,10 @@ def _is_placeholder_value(raw_val: str) -> bool:
         return True
     if "redacted" in lower or "placeholder" in lower or "example" in lower:
         return True
-    # Code expressions like object.Property, func(...), or regex fragments
+    # Code expressions like object.Property, func(...), comparisons, or regex fragments
     if any(ch in val for ch in ("(", ")", "{", "}", "=>", "==", "!=", "\\", "*", "?")):
+        return True
+    if SSID_CODE_EXPR_RE.match(val):
         return True
     return False
 
@@ -162,7 +179,10 @@ def _scan_line_for_pii(line: str) -> list[tuple[str, str]]:
         ip_str = m.group(1)
         if ip_str in IPV4_EXACT_EXCLUDES:
             continue
-        prefix = line[max(0, m.start() - 32):m.start()]
+        # Exclude archive filenames like w64devkit-x86-2.12.1.7z.exe
+        if ip_str.endswith(".7") and line[m.end():m.end() + 1].lower() == "z":
+            continue
+        prefix = line[max(0, m.start() - 40):m.start()]
         if IPV4_VERSION_CONTEXT_RE.search(prefix):
             continue
         # Exclude 0.x.y.z version-like quads
