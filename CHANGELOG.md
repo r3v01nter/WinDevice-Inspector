@@ -6,7 +6,19 @@
 
 ## 统一正式版（`main` 主分支）
 
-### `v1.2.6` — 2026-12-22（`Latest` · 全盘型 SMART 单位统一与状态圆点漏判修复）
+### `v1.2.7` — 2026-12-22（`Latest` · 存储页全面精修与 ATA `F1`/`F2` 可读单位换算）
+- **ATA / USB-SAS `F1`、`F2` 换算为可读 `GB / TB / PB / EB`**（`NativeStorageQueryClient.cs` + `NativeStorageSmartProbe.cs`）：
+  - 从 `MSFT_Disk` 读取真实 `LogicalSectorSize`（无值回退 `512 B`），表内统一显示为 `原始计数 (XX.XX TB/PB)`（与 NVMe 格式完全一致）；
+  - 同步填充 `SmartHealthInfo.HostReadsGb` / `HostWritesGb`，顶部汇总直接展示可读容量并在参考列与悬停提示诚实注明按逻辑扇区估算（部分桥接为单位私有）。
+- **表格状态圆点缩小约 15% 并新增图例**：`ID` 列内圆点由 `7×7` 调整为 `6×6`（启用 `SnapsToDevicePixels`），参考标准栏右侧新增 `● 正常  ● 注意/未知  ● 告警` 图例。
+- **全存储页中英文切换与黄条本地化**：所有左侧标签、表头、参考标准、图例、平铺卡片标签接入 `UiLocalizer`，黄条 `LimitationNote` 常见来源提示中文化，切换语言保留当前选中的磁盘。
+- **参考标准与细节打磨**：替换 `01`/`04`/`0A`/`C1`/`C8`/`F1`/`F2`/`15` 的泛化文案，将 SCSI 补全行标明为 `通电时间 (SCSI Page 15h)`；大标题容量显示 `TB (GB)`；加宽原始值（`205`）和参考列（`215`）；平铺卡片补充状态圆点与接口/转速。
+- **资产校验**：
+  - `WinDeviceInspector.exe`：`65,580,616 bytes` · `SHA-256: 07f50cab8831784f2d8a7813341fb4672be75eb7176ddbc38874a768b0f6b2c3`
+  - `WinDeviceInspector-XP.exe`：`393,216 bytes` · `SHA-256: 870d469657c078ec1f9e7458f57fead47ea35b3339cf9bbdda911efcfaca96d5`（未改动）
+- **验证**：旗舰版 Release `0` 警告 `0` 错误、单测 **`191 / 191 PASS`**（Core `40`、App `9`、ReportingAndPersistence `67`、Collectors `75`）；`--scan-and-exit --skip-usb-smart` 实测 `EXIT=0`（确认 `MSFT_Disk` `LogicalSectorSize` 查询无异常）。
+
+### `v1.2.6` — 2026-12-22（全盘型 SMART 单位统一与状态圆点漏判修复）
 - **机械盘 / ATA 表内单位补齐**（`NativeStorageSmartProbe.FormatAtaRawValue`）：
   - `0xF1` / `0xF2`（主机写入/读取）统一标注为 **`LBA`**（如 `167,641,495,336 LBA`），顶部同步时不再重复拼接 `(原始)`。
   - `0xC2` / `0xBE`（温度）补齐 **`°C`**。

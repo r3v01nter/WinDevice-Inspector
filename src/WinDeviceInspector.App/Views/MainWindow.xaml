@@ -1087,28 +1087,28 @@
                                                 <RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/>
                                                 <RowDefinition Height="Auto"/><RowDefinition Height="Auto"/>
                                             </Grid.RowDefinitions>
-                                            <TextBlock Grid.Row="0" Grid.Column="0" Text="固件 (Firmware)" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,2"/>
+                                            <TextBlock Grid.Row="0" Grid.Column="0" Text="{Binding Ui.StorageFirmwareLabel}" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,2"/>
                                             <TextBox Grid.Row="0" Grid.Column="1" Style="{StaticResource SelectableValueTextStyle}" Text="{Binding SelectedStorageDisk.Firmware, Mode=OneWay}" Margin="0,2"/>
-                                            <TextBlock Grid.Row="1" Grid.Column="0" Text="序列号 (Serial)" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,2"/>
+                                            <TextBlock Grid.Row="1" Grid.Column="0" Text="{Binding Ui.StorageSerialLabel}" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,2"/>
                                             <TextBox Grid.Row="1" Grid.Column="1" Style="{StaticResource SelectableValueTextStyle}" Text="{Binding SelectedStorageDisk.SerialNumber, Mode=OneWay}" Margin="0,2"/>
-                                            <TextBlock Grid.Row="2" Grid.Column="0" Text="接口 (Interface)" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,2"/>
+                                            <TextBlock Grid.Row="2" Grid.Column="0" Text="{Binding Ui.StorageInterfaceLabel}" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,2"/>
                                             <TextBox Grid.Row="2" Grid.Column="1" Style="{StaticResource SelectableValueTextStyle}" Text="{Binding SelectedStorageDisk.BusType, Mode=OneWay}" Margin="0,2"/>
-                                            <TextBlock Grid.Row="3" Grid.Column="0" Text="传输模式" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,2"/>
+                                            <TextBlock Grid.Row="3" Grid.Column="0" Text="{Binding Ui.StorageTransferModeLabel}" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,2"/>
                                             <TextBox Grid.Row="3" Grid.Column="1" Style="{StaticResource SelectableValueTextStyle}" Text="{Binding SelectedStorageDisk.TransferMode, Mode=OneWay}" Margin="0,2"/>
-                                            <TextBlock Grid.Row="4" Grid.Column="0" Text="驱动器号" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,2"/>
+                                            <TextBlock Grid.Row="4" Grid.Column="0" Text="{Binding Ui.StorageDriveLettersLabel}" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,2"/>
                                             <TextBox Grid.Row="4" Grid.Column="1" Style="{StaticResource SelectableValueTextStyle}" Text="{Binding SelectedStorageDisk.DriveLettersText, Mode=OneWay}" Margin="0,2"/>
-                                            <TextBlock Grid.Row="5" Grid.Column="0" Text="标准 (Standard)" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,2"/>
+                                            <TextBlock Grid.Row="5" Grid.Column="0" Text="{Binding Ui.StorageStandardLabel}" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,2"/>
                                             <TextBox Grid.Row="5" Grid.Column="1" Style="{StaticResource SelectableValueTextStyle}" Text="{Binding SelectedStorageDisk.Standard, Mode=OneWay}" Margin="0,2"/>
-                                            <TextBlock Grid.Row="6" Grid.Column="0" Text="支持的功能" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,2"/>
+                                            <TextBlock Grid.Row="6" Grid.Column="0" Text="{Binding Ui.StorageFeaturesLabel}" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,2"/>
                                             <TextBox Grid.Row="6" Grid.Column="1" Style="{StaticResource SelectableValueTextStyle}" Text="{Binding SelectedStorageDisk.SupportedFeatures, Mode=OneWay}" Margin="0,2"/>
-                                            <TextBlock Grid.Row="7" Grid.Column="0" Text="分区样式" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,2"/>
+                                            <TextBlock Grid.Row="7" Grid.Column="0" Text="{Binding Ui.StoragePartitionStyleLabel}" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,2"/>
                                             <TextBox Grid.Row="7" Grid.Column="1" Style="{StaticResource SelectableValueTextStyle}" Text="{Binding SelectedStorageDisk.PartitionStyle, Mode=OneWay}" Margin="0,2"/>
                                         </Grid>
 
                                         <!-- Right Column -->
                                         <Grid Grid.Column="2">
                                             <Grid.ColumnDefinitions>
-                                                <ColumnDefinition Width="105"/>
+                                                <ColumnDefinition Width="108"/>
                                                 <ColumnDefinition Width="*"/>
                                             </Grid.ColumnDefinitions>
                                             <Grid.RowDefinitions>
@@ -1116,23 +1116,23 @@
                                                 <RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/>
                                                 <RowDefinition Height="Auto"/><RowDefinition Height="Auto"/>
                                             </Grid.RowDefinitions>
-                                            <TextBlock Grid.Row="0" Grid.Column="0" Text="健康状态" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,2"/>
+                                            <TextBlock Grid.Row="0" Grid.Column="0" Text="{Binding Ui.StorageHealthLabel}" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,2"/>
                                             <TextBox Grid.Row="0" Grid.Column="1" Style="{StaticResource SelectableValueTextStyle}" FontWeight="SemiBold" Text="{Binding SelectedStorageDisk.HealthText, Mode=OneWay}" Margin="0,2"/>
-                                            <TextBlock Grid.Row="1" Grid.Column="0" Text="当前温度" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,2"/>
+                                            <TextBlock Grid.Row="1" Grid.Column="0" Text="{Binding Ui.StorageTempLabel}" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,2"/>
                                             <TextBox Grid.Row="1" Grid.Column="1" Style="{StaticResource SelectableValueTextStyle}" FontWeight="SemiBold" Text="{Binding SelectedStorageDisk.TempText, Mode=OneWay}" Margin="0,2"/>
-                                            <TextBlock Grid.Row="2" Grid.Column="0" Text="主机总计读取" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,2"/>
+                                            <TextBlock Grid.Row="2" Grid.Column="0" Text="{Binding Ui.StorageHostReadsLabel}" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,2"/>
                                             <TextBox Grid.Row="2" Grid.Column="1" Style="{StaticResource SelectableValueTextStyle}" Text="{Binding SelectedStorageDisk.HostReadsText, Mode=OneWay}" Margin="0,2"
-                                                     ToolTip="NVMe 显示已换算 GB；ATA/USB-SAS 桥接原始计数单位不统一，标注 (原始) 表示直接同步下方 F2 属性值。"/>
-                                            <TextBlock Grid.Row="3" Grid.Column="0" Text="主机总计写入" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,2"/>
+                                                     ToolTip="{Binding Ui.StorageHostTransferTooltip}"/>
+                                            <TextBlock Grid.Row="3" Grid.Column="0" Text="{Binding Ui.StorageHostWritesLabel}" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,2"/>
                                             <TextBox Grid.Row="3" Grid.Column="1" Style="{StaticResource SelectableValueTextStyle}" Text="{Binding SelectedStorageDisk.HostWritesText, Mode=OneWay}" Margin="0,2"
-                                                     ToolTip="NVMe 显示已换算 GB；ATA/USB-SAS 桥接原始计数单位不统一，标注 (原始) 表示直接同步下方 F1 属性值。"/>
-                                            <TextBlock Grid.Row="4" Grid.Column="0" Text="转速 (RPM)" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,2"/>
+                                                     ToolTip="{Binding Ui.StorageHostTransferTooltip}"/>
+                                            <TextBlock Grid.Row="4" Grid.Column="0" Text="{Binding Ui.StorageRpmLabel}" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,2"/>
                                             <TextBox Grid.Row="4" Grid.Column="1" Style="{StaticResource SelectableValueTextStyle}" Text="{Binding SelectedStorageDisk.RotationRate, Mode=OneWay}" Margin="0,2"/>
-                                            <TextBlock Grid.Row="5" Grid.Column="0" Text="通电次数" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,2"/>
+                                            <TextBlock Grid.Row="5" Grid.Column="0" Text="{Binding Ui.StoragePowerCyclesLabel}" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,2"/>
                                             <TextBox Grid.Row="5" Grid.Column="1" Style="{StaticResource SelectableValueTextStyle}" Text="{Binding SelectedStorageDisk.PowerCyclesText, Mode=OneWay}" Margin="0,2"/>
-                                            <TextBlock Grid.Row="6" Grid.Column="0" Text="通电时间" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,2"/>
+                                            <TextBlock Grid.Row="6" Grid.Column="0" Text="{Binding Ui.StoragePowerOnHoursLabel}" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,2"/>
                                             <TextBox Grid.Row="6" Grid.Column="1" Style="{StaticResource SelectableValueTextStyle}" Text="{Binding SelectedStorageDisk.PowerOnHoursText, Mode=OneWay}" Margin="0,2"/>
-                                            <TextBlock Grid.Row="7" Grid.Column="0" Text="数据来源" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,2"/>
+                                            <TextBlock Grid.Row="7" Grid.Column="0" Text="{Binding Ui.StorageSourceLabel}" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,2"/>
                                             <TextBox Grid.Row="7" Grid.Column="1" Style="{StaticResource SelectableValueTextStyle}" Text="{Binding SelectedStorageDisk.SmartSource, Mode=OneWay}" Margin="0,2"/>
                                         </Grid>
                                     </Grid>
@@ -1144,10 +1144,20 @@
                                             BorderBrush="{DynamicResource HairlineBorderBrush}"
                                             BorderThickness="0,0,0,1"
                                             Padding="10,4">
-                                        <TextBlock Text="参考标准：正常温度 &lt; 50°C（≥ 60°C 偏高）；05 / C5 / C6 / 0E 坏道与介质错误应为 0；C7 CRC 错误 &gt; 0 多为线材或接口接触不良；通电时间与读写量为累计参考。"
-                                                   Foreground="{DynamicResource SecondaryTextBrush}"
-                                                   FontSize="11.5"
-                                                   TextWrapping="Wrap"/>
+                                        <DockPanel LastChildFill="True">
+                                            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center" Margin="10,0,0,0">
+                                                <Ellipse Width="6" Height="6" Fill="{DynamicResource SuccessBrush}" VerticalAlignment="Center" SnapsToDevicePixels="True"/>
+                                                <TextBlock Text="{Binding Ui.StorageDotNormalLabel}" FontSize="11" Foreground="{DynamicResource SecondaryTextBrush}" Margin="3,0,8,0"/>
+                                                <Ellipse Width="6" Height="6" Fill="{DynamicResource WarningBrush}" VerticalAlignment="Center" SnapsToDevicePixels="True"/>
+                                                <TextBlock Text="{Binding Ui.StorageDotCautionLabel}" FontSize="11" Foreground="{DynamicResource SecondaryTextBrush}" Margin="3,0,8,0"/>
+                                                <Ellipse Width="6" Height="6" Fill="{DynamicResource DangerBrush}" VerticalAlignment="Center" SnapsToDevicePixels="True"/>
+                                                <TextBlock Text="{Binding Ui.StorageDotWarningLabel}" FontSize="11" Foreground="{DynamicResource SecondaryTextBrush}" Margin="3,0,0,0"/>
+                                            </StackPanel>
+                                            <TextBlock Text="{Binding Ui.StorageLegendText}"
+                                                       Foreground="{DynamicResource SecondaryTextBrush}"
+                                                       FontSize="11.5"
+                                                       TextWrapping="Wrap"/>
+                                        </DockPanel>
                                     </Border>
                                     <Border Visibility="{Binding HasSelectedDiskSmartNotice, Converter={StaticResource BoolToVis}}"
                                             Background="{DynamicResource WarningSoftBrush}"
@@ -1176,8 +1186,9 @@
                                                         </Grid.ColumnDefinitions>
                                                         <TextBlock Grid.Column="0" Text="{Binding IdHex}" VerticalAlignment="Center"/>
                                                         <Ellipse Grid.Column="2"
-                                                                 Width="7" Height="7"
+                                                                 Width="6" Height="6"
                                                                  VerticalAlignment="Center"
+                                                                 SnapsToDevicePixels="True"
                                                                  ToolTip="{Binding StatusDotToolTip}"
                                                                  Cursor="Help">
                                                             <Ellipse.Style>
@@ -1204,18 +1215,18 @@
                                                 </DataTemplate>
                                             </DataGridTemplateColumn.CellTemplate>
                                         </DataGridTemplateColumn>
-                                        <DataGridTextColumn Header="属性名称 (Attribute)" Binding="{Binding Name}" Width="*" ElementStyle="{StaticResource DataGridTextCellLeftStyle}"/>
-                                        <DataGridTextColumn Header="当前" Binding="{Binding Current}" Width="48"
+                                        <DataGridTextColumn Header="{Binding Data.Ui.ColSmartAttrName, Source={StaticResource VmProxy}}" Binding="{Binding Name}" Width="*" ElementStyle="{StaticResource DataGridTextCellLeftStyle}"/>
+                                        <DataGridTextColumn Header="{Binding Data.Ui.ColSmartCurrent, Source={StaticResource VmProxy}}" Binding="{Binding Current}" Width="44"
                                                             Visibility="{Binding Data.SelectedDiskHasNormalizedColumns, Source={StaticResource VmProxy}, Converter={StaticResource BoolToVis}}"
                                                             ElementStyle="{StaticResource DataGridTextCellRightStyle}"/>
-                                        <DataGridTextColumn Header="最差" Binding="{Binding Worst}" Width="48"
+                                        <DataGridTextColumn Header="{Binding Data.Ui.ColSmartWorst, Source={StaticResource VmProxy}}" Binding="{Binding Worst}" Width="44"
                                                             Visibility="{Binding Data.SelectedDiskHasNormalizedColumns, Source={StaticResource VmProxy}, Converter={StaticResource BoolToVis}}"
                                                             ElementStyle="{StaticResource DataGridTextCellRightStyle}"/>
-                                        <DataGridTextColumn Header="阈值" Binding="{Binding Threshold}" Width="48"
+                                        <DataGridTextColumn Header="{Binding Data.Ui.ColSmartThreshold, Source={StaticResource VmProxy}}" Binding="{Binding Threshold}" Width="44"
                                                             Visibility="{Binding Data.SelectedDiskHasNormalizedColumns, Source={StaticResource VmProxy}, Converter={StaticResource BoolToVis}}"
                                                             ElementStyle="{StaticResource DataGridTextCellRightStyle}"/>
-                                        <DataGridTextColumn Header="原始值 (Raw)" Binding="{Binding RawValue}" Width="190" ElementStyle="{StaticResource DataGridTextCellRightStyle}"/>
-                                        <DataGridTextColumn Header="参考值 (Reference)" Binding="{Binding ReferenceValue}" Width="175" ElementStyle="{StaticResource DataGridTextCellLeftStyle}"/>
+                                        <DataGridTextColumn Header="{Binding Data.Ui.ColSmartRaw, Source={StaticResource VmProxy}}" Binding="{Binding RawValue}" Width="205" ElementStyle="{StaticResource DataGridTextCellRightStyle}"/>
+                                        <DataGridTextColumn Header="{Binding Data.Ui.ColSmartReference, Source={StaticResource VmProxy}}" Binding="{Binding ReferenceValue}" Width="215" ElementStyle="{StaticResource DataGridTextCellLeftStyle}"/>
                                     </DataGrid.Columns>
                                 </DataGrid>
                             </Grid>
@@ -1247,14 +1258,40 @@
                                                     <TextBlock Text="{Binding CapacityText}" FontSize="11.5" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,2,0,6"/>
                                                     <Grid>
                                                         <Grid.ColumnDefinitions>
+                                                            <ColumnDefinition Width="Auto"/>
                                                             <ColumnDefinition Width="*"/>
                                                             <ColumnDefinition Width="Auto"/>
                                                         </Grid.ColumnDefinitions>
-                                                        <TextBlock Grid.Column="0" Text="{Binding HealthText}" FontWeight="SemiBold" Foreground="{DynamicResource PrimaryTextBrush}"/>
-                                                        <TextBlock Grid.Column="1" Text="{Binding TempText}" FontWeight="SemiBold" Foreground="{DynamicResource AccentBrush}"/>
+                                                        <Ellipse Grid.Column="0" Width="7" Height="7" Margin="0,0,5,0" VerticalAlignment="Center" SnapsToDevicePixels="True">
+                                                            <Ellipse.Style>
+                                                                <Style TargetType="Ellipse">
+                                                                    <Setter Property="Fill" Value="{DynamicResource SecondaryTextBrush}"/>
+                                                                    <Style.Triggers>
+                                                                        <DataTrigger Binding="{Binding HealthKind}" Value="Healthy">
+                                                                            <Setter Property="Fill" Value="{DynamicResource SuccessBrush}"/>
+                                                                        </DataTrigger>
+                                                                        <DataTrigger Binding="{Binding HealthKind}" Value="Caution">
+                                                                            <Setter Property="Fill" Value="{DynamicResource WarningBrush}"/>
+                                                                        </DataTrigger>
+                                                                        <DataTrigger Binding="{Binding HealthKind}" Value="Warning">
+                                                                            <Setter Property="Fill" Value="{DynamicResource DangerBrush}"/>
+                                                                        </DataTrigger>
+                                                                    </Style.Triggers>
+                                                                </Style>
+                                                            </Ellipse.Style>
+                                                        </Ellipse>
+                                                        <TextBlock Grid.Column="1" Text="{Binding HealthText}" FontWeight="SemiBold" Foreground="{DynamicResource PrimaryTextBrush}"/>
+                                                        <TextBlock Grid.Column="2" Text="{Binding TempText}" FontWeight="SemiBold" Foreground="{DynamicResource AccentBrush}"/>
                                                     </Grid>
-                                                    <TextBlock Text="{Binding DriveLettersText, StringFormat='盘符: {0}'}" FontSize="11" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,4,0,0"/>
-                                                    <TextBlock Text="{Binding PowerOnHoursText, StringFormat='通电时间: {0}'}" FontSize="11" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,2,0,0"/>
+                                                    <TextBlock FontSize="11" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,4,0,0">
+                                                        <Run Text="{Binding BusType, Mode=OneWay}"/><Run Text=" · "/><Run Text="{Binding RotationRate, Mode=OneWay}"/>
+                                                    </TextBlock>
+                                                    <TextBlock FontSize="11" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,2,0,0">
+                                                        <Run Text="{Binding Data.Ui.StorageTileLettersPrefix, Source={StaticResource VmProxy}, Mode=OneWay}"/><Run Text="{Binding DriveLettersText, Mode=OneWay}"/>
+                                                    </TextBlock>
+                                                    <TextBlock FontSize="11" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,2,0,0">
+                                                        <Run Text="{Binding Data.Ui.StorageTilePohPrefix, Source={StaticResource VmProxy}, Mode=OneWay}"/><Run Text="{Binding PowerOnHoursText, Mode=OneWay}"/>
+                                                    </TextBlock>
                                                 </StackPanel>
                                             </Button>
                                         </DataTemplate>

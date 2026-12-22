@@ -287,4 +287,39 @@ public sealed class UiLocalizer : INotifyPropertyChanged
     public string ColNetProcessPath => T("进程路径", "Process Path");
     public string BrowseDirBtn => T("更改目录...", "Browse...");
     public string ResetDefaultBtn => T("恢复默认", "Reset Default");
+
+    // Storage & SMART Detail Localization
+    public string StorageFirmwareLabel => T("固件 (Firmware)", "Firmware");
+    public string StorageSerialLabel => T("序列号 (Serial)", "Serial Number");
+    public string StorageInterfaceLabel => T("接口 (Interface)", "Interface");
+    public string StorageTransferModeLabel => T("传输模式", "Transfer Mode");
+    public string StorageDriveLettersLabel => T("驱动器号", "Drive Letters");
+    public string StorageStandardLabel => T("标准 (Standard)", "Standard");
+    public string StorageFeaturesLabel => T("支持的功能", "Features");
+    public string StoragePartitionStyleLabel => T("分区样式", "Partition Style");
+    public string StorageHealthLabel => T("健康状态", "Health Status");
+    public string StorageTempLabel => T("当前温度", "Temperature");
+    public string StorageHostReadsLabel => T("主机总计读取", "Total Host Reads");
+    public string StorageHostWritesLabel => T("主机总计写入", "Total Host Writes");
+    public string StorageHostTransferTooltip => T(
+        "NVMe 读取 Log Page 02h（每单位 512,000 B）；ATA / USB-SAS 按逻辑扇区大小估算（通常 512 B/LBA，少数桥接/厂商可能使用私有单位）。",
+        "NVMe uses Log Page 02h (512,000 B units); ATA / USB-SAS estimates using logical sector size (typically 512 B/LBA; some vendor bridges differ).");
+    public string StorageRpmLabel => T("转速 (RPM)", "Rotation Rate");
+    public string StoragePowerCyclesLabel => T("通电次数", "Power Cycles");
+    public string StoragePowerOnHoursLabel => T("通电时间", "Power-On Hours");
+    public string StorageSourceLabel => T("数据来源", "Data Source");
+    public string StorageLegendText => T(
+        "参考标准：正常温度 < 50°C（≥ 60°C 偏高）；05 / C5 / C6 / 0E 坏道与介质错误应为 0；C7 CRC 错误 > 0 多为线材或接口接触不良；通电时间与读写量为累计参考。",
+        "Reference: Normal temp < 50°C (≥ 60°C high); 05 / C5 / C6 / 0E media & bad-sector errors should be 0; C7 CRC > 0 suggests cable/port issue.");
+    public string StorageDotNormalLabel => T("正常", "Normal");
+    public string StorageDotCautionLabel => T("注意/未知", "Caution/Unknown");
+    public string StorageDotWarningLabel => T("告警", "Warning");
+    public string ColSmartAttrName => T("属性名称 (Attribute)", "Attribute Name");
+    public string ColSmartCurrent => T("当前", "Cur");
+    public string ColSmartWorst => T("最差", "Worst");
+    public string ColSmartThreshold => T("阈值", "Thresh");
+    public string ColSmartRaw => T("原始值 (Raw)", "Raw Value");
+    public string ColSmartReference => T("参考值 (Reference)", "Reference");
+    public string StorageTileLettersPrefix => T("盘符: ", "Letters: ");
+    public string StorageTilePohPrefix => T("通电时间: ", "Power-On: ");
 }

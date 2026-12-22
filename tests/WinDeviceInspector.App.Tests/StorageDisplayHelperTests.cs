@@ -40,4 +40,15 @@ public sealed class StorageDisplayHelperTests
         Assert.Contains("未知", MainViewModel.BuildSmartDotToolTip("Unknown", "仅参考", isEnglish: false));
         Assert.Contains("Normal", MainViewModel.BuildSmartDotToolTip("Normal", "Should be 0", isEnglish: true));
     }
+
+    [Fact]
+    public void StorageLocalizationAndCapacityHelpers_WorkCleanly()
+    {
+        Assert.Equal("5.90 TB (5899.2 GB)", MainViewModel.FormatDiskCapacityDisplay(5_899_155_148_800UL));
+        Assert.Equal("512.0 GB", MainViewModel.FormatDiskCapacityDisplay(512_000_000_000UL));
+        Assert.Contains("已通过 USB/SCSI SAT", MainViewModel.FormatSmartLimitationNote("ATA S.M.A.R.T. via USB/SCSI SAT Pass-Through. Missing fields enriched via SCSI LOG SENSE.", isEnglish: false));
+        Assert.Contains("跳过外接 USB", MainViewModel.FormatSmartLimitationNote("PhysicalDrive1: Skipped USB SMART pass-through per user setting.", isEnglish: false));
+        Assert.Contains("30–60", MainViewModel.FormatSmartReferenceValue("C1", "Load/Unload Cycle", "USB", isEnglish: false));
+        Assert.Contains("logical sector", MainViewModel.FormatSmartReferenceValue("F2", "Total LBAs Read", "USB", isEnglish: true));
+    }
 }

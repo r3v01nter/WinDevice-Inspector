@@ -145,6 +145,7 @@ public sealed record PhysicalDiskInfo
     public string? MediaType { get; init; }
     public string? PartitionStyle { get; init; }
     public ulong? SizeBytes { get; init; }
+    public uint? LogicalSectorSize { get; init; }
     public string? DriveLetters { get; init; }
     public string? TransferModeText { get; init; }
     public string? StandardText { get; init; }
