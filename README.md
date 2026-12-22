@@ -37,7 +37,7 @@
 flowchart LR
     Start(["选择你的 Windows 环境"]) --> Q1{"系统版本是什么？"}
     Q1 -- "Windows 10 / 11 (64 位)" --> Q2{"更看重什么体验？"}
-    Q1 -- "Windows XP SP3 / Vista / 7 / 8" --> Legacy["下载 XP 兼容版<br/>WinDeviceInspector-XP.exe (v1.3.2)<br/>(原生 Win32 · ~384 KiB · 零依赖)"]
+    Q1 -- "Windows XP SP3 / Vista / 7 / 8" --> Legacy["下载 XP 兼容版<br/>WinDeviceInspector-XP.exe (v1.2.0-legacy-rc8)<br/>(原生 Win32 · ~384 KiB · 零依赖)"]
     Q2 -- "完整现代 UI 与全部功能" --> Flagship["下载旗舰版 (推荐)<br/>WinDeviceInspector.exe (v1.3.2)<br/>(.NET 10 WPF · 免安装便携)"]
     Q2 -- "极致小巧、秒开、老硬件" --> Legacy
 ```

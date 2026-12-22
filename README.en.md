@@ -37,7 +37,7 @@
 flowchart LR
     Start(["Pick your Windows environment"]) --> Q1{"OS version?"}
     Q1 -- "Windows 10 / 11 (x64)" --> Q2{"Preference?"}
-    Q1 -- "Windows XP SP3 / Vista / 7 / 8" --> Legacy["Download Legacy XP Edition<br/>WinDeviceInspector-XP.exe (v1.3.2)<br/>(Native Win32 · ~384 KiB · Zero deps)"]
+    Q1 -- "Windows XP SP3 / Vista / 7 / 8" --> Legacy["Download Legacy XP Edition<br/>WinDeviceInspector-XP.exe (v1.2.0-legacy-rc8)<br/>(Native Win32 · ~384 KiB · Zero deps)"]
     Q2 -- "Full modern UI & features" --> Flagship["Download Flagship (Recommended)<br/>WinDeviceInspector.exe (v1.3.2)<br/>(.NET 10 WPF · Portable)"]
     Q2 -- "Tiny binary, instant start, older PC" --> Legacy
 ```

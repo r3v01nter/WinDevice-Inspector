@@ -235,7 +235,7 @@ public partial class MainWindow : Window, IScanConfirmationGate
         return Task.FromResult(res == MessageBoxResult.Yes);
     }
 
-    private Task<string?> PromptFallbackPathAsync(string defaultFileName, string failureReason)
+    private Task<string?> PromptFallbackPathAsync(string failureReason, string defaultFileName)
     {
         var dlg = new SaveFileDialog
         {

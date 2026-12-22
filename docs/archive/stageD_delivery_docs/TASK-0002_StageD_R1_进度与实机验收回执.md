@@ -49,11 +49,11 @@
 ## 四、用户本机 U 盘实机运行成果（证据目录 `stageD_delivery_docs/usb_acceptance_evidence/`）
 
 - **已归档实机证据文件**：
-  - [WDI_全面扫描_DESKTOP-H8FIMHM_20261204_213359_077_65a9056e.txt](file:///d:/[12]DevTools/Antigravity/GitHub仓库操作/WinDevice-Inspector/stageD_delivery_docs/usb_acceptance_evidence/WDI_全面扫描_DESKTOP-H8FIMHM_20261204_213359_077_65a9056e.txt)
+  - `WDI_全面扫描_<REDACTED_HOST>_20261204_213359_077_65a9056e.txt`（原本地路径已脱敏为 `<REDACTED_PATH>`）
   - 大小：`8,987` Bytes | SHA-256：`877147c2e729f2c0a88fe1d409f1d858a1cfeed11b6636c15be66454ad4b2195` | 编码校验：`UTF-8 BOM (EF BB BF) = True`，`Pure CRLF = True`
-  - （说明：`D:\[12]DevTools\Antigravity\WinDevice-Inspector\Gemini输出文件夹` 内当前仅存在上述 1 份实机报告，已按字节原样归档；其余报告若未放入该文件夹则不作虚构引用。）
+  - （说明：`<REDACTED_PATH>` 内当前仅存在上述 1 份实机报告，已按字节原样归档；其余报告若未放入该文件夹则不作虚构引用。）
 - **实机运行核验事实**：
-  - **运行主机**：`DESKTOP-H8FIMHM`（`Microsoft Windows 11 专业版` `10.0.26300 / 26300` `64 位`，`AMD Ryzen 5 7500F 6-Core Processor` `6 / 12`，`JGINYUE / B650M Snow Dream WIFI`，`American Megatrends International, LLC. / AM5MH007`，`16767688704 Bytes (15991 MiB)`）。
+  - **运行主机**：`<REDACTED_HOST>`（`Microsoft Windows 11 专业版` `10.0.26300 / 26300` `64 位`，`AMD Ryzen 5 7500F 6-Core Processor` `6 / 12`，`JGINYUE / B650M Snow Dream WIFI`，`American Megatrends International, LLC. / AM5MH007`，`16767688704 Bytes (15991 MiB)`）。
   - **U 盘路径与提权结果**：便携根目录 `F:\win-x64-portable`，执行权限 `Administrator`，在同级 `Reports\` 成功产出报告（耗时 `101 ms`，扫描标识 `65a9056e-bbb4-4417-9f24-86821ea0ca7c`，软件版本 `0.1.1-stageD-r1`）。
   - **报告内容核验**：中文标签统一且无中英 `"|"` 混排，英文硬件信息原文保留，未实现模块（Ch03 与 Ch06–Ch13）全部如实标为 `NotExecuted` / `NotImplementedInStageD`。
 - **仍为 `Not run`（未在证据目录发现对应实机输出）的项目**：

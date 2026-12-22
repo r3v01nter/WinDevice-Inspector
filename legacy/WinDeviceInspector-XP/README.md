@@ -4,11 +4,11 @@
   <strong>纯原生 Win32 C11 · PE32 i386 (<code>SubsystemVersion 5.01</code>) · 单文件约 <code>384 KiB</code> · 零 <code>.NET</code> / 零外部运行库依赖</strong>
 </p>
 
-本目录是 **WinDevice-Inspector** 针对老旧 Windows 系统及极致便携场景推出的独立原生 Win32 C11 版本，所在分支为 **`feat/legacy-xp-win32`**（完全隔离，不改动 `main` 或现代 `.NET 10` 旗舰版分支 `delivery/TASK-0008-audio-ui-refinement`）。
+本目录是 **WinDevice-Inspector** 针对老旧 Windows 系统及极致便携场景推出的独立原生 Win32 C11 版本，源码已与现代 `.NET 10` 旗舰版统一收敛至主分支 **`main`**。
 
-- **最新候选发布**：[v1.2.0-legacy-xp-rc7 (Pre-release)](https://github.com/r3v01nter/WinDevice-Inspector/releases/tag/v1.2.0-legacy-xp-rc7)
-- **文件大小**：`393,216 bytes`（`~384 KiB`）
-- **SHA-256**：`870d469657c078ec1f9e7458f57fead47ea35b3339cf9bbdda911efcfaca96d5`
+- **统一下载入口**：[v1.3.2 Release (Latest)](https://github.com/r3v01nter/WinDevice-Inspector/releases/tag/v1.3.2)（兼容版二进制版本线：`v1.2.0-legacy-rc8`）
+- **文件大小**：`393,728 bytes`（`~384.5 KiB`）
+- **SHA-256**：`ae2f3f19f25aec2bb22b3db616ba1d5c227d8003e4e5bd1e5f894c1458f5244d`
 - **返回仓库首页说明**：[../../README.md](../../README.md) · [English](../../README.en.md) · [更新日志](../../CHANGELOG.md) · [安全说明](../../SECURITY.md)
 
 ---
@@ -16,7 +16,7 @@
 ## 一、快速使用指南
 
 ### 1. 下载与启动
-1. 从 [v1.2.0-legacy-xp-rc7](https://github.com/r3v01nter/WinDevice-Inspector/releases/tag/v1.2.0-legacy-xp-rc7) 下载 `WinDeviceInspector-XP.exe` 与 `SHA256SUMS.txt`；
+1. 从 [v1.3.2 Release](https://github.com/r3v01nter/WinDevice-Inspector/releases/tag/v1.3.2) 下载 `WinDeviceInspector-XP.exe`（`v1.2.0-legacy-rc8`）与 `SHA256SUMS.txt`；
 2. 放在任意可写文件夹或 U 盘中，双击直接运行（**不需要安装 .NET，不写注册表，不会启动时自动扫描**）；
 3. 如需完整读取硬盘 SMART、蓝屏 `Minidump` 或更多进程路径，请右键「以管理员身份运行」。
 
@@ -72,7 +72,7 @@ flowchart LR
 
 ---
 
-## 三、已验证证据（`v1.2.0-legacy-xp-rc7`）
+## 三、已验证证据（`v1.2.0-legacy-rc8` / 历史 `rc7` 基线）
 
 验证环境：Windows 11 Build 26300，150% DPI，管理员与标准用户双路径：
 
@@ -117,9 +117,9 @@ build\wdi_legacy_tests.exe
 
 ## 六、English Quick Summary
 
-`WinDeviceInspector-XP.exe` (`v1.2.0-legacy-xp-rc7`) is a standalone 384 KiB native Win32 C11 (`PE32 i386`, `SubsystemVersion 5.01`) build targeting Windows XP SP3 through Windows 11 with zero `.NET` or external runtime dependencies.
+`WinDeviceInspector-XP.exe` (`v1.2.0-legacy-rc8`) is a standalone ~384.5 KiB native Win32 C11 (`PE32 i386`, `SubsystemVersion 5.01`) build targeting Windows XP SP3 through Windows 11 with zero `.NET` or external runtime dependencies.
 
-- **Download**: [v1.2.0-legacy-xp-rc7](https://github.com/r3v01nter/WinDevice-Inspector/releases/tag/v1.2.0-legacy-xp-rc7) (`393,216` bytes, SHA-256 `870d469657c078ec1f9e7458f57fead47ea35b3339cf9bbdda911efcfaca96d5`).
+- **Download**: [v1.3.2 Release](https://github.com/r3v01nter/WinDevice-Inspector/releases/tag/v1.3.2) (`393,728` bytes, SHA-256 `ae2f3f19f25aec2bb22b3db616ba1d5c227d8003e4e5bd1e5f894c1458f5244d`).
 - **Build & Audit**: `build.bat && build\wdi_legacy_tests.exe` (0 warnings/errors, `268` XP-safe static imports, `74/74` admin tests passing incl. real NTFS Junction & file Symbolic Link, live 6TB USB SAS `SAT-16 + LOG_SENSE` returning `Temp/POH/Cycles` with honest `Partial` & `Health=N/A`, `12/12` live full-DPI screenshot QA `PASS WITH MINOR NOTES`, 8 public showcase PNGs `ZERO PII LEAK - PASS`).
 - **Read-Only Boundary**: System collection is read-only and never modifies Windows settings; the app writes only its own reports, shareable copies, local history index, and INI config per user action. IPv6 auto-redaction remains permanently locked OFF (`TASK-0003-AUDIT-R7`).
 - **Not Verified**: Live physical/VM Windows XP SP3 and Windows 7 execution, pre-SSE2 CPUs (e.g., Pentium III), `iaStorVD` vendor miniport SMART passthrough, and interactive UAC consent/decline prompts.

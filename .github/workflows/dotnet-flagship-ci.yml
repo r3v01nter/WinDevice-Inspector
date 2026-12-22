@@ -56,8 +56,10 @@ jobs:
       - name: Test Release (incl. full XAML, SoftDark, Junction, Redaction & 15-Chapter audits)
         run: dotnet test WinDeviceInspector.sln -c Release --no-build --verbosity normal
 
-      - name: Audit docs, links, SVG & PII hygiene
-        run: python scripts/validate_docs.py
+      - name: Audit docs, links, SVG & repo-wide generic PII hygiene
+        run: |
+          python scripts/test_validate_docs.py
+          python scripts/validate_docs.py
 
       - name: Audit NuGet package vulnerabilities
         shell: pwsh

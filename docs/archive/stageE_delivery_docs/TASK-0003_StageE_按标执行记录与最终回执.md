@@ -10,7 +10,7 @@
 
 ## 一、P0/P1 规则化脱敏副本与 R6 (`R6-ipaddress-v2`) 闭环独立校验记录
 
-使用 R6 版 [sanitize_and_verify_stagee_report.py](scripts/sanitize_and_verify_stagee_report.py)（`R6-ipaddress-v2`：逐行发生次数对齐 + `unprocessed_count` 漏替换必拦 `FAIL` + 句末标点边界保留）执行 `--verify-only --raw-reference <本地原始报告> --hostname DESKTOP-H8FIMHM --username <USER>`；`test_ipv6_and_ipv4_sanitizer.py` **13/13** 组单元/边界/端到端测试全通（Exit Code `0`，含 `test_e2e_04_deliberate_missed_redaction_blocks_pass_with_fail` 人为漏替换阻断测试及 6 组标点边界测试）。未提供 `--raw-reference` 时严格返回 Exit Code `2` / `overall_verdict="NOT VERIFIED"`（且 `ipv6_detection.verdict` 与 `checks.line_and_chapter_integrity.verdict` 均为 `NOT VERIFIED`）；Stage D 原始报告仅于本地保留（`8,987` B，SHA-256 `877147c2e729f2c0a88fe1d409f1d858a1cfeed11b6636c15be66454ad4b2195`）：
+使用 R6 版 [sanitize_and_verify_stagee_report.py](scripts/sanitize_and_verify_stagee_report.py)（`R6-ipaddress-v2`：逐行发生次数对齐 + `unprocessed_count` 漏替换必拦 `FAIL` + 句末标点边界保留）执行 `--verify-only --raw-reference <本地原始报告> --hostname <REDACTED_HOST> --username <USER>`；`test_ipv6_and_ipv4_sanitizer.py` **13/13** 组单元/边界/端到端测试全通（Exit Code `0`，含 `test_e2e_04_deliberate_missed_redaction_blocks_pass_with_fail` 人为漏替换阻断测试及 6 组标点边界测试）。未提供 `--raw-reference` 时严格返回 Exit Code `2` / `overall_verdict="NOT VERIFIED"`（且 `ipv6_detection.verdict` 与 `checks.line_and_chapter_integrity.verdict` 均为 `NOT VERIFIED`）；Stage D 原始报告仅于本地保留（`8,987` B，SHA-256 `877147c2e729f2c0a88fe1d409f1d858a1cfeed11b6636c15be66454ad4b2195`）：
 
 | 报告类型 | 本地原始副本 SHA-256（仅本地留存） | 公开脱敏副本路径与 R6 JSON 证据 | 脱敏字节数 / SHA-256 | R6 闭环校验结果 (`--raw-reference`, `R6-ipaddress-v2`) |
 | :--- | :--- | :--- | :--- | :--- |
@@ -25,7 +25,7 @@
 
 | 模块 / 检查子项 | 独立原生核对方法与命令 | 脱敏原始命令输出与 JSON 证据摘要 | 报告对应字段 | 严格判定 |
 | :--- | :--- | :--- | :--- | :---: |
-| **E01 GPU** | `Get-CimInstance Win32_VideoController \| Select Name,PNPDeviceID,DriverVersion,Status` | 3 卡：`GameViewer Virtual Display Adapter` (`ROOT\DISPLAY\...`, `15.6.5.199`, `OK`)、`OrayIddDriver Device` (`ROOT\DISPLAY\...`, `17.50.19.949`, `OK`)、`AMD Radeon RX 6750 XT` (`PCI\VEN_1002&DEV_73DF&SUBSYS_06361ED3&REV_C0\...`, `32.0.21045.16010`, `OK`) | Ch03 `适配器总数: 3 (物理/硬件支持=1, 虚拟适配器=2)`，型号/驱动版本/状态逐卡匹配 | **`PASS`** |
+| **E01 GPU** | `Get-CimInstance Win32_VideoController \| Select Name,PNPDeviceID,DriverVersion,Status` | 3 卡：`GameViewer Virtual Display Adapter` (`ROOT\DISPLAY\...`, `15.6.5.199`, `OK`)、`OrayIddDriver Device` (`ROOT\DISPLAY\...`, `17.50.19.949`, `OK`)、`AMD Radeon RX 6750 XT` (`PCI\VEN_1002&DEV_73DF&SUBSYS_06361ED3&REV_C0\...`, `32.0.21045.16010`, `OK`) | Ch03 `适配器总数: 3 (物理/硬件支持=1, 虚拟适配器=2)`，型号/驱动版本/状态逐卡匹配 | **`PASS`** | <!-- pii-allow: driver version -->
 | **E02 PnP** | `Get-CimInstance Win32_PnPEntity \| Group Status` & `ConfigManagerErrorCode -ne 0` | `OK = 218`；`ConfigManagerErrorCode != 0` 为空 | Ch06.1 `总计=218, 当前在线=218, 未连接=0, 已禁用=0, 存在问题代码=0, 未知状态=0` | **`PASS`** |
 | **E03 显示物理活动模式** | `EnumDisplayDevicesW` + `EnumDisplaySettingsExW` (`crosscheck_e03_e04_e05.ps1`) | `\\.\DISPLAY1 \| Primary=True \| 3840x2160@144Hz \| Orientation=0 \| Bpp=32`；`\\.\DISPLAY2 \| Primary=False \| 1080x1920@240Hz \| Orientation=1 \| Bpp=32` | Ch08.1 `DISPLAY1`: `3840x2160 @ 144 Hz / Landscape (0°) / 32 bit`；`DISPLAY2`: `1080x1920 @ 240 Hz / Portrait (90°) / 32 bit` | **`PASS`** |
 | **E03 逻辑桌面边界 / DPI / HDR** | `[System.Windows.Forms.Screen]::AllScreens` | `\\.\DISPLAY1 {Width=2560,Height=1440}`（DPI 缩放后逻辑边界）；`\\.\DISPLAY2 {Width=1080,Height=1920}` | Ch08.1 主动置空边界：`桌面有效分辨率=?x?`、`缩放=[未获取到]`、`HDR=NotAvailable` | **`NOT VERIFIED`** |
