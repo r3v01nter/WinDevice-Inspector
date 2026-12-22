@@ -117,6 +117,13 @@ public partial class GlobalSearchWindow : Window
             Confirm(dh.Hit);
     }
 
+    private void OnResultsListSizeChanged(object sender, SizeChangedEventArgs e)
+    {
+        double remaining = e.NewSize.Width - ColCategory.Width - ColTitle.Width - 28;
+        if (remaining > 180)
+            ColDetail.Width = remaining;
+    }
+
     private void OnCancelClick(object sender, RoutedEventArgs e)
     {
         SelectedHit = null;

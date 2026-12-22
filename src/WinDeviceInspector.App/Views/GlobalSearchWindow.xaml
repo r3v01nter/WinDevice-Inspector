@@ -63,10 +63,11 @@
                   SelectionMode="Single"
                   SelectionChanged="OnResultsSelectionChanged"
                   MouseDoubleClick="OnResultsDoubleClick"
-                  PreviewKeyDown="OnResultsPreviewKeyDown">
+                  PreviewKeyDown="OnResultsPreviewKeyDown"
+                  SizeChanged="OnResultsListSizeChanged">
             <ListView.View>
                 <GridView>
-                    <GridViewColumn x:Name="ColCategory" Width="110" DisplayMemberBinding="{Binding Category}"/>
+                    <GridViewColumn x:Name="ColCategory" Width="115" DisplayMemberBinding="{Binding Category}"/>
                     <GridViewColumn x:Name="ColTitle" Width="260" DisplayMemberBinding="{Binding Title}"/>
                     <GridViewColumn x:Name="ColDetail" Width="400" DisplayMemberBinding="{Binding Detail}"/>
                 </GridView>

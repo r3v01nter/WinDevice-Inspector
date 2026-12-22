@@ -322,4 +322,125 @@ public sealed class UiLocalizer : INotifyPropertyChanged
     public string ColSmartReference => T("参考值 (Reference)", "Reference");
     public string StorageTileLettersPrefix => T("盘符: ", "Letters: ");
     public string StorageTilePohPrefix => T("通电时间: ", "Power-On: ");
+
+    // Global Context Menus & Actions
+    public string CopyCellMenu => T("复制单元格", "Copy Cell");
+    public string CopyFullRowMenu => T("复制整行", "Copy Row");
+    public string OverviewRowDoubleClickTip => T("双击任意摘要行可跳转到对应详情页面", "Double-click any summary row to jump to its detail page");
+    public string CopyAllBtn => T("复制全部", "Copy All");
+    public string CopySha256Btn => T("复制 SHA-256", "Copy SHA-256");
+    public string CopyReportFullBtn => T("复制全文", "Copy Full Text");
+    public string RetryIssuesOnlyBtn => T("仅重跑异常/受限项", "Re-run Issues Only");
+    public string RestartAsAdminBtn => T("以管理员身份重启 (UAC)", "Restart as Administrator (UAC)");
+    public string SettingsUnsavedBadge => T("● 有未保存的设置更改（请点击「保存便携设置」）", "● Unsaved changes (click Save Settings to persist)");
+    public string HistoryCompareNeedTwoMsg => T(
+        "已选中 1 份报告。请按住 Ctrl/Shift 再选 1 份报告进行对比，或取消选中后点击对比（将自动对比最新两份）。",
+        "1 report selected. Ctrl/Shift-select a second report to compare, or clear selection to compare the 2 newest.");
+    public string ReportChapterSearchPlaceholder => T("在当前章节中查找 (Ctrl+F)...", "Find in current chapter (Ctrl+F)...");
+    public string ReportFindNextBtn => T("查找下一处", "Find Next");
+    public string ExpandAllBtn => T("全部展开", "Expand All");
+    public string CollapseAllBtn => T("全部折叠", "Collapse All");
+    public string BackToTileBtn => T("← 返回平铺总览", "← Tile Overview");
+
+    // Memory Summary
+    public string MemorySummaryPrefix => T("内存概览：", "Memory Summary: ");
+
+    // Runtimes Columns & Filters
+    public string ColRtCategory => T("分类", "Category");
+    public string ColRtName => T("名称", "Name");
+    public string ColRtVersion => T("版本", "Version");
+    public string ColRtArch => T("架构", "Arch");
+    public string ColRtDate => T("日期 (安装/参考)", "Date (Install / Ref)");
+    public string ColRtDateSource => T("日期来源", "Date Source");
+    public string ColRtLocation => T("安装位置", "Install Location");
+    public string ColRtSource => T("数据来源", "Data Source");
+    public string RuntimesCatAll => T("全部分类", "All Categories");
+
+    // Network Full Localization
+    public string NetShowVirtualChk => T("显示虚拟/筛选器接口", "Show virtual / filter interfaces");
+    public string NetWinSettingsBtn => T("Windows 网络设置", "Windows Network Settings");
+    public string NetNcpaBtn => T("适配器选项 (ncpa.cpl)", "Adapter Options (ncpa.cpl)");
+    public string NetConnectedAdaptersHeader => T("已连接的网络适配器", "Connected Network Adapters");
+    public string NetDescLabel => T("描述：", "Description:");
+    public string NetVendorDriverLabel => T("制造商 / 驱动：", "Vendor / Driver:");
+    public string NetSsidBssidLabel => T("SSID / BSSID：", "SSID / BSSID:");
+    public string NetProtocolTypeLabel => T("协议 / 类型：", "Protocol / Type:");
+    public string NetSecurityLabel => T("安全类型：", "Security:");
+    public string NetBandSignalLabel => T("波段(通道) / 信号：", "Band (Ch) / Signal:");
+    public string NetLinkSpeedLabel => T("链接速度：", "Link Speed:");
+    public string NetMacTrafficLabel => T("MAC / 数据流量：", "MAC / Traffic:");
+    public string NetDhcpLabel => T("IP 分配：", "IP Assignment:");
+    public string NetProfileMtuLabel => T("网络配置 / MTU：", "Profile / MTU:");
+    public string NetIpv4Label => T("IPv4 地址：", "IPv4 Address:");
+    public string NetIpv4GwLabel => T("IPv4 默认网关：", "IPv4 Gateway:");
+    public string NetIpv4DnsLabel => T("IPv4 DNS 服务器：", "IPv4 DNS:");
+    public string NetIpv6Label => T("IPv6 地址：", "IPv6 Address:");
+    public string NetLinkLocalV6Label => T("本地链接 IPv6：", "Link-Local IPv6:");
+    public string NetIpv6GwDnsLabel => T("IPv6 网关 / DNS：", "IPv6 GW / DNS:");
+    public string NetPortsSearchPlaceholder => T("搜索端口、IP、进程名...", "Search port, IP, or process...");
+    public string NetCopyPidMenu => T("复制 PID", "Copy PID");
+    public string NetCopyEndpointMenu => T("复制本地/远程地址", "Copy Local / Remote");
+    public string NetCopyProcessPathMenu => T("复制进程路径", "Copy Process Path");
+    public string ColBindEnabled => T("已启用", "Enabled");
+    public string ColBindItem => T("项目", "Item");
+    public string ColBindComponentId => T("组件 ID", "Component ID");
+    public string ColAdvName => T("属性名称", "Property");
+    public string ColAdvValue => T("当前值", "Value");
+    public string NetProxyVpnRoutesTab => T("代理 / VPN / 路由表", "Proxy / VPN / Routes");
+    public string ColRouteDest => T("目标网络 (Destination/Mask)", "Destination / Mask");
+    public string ColRouteNextHop => T("下一跳 (NextHop)", "Next Hop");
+    public string ColRouteIfIdx => T("接口索引", "If Index");
+    public string ColRouteMetric => T("跃点数 (Metric)", "Metric");
+    public string NetSignalPrefix => T("信号 ", "Signal ");
+
+    // Displays & EDID Full Localization
+    public string DispModelLabel => T("显示器型号：", "Monitor Model:");
+    public string DispGpuLabel => T("已连接到 GPU：", "Connected GPU:");
+    public string DispDesktopModeLabel => T("桌面模式：", "Desktop Mode:");
+    public string DispActiveModeLabel => T("活动信号模式：", "Active Signal Mode:");
+    public string DispRefreshLabel => T("刷新率 / 方向：", "Refresh / Orientation:");
+    public string DispSupportedModesLabel => T("支持分辨率：", "Supported Modes:");
+    public string DispInterfaceLabel => T("连接接口：", "Output Interface:");
+    public string DispColorDepthLabel => T("位深度 / 色彩：", "Color Depth:");
+    public string DispPhysicalSizeLabel => T("物理尺寸：", "Physical Size:");
+    public string DispPixelClockLabel => T("像素时钟 / 扫描：", "Pixel Clock / Scan:");
+    public string DispEdidIdLabel => T("EDID 识别信息：", "EDID Identity:");
+    public string DispHdrLabel => T("HDR 色彩空间：", "HDR / Color Space:");
+    public string DispEdidTimingHeader => T("EDID 详细时序信息（水平 / 垂直像素与同步参数）", "EDID Detailed Timing (Horizontal / Vertical Sync)");
+    public string DispEdidEmptyNotice => T(
+        "当前显示器未返回 EDID 详细时序数据（常见于部分笔记本内置屏、虚拟机显示驱动或远程桌面）。",
+        "No EDID detailed timing data reported for this display (common on some laptops, VMs, or remote sessions).");
+    public string ColEdidAxis => T("时序信息", "Axis");
+    public string ColEdidTotal => T("总计 (Total)", "Total");
+    public string ColEdidActive => T("有效显示 (Active)", "Active");
+    public string ColEdidFrontPorch => T("前沿 (Front Porch)", "Front Porch");
+    public string ColEdidSyncWidth => T("同步宽度 (Sync Width)", "Sync Width");
+    public string ColEdidPolarity => T("极性 (Polarity)", "Polarity");
+
+    // Events Full Localization
+    public string EventViewDetailBtn => T("查看选中事件详情...", "View Event Details...");
+    public string EventSearchPlaceholder => T("搜索事件来源、ID、级别或摘要...", "Search provider, ID, level, or message...");
+    public string ColEventLevel => T("级别", "Level");
+    public string ColEventTimeUtc => T("时间 (UTC)", "Time (UTC)");
+    public string ColEventProvider => T("事件来源", "Provider");
+    public string ColEventId => T("事件 ID", "Event ID");
+    public string ColEventSummary => T("摘要（双击展开全文）", "Summary (double-click for full text)");
+
+    // System Health Search & Filter
+    public string HealthSearchPlaceholder => T("搜索名称、类别、状态或路径...", "Search name, category, status, or path...");
+    public string HealthIssuesOnlyChk => T("仅看异常/提醒", "Issues only");
+
+    // Audio Remaining Labels
+    public string AudioSelFormFactorLabel => T("设备形态：", "Form Factor:");
+    public string AudioStateActive => T("已启用 (Active)", "Active");
+    public string AudioStateDisabled => T("已禁用 (Disabled)", "Disabled");
+    public string AudioStateDisconnected => T("已断开 (Disconnected)", "Disconnected");
+    public string AudioStateUnknown => T("未知 (Unknown)", "Unknown");
+    public string AudioCatSpeakers => T("扬声器", "Speakers");
+    public string AudioCatHeadphones => T("耳机", "Headphones");
+    public string AudioCatDisplay => T("显示器音频", "Display Audio");
+    public string AudioCatUsb => T("USB 音频", "USB Audio");
+    public string AudioCatBluetooth => T("蓝牙音频", "Bluetooth Audio");
+    public string AudioCatMic => T("麦克风", "Microphone");
+    public string AudioCatLineIn => T("线路输入", "Line In");
 }
