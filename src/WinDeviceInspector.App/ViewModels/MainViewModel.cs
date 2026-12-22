@@ -421,6 +421,7 @@ public sealed class AudioDeviceCard : INotifyPropertyChanged
     public required string Status { get; init; }
     public required string DefaultBadge { get; init; }
     public bool HasDefaultBadge => !string.IsNullOrWhiteSpace(DefaultBadge);
+    public string DefaultBadgeDisplay => HasDefaultBadge ? DefaultBadge : "-";
     public required string FormatText { get; init; }
     public required string ManufacturerOrDriver { get; init; }
     public required string DeviceId { get; init; }
@@ -1685,7 +1686,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
         StatusMessage = T($"已恢复默认报告目录：{_defaultReportsDirectory}", $"Restored default reports directory: {_defaultReportsDirectory}");
     }
     public string SettingsPathDisplay => UserSettingsStore.GetSettingsFilePath(_paths);
-    public string SoftwareVersionDisplay => IsEnglishUi ? "v1.3.0" : "v1.3.0";
+    public string SoftwareVersionDisplay => IsEnglishUi ? "v1.3.1" : "v1.3.1";
     public LoadedTxtChapter? SelectedReportChapter
     {
         get => _selectedReportChapter;

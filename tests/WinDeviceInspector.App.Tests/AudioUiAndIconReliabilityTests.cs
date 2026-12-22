@@ -96,6 +96,7 @@ public sealed class AudioUiAndIconReliabilityTests
             DeviceId = "{0.0.0.00000000}.{1111}"
         };
         Assert.False(nonDefault.HasDefaultBadge);
+        Assert.Equal("-", nonDefault.DefaultBadgeDisplay);
         Assert.Contains("Speakers (Realtek)", nonDefault.DiagnosticCopyText);
         Assert.Contains("Default Role: None", nonDefault.DiagnosticCopyText);
 
@@ -112,6 +113,7 @@ public sealed class AudioUiAndIconReliabilityTests
             ConnectionBusType = "USB"
         };
         Assert.True(isDefault.HasDefaultBadge);
+        Assert.Equal("Default Playback", isDefault.DefaultBadgeDisplay);
         Assert.Contains("USB", isDefault.FormatAndBusSummary);
     }
 

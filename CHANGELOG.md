@@ -6,7 +6,24 @@
 
 ## 统一正式版（`main` 主分支）
 
-### `v1.3.0` — 2026-12-22（`Latest` · 全软件 UI 与交互体验全面升级）
+### `v1.3.1` — 2026-12-22（`Latest` · 音频与全站卡片布局对齐修复）
+- **修复核心根因（影响音频与全站按钮模板）**：
+  - `ModernTheme.xaml` 中 `ClassicToolbarButtonStyle` 与 `ClassicActionButtonStyle` 原先硬编码 `ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"`，导致卡片设置的 `HorizontalContentAlignment="Stretch"` 失效，短标题音频卡片（如默认播放与选中项）内容缩到正中并出现大块左右留白。现已改为 `{TemplateBinding HorizontalContentAlignment}` / `{TemplateBinding VerticalContentAlignment}`。
+  - 将上述按钮及 `ClassicPrimaryActionButtonStyle`、`ClassicTextBoxStyle` 中的硬编码浅色悬停/按下色值（`#E5F1FB` / `#CCE4F7` / `#005499` / `#0078D7`）全部替换为 `DynamicResource` 主题画刷，修复 `SoftDark` 模式悬停闪烁。
+- **新增 `ClassicCardButtonStyle` 并统一升级全站可选中卡片**：
+  - 覆盖音频、网络（活跃/其他）、显示器、事件主题与系统健康主题全部 6 类卡片按钮：支持正确对齐、内嵌虚线焦点框（不再压在 1px 边框上）、以及选中状态在鼠标悬停时不再淡出闪烁。
+- **音频与外设页面 UI 细节精修**：
+  - 卡片网格 `ItemsControl` 使用 `Margin="0,0,-8,8"` / `"0,6,-8,0"` 抵消最右侧卡片尾边距，右缘与顶部默认设备概览卡片和筛选栏像素级齐平。
+  - 卡片元信息行改用 `WrapPanel` 防止窄窗/高 DPI 徽章裁切；标题行高 `19` / `MaxHeight="38"`、卡片 `MinHeight="96"` 防字母下缘裁切；默认设备图标补齐 `UseLayoutRounding` / `SnapsToDevicePixels`。
+  - 筛选栏全部控件统一 `MinHeight="24"` 与 `VerticalAlignment="Center"`，消除「全部展开 / 全部折叠」与「清除筛选」/下拉框高度不一。
+  - 底部详情区重排为紧凑 6 行（`端点 / 实例 ID` 与 `物理关联` 跨整行显示，避免 GUID 折行），默认标识为空时显示 `"-"`（新增 `DefaultBadgeDisplay` 只读属性，不改变 `HasDefaultBadge` 与导出文本），配合微收紧间距释放约 `50 DIP` 纵向空间，避免默认窗口高度下「录音设备 (Active)」标题被裁切。
+- **新增 CI 守卫测试**：扩展 `XamlQualityAuditTests` 校验按钮模板对齐 `TemplateBinding`（含嵌套 `<Style>` 深度解析）、`ModernTheme` 按钮/输入框无硬编码浅色 hex、以及音频卡片样式与负右边距对齐。
+- **资产校验**：
+  - `WinDeviceInspector.exe`：`65,590,680 bytes` · `SHA-256: 5ec3f22e8cb05b7294b826731d802e42333ef478a350d12954b0e1d4dedaca1c`
+  - `WinDeviceInspector-XP.exe`：`393,216 bytes` · `SHA-256: 870d469657c078ec1f9e7458f57fead47ea35b3339cf9bbdda911efcfaca96d5`（未改动）
+- **验证**：旗舰版 Release `0` 警告 `0` 错误、单测 **`202 / 202 PASS`**（Core `40`、App `20`、ReportingAndPersistence `67`、Collectors `75`）；CLI 冒烟 `--scan-and-exit --skip-usb-smart` 退出码 `0`。
+
+### `v1.3.0` — 2026-12-22（全软件 UI 与交互体验全面升级）
 - **全局体验、主题与快捷键**：
   - 清除 `MainWindow.xaml` 全部硬编码浅色 hex 色值（`#FFF4CE`、`#107C10` → 主题画刷）与全部 52 处硬编码中文，并新增 CI 门禁测试 `XamlQualityAuditTests` 防止回归。
   - 新增菜单快捷键提示与全局快捷键：`Ctrl+K`（全局搜索）、`Ctrl+O`（导入报告）、`Ctrl+F`（聚焦当前页搜索框/章内查找）、`F5`（刷新历史或全面扫描）、`Esc`（取消扫描或清空搜索）。
