@@ -24,7 +24,7 @@ def assert_clean(sample: str) -> None:
 
 
 def main() -> int:
-    # Positive cases (MUST catch — including formerly whitelisted names like Alice/Bob/Jordan)
+    # 1. Existing 6+ rule families — positive cases (ZERO personal-name whitelist)
     assert_hit(r"C:\Users\Alice\Documents\secret.txt", "user profile")
     assert_hit(r"C:\Users\Bob\Desktop\report.txt", "user profile")
     assert_hit(r"C:\Users\Jordan\Downloads\x.ini", "user profile")
@@ -34,10 +34,39 @@ def main() -> int:
     assert_hit("MAC=AA:BB:CC:DD:EE:FF", "MAC address")
     assert_hit("http://alice:s3cr3t@proxy.internal:8080", "credentials")
     assert_hit("socks5://tok:p@ss@10.0.0.1:1080", "credentials")
+    assert_hit("ProxyPassword=mySecretProxy99", "proxy credential")
     assert_hit("ghp_" + "A" * 24, "GitHub token")
     assert_hit("-----BEGIN " + "OPENSSH PRIVATE KEY-----", "private key")
 
-    # Negative / system / placeholder cases (MUST NOT false-positive)
+    # 2. IPv4 — positive, negative, RFC5737, loopback, and version-number false-positive guards
+    assert_hit("IPv4: 192.168.1.42", "IPv4")
+    assert_hit("Gateway=10.20.30.40", "IPv4")
+    assert_hit("PublicIP=8.8.8.8", "IPv4")
+    assert_clean("Loopback=127.0.0.1 | Bind=0.0.0.0 | Mask=255.255.255.0")
+    assert_clean("RFC5737 docs: 192.0.2.15, 198.51.100.77, 203.0.113.9")
+    assert_clean("Version v1.3.2 | DriverVersion: 15.6.5.199 | Build 10.0.26300 | FileVersion=1.2.3.4")
+
+    # 3. IPv6 — positive, loopback/unspecified, RFC3849, and timestamp/MAC non-match guards
+    assert_hit("IPv6=fe80::1a2b:3c4d:5e6f:7890", "IPv6")
+    assert_hit("Addr: 240e:3b7:1234::88", "IPv6")
+    assert_hit("DNS=2001:4860:4860::8888", "IPv6")
+    assert_clean("Loopback=::1 | Unspecified=:: | Doc=2001:db8::cafe | Prefix=fe80::/10")
+    assert_clean("Timestamp 12:34:56 | C++ std::vector<int>")
+
+    # 4. Wi-Fi SSID= — positive, negative, and placeholder cases
+    assert_hit("WLAN SSID=CorpOffice-5G", "Wi-Fi SSID")
+    assert_hit("Wi-Fi SSID: HomeRouter_24G", "Wi-Fi SSID")
+    assert_clean("SSID=- | SSID=N/A | SSID=<REDACTED_SSID> | SSID=[REDACTED] | SSID=Unknown")
+
+    # 5. Disk / motherboard serial KV — positive, negative, and placeholder cases
+    assert_hit("SerialNumber=S4EVNF0M123456", "serial number")
+    assert_hit("S/N: SN-EXTRA-5566", "serial number")
+    assert_hit("ServiceTag=TAG778899", "serial number")
+    assert_clean("SerialNumber=N/A | S/N: Unknown | ServiceTag=<REDACTED_SERIAL> | SerialNumber=-")
+    assert_clean("SerialNumber=To be filled by O.E.M. | SerialNumber=Default string")
+
+    # 6. Proxy credential placeholders & system profile paths
+    assert_clean("ProxyPassword=<REDACTED_CRED> | ProxyPass=N/A")
     assert_clean(r"C:\Users\Public\Documents\ok.txt")
     assert_clean(r"C:\Users\Default\AppData\Local")
     assert_clean(r"C:\Users\All Users\something")
@@ -46,7 +75,13 @@ def main() -> int:
     assert_clean(r"C:\Users\...\Documents\ok.txt")
     assert_clean("https://github.com/r3v01nter/WinDevice-Inspector")
     assert_clean("http://<user>:<pass>@proxy.example:8080")
-    assert_clean("Version v1.3.2 | WinDeviceInspector-XP.exe v1.2.0-legacy-rc8")
+
+    # 7. Inline synthetic line opt-out marker
+    assert_clean("IPv4=192.168.1.99 // pii-allow: synthetic unit test sample")
+
+    # 8. Ensure allowlist contains no broad directory skips or historical bypasses
+    assert not hasattr(vd, "SYNTHETIC_TEST_PREFIXES"), "SYNTHETIC_TEST_PREFIXES must be removed"
+    assert not hasattr(vd, "HISTORICAL_READONLY_PREFIXES"), "HISTORICAL_READONLY_PREFIXES must be removed"
 
     print("ALL validate_docs.py SELF-TESTS: PASS")
     return 0

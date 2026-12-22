@@ -10,7 +10,7 @@
 
 ## 一、P0/P1 规则化脱敏副本与 R6 (`R6-ipaddress-v2`) 闭环独立校验记录
 
-使用 R6 版 [sanitize_and_verify_stagee_report.py](scripts/sanitize_and_verify_stagee_report.py)（`R6-ipaddress-v2`：逐行发生次数对齐 + `unprocessed_count` 漏替换必拦 `FAIL` + 句末标点边界保留）执行 `--verify-only --raw-reference <本地原始报告> --hostname DESKTOP-H8FIMHM --username <USER>`；`test_ipv6_and_ipv4_sanitizer.py` **13/13** 组单元/边界/端到端测试全通（Exit Code `0`，含 `test_e2e_04_deliberate_missed_redaction_blocks_pass_with_fail` 人为漏替换阻断测试及 6 组标点边界测试）。未提供 `--raw-reference` 时严格返回 Exit Code `2` / `overall_verdict="NOT VERIFIED"`（且 `ipv6_detection.verdict` 与 `checks.line_and_chapter_integrity.verdict` 均为 `NOT VERIFIED`）；Stage D 原始报告仅于本地保留（`8,987` B，SHA-256 `877147c2e729f2c0a88fe1d409f1d858a1cfeed11b6636c15be66454ad4b2195`）：
+使用 R6 版 [sanitize_and_verify_stagee_report.py](scripts/sanitize_and_verify_stagee_report.py)（`R6-ipaddress-v2`：逐行发生次数对齐 + `unprocessed_count` 漏替换必拦 `FAIL` + 句末标点边界保留）执行 `--verify-only --raw-reference <本地原始报告> --hostname <REDACTED_HOST> --username <USER>`；`test_ipv6_and_ipv4_sanitizer.py` **13/13** 组单元/边界/端到端测试全通（Exit Code `0`，含 `test_e2e_04_deliberate_missed_redaction_blocks_pass_with_fail` 人为漏替换阻断测试及 6 组标点边界测试）。未提供 `--raw-reference` 时严格返回 Exit Code `2` / `overall_verdict="NOT VERIFIED"`（且 `ipv6_detection.verdict` 与 `checks.line_and_chapter_integrity.verdict` 均为 `NOT VERIFIED`）；Stage D 原始报告仅于本地保留（`8,987` B，SHA-256 `877147c2e729f2c0a88fe1d409f1d858a1cfeed11b6636c15be66454ad4b2195`）：
 
 | 报告类型 | 本地原始副本 SHA-256（仅本地留存） | 公开脱敏副本路径与 R6 JSON 证据 | 脱敏字节数 / SHA-256 | R6 闭环校验结果 (`--raw-reference`, `R6-ipaddress-v2`) |
 | :--- | :--- | :--- | :--- | :--- |

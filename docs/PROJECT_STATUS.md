@@ -15,6 +15,7 @@
 - **IPv6 Auto-Redaction (`TASK-0003-AUDIT-R7`)**: **LOCKED DISABLED** across both editions until independent review completes. Shareable copies always emit an explicit warning banner.
 - **Read-Only Collection**: Zero write/format/firmware CDBs issued; `GENERIC_READ | GENERIC_WRITE` is opened strictly as required by Windows storage port drivers for `SMART_RCV_DRIVE_DATA` (`0x0007C088`) and `IOCTL_SCSI_PASS_THROUGH_DIRECT` (`0x0004D014`).
 - **Handle-Relative Persistence**: Both `LocalScanHistoryStore` and primary `PortableReportStore` writes (`Reports\` and `Reports\Shareable\`) hold delete-locked directory chains, reject `ReparsePoint`/Junction/Symlink segments, verify volume/FileId identity, flush before rename, and enforce `ReplaceIfExists = 0`.
+- **Fallback Save Trust Boundary (`TryWriteNewFileAtomicallyInExplicitDirectory`)**: When primary storage fails and the user explicitly selects a fallback save directory, the handle-relative write boundary is enforced **after opening the user-selected final directory**—strictly rejecting the final directory itself or an existing target candidate file if it is a `ReparsePoint`/Junction/Symlink (with `ReplaceIfExists = 0` collision safety and post-rename `FileId` verification), while intentionally permitting redirected ancestor directories such as OneDrive.
 
 ## Remaining `NOT VERIFIED` Boundaries
 - Physical or VM **Windows XP SP3** and **Windows 7** live execution of `WinDeviceInspector-XP.exe`.

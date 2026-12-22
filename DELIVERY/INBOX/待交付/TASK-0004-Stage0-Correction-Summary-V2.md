@@ -10,7 +10,7 @@
 | 原 V1 缺陷（任务书 V2 第 2.1 节） | V2 补正落点与结论 |
 | :--- | :--- |
 | 1. 沿用过时 `UNVERIFIED_IN_SANDBOX` 声明 | 已在 `Repository-Inventory-V2.md` 第二节实时复测并如实记录沙盒精确报错（`web_browser_agent` `PERMISSION_DENIED`、`google:browse` `POLICY_DECISION_DENY`），绝不伪装已读，同时给出 Antigravity 只读补录命令 |
-| 2. 历史构建/测试/EXE 数据未标明来源机器与提交，易误读为本轮已验证 | 已在 `Repository-Inventory-V2.md` 第四节建立完整证据审计索引，明确标注历史提交 SHA 与**独立验证机 `DESKTOP-H8FIMHM`**，对当前 HEAD `43fa67ff` 一律标为 `UNVERIFIED_ON_CURRENT_HEAD` |
+| 2. 历史构建/测试/EXE 数据未标明来源机器与提交，易误读为本轮已验证 | 已在 `Repository-Inventory-V2.md` 第四节建立完整证据审计索引，明确标注历史提交 SHA 与**独立验证机 `<REDACTED_HOST>`**，对当前 HEAD `43fa67ff` 一律标为 `UNVERIFIED_ON_CURRENT_HEAD` |
 | 3. 未区分用户日常主机（无 .NET SDK）与独立验证机 | 已明确区分两台机器角色，且**不要求**用户日常主机安装 .NET SDK |
 | 4. 需求追踪仅到需求域级，缺少逐章逐字段追踪 | 已在 `Requirements-Traceability-V2.md` 完成固定 15 章逐章字段组、真实类/DTO/测试方法名、API、权限、敏感项与四维分项状态追踪，并另建 10 项横向需求追踪表 |
 | 5. 误将固定 15 章定义列为待负责人拍板（原 D1） | 已在 `Architecture-Impact-V2.md` 纠正为“A 类：已由需求明确”，不再向负责人重复拍板 |

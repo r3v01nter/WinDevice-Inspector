@@ -5,6 +5,7 @@
 **WinDevice-Inspector** 坚持离线优先与只读采集原则：
 - **系统采集只读**：不修改 Windows 注册表、服务、驱动或系统设置，不上传任何设备或遥测数据。
 - **自身文件写入**：仅会根据用户主动操作，在用户选择的便携根目录下写入自身报告（`Reports\`）、脱敏分享副本（`Reports\Shareable\`）、历史索引和配置文件（`INI` / `JSON`）。
+- **备用保存路径信任边界（`TryWriteNewFileAtomicallyInExplicitDirectory`）**：当主便携目录不可写并触发用户自选另存为目录时，保护**打开用户自选最终目录之后的句柄相对写入边界**（临时文件创建、`FlushFileBuffers`、同名碰撞不覆盖、`ReplaceIfExists = 0` 原子重命名及写后 `FileId` 核验），**严格拒绝最终目录本身或目标候选文件为 `ReparsePoint` / Junction / Symlink**，但允许其上层路径存在 OneDrive 等合法重定向父目录。
 - **原始与分享隔离**：脱敏操作不会覆盖 `Reports\` 中的原始报告。
 - **IPv6 自动脱敏门禁（`TASK-0003-AUDIT-R7`）**：未经完整独立审计前，IPv6 自动脱敏强制保持**锁定关闭**，分享网络报告前请手动检查其中的 IPv6 地址。
 

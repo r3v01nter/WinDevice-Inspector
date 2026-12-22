@@ -348,4 +348,123 @@ public sealed class SecurityAndRedactionAuditTests
             if (Directory.Exists(root)) Directory.Delete(root, recursive: true);
         }
     }
+
+    [Fact]
+    public async Task PortableReportStore_FallbackPath_SameNameCollision_PreservesExistingFile_AndWritesDistinctFile()
+    {
+        var root = Path.Combine(Path.GetTempPath(), $"wdi_fbc_root_{Guid.NewGuid():N}");
+        var blockedPrimary = Path.Combine(root, "Reports"); // Regular file occupying Reports dir -> triggers fallback
+        var fallbackDir = Path.Combine(root, "FallbackExplicit");
+        const string fileName = "WDI_Fallback_Collision.txt";
+        var existingPath = Path.Combine(fallbackDir, fileName);
+        try
+        {
+            Directory.CreateDirectory(root);
+            Directory.CreateDirectory(fallbackDir);
+            await File.WriteAllTextAsync(blockedPrimary, "block_primary", Encoding.UTF8);
+            await File.WriteAllTextAsync(existingPath, "EXISTING_FALLBACK_FILE_DO_NOT_OVERWRITE", Encoding.UTF8);
+            var existingShaBefore = Convert.ToHexString(SHA256.HashData(await File.ReadAllBytesAsync(existingPath)));
+
+            var store = new PortableReportStore();
+            var paths = new PortablePathInfo
+            {
+                PortableRoot = root,
+                ReportsDirectory = blockedPrimary,
+                SourceDescription = "UnitTest"
+            };
+
+            var newPayload = Encoding.UTF8.GetBytes("NEW_FALLBACK_REPORT_PAYLOAD");
+            var res = await store.SaveReportAsync(
+                paths,
+                fileName,
+                newPayload,
+                (_, name) => Task.FromResult<string?>(Path.Combine(fallbackDir, name)),
+                CancellationToken.None);
+
+            Assert.True(res.Succeeded, $"Expected fallback save with collision rename to succeed, got: {res.FailureReason}");
+            Assert.True(res.UsedFallbackLocation);
+            Assert.True(res.RenamedDueToCollision);
+            Assert.False(string.IsNullOrWhiteSpace(res.SavedFilePath));
+            Assert.NotEqual(
+                Path.GetFullPath(existingPath),
+                Path.GetFullPath(res.SavedFilePath!),
+                StringComparer.OrdinalIgnoreCase);
+            Assert.True(File.Exists(res.SavedFilePath!));
+            Assert.Equal(newPayload, await File.ReadAllBytesAsync(res.SavedFilePath!));
+
+            var existingShaAfter = Convert.ToHexString(SHA256.HashData(await File.ReadAllBytesAsync(existingPath)));
+            Assert.Equal(existingShaBefore, existingShaAfter);
+            Assert.Empty(Directory.GetFiles(fallbackDir, "*.tmp"));
+        }
+        finally
+        {
+            if (Directory.Exists(root)) Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task PortableReportStore_FallbackPath_BlocksTargetFileSymlink_AndLeavesExternalTargetUntouched()
+    {
+        var root = Path.Combine(Path.GetTempPath(), $"wdi_fbs_root_{Guid.NewGuid():N}");
+        var blockedPrimary = Path.Combine(root, "Reports"); // Regular file occupying Reports dir -> triggers fallback
+        var fallbackDir = Path.Combine(root, "FallbackExplicit");
+        var externalDir = Path.Combine(Path.GetTempPath(), $"wdi_fbs_ext_{Guid.NewGuid():N}");
+        const string fileName = "WDI_Fallback_SymlinkTarget.txt";
+        var externalTarget = Path.Combine(externalDir, "external_secret.txt");
+        var targetLink = Path.Combine(fallbackDir, fileName);
+        try
+        {
+            Directory.CreateDirectory(root);
+            Directory.CreateDirectory(fallbackDir);
+            Directory.CreateDirectory(externalDir);
+            await File.WriteAllTextAsync(blockedPrimary, "block_primary", Encoding.UTF8);
+            await File.WriteAllTextAsync(externalTarget, "EXTERNAL_SYMLINK_TARGET_UNTOUCHED", Encoding.UTF8);
+            var targetShaBefore = Convert.ToHexString(SHA256.HashData(await File.ReadAllBytesAsync(externalTarget)));
+
+            string? symlinkError = null;
+            bool symlinkCreated = false;
+            try
+            {
+                File.CreateSymbolicLink(targetLink, externalTarget);
+                symlinkCreated = File.Exists(targetLink) &&
+                                 (File.GetAttributes(targetLink) & FileAttributes.ReparsePoint) != 0;
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                symlinkError = $"{ex.GetType().Name}: {ex.Message}";
+            }
+
+            Assert.True(
+                symlinkCreated,
+                $"NOT VERIFIED: Failed to create NTFS file symlink precondition (requires Administrator privileges or Windows Developer Mode). {symlinkError}");
+
+            var store = new PortableReportStore();
+            var paths = new PortablePathInfo
+            {
+                PortableRoot = root,
+                ReportsDirectory = blockedPrimary,
+                SourceDescription = "UnitTest"
+            };
+
+            var res = await store.SaveReportAsync(
+                paths,
+                fileName,
+                Encoding.UTF8.GetBytes("MUST_NOT_WRITE_THROUGH_FILE_SYMLINK"),
+                (_, name) => Task.FromResult<string?>(Path.Combine(fallbackDir, name)),
+                CancellationToken.None);
+
+            Assert.False(res.Succeeded);
+            Assert.Contains("SecurityRejected", res.FailureReason ?? string.Empty, StringComparison.OrdinalIgnoreCase);
+            Assert.Empty(Directory.GetFiles(fallbackDir, "*.tmp"));
+
+            var targetShaAfter = Convert.ToHexString(SHA256.HashData(await File.ReadAllBytesAsync(externalTarget)));
+            Assert.Equal(targetShaBefore, targetShaAfter);
+        }
+        finally
+        {
+            if (File.Exists(targetLink)) File.Delete(targetLink);
+            if (Directory.Exists(root)) Directory.Delete(root, recursive: true);
+            if (Directory.Exists(externalDir)) Directory.Delete(externalDir, recursive: true);
+        }
+    }
 }
