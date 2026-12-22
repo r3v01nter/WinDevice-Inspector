@@ -162,4 +162,18 @@ public sealed class XamlQualityAuditTests
         Assert.Contains("ItemsSource=\"{Binding ActiveRecordingCards}\" ItemTemplate=\"{StaticResource AudioCardItemTemplate}\" Margin=\"0,0,-8,8\"", xaml);
         Assert.Contains("Text=\"{Binding DefaultBadgeDisplay, Mode=OneWay}\"", xaml);
     }
+
+    [Fact]
+    public void Docs_XpBinaryVersion_NeverClaimsFlagshipVersionLine()
+    {
+        var repoRoot = Path.GetFullPath(Path.Combine(ResolveAppDirectory(), "..", ".."));
+        foreach (var rel in new[] { "README.md", "README.en.md", Path.Combine("legacy", "WinDeviceInspector-XP", "README.md") })
+        {
+            var full = Path.Combine(repoRoot, rel);
+            Assert.True(File.Exists(full), $"Expected doc file missing: {rel}");
+            var text = File.ReadAllText(full);
+            Assert.DoesNotMatch(@"WinDeviceInspector-XP\.exe\s*\(v1\.3\.\d+\)", text);
+            Assert.Contains("v1.2.0-legacy-rc8", text);
+        }
+    }
 }

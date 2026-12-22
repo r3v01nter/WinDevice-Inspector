@@ -11,7 +11,7 @@
   - `LocalScanHistoryStore` 新增 `TryWriteNewFileAtomicallyWithCollisionRetryInsideRoot`（`FILE_OPEN_IF` 仅限新建目标 `PortableRoot`、`FILE_SHARE_DELETE` 全链禁用、拒绝 `ReparsePoint`/Junction/Symlink、`FlushFileBuffers`、`FileRenameInformation(ReplaceIfExists=0)` 原子防覆盖与写后 `FileId` 核验）。
   - `PortableReportStore` 全部主报告（`Reports\`）与分享副本（`Reports\Shareable\`）统一接入该安全链；空间预检绑定 `PortableRoot` 而非潜在符号链接目标；新增真实 NTFS Junction 阻断与外部哨兵 SHA-256 不变自动化测试。
 - **脱敏规则与提示加强（`P1-02` / `P1-04`）**：
-  - 旗舰版 `ReportRedactionService` 补充代理 URL 凭据（`http/https/socks4/socks5/ftp://user:pass@`）、独立用户字段（`User/UserName/Owner/LogonUser/Account`）及环境变量用户名、正斜杠 Windows 路径、扩展序列号/服务标签（`S/N`、`ServiceTag`、`AssetTag`、`BoardSerial` 等）、Wi-Fi `SSID`、蓝牙/WPD/UMB/VMBUS PnP 实例后缀及 `PortableRoot` 显式脱敏；强化“全量无脱敏模式”提示语。
+  - 旗舰版 `ReportRedactionService` 补充代理 URL 凭据（`http/https/socks4/socks5/ftp://<user>:<pass>@`）、独立用户字段（`User/UserName/Owner/LogonUser/Account`）及环境变量用户名、正斜杠 Windows 路径、扩展序列号/服务标签（`S/N`、`ServiceTag`、`AssetTag`、`BoardSerial` 等）、Wi-Fi `SSID`、蓝牙/WPD/UMB/VMBUS PnP 实例后缀及 `PortableRoot` 显式脱敏；强化“全量无脱敏模式”提示语。
   - XP 兼容版升级至 `v1.2.0-legacy-rc8`：`wdi_redact_text` 补齐 `PortableRoot`（含 `GetLongPathNameW` 长路径）显式脱敏及单元测试。
   - **IPv6 自动脱敏继续严格按 `TASK-0003-AUDIT-R7` 锁定关闭。**
 - **全软件 `SoftDark` 主题修复与全 XAML 质量门禁（`P1-03`）**：
@@ -23,7 +23,7 @@
   - 入库通用文档/链接/SVG/PII 校验脚本 `scripts/validate_docs.py`（无任何个人标识）；升级 `dotnet-flagship-ci.yml` 增加文档校验、NuGet 高危/严重漏洞扫描与单文件发布演练，并清理双工作流中的失效历史分支触发。
 - **资产校验**：
   - `WinDeviceInspector.exe`：`65,594,723 bytes` · `SHA-256: 22a88ef529e4afdde3f744304287b28949c8bf42b477db0a9dc23c33b45deedf`
-  - `WinDeviceInspector-XP.exe`（`v1.2.0-legacy-rc8`）：由 `legacy-xp-ci.yml` 构建与审计，精确体积与 SHA-256 见 `v1.3.2` Release `SHA256SUMS.txt`
+  - `WinDeviceInspector-XP.exe`（`v1.2.0-legacy-rc8`）：`393,728 bytes` · `SHA-256: ae2f3f19f25aec2bb22b3db616ba1d5c227d8003e4e5bd1e5f894c1458f5244d`（由 `legacy-xp-ci.yml` run `51068810290` 构建与审计）
 - **验证**：旗舰版 Release `0` 警告 `0` 错误、单测 **`208 / 208 PASS`**（Core `40`、App `21`、ReportingAndPersistence `72`、Collectors `75`）、NuGet 零已知漏洞、CLI 冒烟 `--scan-and-exit --skip-usb-smart` 退出码 `0`（`SoftwareVersion: v1.3.2`）。
 
 ### `v1.3.1` — 2026-12-22（音频与全站卡片布局对齐修复）

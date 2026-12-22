@@ -219,8 +219,9 @@ public sealed class PortableReportStore : IPortableReportStore
                 };
             }
 
-            Directory.CreateDirectory(directory);
-
+            // Fallback explicit directory chosen by user via SaveFileDialog: open directory handle with
+            // FILE_FLAG_OPEN_REPARSE_POINT (rejecting Junction/Symlink on the chosen dir itself while permitting
+            // redirected ancestors like OneDrive) and reuse the same NT handle-relative atomic write & rename.
             var rootPath = Path.GetPathRoot(directory);
             if (!string.IsNullOrWhiteSpace(rootPath))
             {
@@ -237,66 +238,49 @@ public sealed class PortableReportStore : IPortableReportStore
                 }
             }
 
-            tempPath = Path.Combine(directory, tempName);
+            string? fbSavedName = null;
+            bool fbRenamed = false;
+            bool fbConflict = false;
+            bool fbSecRejected = false;
+            string? fbFailReason = null;
 
-            await using (var fs = new FileStream(tempPath, FileMode.CreateNew, FileAccess.Write, FileShare.None, bufferSize: 81920, useAsync: true))
-            {
-                await fs.WriteAsync(contentBytes, cancellationToken).ConfigureAwait(false);
-                await fs.FlushAsync(cancellationToken).ConfigureAwait(false);
-            }
-
-            int attempt = 0;
-            foreach (var candidateName in BuildCollisionCandidates(fileName, baseName, ext))
+            bool fbOk = await Task.Run(() =>
             {
                 cancellationToken.ThrowIfCancellationRequested();
+                return LocalScanHistoryStore.TryWriteNewFileAtomicallyInExplicitDirectory(
+                    directory,
+                    BuildCollisionCandidates(fileName, baseName, ext),
+                    tempName,
+                    contentBytes,
+                    out fbSavedName,
+                    out fbRenamed,
+                    out fbConflict,
+                    out fbSecRejected,
+                    out fbFailReason);
+            }, cancellationToken).ConfigureAwait(false);
 
-                var candidatePath = Path.Combine(directory, candidateName);
-                if (File.Exists(candidatePath) || Directory.Exists(candidatePath))
+            if (fbOk && !string.IsNullOrWhiteSpace(fbSavedName))
+            {
+                return new ReportSaveResult
                 {
-                    if (File.Exists(candidatePath) && (File.GetAttributes(candidatePath) & FileAttributes.ReparsePoint) != 0)
-                    {
-                        return new ReportSaveResult
-                        {
-                            Succeeded = false,
-                            UsedFallbackLocation = false,
-                            OriginalRequestedFileName = fileName,
-                            FailureReason = $"Blocked: fallback target '{candidateName}' is a ReparsePoint/Symlink."
-                        };
-                    }
-                    attempt++;
-                    continue;
-                }
-
-                try
-                {
-                    // NEVER silently overwrite an existing report.
-                    File.Move(tempPath, candidatePath, overwrite: false);
-                    moved = true;
-
-                    return new ReportSaveResult
-                    {
-                        Succeeded = true,
-                        UsedFallbackLocation = false,
-                        SavedFilePath = candidatePath,
-                        RenamedDueToCollision = attempt > 0,
-                        ConflictDetected = false,
-                        OriginalRequestedFileName = fileName
-                    };
-                }
-                catch (IOException) when (File.Exists(candidatePath))
-                {
-                    attempt++;
-                    continue;
-                }
+                    Succeeded = true,
+                    UsedFallbackLocation = false,
+                    SavedFilePath = Path.Combine(directory, fbSavedName),
+                    RenamedDueToCollision = fbRenamed,
+                    ConflictDetected = false,
+                    OriginalRequestedFileName = fileName
+                };
             }
 
             return new ReportSaveResult
             {
                 Succeeded = false,
                 UsedFallbackLocation = false,
-                ConflictDetected = true,
-                OriginalRequestedFileName = fileName,
-                FailureReason = $"Target report filename collision could not be resolved without overwriting after {MaxCollisionAttempts} attempts: {fileName}"
+                ConflictDetected = fbConflict,
+                FailureReason = fbSecRejected
+                    ? $"Blocked (SecurityRejected): {fbFailReason}"
+                    : fbFailReason ?? "Fallback handle-relative atomic report save failed.",
+                OriginalRequestedFileName = fileName
             };
         }
         catch (OperationCanceledException)

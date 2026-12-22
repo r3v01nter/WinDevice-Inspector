@@ -255,4 +255,97 @@ public sealed class SecurityAndRedactionAuditTests
             Assert.Contains($"[{ch:D2}]", text);
         }
     }
+
+    [Fact]
+    public async Task PortableReportStore_FallbackPath_BlocksJunctionTargetDir_AndPreservesExternalSentinel()
+    {
+        var root = Path.Combine(Path.GetTempPath(), $"wdi_fbj_root_{Guid.NewGuid():N}");
+        var blockedPrimary = Path.Combine(root, "Reports"); // Regular file occupying Reports dir -> triggers fallback
+        var external = Path.Combine(Path.GetTempPath(), $"wdi_fbj_ext_{Guid.NewGuid():N}");
+        var fbLink = Path.Combine(root, "FallbackJunction");
+        var sentinel = Path.Combine(external, "sentinel.txt");
+        try
+        {
+            Directory.CreateDirectory(root);
+            Directory.CreateDirectory(external);
+            await File.WriteAllTextAsync(blockedPrimary, "block_primary", Encoding.UTF8);
+            await File.WriteAllTextAsync(sentinel, "FALLBACK_SENTINEL_UNTOUCHED", Encoding.UTF8);
+            var shaBefore = Convert.ToHexString(SHA256.HashData(await File.ReadAllBytesAsync(sentinel)));
+
+            CreateJunction(fbLink, external);
+
+            var store = new PortableReportStore();
+            var paths = new PortablePathInfo
+            {
+                PortableRoot = root,
+                ReportsDirectory = blockedPrimary,
+                SourceDescription = "UnitTest"
+            };
+
+            var res = await store.SaveReportAsync(
+                paths,
+                "WDI_Fallback_Junc.txt",
+                Encoding.UTF8.GetBytes("MUST_NOT_WRITE_THROUGH_FALLBACK_JUNCTION"),
+                (_, name) => Task.FromResult<string?>(Path.Combine(fbLink, name)),
+                CancellationToken.None);
+
+            Assert.False(res.Succeeded);
+            Assert.Contains("SecurityRejected", res.FailureReason ?? string.Empty, StringComparison.OrdinalIgnoreCase);
+            Assert.False(File.Exists(Path.Combine(external, "WDI_Fallback_Junc.txt")));
+            Assert.Empty(Directory.GetFiles(external, "*.tmp"));
+
+            var shaAfter = Convert.ToHexString(SHA256.HashData(await File.ReadAllBytesAsync(sentinel)));
+            Assert.Equal(shaBefore, shaAfter);
+        }
+        finally
+        {
+            if (Directory.Exists(fbLink)) Directory.Delete(fbLink, recursive: false);
+            if (Directory.Exists(root)) Directory.Delete(root, recursive: true);
+            if (Directory.Exists(external)) Directory.Delete(external, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task PortableReportStore_FallbackCallback_PassesFailureReasonFirst_AndFileNameSecond()
+    {
+        var root = Path.Combine(Path.GetTempPath(), $"wdi_cb_root_{Guid.NewGuid():N}");
+        var blockedPrimary = Path.Combine(root, "Reports");
+        try
+        {
+            Directory.CreateDirectory(root);
+            await File.WriteAllTextAsync(blockedPrimary, "block_primary", Encoding.UTF8);
+
+            var store = new PortableReportStore();
+            var paths = new PortablePathInfo
+            {
+                PortableRoot = root,
+                ReportsDirectory = blockedPrimary,
+                SourceDescription = "UnitTest"
+            };
+
+            string? arg1FailureReason = null;
+            string? arg2FileName = null;
+            const string expectedName = "WDI_Expected_Name.txt";
+
+            await store.SaveReportAsync(
+                paths,
+                expectedName,
+                Encoding.UTF8.GetBytes("test"),
+                (reason, fileName) =>
+                {
+                    arg1FailureReason = reason;
+                    arg2FileName = fileName;
+                    return Task.FromResult<string?>(null);
+                },
+                CancellationToken.None);
+
+            Assert.False(string.IsNullOrWhiteSpace(arg1FailureReason));
+            Assert.NotEqual(expectedName, arg1FailureReason);
+            Assert.Equal(expectedName, arg2FileName);
+        }
+        finally
+        {
+            if (Directory.Exists(root)) Directory.Delete(root, recursive: true);
+        }
+    }
 }

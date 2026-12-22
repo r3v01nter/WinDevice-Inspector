@@ -900,6 +900,137 @@ public sealed class LocalScanHistoryStore : ILocalScanHistoryStore
         var dirHandle = chain.TargetHandle;
         var finalRootPrefix = chain.RootPrefix;
 
+        return WriteNewFileAtomicallyInsideOpenDirHandle(
+            dirHandle,
+            finalRootPrefix,
+            chain.RootEntry.ObjectIdentity.VolumeSerialNumber,
+            () => chain.VerifyChainUnchanged(out _),
+            candidateFileNames,
+            tempFileName,
+            content,
+            out savedFileName,
+            out renamedDueToCollision,
+            out conflictDetected,
+            out securityRejected,
+            out failureReason);
+    }
+
+    /// <summary>
+    /// Writes a new file atomically inside a user-selected explicit directory (which may sit beneath a
+    /// redirected ancestor such as OneDrive). Strictly rejects the explicit directory itself if it is a
+    /// ReparsePoint/Junction/Symlink, and performs temp creation, flush, collision checks, ReplaceIfExists=0
+    /// rename, and post-rename FileId verification strictly relative to the open directory handle.
+    /// </summary>
+    public static bool TryWriteNewFileAtomicallyInExplicitDirectory(
+        string explicitDirectory,
+        IEnumerable<string> candidateFileNames,
+        string tempFileName,
+        byte[] content,
+        out string? savedFileName,
+        out bool renamedDueToCollision,
+        out bool conflictDetected,
+        out bool securityRejected,
+        out string? failureReason)
+    {
+        savedFileName = null;
+        renamedDueToCollision = false;
+        conflictDetected = false;
+        securityRejected = false;
+        failureReason = null;
+
+        if (string.IsNullOrWhiteSpace(explicitDirectory))
+        {
+            failureReason = "Invalid explicit fallback directory.";
+            return false;
+        }
+        if (string.IsNullOrWhiteSpace(tempFileName) || tempFileName.IndexOfAny(['\\', '/']) >= 0)
+        {
+            failureReason = "Invalid temporary file name.";
+            return false;
+        }
+
+        string fullDir;
+        try
+        {
+            fullDir = Path.GetFullPath(explicitDirectory);
+            if (!Directory.Exists(fullDir) && !PathExistsIncludingReparsePoint(fullDir))
+                Directory.CreateDirectory(fullDir);
+        }
+        catch (Exception ex)
+        {
+            failureReason = ex.Message;
+            return false;
+        }
+
+        // Open explicit directory WITHOUT following reparse points and disallowing concurrent delete/rename.
+        using var dirHandle = CreateFileW(
+            fullDir,
+            0x00000001u | 0x00000002u | 0x00000004u | 0x00000080u | 0x00100000u, // LIST | ADD_FILE | ADD_SUBDIR | READ_ATTR | SYNC
+            0x00000001u | 0x00000002u, // FILE_SHARE_READ | FILE_SHARE_WRITE (NO FILE_SHARE_DELETE)
+            IntPtr.Zero,
+            3, // OPEN_EXISTING
+            0x02000000u | 0x00200000u, // FILE_FLAG_BACKUP_SEMANTICS | FILE_FLAG_OPEN_REPARSE_POINT
+            IntPtr.Zero);
+
+        if (dirHandle.IsInvalid)
+        {
+            int win32 = Marshal.GetLastWin32Error();
+            failureReason = $"Cannot safely open fallback directory (Win32={win32}).";
+            return false;
+        }
+        if (IsHandleReparsePoint(dirHandle))
+        {
+            securityRejected = true;
+            failureReason = "Fallback directory is a ReparsePoint/Junction/Symlink.";
+            return false;
+        }
+
+        var finalDir = TryGetFinalPath(dirHandle);
+        if (finalDir is null || !TryGetFileIdInfo(dirHandle, out var dirIdentity))
+        {
+            securityRejected = true;
+            failureReason = "Cannot resolve fallback directory identity.";
+            return false;
+        }
+        var dirPrefix = finalDir.TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
+
+        return WriteNewFileAtomicallyInsideOpenDirHandle(
+            dirHandle,
+            dirPrefix,
+            dirIdentity.VolumeSerialNumber,
+            () => !IsHandleReparsePoint(dirHandle) &&
+                  TryGetFileIdInfo(dirHandle, out var curId) &&
+                  curId.Equals(dirIdentity),
+            candidateFileNames,
+            tempFileName,
+            content,
+            out savedFileName,
+            out renamedDueToCollision,
+            out conflictDetected,
+            out securityRejected,
+            out failureReason);
+    }
+
+    private static bool WriteNewFileAtomicallyInsideOpenDirHandle(
+        SafeFileHandle dirHandle,
+        string allowedFinalPrefix,
+        ulong expectedVolumeSerial,
+        Func<bool> verifyDirUnchanged,
+        IEnumerable<string> candidateFileNames,
+        string tempFileName,
+        byte[] content,
+        out string? savedFileName,
+        out bool renamedDueToCollision,
+        out bool conflictDetected,
+        out bool securityRejected,
+        out string? failureReason)
+    {
+        savedFileName = null;
+        renamedDueToCollision = false;
+        conflictDetected = false;
+        securityRejected = false;
+        failureReason = null;
+
         // Create temp file strictly relative to dirHandle with FILE_CREATE & keep handle OPEN
         using var tmpHandle = OpenOrCreateRelativeNt(
             dirHandle,
@@ -927,7 +1058,7 @@ public sealed class LocalScanHistoryStore : ILocalScanHistoryStore
                 return false;
             }
             if (!TryGetFileIdInfo(tmpHandle, out var tmpIdentity) ||
-                tmpIdentity.VolumeSerialNumber != chain.RootEntry.ObjectIdentity.VolumeSerialNumber)
+                tmpIdentity.VolumeSerialNumber != expectedVolumeSerial)
             {
                 securityRejected = true;
                 failureReason = "Temp report file volume identity mismatch.";
@@ -935,10 +1066,10 @@ public sealed class LocalScanHistoryStore : ILocalScanHistoryStore
                 return false;
             }
             var finalTmp = TryGetFinalPath(tmpHandle);
-            if (finalTmp is null || !finalTmp.StartsWith(finalRootPrefix, StringComparison.OrdinalIgnoreCase))
+            if (finalTmp is null || !finalTmp.StartsWith(allowedFinalPrefix, StringComparison.OrdinalIgnoreCase))
             {
                 securityRejected = true;
-                failureReason = "Temp report file final path escapes PortableRoot.";
+                failureReason = "Temp report file final path escapes allowed directory.";
                 TryMarkDeleteOnClose(tmpHandle);
                 return false;
             }
@@ -954,9 +1085,10 @@ public sealed class LocalScanHistoryStore : ILocalScanHistoryStore
                 return false;
             }
 
-            if (!chain.VerifyChainUnchanged(out failureReason))
+            if (!verifyDirUnchanged())
             {
                 securityRejected = true;
+                failureReason = "Directory chain changed during report write.";
                 TryMarkDeleteOnClose(tmpHandle);
                 return false;
             }
@@ -998,9 +1130,10 @@ public sealed class LocalScanHistoryStore : ILocalScanHistoryStore
                 // Atomic handle-bound rename with ReplaceIfExists = FALSE (kernel never overwrites)
                 if (TryRenameOpenHandleInDirectory(tmpHandle, dirHandle, candidateName, out int renameNtStatus, replaceIfExists: false))
                 {
-                    if (!chain.VerifyChainUnchanged(out failureReason))
+                    if (!verifyDirUnchanged())
                     {
                         securityRejected = true;
+                        failureReason = "Directory chain changed after report rename.";
                         return false;
                     }
 
@@ -1022,10 +1155,10 @@ public sealed class LocalScanHistoryStore : ILocalScanHistoryStore
                         return false;
                     }
                     var postFinal = TryGetFinalPath(postTarget);
-                    if (postFinal is null || !postFinal.StartsWith(finalRootPrefix, StringComparison.OrdinalIgnoreCase))
+                    if (postFinal is null || !postFinal.StartsWith(allowedFinalPrefix, StringComparison.OrdinalIgnoreCase))
                     {
                         securityRejected = true;
-                        failureReason = "Post-rename report final path escapes PortableRoot.";
+                        failureReason = "Post-rename report final path escapes allowed directory.";
                         return false;
                     }
 
