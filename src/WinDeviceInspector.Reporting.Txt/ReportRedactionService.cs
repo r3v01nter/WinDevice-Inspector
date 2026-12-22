@@ -13,12 +13,21 @@ namespace WinDeviceInspector.Reporting.Txt;
 public sealed class ReportRedactionService : IReportRedactionService
 {
     private static readonly Encoding Utf8WithBom = new UTF8Encoding(encoderShouldEmitUTF8Identifier: true);
-    private static readonly Regex WinAbsPathRe = new(@"[A-Za-z]:\\[^\r\n|""']+", RegexOptions.Compiled);
+    private static readonly Regex WinAbsPathRe = new(@"[A-Za-z]:[\\/][^\r\n|""']+", RegexOptions.Compiled);
     private static readonly Regex UncPathRe = new(@"\\\\(?!\.\\)[^\r\n|\s]+", RegexOptions.Compiled);
     private static readonly Regex MacRe = new(@"\b(?:[0-9A-Fa-f]{2}[:-]){5}[0-9A-Fa-f]{2}\b", RegexOptions.Compiled);
     private static readonly Regex Ipv4Re = new(@"\b(?:(?:25[0-5]|2[0-4]\d|1?\d?\d)\.){3}(?:25[0-5]|2[0-4]\d|1?\d?\d)\b", RegexOptions.Compiled);
-    private static readonly Regex SerialKvRe = new(@"(Serial(?:Number)?\s*[:=]\s*)([^\r\n|,;]+)", RegexOptions.IgnoreCase | RegexOptions.Compiled);
-    private static readonly Regex PnpInstRe = new(@"\b((?:PCI|USB|HID|HDAUDIO|ACPI|MONITOR|SCSI|STORAGE|SWD|BTH|DISPLAY|USBSTOR|ROOT)\\[^\\\r\n|\s]+\\)([^\r\n|\s;,]+)", RegexOptions.IgnoreCase | RegexOptions.Compiled);
+    private static readonly Regex SerialKvRe = new(@"((?:(?:Board|Disk|Drive|Monitor|Baseboard|System|EDID|Volume|BIOS|Chassis|DIMM)\s*)?(?:Serial(?:\s*Number)?|S/N|Service\s*Tag|Asset\s*Tag)\s*[:=]\s*)([^\r\n|,;]+)", RegexOptions.IgnoreCase | RegexOptions.Compiled);
+    private static readonly Regex UserKvRe = new(@"(\b(?:User(?:Name)?|LogonUser|Owner|Account)\s*[:=]\s*)([^\r\n|,;]+)", RegexOptions.IgnoreCase | RegexOptions.Compiled);
+    private static readonly Regex ProxyCredRe = new(@"(\b(?:https?|socks4a?|socks5h?|ftp)://)([^\s:/|]+:[^\s/|]+@)", RegexOptions.IgnoreCase | RegexOptions.Compiled);
+    private static readonly Regex SsidKvRe = new(@"(\b(?:WLAN\s+)?SSID\s*[:=]\s*)([^\r\n|,;]+)", RegexOptions.IgnoreCase | RegexOptions.Compiled);
+    private static readonly Regex PnpInstRe = new(@"\b((?:PCI|USB|HID|HDAUDIO|ACPI|MONITOR|SCSI|IDE|STORAGE|SWD|BTH|BTHENUM|BTHLE|BTHLEDEVICE|DISPLAY|USBSTOR|WPDBUSENUMROOT|UMB|VMBUS|MMDEVAPI|ROOT)\\[^\\\r\n|\s]+\\)([^\r\n|\s;,]+)", RegexOptions.IgnoreCase | RegexOptions.Compiled);
+
+    private static readonly HashSet<string> GenericSystemAccounts = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "SYSTEM", "LOCAL SERVICE", "NETWORK SERVICE", "DEFAULT", "PUBLIC", "GUEST",
+        "ADMIN", "ADMINISTRATOR", "USER", "ALL USERS", "N/A", "UNKNOWN", "-"
+    };
 
     public ReportRedactionResult CreateShareableRedactedCopy(
         byte[] rawUtf8BomCrlfBytes,
@@ -45,16 +54,56 @@ public sealed class ReportRedactionService : IReportRedactionService
             return c;
         }
 
+        static bool IsRedactionPlaceholderOrNa(string value) =>
+            string.IsNullOrWhiteSpace(value) ||
+            value.StartsWith("[未获取到", StringComparison.Ordinal) ||
+            value.StartsWith("[NotAvailable", StringComparison.OrdinalIgnoreCase) ||
+            value.StartsWith("<REDACTED_", StringComparison.Ordinal) ||
+            value.Equals("N/A", StringComparison.OrdinalIgnoreCase) ||
+            value.Equals("-", StringComparison.Ordinal);
+
         if (policy.RedactHostname && !string.IsNullOrWhiteSpace(snapshot.ComputerName))
         {
             var hostRe = new Regex(Regex.Escape(snapshot.ComputerName), RegexOptions.IgnoreCase);
             CountAndReplace(ref text, hostRe, "<REDACTED_HOST>", "Hostname");
         }
 
+        // Proxy URL credentials (user:pass@host) are always redacted whenever paths, hostname, or IPv4 redaction is active.
+        if (policy.RedactUsernameAndPaths || policy.RedactHostname || policy.RedactIpv4Addresses)
+        {
+            int c = 0;
+            text = ProxyCredRe.Replace(text, m => { c++; return $"{m.Groups[1].Value}<REDACTED_CRED>@"; });
+            counts["ProxyCredential"] = c;
+        }
+
         if (policy.RedactUsernameAndPaths)
         {
+            if (!string.IsNullOrWhiteSpace(snapshot.PortableRoot))
+            {
+                var rootRe = new Regex(Regex.Escape(snapshot.PortableRoot.TrimEnd('\\', '/')), RegexOptions.IgnoreCase);
+                CountAndReplace(ref text, rootRe, "<REDACTED_LOCAL_PATH>", "PortableRoot");
+            }
+
             CountAndReplace(ref text, WinAbsPathRe, "<REDACTED_LOCAL_PATH>", "LocalPath");
             CountAndReplace(ref text, UncPathRe, "<REDACTED_UNC_PATH>", "UncPath");
+
+            int userKvCount = 0;
+            text = UserKvRe.Replace(text, m =>
+            {
+                var v = m.Groups[2].Value.Trim();
+                if (IsRedactionPlaceholderOrNa(v) || GenericSystemAccounts.Contains(v))
+                    return m.Value;
+                userKvCount++;
+                return $"{m.Groups[1].Value}<REDACTED_USER>";
+            });
+            counts["UserField"] = userKvCount;
+
+            var envUser = Environment.UserName;
+            if (!string.IsNullOrWhiteSpace(envUser) && envUser.Length >= 4 && !GenericSystemAccounts.Contains(envUser))
+            {
+                var userRe = new Regex($@"\b{Regex.Escape(envUser)}\b", RegexOptions.IgnoreCase);
+                CountAndReplace(ref text, userRe, "<REDACTED_USER>", "StandaloneUserName");
+            }
         }
 
         if (policy.RedactPnpUniqueInstances)
@@ -70,7 +119,12 @@ public sealed class ReportRedactionService : IReportRedactionService
             text = SerialKvRe.Replace(text, m =>
             {
                 var v = m.Groups[2].Value.Trim();
-                if (v.StartsWith("[未获取到", StringComparison.Ordinal) || v.StartsWith("[NotAvailable", StringComparison.Ordinal) || v == "N/A")
+                if (IsRedactionPlaceholderOrNa(v) ||
+                    v.Equals("Unknown", StringComparison.OrdinalIgnoreCase) ||
+                    v.Equals("None", StringComparison.OrdinalIgnoreCase) ||
+                    v.Equals("Default string", StringComparison.OrdinalIgnoreCase) ||
+                    v.Equals("To be filled by O.E.M.", StringComparison.OrdinalIgnoreCase) ||
+                    v.Equals("00000000", StringComparison.Ordinal))
                     return m.Value;
                 c++;
                 return $"{m.Groups[1].Value}<REDACTED_SERIAL>";
@@ -80,6 +134,20 @@ public sealed class ReportRedactionService : IReportRedactionService
 
         if (policy.RedactMacAddresses)
             CountAndReplace(ref text, MacRe, "<REDACTED_MAC>", "MacAddress");
+
+        if (policy.RedactMacAddresses || policy.RedactHostname)
+        {
+            int c = 0;
+            text = SsidKvRe.Replace(text, m =>
+            {
+                var v = m.Groups[2].Value.Trim();
+                if (IsRedactionPlaceholderOrNa(v))
+                    return m.Value;
+                c++;
+                return $"{m.Groups[1].Value}<REDACTED_SSID>";
+            });
+            counts["Ssid"] = c;
+        }
 
         if (policy.RedactIpv4Addresses)
             CountAndReplace(ref text, Ipv4Re, "<REDACTED_IPV4>", "Ipv4Address");

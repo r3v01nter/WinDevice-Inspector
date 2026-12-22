@@ -1,4 +1,13 @@
-> **产品基线更新提示（2026-12-04）**：本文件其余章节记录此前 Stage B-Plan R4 所采用的工程起点、项目边界和技术方案。负责人已更新产品方向，当前权威要求见[完整设备诊断与报告导出需求](完整设备诊断与报告导出需求.md)：首版报告改为双语 TXT；不做 CPU/GPU 实时传感器监控；网络以当前状态为主；事件采用定向采集；全面 PnP 设备枚举和 Windows 设置/电源/安全诊断继续保留。**因此，本文原有 JSON/XLSX/HTML/ZIP 报告流水线、传感器采集范围、事件查询范围及相关 Schema/阶段安排均须在新的技术影响评估中逐项核对。** 本提示不自动修改或撤销 R4 历史审查结论，也不授权编码。未经评估和负责人批准，不得把本文旧章节直接当作最新实施规格。
+> **当前架构说明（2026-12-22 · `v1.3.2`）**：以下旧正文为早期 Stage B-Plan R4 的历史设计归档，**不再代表当前目录与报告流水线**。实际实现以 **`main`** 主分支当前代码为准：
+> - **旗舰版（6 个项目）**：`src/WinDeviceInspector.{Core,Collectors,Engine,Persistence,Reporting.Txt,App}`（`.NET 10` / WPF / `win-x64` 单文件；仅输出固定 15 章 `UTF-8 BOM + CRLF` TXT 报告，无 JSON/XLSX/HTML/ZIP 导出包）。
+> - **兼容版**：`legacy/WinDeviceInspector-XP/`（原生 Win32 C11，`PE32 i386 5.01`，零依赖单文件）。
+> - **安全写入边界**：`LocalScanHistoryStore` 与 `PortableReportStore` 主路径均走 Win32 NT 句柄相对安全链（禁止 `FILE_SHARE_DELETE`、拒绝 `ReparsePoint`/Junction/Symlink、`FlushFileBuffers` + `FileRenameInformation(ReplaceIfExists=0)`、写后 `FileId` 核验）。
+> - **最新状态总览**：见 [PROJECT_STATUS.md](PROJECT_STATUS.md)。
+
+<details>
+<summary><b>历史规划归档（Stage B-Plan R4，2026-12-04，仅供参考）</b></summary>
+
+> 产品基线更新提示（2026-12-04）：本文件其余章节记录此前 Stage B-Plan R4 所采用的工程起点、项目边界和技术方案。
 
 # Technical Architecture — WinDevice Inspector
 
@@ -286,3 +295,5 @@ The product-level outcome vocabulary is Normal, Abnormal, Warning, CollectionFai
 ### 12.5 Architectural impact gate
 
 The confirmed product baseline affects project boundaries, Core contracts/schema, Collectors, Diagnostics, Reporting, persistence, test fixtures, and export/privacy flows. Before TASK-0001 Phase B is authorized, the implementation task brief must be reconciled with this broader product target and the approved R4 architecture without overwriting historical versions. The R4 plan approval does not itself authorize implementation.
+
+</details>

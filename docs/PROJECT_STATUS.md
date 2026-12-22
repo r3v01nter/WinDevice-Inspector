@@ -1,45 +1,31 @@
-# Project Status — WinDevice Inspector
+# Project Status — WinDevice-Inspector
 
-- Repository: https://github.com/r3v01nter/WinDevice-Inspector
-- Default branch: `main`
-- Status snapshot: 2026-12-04
-- Product baseline: owner-confirmed scope in [完整设备诊断与报告导出需求](完整设备诊断与报告导出需求.md).
-- Current work: product baseline and repository documentation reconciliation.
-- Implementation authorization: **Not granted by this documentation update**.
-- Build/test and Windows device validation: no new execution performed by this update.
+- **Repository**: https://github.com/r3v01nter/WinDevice-Inspector (`PUBLIC`, `MIT License`)
+- **Default branch**: `main`（唯一活跃主分支；同时承载旗舰版与兼容版）
+- **Status snapshot**: `2026-12-22`（对应统一正式版 **`v1.3.2`**）
+- **Dual CI**: `.github/workflows/dotnet-flagship-ci.yml` + `.github/workflows/legacy-xp-ci.yml`
 
-## Current product direction
-Offline-first and USB-portable Windows diagnostics; manual full or focused scans; default UAC request with normal-permission fallback; read-only collection; comprehensive current PnP/device inventory; precise current storage, network, Windows configuration, power and security data; targeted relevant event evidence; one fixed-structure bilingual TXT report with Ctrl+F support.
+## Current Implementation & Release Summary
+| Track | Edition | Stack | Key Status |
+|---|---|---|---|
+| **Flagship** | `WinDeviceInspector.exe` (`v1.3.2`) | C# / `.NET 10` / WPF (`win-x64` self-contained single-file) | Fixed 15-chapter TXT report (`ZhCn` / `EnUs` / `BilingualZhEn`), handle-relative `PortableReportStore` & `LocalScanHistoryStore` (blocks NTFS Junction / Symlink / TOCTOU), hardened `ReportRedactionService` (field-level user/proxy-cred/extended-serial/SSID/PortableRoot), full `SoftDark` theme + all-XAML CI audit, `NoMedia`/0B guard & `--skip-usb-smart`, NVMe/ATA/SAT-16/SCSI LOG SENSE/RPM read-only probes |
+| **Legacy XP** | `WinDeviceInspector-XP.exe` (`v1.2.0-legacy-rc8`) | Native Win32 C11 (`PE32 i386`, `5.01`) | Fixed 15-chapter TXT report, atomic root-scoped write & ReparsePoint checks, explicit `PortableRoot` redaction in shareable copies, static PE32 import audit (`268` symbols, zero Vista+ static deps), CI-pinned `w64devkit` toolchain |
 
-The first chapter is a computer overview and current hardware environment. Device details remain comprehensive; other modules collect data with diagnostic value rather than dumping everything available.
+## Security & Privacy Gate Status
+- **IPv6 Auto-Redaction (`TASK-0003-AUDIT-R7`)**: **LOCKED DISABLED** across both editions until independent review completes. Shareable copies always emit an explicit warning banner.
+- **Read-Only Collection**: Zero write/format/firmware CDBs issued; `GENERIC_READ | GENERIC_WRITE` is opened strictly as required by Windows storage port drivers for `SMART_RCV_DRIVE_DATA` (`0x0007C088`) and `IOCTL_SCSI_PASS_THROUGH_DIRECT` (`0x0004D014`).
+- **Handle-Relative Persistence**: Both `LocalScanHistoryStore` and primary `PortableReportStore` writes (`Reports\` and `Reports\Shareable\`) hold delete-locked directory chains, reject `ReparsePoint`/Junction/Symlink segments, verify volume/FileId identity, flush before rename, and enforce `ReplaceIfExists = 0`.
 
-## Report baseline
-- First release: TXT only.
-- Chinese and English labels appear together in the same report.
-- Fixed section order, field labels, report index and report-local identifiers.
-- Preserve original system names, IDs, error messages, Provider, Event ID and timestamps.
-- UTF-8 with BOM; CRLF; readable in Notepad, Word, macOS and mobile text viewers.
-- Full scan: one full report; focused scan: corresponding topic report.
-- Default output: USB drive `Reports` folder.
-- No first-release JSON/XLSX/HTML/PDF/ZIP report package.
+## Remaining `NOT VERIFIED` Boundaries
+- Physical or VM **Windows XP SP3** and **Windows 7** live execution of `WinDeviceInspector-XP.exe`.
+- Multi-DPI (`100%` / `125%` / `150%`) and `SoftDark` desktop live screenshot re-audit after `v1.3.2`.
+- Interactive UAC consent / decline (`Win32 1223`) flow.
+- Pre-SSE2 CPUs (e.g., Pentium III).
+- Vendor RAID / RST / VMD (`iaStorVD`) SMART pass-through.
+- Commercial EV / SignPath open-source code signing certificate.
 
-## Engineering decisions retained as starting points
-- C# / .NET 10 LTS / WPF; Windows 11 x64 initial target.
-- Root-level `WinDeviceInspector.sln` location was previously approved.
-- Separate `WinDeviceInspector.Persistence` project boundary was previously approved.
-- Existing Stage B R4 plan passed an independent static review as a historical planning baseline.
+## Known Maintenance Debt (Optional Future Work)
+- `MainViewModel.cs` (`~4.2k` lines) and `MainWindow.xaml` (`~2.8k` lines) remain monolithic; future splitting should proceed cleanly by responsibility (`Storage`, `Audio`, `History`, `GlobalSearch`, `Export`) rather than broad churn.
 
-These decisions do not prove the old plan supports the updated product scope. Report architecture, data contracts, collection modules, permissions, portability, tests and old R4 boundaries require an explicit impact review before new implementation authorization.
-
-## Status boundaries
-| Item | Current status |
-|---|---|
-| Updated product requirements | Owner-confirmed direction documented |
-| Repository documentation reconciliation | Updated in this change |
-| Technical feasibility / architecture impact review | Pending |
-| Revised implementation task brief | Pending |
-| New implementation authorization | Not granted |
-| Build / automated tests / Windows device validation | Not run by this documentation update |
-| Final product acceptance | Not started |
-
-Historical task reviews, delivery records and archived files remain preserved. A prior static review result remains a historical fact and is not retroactively rewritten.
+## Historical Snapshot
+Prior to `v1.2.0` (`2026-12-04`), this file tracked the early Stage B-Plan R4 documentation reconciliation before implementation began. Historical task reviews and delivery artifacts remain archived in `DELIVERY/` and `docs/archive/`.

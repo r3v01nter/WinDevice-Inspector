@@ -4,7 +4,6 @@ on:
   push:
     branches:
       - main
-      - feat/legacy-xp-win32
     paths:
       - "legacy/WinDeviceInspector-XP/**"
       - ".github/workflows/legacy-xp-ci.yml"

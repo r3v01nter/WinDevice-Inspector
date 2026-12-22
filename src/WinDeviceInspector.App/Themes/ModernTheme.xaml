@@ -37,7 +37,7 @@
     <Style x:Key="ClassicMenuSeparatorStyle" TargetType="Separator">
         <Setter Property="Height" Value="1"/>
         <Setter Property="Margin" Value="4,2"/>
-        <Setter Property="Background" Value="#E0E0E0"/>
+        <Setter Property="Background" Value="{DynamicResource HairlineBorderBrush}"/>
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="Separator">
@@ -84,12 +84,12 @@
                             </Border>
                             <ControlTemplate.Triggers>
                                 <Trigger Property="IsHighlighted" Value="True">
-                                    <Setter TargetName="Bd" Property="Background" Value="#E5F1FB"/>
-                                    <Setter TargetName="Bd" Property="BorderBrush" Value="#0078D7"/>
+                                    <Setter TargetName="Bd" Property="Background" Value="{DynamicResource NavHoverBrush}"/>
+                                    <Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource AccentBrush}"/>
                                 </Trigger>
                                 <Trigger Property="IsSubmenuOpen" Value="True">
-                                    <Setter TargetName="Bd" Property="Background" Value="#CCE4F7"/>
-                                    <Setter TargetName="Bd" Property="BorderBrush" Value="#0078D7"/>
+                                    <Setter TargetName="Bd" Property="Background" Value="{DynamicResource AccentSoftBrush}"/>
+                                    <Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource AccentBrush}"/>
                                 </Trigger>
                             </ControlTemplate.Triggers>
                         </ControlTemplate>
@@ -114,8 +114,8 @@
                             </Border>
                             <ControlTemplate.Triggers>
                                 <Trigger Property="IsHighlighted" Value="True">
-                                    <Setter TargetName="Bd" Property="Background" Value="#E5F1FB"/>
-                                    <Setter TargetName="Bd" Property="BorderBrush" Value="#0078D7"/>
+                                    <Setter TargetName="Bd" Property="Background" Value="{DynamicResource NavHoverBrush}"/>
+                                    <Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource AccentBrush}"/>
                                 </Trigger>
                                 <Trigger Property="IsEnabled" Value="False">
                                     <Setter Property="Opacity" Value="0.45"/>
@@ -350,9 +350,9 @@
     <!-- Classic ProgressBar (sharp corners) -->
     <Style x:Key="ClassicProgressBarStyle" TargetType="ProgressBar">
         <Setter Property="Height" Value="14"/>
-        <Setter Property="Background" Value="#E6E6E6"/>
-        <Setter Property="Foreground" Value="#06B025"/>
-        <Setter Property="BorderBrush" Value="#BCBCBC"/>
+        <Setter Property="Background" Value="{DynamicResource GridLineBrush}"/>
+        <Setter Property="Foreground" Value="{DynamicResource SuccessBrush}"/>
+        <Setter Property="BorderBrush" Value="{DynamicResource HairlineBorderBrush}"/>
         <Setter Property="BorderThickness" Value="1"/>
     </Style>
 
@@ -417,7 +417,7 @@
                                                             <Path x:Name="ExpandPath"
                                                                   HorizontalAlignment="Center"
                                                                   VerticalAlignment="Center"
-                                                                  Fill="#606060"
+                                                                  Fill="{DynamicResource SecondaryTextBrush}"
                                                                   Data="M 0 0 L 4 4 L 0 8 Z"/>
                                                         </Border>
                                                         <ControlTemplate.Triggers>
@@ -425,7 +425,7 @@
                                                                 <Setter TargetName="ExpandPath" Property="Data" Value="M 0 2 L 8 2 L 4 6 Z"/>
                                                             </Trigger>
                                                             <Trigger Property="IsMouseOver" Value="True">
-                                                                <Setter TargetName="ExpandPath" Property="Fill" Value="#0078D7"/>
+                                                                <Setter TargetName="ExpandPath" Property="Fill" Value="{DynamicResource AccentBrush}"/>
                                                             </Trigger>
                                                         </ControlTemplate.Triggers>
                                                     </ControlTemplate>
@@ -456,15 +456,15 @@
                             <Setter TargetName="Expander" Property="Visibility" Value="Hidden"/>
                         </Trigger>
                         <Trigger Property="IsMouseOver" Value="True">
-                            <Setter TargetName="Bd" Property="Background" Value="#E5F3FF"/>
+                            <Setter TargetName="Bd" Property="Background" Value="{DynamicResource NavHoverBrush}"/>
                         </Trigger>
                         <Trigger Property="IsSelected" Value="True">
-                            <Setter TargetName="Bd" Property="Background" Value="#CCE8FF"/>
-                            <Setter TargetName="Bd" Property="BorderBrush" Value="#99D1FF"/>
-                            <Setter Property="Foreground" Value="#000000"/>
+                            <Setter TargetName="Bd" Property="Background" Value="{DynamicResource AccentSoftBrush}"/>
+                            <Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource AccentBrush}"/>
+                            <Setter Property="Foreground" Value="{DynamicResource AccentSoftTextBrush}"/>
                         </Trigger>
                         <Trigger Property="IsEnabled" Value="False">
-                            <Setter Property="Foreground" Value="#888888"/>
+                            <Setter Property="Foreground" Value="{DynamicResource SecondaryTextBrush}"/>
                         </Trigger>
                     </ControlTemplate.Triggers>
                 </ControlTemplate>
@@ -474,7 +474,7 @@
 
     <!-- Classic AIDA64 Section Header Bar inside Right Pane -->
     <Style x:Key="ClassicSectionHeaderStyle" TargetType="Border">
-        <Setter Property="Background" Value="#F0F0F0"/>
+        <Setter Property="Background" Value="{DynamicResource AppCanvasBrush}"/>
         <Setter Property="BorderBrush" Value="{DynamicResource HairlineBorderBrush}"/>
         <Setter Property="BorderThickness" Value="0,0,0,1"/>
         <Setter Property="Padding" Value="8,4"/>
@@ -482,9 +482,9 @@
 
     <!-- Classic Dense DataGrid Styles (22px rows, flat Win32 headers, gridlines) -->
     <Style x:Key="ClassicDataGridHeaderStyle" TargetType="DataGridColumnHeader">
-        <Setter Property="Background" Value="#F4F4F4"/>
+        <Setter Property="Background" Value="{DynamicResource CardSubtleBrush}"/>
         <Setter Property="Foreground" Value="{DynamicResource PrimaryTextBrush}"/>
-        <Setter Property="BorderBrush" Value="#D8D8D8"/>
+        <Setter Property="BorderBrush" Value="{DynamicResource HairlineBorderBrush}"/>
         <Setter Property="BorderThickness" Value="0,0,1,1"/>
         <Setter Property="Padding" Value="6,3"/>
         <Setter Property="Height" Value="23"/>
@@ -494,7 +494,7 @@
         <Setter Property="VerticalContentAlignment" Value="Center"/>
         <Style.Triggers>
             <Trigger Property="IsMouseOver" Value="True">
-                <Setter Property="Background" Value="#E5F1FB"/>
+                <Setter Property="Background" Value="{DynamicResource NavHoverBrush}"/>
             </Trigger>
         </Style.Triggers>
     </Style>
@@ -506,11 +506,11 @@
         <Setter Property="SnapsToDevicePixels" Value="True"/>
         <Style.Triggers>
             <Trigger Property="IsMouseOver" Value="True">
-                <Setter Property="Background" Value="#EBF4FC"/>
+                <Setter Property="Background" Value="{DynamicResource NavHoverBrush}"/>
             </Trigger>
             <Trigger Property="IsSelected" Value="True">
-                <Setter Property="Background" Value="#CCE8FF"/>
-                <Setter Property="Foreground" Value="#000000"/>
+                <Setter Property="Background" Value="{DynamicResource AccentSoftBrush}"/>
+                <Setter Property="Foreground" Value="{DynamicResource AccentSoftTextBrush}"/>
             </Trigger>
         </Style.Triggers>
     </Style>
@@ -530,8 +530,8 @@
         </Setter>
         <Style.Triggers>
             <Trigger Property="IsSelected" Value="True">
-                <Setter Property="Background" Value="#CCE8FF"/>
-                <Setter Property="Foreground" Value="#000000"/>
+                <Setter Property="Background" Value="{DynamicResource AccentSoftBrush}"/>
+                <Setter Property="Foreground" Value="{DynamicResource AccentSoftTextBrush}"/>
             </Trigger>
         </Style.Triggers>
     </Style>
@@ -611,8 +611,8 @@
         <Setter Property="BorderBrush" Value="{DynamicResource SunkenBorderBrush}"/>
         <Setter Property="BorderThickness" Value="1"/>
         <Setter Property="GridLinesVisibility" Value="All"/>
-        <Setter Property="HorizontalGridLinesBrush" Value="#ECECEC"/>
-        <Setter Property="VerticalGridLinesBrush" Value="#ECECEC"/>
+        <Setter Property="HorizontalGridLinesBrush" Value="{DynamicResource GridLineBrush}"/>
+        <Setter Property="VerticalGridLinesBrush" Value="{DynamicResource GridLineBrush}"/>
         <Setter Property="HeadersVisibility" Value="Column"/>
         <Setter Property="RowHeaderWidth" Value="0"/>
         <Setter Property="AutoGenerateColumns" Value="False"/>
@@ -623,7 +623,7 @@
         <Setter Property="SelectionMode" Value="Single"/>
         <Setter Property="SelectionUnit" Value="FullRow"/>
         <Setter Property="RowHeight" Value="22"/>
-        <Setter Property="AlternatingRowBackground" Value="#FAFAFA"/>
+        <Setter Property="AlternatingRowBackground" Value="{DynamicResource CardSubtleBrush}"/>
         <Setter Property="ScrollViewer.CanContentScroll" Value="True"/>
         <Setter Property="ScrollViewer.HorizontalScrollBarVisibility" Value="Auto"/>
         <Setter Property="ScrollViewer.VerticalScrollBarVisibility" Value="Auto"/>

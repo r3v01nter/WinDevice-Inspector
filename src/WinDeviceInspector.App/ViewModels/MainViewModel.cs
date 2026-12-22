@@ -1686,7 +1686,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
         StatusMessage = T($"已恢复默认报告目录：{_defaultReportsDirectory}", $"Restored default reports directory: {_defaultReportsDirectory}");
     }
     public string SettingsPathDisplay => UserSettingsStore.GetSettingsFilePath(_paths);
-    public string SoftwareVersionDisplay => IsEnglishUi ? "v1.3.1" : "v1.3.1";
+    public string SoftwareVersionDisplay => IsEnglishUi ? "v1.3.2" : "v1.3.2";
     public LoadedTxtChapter? SelectedReportChapter
     {
         get => _selectedReportChapter;
@@ -1710,8 +1710,8 @@ public sealed class MainViewModel : INotifyPropertyChanged
         !RedactMacAddresses && !RedactIpv4Addresses && !RedactPnpUniqueInstances;
 
     public string RedactionModeSummary => IsUnredactedAgentMode
-        ? T("当前状态：全量无脱敏（Agent 完整诊断模式）— 所有网络 IP/MAC/主机名/序列号/路径均完整保留，适合本机或交由 AI Agent 排查。",
-            "Current Mode: FULL UNREDACTED (AI Agent Diagnostic Mode) — All network IPs, MACs, hostnames, serials & paths are preserved.")
+        ? T("当前状态：全量无脱敏（Agent 完整诊断模式）— 含真实 IP/MAC/主机名/序列号/代理信息与本地路径，请勿直接公开发布。",
+            "Current Mode: FULL UNREDACTED (AI Agent Diagnostic Mode) — Contains real IPs, MACs, hostnames, serials, proxy info & paths; do NOT publish publicly.")
         : T("当前状态：隐私保护模式 — 生成「分享副本」时按下方勾选项自动脱敏（原始报告始终完整保留）。",
             "Current Mode: Privacy Protected — Shareable copies redact checked items below (raw reports always stay unredacted).");
 

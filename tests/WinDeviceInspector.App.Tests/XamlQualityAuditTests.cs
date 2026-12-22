@@ -6,17 +6,34 @@ namespace WinDeviceInspector.App.Tests;
 
 public sealed class XamlQualityAuditTests
 {
-    private static string ResolveAppFilePath(params string[] relativeParts)
+    private static string ResolveAppDirectory()
     {
         var dir = new DirectoryInfo(AppContext.BaseDirectory);
         while (dir is not null)
         {
-            var candidate = Path.Combine(new[] { dir.FullName, "src", "WinDeviceInspector.App" }.Concat(relativeParts).ToArray());
-            if (File.Exists(candidate))
+            var candidate = Path.Combine(dir.FullName, "src", "WinDeviceInspector.App");
+            if (Directory.Exists(candidate))
                 return candidate;
             dir = dir.Parent;
         }
-        throw new FileNotFoundException($"Could not locate {Path.Combine(relativeParts)} from test base directory.");
+        throw new DirectoryNotFoundException("Could not locate src/WinDeviceInspector.App from test base directory.");
+    }
+
+    private static string ResolveAppFilePath(params string[] relativeParts)
+        => Path.Combine(new[] { ResolveAppDirectory() }.Concat(relativeParts).ToArray());
+
+    private static IEnumerable<string> EnumerateProductionNonThemeXamlFiles()
+    {
+        var appDir = ResolveAppDirectory();
+        return Directory.EnumerateFiles(appDir, "*.xaml", SearchOption.AllDirectories)
+            .Where(p =>
+            {
+                var rel = Path.GetRelativePath(appDir, p);
+                return !rel.StartsWith("bin" + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase) &&
+                       !rel.StartsWith("obj" + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase) &&
+                       !rel.StartsWith("Themes" + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase);
+            })
+            .OrderBy(p => p, StringComparer.OrdinalIgnoreCase);
     }
 
     private static string ExtractStyleBlock(string xaml, string styleKey)
@@ -46,26 +63,65 @@ public sealed class XamlQualityAuditTests
     }
 
     [Fact]
-    public void MainWindowXaml_HasZeroHardcodedHexColors()
+    public void AllProductionXamlFiles_HaveZeroHardcodedHexColors()
     {
-        var xaml = File.ReadAllText(ResolveAppFilePath("Views", "MainWindow.xaml"));
-        var stripped = Regex.Replace(xaml, @"<!--.*?-->", string.Empty, RegexOptions.Singleline);
-        var matches = Regex.Matches(stripped, @"#[0-9A-Fa-f]{6,8}\b");
-        Assert.True(matches.Count == 0,
-            $"Found hardcoded hex color(s) in MainWindow.xaml (use DynamicResource brushes for SoftDark compatibility): {string.Join(", ", matches.Select(m => m.Value))}");
+        var files = EnumerateProductionNonThemeXamlFiles().ToList();
+        Assert.True(files.Count >= 8, $"Expected at least 8 production XAML files (MainWindow + dialogs + App), found {files.Count}.");
+
+        var violations = new List<string>();
+        foreach (var file in files)
+        {
+            var xaml = File.ReadAllText(file);
+            var stripped = Regex.Replace(xaml, @"<!--.*?-->", string.Empty, RegexOptions.Singleline);
+            var matches = Regex.Matches(stripped, @"#[0-9A-Fa-f]{6,8}\b");
+            if (matches.Count > 0)
+                violations.Add($"{Path.GetFileName(file)}: {string.Join(", ", matches.Select(m => m.Value))}");
+        }
+        Assert.True(violations.Count == 0,
+            $"Found hardcoded hex color(s) in production XAML (use DynamicResource brushes for SoftDark compatibility):{Environment.NewLine}{string.Join(Environment.NewLine, violations)}");
     }
 
     [Fact]
-    public void MainWindowXaml_HasZeroHardcodedCjkOutsideComments()
+    public void AllProductionXamlFiles_HaveZeroHardcodedCjkOutsideComments()
     {
-        var xaml = File.ReadAllText(ResolveAppFilePath("Views", "MainWindow.xaml"));
-        var stripped = Regex.Replace(xaml, @"<!--.*?-->", string.Empty, RegexOptions.Singleline);
-        var linesWithCjk = stripped.Split('\n')
-            .Select((line, idx) => (Line: idx + 1, Text: line.Trim()))
-            .Where(x => Regex.IsMatch(x.Text, @"[\u4e00-\u9fff]"))
-            .ToList();
-        Assert.True(linesWithCjk.Count == 0,
-            $"Found hardcoded CJK text in MainWindow.xaml (move to UiLocalizer):{Environment.NewLine}{string.Join(Environment.NewLine, linesWithCjk.Select(x => $"  L{x.Line}: {x.Text}"))}");
+        var files = EnumerateProductionNonThemeXamlFiles().ToList();
+        Assert.True(files.Count >= 8);
+
+        var violations = new List<string>();
+        foreach (var file in files)
+        {
+            var xaml = File.ReadAllText(file);
+            var stripped = Regex.Replace(xaml, @"<!--.*?-->", string.Empty, RegexOptions.Singleline);
+            var linesWithCjk = stripped.Split('\n')
+                .Select((line, idx) => (Line: idx + 1, Text: line.Trim()))
+                .Where(x => Regex.IsMatch(x.Text, @"[\u4e00-\u9fff]"))
+                .ToList();
+            foreach (var hit in linesWithCjk)
+                violations.Add($"{Path.GetFileName(file)}:L{hit.Line}: {hit.Text}");
+        }
+        Assert.True(violations.Count == 0,
+            $"Found hardcoded CJK text in production XAML (move to UiLocalizer):{Environment.NewLine}{string.Join(Environment.NewLine, violations)}");
+    }
+
+    [Fact]
+    public void ModernTheme_HasZeroHardcodedHexColorsOutsidePaletteBrushDeclarations()
+    {
+        var theme = File.ReadAllText(ResolveAppFilePath("Themes", "ModernTheme.xaml"));
+        var stripped = Regex.Replace(theme, @"<!--.*?-->", string.Empty, RegexOptions.Singleline);
+        var violations = new List<string>();
+        var lines = stripped.Split('\n');
+        for (int i = 0; i < lines.Length; i++)
+        {
+            var line = lines[i].Trim();
+            // Allow only top-level palette brush declarations: <SolidColorBrush x:Key="...Brush" Color="#..."/>
+            if (Regex.IsMatch(line, @"^<SolidColorBrush\s+x:Key=""\w+Brush""\s+Color=""#[0-9A-Fa-f]{6,8}""\s*/>$"))
+                continue;
+            var matches = Regex.Matches(line, @"#[0-9A-Fa-f]{6,8}\b");
+            if (matches.Count > 0)
+                violations.Add($"ModernTheme.xaml:L{i + 1}: {line}");
+        }
+        Assert.True(violations.Count == 0,
+            $"Found hardcoded hex color(s) inside ModernTheme.xaml styles (use DynamicResource brushes for SoftDark):{Environment.NewLine}{string.Join(Environment.NewLine, violations)}");
     }
 
     [Theory]

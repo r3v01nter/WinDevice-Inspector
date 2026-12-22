@@ -78,7 +78,10 @@ internal static class NativeStorageSmartProbe
             }
         }
 
-        // 2. SATA / ATA SMART_RCV_DRIVE_DATA requires GENERIC_READ | GENERIC_WRITE handle on Windows storage port
+        // 2. SATA / ATA SMART_RCV_DRIVE_DATA (0x0007C088) and IOCTL_SCSI_PASS_THROUGH_DIRECT (0x0004D014)
+        //    require GENERIC_READ | GENERIC_WRITE on Windows storage port drivers even for read-only commands.
+        //    Security invariant: this probe ONLY issues read-only CDBs/subcommands (0xD0, non-USB 0xD1, 0x12, non-USB 0xEC, 0x4D PC=1);
+        //    it never sends sector write, format, trim, firmware, or configuration-changing commands.
         using var hRw = CreateFileW(path, GENERIC_READ | GENERIC_WRITE, FILE_SHARE_READ_WRITE, IntPtr.Zero, OPEN_EXISTING, 0, IntPtr.Zero);
         if (hRw.IsInvalid)
         {

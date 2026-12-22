@@ -62,25 +62,71 @@ public sealed class PortableReportStore : IPortableReportStore
         Func<string, string, Task<string?>> fallbackPathPrompt,
         CancellationToken cancellationToken)
     {
-        var primaryAttempt = await TryWriteAtomicallyNoOverwriteAsync(paths.ReportsDirectory, fileName, contentBytes, cancellationToken).ConfigureAwait(false);
+        var primaryAttempt = await TryWriteAtomicallyNoOverwriteAsync(
+            paths.PortableRoot,
+            paths.ReportsDirectory,
+            fileName,
+            contentBytes,
+            enforcePortableRootChain: true,
+            cancellationToken).ConfigureAwait(false);
         if (primaryAttempt.Succeeded)
             return primaryAttempt;
 
-        // Primary USB Reports write failed (read-only / write-protected / disk full / access denied / unresolvable conflict) -> NEVER discard collected data!
+        // Primary USB Reports write failed (read-only / write-protected / disk full / access denied / ReparsePoint / conflict) -> NEVER discard collected data!
         var altPath = await fallbackPathPrompt(primaryAttempt.FailureReason ?? "Write failed", fileName).ConfigureAwait(false);
         if (string.IsNullOrWhiteSpace(altPath))
             return primaryAttempt;
 
         var altDir = Path.GetDirectoryName(altPath) ?? paths.PortableRoot;
         var altName = Path.GetFileName(altPath);
-        var fallbackAttempt = await TryWriteAtomicallyNoOverwriteAsync(altDir, altName, contentBytes, cancellationToken).ConfigureAwait(false);
+        var fallbackAttempt = await TryWriteAtomicallyNoOverwriteAsync(
+            altDir,
+            altDir,
+            altName,
+            contentBytes,
+            enforcePortableRootChain: false,
+            cancellationToken).ConfigureAwait(false);
         return fallbackAttempt with { UsedFallbackLocation = fallbackAttempt.Succeeded };
     }
 
+    private static IEnumerable<string> BuildCollisionCandidates(string fileName, string baseName, string ext)
+    {
+        for (int attempt = 0; attempt < MaxCollisionAttempts; attempt++)
+        {
+            yield return attempt == 0
+                ? fileName
+                : attempt <= 16
+                    ? $"{baseName}_{attempt:D2}{ext}"
+                    : $"{baseName}_{Guid.NewGuid():N}"[..Math.Min(baseName.Length + 7, 120)] + ext;
+        }
+    }
+
+    private static bool TryComputeRelativeDirectory(string portableRoot, string targetDirectory, out string relativeDir)
+    {
+        relativeDir = string.Empty;
+        try
+        {
+            var fullRoot = Path.GetFullPath(portableRoot).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+            var fullTarget = Path.GetFullPath(targetDirectory).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+            if (string.Equals(fullTarget, fullRoot, StringComparison.OrdinalIgnoreCase))
+                return true;
+            if (!fullTarget.StartsWith(fullRoot + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase))
+                return false;
+            relativeDir = Path.GetRelativePath(fullRoot, fullTarget);
+            return true;
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
     private static async Task<ReportSaveResult> TryWriteAtomicallyNoOverwriteAsync(
+        string portableRoot,
         string directory,
         string fileName,
         byte[] contentBytes,
+        bool enforcePortableRootChain,
         CancellationToken cancellationToken)
     {
         string? tempPath = null;
@@ -88,6 +134,91 @@ public sealed class PortableReportStore : IPortableReportStore
 
         try
         {
+            cancellationToken.ThrowIfCancellationRequested();
+
+            var baseName = Path.GetFileNameWithoutExtension(fileName);
+            var ext = Path.GetExtension(fileName);
+            var tempName = $".{baseName}.{Guid.NewGuid():N}.tmp";
+
+            // Primary portable writes strictly reuse LocalScanHistoryStore's NT handle-relative chain:
+            // locks every directory segment without FILE_SHARE_DELETE, rejects ReparsePoints/Junctions/Symlinks,
+            // writes & flushes temp file inside the verified directory handle, and renames with ReplaceIfExists = 0.
+            if (enforcePortableRootChain)
+            {
+                if (!TryComputeRelativeDirectory(portableRoot, directory, out var relDir))
+                {
+                    return new ReportSaveResult
+                    {
+                        Succeeded = false,
+                        UsedFallbackLocation = false,
+                        FailureReason = $"Blocked: report output directory escapes PortableRoot ({directory}).",
+                        OriginalRequestedFileName = fileName
+                    };
+                }
+
+                var spaceRoot = Path.GetPathRoot(Path.GetFullPath(portableRoot));
+                if (!string.IsNullOrWhiteSpace(spaceRoot))
+                {
+                    var drive = new DriveInfo(spaceRoot);
+                    if (drive.IsReady && drive.AvailableFreeSpace < Math.Max(MinimumRequiredFreeBytes, contentBytes.LongLength + 1024L * 1024L))
+                    {
+                        return new ReportSaveResult
+                        {
+                            Succeeded = false,
+                            UsedFallbackLocation = false,
+                            FailureReason = $"Insufficient free space on {spaceRoot}: available {drive.AvailableFreeSpace} bytes.",
+                            OriginalRequestedFileName = fileName
+                        };
+                    }
+                }
+
+                string? savedName = null;
+                bool renamed = false;
+                bool conflict = false;
+                bool secRejected = false;
+                string? failReason = null;
+
+                bool ok = await Task.Run(() =>
+                {
+                    cancellationToken.ThrowIfCancellationRequested();
+                    return LocalScanHistoryStore.TryWriteNewFileAtomicallyWithCollisionRetryInsideRoot(
+                        portableRoot,
+                        relDir,
+                        BuildCollisionCandidates(fileName, baseName, ext),
+                        tempName,
+                        contentBytes,
+                        out savedName,
+                        out renamed,
+                        out conflict,
+                        out secRejected,
+                        out failReason);
+                }, cancellationToken).ConfigureAwait(false);
+
+                if (ok && !string.IsNullOrWhiteSpace(savedName))
+                {
+                    return new ReportSaveResult
+                    {
+                        Succeeded = true,
+                        UsedFallbackLocation = false,
+                        SavedFilePath = Path.Combine(directory, savedName),
+                        RenamedDueToCollision = renamed,
+                        ConflictDetected = false,
+                        OriginalRequestedFileName = fileName
+                    };
+                }
+
+                return new ReportSaveResult
+                {
+                    Succeeded = false,
+                    UsedFallbackLocation = false,
+                    ConflictDetected = conflict,
+                    FailureReason = secRejected
+                        ? $"Blocked (SecurityRejected): {failReason}"
+                        : failReason ?? "Handle-relative atomic report save failed.",
+                    OriginalRequestedFileName = fileName
+                };
+            }
+
             Directory.CreateDirectory(directory);
 
             var rootPath = Path.GetPathRoot(directory);
@@ -106,25 +237,35 @@ public sealed class PortableReportStore : IPortableReportStore
                 }
             }
 
-            var baseName = Path.GetFileNameWithoutExtension(fileName);
-            var ext = Path.GetExtension(fileName);
-            tempPath = Path.Combine(directory, $".{baseName}.{Guid.NewGuid():N}.tmp");
+            tempPath = Path.Combine(directory, tempName);
 
-            await File.WriteAllBytesAsync(tempPath, contentBytes, cancellationToken).ConfigureAwait(false);
+            await using (var fs = new FileStream(tempPath, FileMode.CreateNew, FileAccess.Write, FileShare.None, bufferSize: 81920, useAsync: true))
+            {
+                await fs.WriteAsync(contentBytes, cancellationToken).ConfigureAwait(false);
+                await fs.FlushAsync(cancellationToken).ConfigureAwait(false);
+            }
 
-            for (int attempt = 0; attempt < MaxCollisionAttempts; attempt++)
+            int attempt = 0;
+            foreach (var candidateName in BuildCollisionCandidates(fileName, baseName, ext))
             {
                 cancellationToken.ThrowIfCancellationRequested();
 
-                string candidateName = attempt == 0
-                    ? fileName
-                    : attempt <= 16
-                        ? $"{baseName}_{attempt:D2}{ext}"
-                        : $"{baseName}_{Guid.NewGuid():N}"[..Math.Min(baseName.Length + 7, 120)] + ext;
-
                 var candidatePath = Path.Combine(directory, candidateName);
-                if (File.Exists(candidatePath))
+                if (File.Exists(candidatePath) || Directory.Exists(candidatePath))
+                {
+                    if (File.Exists(candidatePath) && (File.GetAttributes(candidatePath) & FileAttributes.ReparsePoint) != 0)
+                    {
+                        return new ReportSaveResult
+                        {
+                            Succeeded = false,
+                            UsedFallbackLocation = false,
+                            OriginalRequestedFileName = fileName,
+                            FailureReason = $"Blocked: fallback target '{candidateName}' is a ReparsePoint/Symlink."
+                        };
+                    }
+                    attempt++;
                     continue;
+                }
 
                 try
                 {
@@ -144,7 +285,7 @@ public sealed class PortableReportStore : IPortableReportStore
                 }
                 catch (IOException) when (File.Exists(candidatePath))
                 {
-                    // Concurrent writer created the same target between File.Exists and File.Move; retry with next unique name.
+                    attempt++;
                     continue;
                 }
             }
