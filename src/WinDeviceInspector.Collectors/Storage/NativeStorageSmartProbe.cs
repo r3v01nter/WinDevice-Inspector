@@ -34,8 +34,10 @@ internal static class NativeStorageSmartProbe
         string? mediaType,
         bool skipUsbPassThrough = false,
         ulong? diskSizeBytes = null,
-        string? operationalStatus = null)
+        string? operationalStatus = null,
+        uint? logicalSectorBytes = null)
     {
+        ulong sectorBytes = logicalSectorBytes is >= 512 and <= 4096 ? logicalSectorBytes.Value : 512UL;
         bool isUsb = string.Equals(busType, "USB", StringComparison.OrdinalIgnoreCase);
 
         // Guard 1: Never poke unmounted / zero-byte / NoMedia bridge placeholders (e.g. wedged Initio USB LUN)
@@ -104,14 +106,14 @@ internal static class NativeStorageSmartProbe
 
         if (!isUsb)
         {
-            var ata = TryQueryAtaSmart(hRw, diskNumber, mediaType);
+            var ata = TryQueryAtaSmart(hRw, diskNumber, mediaType, sectorBytes);
             if (ata is not null)
                 return TryAttachRotationRate(hRw, ata, mediaType, isUsb: false);
         }
 
         // 3. USB-to-SATA/SAS bridges: gentle SAT-16 (0x85, 0xD0) -> only needed 128-byte SCSI LOG SENSE pages (0x0D/0x0E/0x15).
         //    Skip SAT-12 (0xA1), READ THRESHOLDS (0xD1), and error log pages on USB to avoid resetting fragile bridge chips.
-        var sat = TryQuerySatSmart(hRw, mediaType, isUsb, out bool ioFailed);
+        var sat = TryQuerySatSmart(hRw, mediaType, isUsb, sectorBytes, out bool ioFailed);
         if (sat is not null)
         {
             var s = sat.Smart;
@@ -291,14 +293,14 @@ internal static class NativeStorageSmartProbe
             DiagnosticNote: "NVMe Health Log OK");
     }
 
-    private static NativeSmartProbeResult? TryQueryAtaSmart(SafeFileHandle handle, int diskNumber, string? mediaType)
+    private static NativeSmartProbeResult? TryQueryAtaSmart(SafeFileHandle handle, int diskNumber, string? mediaType, ulong sectorBytes)
     {
         var valData = SendAtaSmartCommand(handle, (byte)diskNumber, 0xD0 /* READ_ATTRIBUTES */);
         if (valData is null)
             return null;
 
         var threshData = SendAtaSmartCommand(handle, (byte)diskNumber, 0xD1 /* READ_THRESHOLDS */);
-        return ParseAtaSmartTables(valData, threshData, mediaType, "DeviceIoControl:ATA_SMART_RCV_DRIVE_DATA", "ATA S.M.A.R.T. attributes via SMART_RCV_DRIVE_DATA.");
+        return ParseAtaSmartTables(valData, threshData, mediaType, "DeviceIoControl:ATA_SMART_RCV_DRIVE_DATA", "ATA S.M.A.R.T. attributes via SMART_RCV_DRIVE_DATA.", sectorBytes);
     }
 
     internal static NativeSmartProbeResult MergeSatAndScsiLogSense(NativeSmartProbeResult sat, NativeSmartProbeResult sas)
@@ -370,7 +372,7 @@ internal static class NativeStorageSmartProbe
         };
     }
 
-    private static NativeSmartProbeResult? TryQuerySatSmart(SafeFileHandle handle, string? mediaType, bool isUsb, out bool ioFailed)
+    private static NativeSmartProbeResult? TryQuerySatSmart(SafeFileHandle handle, string? mediaType, bool isUsb, ulong sectorBytes, out bool ioFailed)
     {
         ioFailed = false;
         // On USB bridges, send ONLY SAT-16 (0x85) ATA SMART READ DATA (0xD0); skip SAT-12 (0xA1) and READ THRESHOLDS (0xD1)
@@ -394,7 +396,7 @@ internal static class NativeStorageSmartProbe
             if (!thIoFail && threshData is null)
                 threshData = SendSatAtaSmart(handle, 0xD1, use16Byte: false, out _);
         }
-        return ParseAtaSmartTables(valData, threshData, mediaType, "DeviceIoControl:SCSI_SAT_PASS_THROUGH", "ATA S.M.A.R.T. via USB/SCSI SAT Pass-Through.");
+        return ParseAtaSmartTables(valData, threshData, mediaType, "DeviceIoControl:SCSI_SAT_PASS_THROUGH", "ATA S.M.A.R.T. via USB/SCSI SAT Pass-Through.", sectorBytes);
     }
 
     private static byte[]? SendSatAtaSmart(SafeFileHandle handle, byte smartSubCommand, bool use16Byte, out bool ioFailed)
@@ -591,7 +593,7 @@ internal static class NativeStorageSmartProbe
             attrs.Add(new SmartAttributeEntry { IdHex = "0D", Name = "SCSI 当前温度 (Temperature)", RawValueText = $"{tempC.Value} °C{(refTempC.HasValue ? $" (参考上限 {refTempC.Value} °C)" : "")}", Status = tempStatus });
         }
         if (powerOnHours.HasValue)
-            attrs.Add(new SmartAttributeEntry { IdHex = "15", Name = "通电时间 (Accumulated Power-On)", RawValueText = $"{powerOnHours.Value:N0} h" });
+            attrs.Add(new SmartAttributeEntry { IdHex = "15", Name = "通电时间 (SCSI Page 15h)", RawValueText = $"{powerOnHours.Value:N0} h" });
         if (powerCycles.HasValue)
             attrs.Add(new SmartAttributeEntry { IdHex = "0E", Name = "启停/通电周期 (Start-Stop Cycles)", RawValueText = $"{powerCycles.Value:N0}" });
         if (readErrors.HasValue)
@@ -885,15 +887,24 @@ internal static class NativeStorageSmartProbe
         }
     }
 
-    internal static string FormatAtaRawValue(byte id, ulong raw48, byte lowByte) => id switch
+    internal static double? TryConvertAtaLbaToGb(ulong raw48, ulong sectorBytes = 512UL)
+    {
+        ulong safeSector = sectorBytes is >= 512 and <= 4096 ? sectorBytes : 512UL;
+        double gb = raw48 * (safeSector / (1000.0 * 1000.0 * 1000.0));
+        return gb >= 0 && gb < 1_000_000_000.0 ? gb : null;
+    }
+
+    internal static string FormatAtaRawValue(byte id, ulong raw48, byte lowByte, ulong sectorBytes = 512UL) => id switch
     {
         0xC2 or 0xBE when lowByte is > 0 and < 110 => $"{lowByte} °C",
         0x09 => $"{raw48 & 0xFFFFFFFFUL:N0} h",
-        0xF1 or 0xF2 => $"{raw48:N0} LBA",
+        0xF1 or 0xF2 => TryConvertAtaLbaToGb(raw48, sectorBytes) is double gb
+            ? $"{raw48:N0} ({SmartAttributeEntry.FormatGbAutoUnit(gb)})"
+            : $"{raw48:N0} LBA",
         _ => $"{raw48:N0}"
     };
 
-    private static NativeSmartProbeResult? ParseAtaSmartTables(byte[] valData, byte[]? threshData, string? mediaType, string source, string note)
+    private static NativeSmartProbeResult? ParseAtaSmartTables(byte[] valData, byte[]? threshData, string? mediaType, string source, string note, ulong sectorBytes = 512UL)
     {
         var threshMap = new Dictionary<byte, byte>();
         if (threshData is not null)
@@ -914,6 +925,8 @@ internal static class NativeStorageSmartProbe
         ulong? reallocated = null;
         ulong? pending = null;
         ulong? uncorrectable = null;
+        double? hostReadsGb = null;
+        double? hostWritesGb = null;
 
         var attrs = ImmutableArray.CreateBuilder<SmartAttributeEntry>();
         for (int i = 0; i < 30; i++)
@@ -960,6 +973,14 @@ internal static class NativeStorageSmartProbe
             {
                 if (current is > 0 and <= 100) healthPct ??= current;
             }
+            else if (id == 0xF1)
+            {
+                hostWritesGb ??= TryConvertAtaLbaToGb(raw48, sectorBytes);
+            }
+            else if (id == 0xF2)
+            {
+                hostReadsGb ??= TryConvertAtaLbaToGb(raw48, sectorBytes);
+            }
 
             string status;
             if (id is 0xC2 or 0xBE)
@@ -981,7 +1002,7 @@ internal static class NativeStorageSmartProbe
                 Current = current,
                 Worst = worst,
                 Threshold = threshold,
-                RawValueText = FormatAtaRawValue(id, raw48, valData[off + 5]),
+                RawValueText = FormatAtaRawValue(id, raw48, valData[off + 5], sectorBytes),
                 RawHexText = $"0x{raw48:X12}",
                 Status = status
             });
@@ -1005,6 +1026,8 @@ internal static class NativeStorageSmartProbe
             WearPercentDeviceReported = healthPct.HasValue ? Math.Clamp(100 - healthPct.Value, 0, 100) : null,
             PowerOnHours = powerOnHours,
             PowerCycles = powerCycles,
+            HostReadsGb = hostReadsGb,
+            HostWritesGb = hostWritesGb,
             ReadErrorsUncorrected = uncorrectable,
             WriteErrorsUncorrected = pending,
             SmartSource = source,

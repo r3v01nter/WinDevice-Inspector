@@ -1395,7 +1395,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
 
             var parts = new List<string>();
             if (!string.IsNullOrWhiteSpace(d.LimitationNote))
-                parts.Add(d.LimitationNote);
+                parts.Add(FormatSmartLimitationNote(d.LimitationNote, IsEnglishUi));
 
             if (d.SmartSource.Contains("LOG_SENSE", StringComparison.OrdinalIgnoreCase) &&
                 (d.HealthKind == "Unknown" || string.Equals(d.HealthText, "未知", StringComparison.OrdinalIgnoreCase)))
@@ -1587,7 +1587,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
         StatusMessage = T($"已恢复默认报告目录：{_defaultReportsDirectory}", $"Restored default reports directory: {_defaultReportsDirectory}");
     }
     public string SettingsPathDisplay => UserSettingsStore.GetSettingsFilePath(_paths);
-    public string SoftwareVersionDisplay => IsEnglishUi ? "v1.2.6" : "v1.2.6";
+    public string SoftwareVersionDisplay => IsEnglishUi ? "v1.2.7" : "v1.2.7";
     public LoadedTxtChapter? SelectedReportChapter
     {
         get => _selectedReportChapter;
@@ -1620,31 +1620,74 @@ public sealed class MainViewModel : INotifyPropertyChanged
         ? "IPv6 Auto-Redaction: DISABLED (NOT VERIFIED - Pending TASK-0003-AUDIT-R7)"
         : "IPv6 自动脱敏门禁：已禁用（DISABLED · 待 TASK-0003-AUDIT-R7 审查通过前锁定关闭）";
 
-    private static string FormatSmartReferenceValue(string idHex, string name, string? busType)
+    internal static string FormatSmartLimitationNote(string note, bool isEnglish)
+    {
+        if (isEnglish || string.IsNullOrWhiteSpace(note))
+            return note;
+
+        if (note.Contains("Skipped USB SMART pass-through per user setting", StringComparison.OrdinalIgnoreCase))
+            return "已按用户设置跳过外接 USB 硬盘盒 SMART 透传。";
+        if (note.Contains("NoMedia or 0-byte disk placeholder", StringComparison.OrdinalIgnoreCase))
+            return "已自动跳过 SMART 透传（检测到 NoMedia 或 0 字节空盘位）。";
+        if (note.Contains("SAT Pass-Through", StringComparison.OrdinalIgnoreCase) && note.Contains("LOG SENSE", StringComparison.OrdinalIgnoreCase))
+            return "已通过 USB/SCSI SAT 透传读取 ATA SMART，缺失字段已通过 SCSI LOG SENSE（0Dh/15h/2Fh/0Eh 页）补全。";
+        if (note.Contains("SAT Pass-Through", StringComparison.OrdinalIgnoreCase))
+            return "已通过 USB/SCSI SAT 透传读取 ATA SMART 属性。";
+        if (note.Contains("SMART_RCV_DRIVE_DATA", StringComparison.OrdinalIgnoreCase))
+            return "已通过 SMART_RCV_DRIVE_DATA 读取 ATA SMART 属性。";
+        if (note.Contains("NVMe SMART / Health Information Log", StringComparison.OrdinalIgnoreCase))
+            return "已通过 DeviceIoControl 读取 NVMe SMART / 健康信息日志（Log Page 02h）。";
+        if (note.Contains("SCSI/SAS LOG SENSE", StringComparison.OrdinalIgnoreCase))
+            return "已通过 SCSI Pass-Through 读取 SAS/SCSI LOG SENSE 日志（0Dh/15h/2Fh/0Eh 页）。";
+        if (note.Contains("exposed temperature only", StringComparison.OrdinalIgnoreCase))
+            return "该 USB 桥接仅返回温度传感器数据（完整 SMART 属性不可用）。";
+        if (note.Contains("did not pass through SMART counters", StringComparison.OrdinalIgnoreCase))
+            return "USB 桥接或 RAID 控制器未透传 SMART 计数。";
+        if (note.Contains("require elevated access", StringComparison.OrdinalIgnoreCase))
+            return "SMART 可靠性计数不可用，或需要管理员权限读取。";
+        if (note.Contains("AccessDenied (Win32=5)", StringComparison.OrdinalIgnoreCase))
+            return "访问被拒绝（Win32=5，请右键以管理员身份运行）。";
+        return note;
+    }
+
+    internal static string FormatDiskCapacityDisplay(ulong sizeBytes)
+    {
+        double gb = sizeBytes / (1000.0 * 1000.0 * 1000.0);
+        return gb >= 1000.0 ? $"{gb / 1000.0:F2} TB ({gb:F1} GB)" : $"{gb:F1} GB";
+    }
+
+    internal static string FormatSmartReferenceValue(string idHex, string name, string? busType, bool isEnglish = false)
     {
         bool isNvme = string.Equals(busType, "NVMe", StringComparison.OrdinalIgnoreCase);
         return idHex.ToUpperInvariant() switch
         {
-            "01" when isNvme => "应为 0 (非 0 告警)",
-            "02" when isNvme => "正常 < 50°C (≥ 70°C 告警)",
-            "03" when isNvme => "≥ 阈值 (通常 100%)",
-            "04" when isNvme => "备用空间警戒线",
-            "05" when isNvme => "< 90% (健康度 ≥ 10%)",
-            "05" => "应为 0 (> 0 存在重映射坏道)",
-            "09" or "0B" or "0C" or "06" or "07" or "08" or "0A" or "15" or "F1" or "F2" => "累计使用统计 (仅参考)",
-            "0D" when isNvme => "异常掉电累计 (越低越好)",
-            "0D" => "正常 < 50°C (≥ 60°C 偏高)",
-            "0E" when isNvme => "应为 0 (> 0 介质错误)",
-            "0E" => "启停周期累计 (仅参考)",
-            "0F" when isNvme => "错误日志累计 (仅参考)",
-            "10" or "11" when isNvme => "应为 0 min",
-            "BE" or "C2" or "T1" => "正常 < 50°C (≥ 60°C 偏高)",
-            "C5" or "C6" or "BB" => "应为 0 (> 0 存在坏扇区)",
-            "C7" => "应为 0 (> 0 检查线材/接口)",
-            "E7" => "越大越好 (≤ 10% 寿命将尽)",
-            "2F" => "ASC=0x00 为正常",
-            _ when name.Contains("Uncorrected", StringComparison.OrdinalIgnoreCase) => "应为 0 (> 0 存在未校正错误)",
-            _ => "参考当前/阈值"
+            "01" when isNvme => isEnglish ? "Should be 0 (non-zero = alert)" : "应为 0 (非 0 告警)",
+            "01" => isEnglish ? "Should be 0 (some vendors encode raw)" : "应为 0 (部分厂商为内部编码，参考阈值)",
+            "02" when isNvme => isEnglish ? "Normal < 50°C (≥ 70°C alert)" : "正常 < 50°C (≥ 70°C 告警)",
+            "03" when isNvme => isEnglish ? "≥ threshold (usually 100%)" : "≥ 阈值 (通常 100%)",
+            "04" when isNvme => isEnglish ? "Spare warning threshold" : "备用空间警戒线",
+            "04" => isEnglish ? "Start/stop counter (info)" : "启停周期累计 (仅参考)",
+            "05" when isNvme => isEnglish ? "< 90% (health ≥ 10%)" : "< 90% (健康度 ≥ 10%)",
+            "05" => isEnglish ? "Should be 0 (> 0 = reallocated)" : "应为 0 (> 0 存在重映射坏道)",
+            "0A" when isNvme => isEnglish ? "Cumulative busy time (info)" : "累计使用统计 (仅参考)",
+            "0A" => isEnglish ? "Should be 0 (> 0 = spin retry)" : "应为 0 (> 0 留意供电/电机)",
+            "09" or "0B" or "0C" or "06" or "07" or "08" or "15" => isEnglish ? "Cumulative stat (info)" : "累计使用统计 (仅参考)",
+            "0D" when isNvme => isEnglish ? "Unsafe shutdowns (lower better)" : "异常掉电累计 (越低越好)",
+            "0D" => isEnglish ? "Normal < 50°C (≥ 60°C high)" : "正常 < 50°C (≥ 60°C 偏高)",
+            "0E" when isNvme => isEnglish ? "Should be 0 (> 0 = media err)" : "应为 0 (> 0 介质错误)",
+            "0E" => isEnglish ? "Cycle counter (info)" : "启停周期累计 (仅参考)",
+            "0F" when isNvme => isEnglish ? "Error log entries (info)" : "错误日志累计 (仅参考)",
+            "10" or "11" when isNvme => isEnglish ? "Should be 0 min" : "应为 0 min",
+            "BE" or "C2" or "T1" => isEnglish ? "Normal < 50°C (≥ 60°C high)" : "正常 < 50°C (≥ 60°C 偏高)",
+            "C1" => isEnglish ? "Load/unload count (rated ~300–600k)" : "磁头归位累计 (常见额定 30–60 万次)",
+            "C5" or "C6" or "BB" => isEnglish ? "Should be 0 (> 0 = bad sectors)" : "应为 0 (> 0 存在坏扇区)",
+            "C7" => isEnglish ? "Should be 0 (> 0 = check cable/port)" : "应为 0 (> 0 检查线材/接口)",
+            "C8" => isEnglish ? "Should be 0 (watch rising trend)" : "应为 0 (异常增长需排查)",
+            "E7" => isEnglish ? "Higher better (≤ 10% near EOL)" : "越大越好 (≤ 10% 寿命将尽)",
+            "F1" or "F2" => isEnglish ? "Est. from logical sector (bridge may vary)" : "按逻辑扇区估算 (部分桥接为单位私有)",
+            "2F" => isEnglish ? "ASC=0x00 is normal" : "ASC=0x00 为正常",
+            _ when name.Contains("Uncorrected", StringComparison.OrdinalIgnoreCase) => isEnglish ? "Should be 0 (> 0 = uncorrected)" : "应为 0 (> 0 存在未校正错误)",
+            _ => isEnglish ? "Compare Cur / Thresh" : "参考当前/阈值"
         };
     }
 
@@ -1971,6 +2014,9 @@ public sealed class MainViewModel : INotifyPropertyChanged
         OnPropertyChanged(nameof(PrivilegePillText));
         OnPropertyChanged(nameof(ElevationBanner));
         OnPropertyChanged(nameof(SoftwareVersionDisplay));
+        OnPropertyChanged(nameof(SmartRawFormatButtonText));
+        OnPropertyChanged(nameof(StorageLayoutToggleText));
+        OnPropertyChanged(nameof(SelectedDiskSmartNotice));
         OnPropertyChanged(nameof(Ipv6GateNotice));
         OnPropertyChanged(nameof(SelectedModuleDetailLine));
 
@@ -2446,6 +2492,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
         }
         ApplyRuntimeFilter();
 
+        int? prevDiskNum = _selectedStorageDisk?.DiskNumber;
         StorageDiskRows.Clear();
         StorageDiskCards.Clear();
         if (storage is not null)
@@ -2484,7 +2531,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
                 {
                     var dec = a.RawValueText;
                     var hex = string.IsNullOrWhiteSpace(a.RawHexText) ? a.RawValueText : a.RawHexText;
-                    var refVal = FormatSmartReferenceValue(a.IdHex, a.Name, d.BusType);
+                    var refVal = FormatSmartReferenceValue(a.IdHex, a.Name, d.BusType, IsEnglishUi);
                     var dotKind = ResolveSmartDotKind(a.Status);
                     var dotTip = BuildSmartDotToolTip(dotKind, refVal, IsEnglishUi);
                     return new SmartAttributeGridRow(
@@ -2506,7 +2553,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
                 {
                     DiskNumber = d.DiskNumber ?? 0,
                     Model = d.Model ?? d.FriendlyName ?? $"Disk {d.DiskNumber}",
-                    CapacityText = d.SizeBytes is ulong sb ? $"{sb / (1000.0 * 1000 * 1000):F1} GB" : "-",
+                    CapacityText = d.SizeBytes is ulong sb ? FormatDiskCapacityDisplay(sb) : "-",
                     HealthText = healthLabel,
                     HealthKind = healthKind,
                     TempText = d.Smart.TemperatureCelsiusDeviceReported is int tc ? $"{tc} °C" : "-- °C",
@@ -2529,7 +2576,9 @@ public sealed class MainViewModel : INotifyPropertyChanged
                 });
             }
         }
-        SelectedStorageDisk = StorageDiskCards.FirstOrDefault();
+        SelectedStorageDisk = (prevDiskNum.HasValue
+            ? StorageDiskCards.FirstOrDefault(c => c.DiskNumber == prevDiskNum.Value)
+            : null) ?? StorageDiskCards.FirstOrDefault();
         OnPropertyChanged(nameof(ShowStorageEmptyHint));
 
         _allNetworkAdapters.Clear();
@@ -3782,6 +3831,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
         _allRuntimes.Clear();
         FilteredRuntimes.Clear();
         MemoryDimmRows.Clear();
+        int? prevDiskNum = _selectedStorageDisk?.DiskNumber;
         StorageDiskRows.Clear();
         StorageDiskCards.Clear();
         SelectedDiskSmartRows.Clear();

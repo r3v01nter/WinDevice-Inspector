@@ -210,8 +210,8 @@ public sealed class Task0008CollectorBoundaryTests
         Assert.Equal("35 °C", NativeStorageSmartProbe.FormatAtaRawValue(0xC2, 35, 35));
         Assert.Equal("42 °C", NativeStorageSmartProbe.FormatAtaRawValue(0xBE, 0x002A002A, 42));
         Assert.Equal("48,825 h", NativeStorageSmartProbe.FormatAtaRawValue(0x09, 48825, 0xB9));
-        Assert.Equal("167,641,495,336 LBA", NativeStorageSmartProbe.FormatAtaRawValue(0xF1, 167641495336UL, 0));
-        Assert.Equal("4,101,989,957,592 LBA", NativeStorageSmartProbe.FormatAtaRawValue(0xF2, 4101989957592UL, 0));
+        Assert.Equal("167,642,515,312 (85.83 TB)", NativeStorageSmartProbe.FormatAtaRawValue(0xF1, 167642515312UL, 0, 512));
+        Assert.Equal("4,102,035,254,768 (2.10 PB)", NativeStorageSmartProbe.FormatAtaRawValue(0xF2, 4102035254768UL, 0, 512));
         Assert.Equal("250", NativeStorageSmartProbe.FormatAtaRawValue(0x04, 250, 250));
     }
 

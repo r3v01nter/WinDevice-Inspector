@@ -97,7 +97,7 @@ public sealed class NativeStorageQueryClient : IStorageQueryClient
             }
 
             using var dSearcher = new ManagementObjectSearcher(@"\\.\ROOT\Microsoft\Windows\Storage",
-                "SELECT Number, FriendlyName, Manufacturer, Model, SerialNumber, FirmwareVersion, BusType, PartitionStyle, Size, AllocatedSize, OperationalStatus, HealthStatus, IsOffline, IsReadOnly FROM MSFT_Disk");
+                "SELECT Number, FriendlyName, Manufacturer, Model, SerialNumber, FirmwareVersion, BusType, PartitionStyle, Size, AllocatedSize, LogicalSectorSize, OperationalStatus, HealthStatus, IsOffline, IsReadOnly FROM MSFT_Disk");
             foreach (ManagementBaseObject obj in dSearcher.Get())
             {
                 anySuccess = true;
@@ -152,6 +152,7 @@ public sealed class NativeStorageQueryClient : IStorageQueryClient
                     MediaType = media,
                     PartitionStyle = MapPartitionStyle(TryInt(obj["PartitionStyle"])),
                     SizeBytes = size,
+                    LogicalSectorSize = TryUlong(obj["LogicalSectorSize"]) is ulong lss && lss is >= 512 and <= 4096 ? (uint)lss : null,
                     WindowsDiskOperationalStatus = FormatOpStatus(obj["OperationalStatus"]),
                     DeviceReportedHealth = devHealth,
                     SoftwareReferenceCategory = bus == "USB" ? "RemovableOrUsbExternal" : "InternalOrFixed",
@@ -305,7 +306,8 @@ public sealed class NativeStorageQueryClient : IStorageQueryClient
                 d.MediaType,
                 skipUsbPassThrough: skipUsbSmartPassThrough,
                 diskSizeBytes: d.SizeBytes,
-                operationalStatus: d.WindowsDiskOperationalStatus);
+                operationalStatus: d.WindowsDiskOperationalStatus,
+                logicalSectorBytes: d.LogicalSectorSize);
             var smart = d.Smart;
             if (probe.Supported && probe.Smart is { } ps)
             {
