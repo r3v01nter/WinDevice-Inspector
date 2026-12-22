@@ -6,7 +6,27 @@
 
 ## 统一正式版（`main` 主分支）
 
-### `v1.3.1` — 2026-12-22（`Latest` · 音频与全站卡片布局对齐修复）
+### `v1.3.2` — 2026-12-22（`Latest` · 安全、隐私脱敏、`SoftDark` 全主题审计与 CI/文档收尾）
+- **便携报告写入句柄相对安全加固（`P1-01`）**：
+  - `LocalScanHistoryStore` 新增 `TryWriteNewFileAtomicallyWithCollisionRetryInsideRoot`（`FILE_OPEN_IF` 仅限新建目标 `PortableRoot`、`FILE_SHARE_DELETE` 全链禁用、拒绝 `ReparsePoint`/Junction/Symlink、`FlushFileBuffers`、`FileRenameInformation(ReplaceIfExists=0)` 原子防覆盖与写后 `FileId` 核验）。
+  - `PortableReportStore` 全部主报告（`Reports\`）与分享副本（`Reports\Shareable\`）统一接入该安全链；空间预检绑定 `PortableRoot` 而非潜在符号链接目标；新增真实 NTFS Junction 阻断与外部哨兵 SHA-256 不变自动化测试。
+- **脱敏规则与提示加强（`P1-02` / `P1-04`）**：
+  - 旗舰版 `ReportRedactionService` 补充代理 URL 凭据（`http/https/socks4/socks5/ftp://user:pass@`）、独立用户字段（`User/UserName/Owner/LogonUser/Account`）及环境变量用户名、正斜杠 Windows 路径、扩展序列号/服务标签（`S/N`、`ServiceTag`、`AssetTag`、`BoardSerial` 等）、Wi-Fi `SSID`、蓝牙/WPD/UMB/VMBUS PnP 实例后缀及 `PortableRoot` 显式脱敏；强化“全量无脱敏模式”提示语。
+  - XP 兼容版升级至 `v1.2.0-legacy-rc8`：`wdi_redact_text` 补齐 `PortableRoot`（含 `GetLongPathNameW` 长路径）显式脱敏及单元测试。
+  - **IPv6 自动脱敏继续严格按 `TASK-0003-AUDIT-R7` 锁定关闭。**
+- **全软件 `SoftDark` 主题修复与全 XAML 质量门禁（`P1-03`）**：
+  - 清除 `ModernTheme.xaml` 全部控件样式（`Menu`、`Separator`、`ProgressBar`、`TreeViewItem`、`SectionHeader`、`DataGrid` 表头/行/单元格/网格线/斑马纹）中的硬编码浅色 hex 色值，统一接入 `DynamicResource` 画刷。
+  - 扩展 `XamlQualityAuditTests` 自动遍历全部生产 `*.xaml`（含所有 7 个弹窗与 `App.xaml`），并校验 `ModernTheme.xaml` 调色板外零硬编码 hex。
+- **存储安全说明、文档同步与 CI 门禁补全（`P1-05` / `P2-02` / `P2-03`）**：
+  - `NativeStorageSmartProbe` 补充 `GENERIC_READ | GENERIC_WRITE` 只读访问协议不变式说明（零写入 CDB）。
+  - 更新严重过时的 `docs/PROJECT_STATUS.md`、`docs/ROADMAP.md` 与 `docs/TECHNICAL_ARCHITECTURE.md`（保留早期 Stage B R4 历史归档折叠块）。
+  - 入库通用文档/链接/SVG/PII 校验脚本 `scripts/validate_docs.py`（无任何个人标识）；升级 `dotnet-flagship-ci.yml` 增加文档校验、NuGet 高危/严重漏洞扫描与单文件发布演练，并清理双工作流中的失效历史分支触发。
+- **资产校验**：
+  - `WinDeviceInspector.exe`：`65,594,723 bytes` · `SHA-256: 22a88ef529e4afdde3f744304287b28949c8bf42b477db0a9dc23c33b45deedf`
+  - `WinDeviceInspector-XP.exe`（`v1.2.0-legacy-rc8`）：由 `legacy-xp-ci.yml` 构建与审计，精确体积与 SHA-256 见 `v1.3.2` Release `SHA256SUMS.txt`
+- **验证**：旗舰版 Release `0` 警告 `0` 错误、单测 **`208 / 208 PASS`**（Core `40`、App `21`、ReportingAndPersistence `72`、Collectors `75`）、NuGet 零已知漏洞、CLI 冒烟 `--scan-and-exit --skip-usb-smart` 退出码 `0`（`SoftwareVersion: v1.3.2`）。
+
+### `v1.3.1` — 2026-12-22（音频与全站卡片布局对齐修复）
 - **修复核心根因（影响音频与全站按钮模板）**：
   - `ModernTheme.xaml` 中 `ClassicToolbarButtonStyle` 与 `ClassicActionButtonStyle` 原先硬编码 `ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"`，导致卡片设置的 `HorizontalContentAlignment="Stretch"` 失效，短标题音频卡片（如默认播放与选中项）内容缩到正中并出现大块左右留白。现已改为 `{TemplateBinding HorizontalContentAlignment}` / `{TemplateBinding VerticalContentAlignment}`。
   - 将上述按钮及 `ClassicPrimaryActionButtonStyle`、`ClassicTextBoxStyle` 中的硬编码浅色悬停/按下色值（`#E5F1FB` / `#CCE4F7` / `#005499` / `#0078D7`）全部替换为 `DynamicResource` 主题画刷，修复 `SoftDark` 模式悬停闪烁。

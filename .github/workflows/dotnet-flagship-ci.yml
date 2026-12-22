@@ -3,11 +3,16 @@ name: Flagship .NET 10 CI
 on:
   push:
     branches:
-      - delivery/TASK-0008-audio-ui-refinement
       - main
     paths:
       - "src/**"
       - "tests/**"
+      - "docs/**"
+      - "scripts/**"
+      - "README.md"
+      - "README.en.md"
+      - "CHANGELOG.md"
+      - "SECURITY.md"
       - "Directory.Build.props"
       - "WinDeviceInspector.sln"
       - ".github/workflows/dotnet-flagship-ci.yml"
@@ -15,6 +20,12 @@ on:
     paths:
       - "src/**"
       - "tests/**"
+      - "docs/**"
+      - "scripts/**"
+      - "README.md"
+      - "README.en.md"
+      - "CHANGELOG.md"
+      - "SECURITY.md"
       - "Directory.Build.props"
       - "WinDeviceInspector.sln"
       - ".github/workflows/dotnet-flagship-ci.yml"
@@ -32,11 +43,37 @@ jobs:
         with:
           dotnet-version: "10.0.x"
 
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+
       - name: Restore solution
         run: dotnet restore WinDeviceInspector.sln
 
       - name: Build Release
         run: dotnet build WinDeviceInspector.sln -c Release --no-restore
 
-      - name: Test Release
+      - name: Test Release (incl. full XAML, SoftDark, Junction, Redaction & 15-Chapter audits)
         run: dotnet test WinDeviceInspector.sln -c Release --no-build --verbosity normal
+
+      - name: Audit docs, links, SVG & PII hygiene
+        run: python scripts/validate_docs.py
+
+      - name: Audit NuGet package vulnerabilities
+        shell: pwsh
+        run: |
+          $out = dotnet list WinDeviceInspector.sln package --vulnerable --include-transitive | Out-String
+          Write-Host $out
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          if ($out -match '>\s*(High|Critical)\b') {
+            throw "High/Critical NuGet vulnerability detected."
+          }
+
+      - name: Verify self-contained single-file publish
+        shell: pwsh
+        run: |
+          $pub = Join-Path $env:RUNNER_TEMP "wdi_pub_verify"
+          dotnet publish src/WinDeviceInspector.App/WinDeviceInspector.App.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=true -p:DebugType=None -p:DebugSymbols=false -o $pub
+          if (-not (Test-Path (Join-Path $pub "WinDeviceInspector.exe"))) {
+            throw "Published WinDeviceInspector.exe missing."
+          }

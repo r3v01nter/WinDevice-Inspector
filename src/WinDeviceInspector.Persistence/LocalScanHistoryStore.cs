@@ -674,10 +674,15 @@ public sealed class LocalScanHistoryStore : ILocalScanHistoryStore
                 return null;
             }
 
+            // Compute ancestor segments before opening drive anchor so we only grant FILE_ADD_SUBDIRECTORY (0x04) when creating a missing PortableRoot.
+            var rootTail = fullRoot[driveRoot.TrimEnd(Path.DirectorySeparatorChar).Length..].TrimStart(Path.DirectorySeparatorChar);
+            var ancestorSegments = rootTail.Split(Path.DirectorySeparatorChar, StringSplitOptions.RemoveEmptyEntries);
+            bool anchorNeedsCreateRoot = createMissingInsideRoot && ancestorSegments.Length == 1;
+
             // 1. Open drive root handle (anchor for ancestor chain)
             var anchorHandle = CreateFileW(
                 driveRoot,
-                0x00000001 | 0x00000080 | 0x00100000, // FILE_LIST_DIRECTORY | FILE_READ_ATTRIBUTES | SYNCHRONIZE
+                0x00000001u | 0x00000080u | 0x00100000u | (anchorNeedsCreateRoot ? 0x00000004u : 0u), // FILE_LIST_DIRECTORY | FILE_READ_ATTRIBUTES | SYNCHRONIZE [+ FILE_ADD_SUBDIRECTORY]
                 0x00000001 | 0x00000002 | 0x00000004, // Drive root itself cannot be moved; share read/write/delete
                 IntPtr.Zero,
                 3, // OPEN_EXISTING
@@ -702,18 +707,17 @@ public sealed class LocalScanHistoryStore : ILocalScanHistoryStore
             opened.Add(new DirectoryChainEntry(anchorHandle, anchorFinal, anchorId, IsPortableRoot: false, IsTarget: false, DeleteLocked: false));
 
             // 2. Walk ancestors from driveRoot to PortableRoot (holding every handle; omitting FILE_SHARE_DELETE)
-            var rootTail = fullRoot[driveRoot.TrimEnd(Path.DirectorySeparatorChar).Length..].TrimStart(Path.DirectorySeparatorChar);
-            var ancestorSegments = rootTail.Split(Path.DirectorySeparatorChar, StringSplitOptions.RemoveEmptyEntries);
             SafeFileHandle currentHandle = anchorHandle;
 
             for (int i = 0; i < ancestorSegments.Length; i++)
             {
                 string seg = ancestorSegments[i];
                 bool isPortableRoot = (i == ancestorSegments.Length - 1);
+                bool parentNeedsCreateRoot = createMissingInsideRoot && (i == ancestorSegments.Length - 2);
                 bool deleteLocked = true;
 
-                // Ancestors strictly above PortableRoot only need read/list attributes; PortableRoot & children may create dirs/files
-                uint ancAccess = isPortableRoot && createMissingInsideRoot
+                // Ancestors strictly above PortableRoot only need read/list attributes (except immediate parent when creating missing PortableRoot)
+                uint ancAccess = (isPortableRoot || parentNeedsCreateRoot) && createMissingInsideRoot
                     ? (0x00000001u | 0x00000002u | 0x00000004u | 0x00000080u | 0x00100000u)
                     : (0x00000001u | 0x00000080u | 0x00100000u);
 
@@ -724,7 +728,7 @@ public sealed class LocalScanHistoryStore : ILocalScanHistoryStore
                     desiredAccess: ancAccess,
                     shareAccess: 0x00000001 | 0x00000002, // FILE_SHARE_READ | FILE_SHARE_WRITE (NO FILE_SHARE_DELETE)
                     fileAttributes: 0x10,
-                    createDisposition: 1, // FILE_OPEN
+                    createDisposition: (isPortableRoot && createMissingInsideRoot) ? 3u : 1u, // FILE_OPEN_IF only for target PortableRoot when writing; ancestors strictly FILE_OPEN
                     createOptions: 0x00000001 | 0x00200000 | 0x00000020,
                     out int ntStatus);
 
@@ -843,6 +847,218 @@ public sealed class LocalScanHistoryStore : ILocalScanHistoryStore
     {
         using var chain = OpenSafeDirectoryChainInsideRoot(rootDir, relativeDir, createMissingInsideRoot: false, out failureReason);
         return chain is not null;
+    }
+
+    public static bool TryWriteNewFileAtomicallyWithCollisionRetryInsideRoot(
+        string rootDir,
+        string relativeDir,
+        IEnumerable<string> candidateFileNames,
+        string tempFileName,
+        byte[] content,
+        out string? savedFileName,
+        out bool renamedDueToCollision,
+        out bool conflictDetected,
+        out bool securityRejected,
+        out string? failureReason,
+        Action? afterChainOpenedBarrier = null)
+    {
+        savedFileName = null;
+        renamedDueToCollision = false;
+        conflictDetected = false;
+        securityRejected = false;
+        failureReason = null;
+
+        if (string.IsNullOrWhiteSpace(tempFileName) || tempFileName.IndexOfAny(['\\', '/']) >= 0)
+        {
+            failureReason = "Invalid temporary file name.";
+            return false;
+        }
+
+        // Hold the full ancestor -> PortableRoot -> target directory handle chain across the entire write + collision retry loop
+        using var chain = OpenSafeDirectoryChainInsideRootCore(
+            rootDir,
+            string.IsNullOrWhiteSpace(relativeDir) ? null : relativeDir,
+            createMissingInsideRoot: true,
+            out var openStatus,
+            out _,
+            out failureReason);
+        if (chain is null)
+        {
+            securityRejected = openStatus == HistoryLoadStatus.SecurityRejected;
+            failureReason ??= $"Target directory chain is invalid or unsafe ({openStatus}).";
+            return false;
+        }
+
+        afterChainOpenedBarrier?.Invoke();
+
+        if (!chain.VerifyChainUnchanged(out failureReason))
+        {
+            securityRejected = true;
+            return false;
+        }
+
+        var dirHandle = chain.TargetHandle;
+        var finalRootPrefix = chain.RootPrefix;
+
+        // Create temp file strictly relative to dirHandle with FILE_CREATE & keep handle OPEN
+        using var tmpHandle = OpenOrCreateRelativeNt(
+            dirHandle,
+            tempFileName,
+            desiredAccess: 0x40000000 | 0x80000000 | 0x00010000 | 0x00000080 | 0x00100000,
+            shareAccess: 0,
+            fileAttributes: 0x80,
+            createDisposition: 2, // FILE_CREATE
+            createOptions: 0x00000040 | 0x00200000 | 0x00000020,
+            out int tmpNtStatus);
+
+        if (tmpHandle is null || tmpHandle.IsInvalid)
+        {
+            failureReason = $"Cannot safely create temp report file (NTSTATUS=0x{tmpNtStatus:X8}).";
+            return false;
+        }
+
+        try
+        {
+            if (IsHandleReparsePoint(tmpHandle))
+            {
+                securityRejected = true;
+                failureReason = "Temp report handle is a ReparsePoint.";
+                TryMarkDeleteOnClose(tmpHandle);
+                return false;
+            }
+            if (!TryGetFileIdInfo(tmpHandle, out var tmpIdentity) ||
+                tmpIdentity.VolumeSerialNumber != chain.RootEntry.ObjectIdentity.VolumeSerialNumber)
+            {
+                securityRejected = true;
+                failureReason = "Temp report file volume identity mismatch.";
+                TryMarkDeleteOnClose(tmpHandle);
+                return false;
+            }
+            var finalTmp = TryGetFinalPath(tmpHandle);
+            if (finalTmp is null || !finalTmp.StartsWith(finalRootPrefix, StringComparison.OrdinalIgnoreCase))
+            {
+                securityRejected = true;
+                failureReason = "Temp report file final path escapes PortableRoot.";
+                TryMarkDeleteOnClose(tmpHandle);
+                return false;
+            }
+
+            RandomAccess.Write(tmpHandle, content.AsSpan(), 0);
+            if (!FlushFileBuffers(tmpHandle))
+            {
+                int flushWin32 = Marshal.GetLastWin32Error();
+                bool cleaned = TryMarkDeleteOnClose(tmpHandle);
+                failureReason = cleaned
+                    ? $"FlushFileBuffers failed (Win32={flushWin32}); report rename aborted and temp file removed."
+                    : $"FlushFileBuffers failed (Win32={flushWin32}); temp cleanup also failed.";
+                return false;
+            }
+
+            if (!chain.VerifyChainUnchanged(out failureReason))
+            {
+                securityRejected = true;
+                TryMarkDeleteOnClose(tmpHandle);
+                return false;
+            }
+
+            int attemptIdx = 0;
+            foreach (var candidateName in candidateFileNames)
+            {
+                if (string.IsNullOrWhiteSpace(candidateName) || candidateName.IndexOfAny(['\\', '/']) >= 0)
+                {
+                    attemptIdx++;
+                    continue;
+                }
+
+                // Check existing entry strictly via handle-relative no-follow open
+                using (var existingTarget = OpenOrCreateRelativeNt(
+                    dirHandle,
+                    candidateName,
+                    desiredAccess: 0x00000080 | 0x00100000,
+                    shareAccess: 0x00000001 | 0x00000002 | 0x00000004,
+                    fileAttributes: 0x80,
+                    createDisposition: 1, // FILE_OPEN
+                    createOptions: 0x00000040 | 0x00200000, // FILE_NON_DIRECTORY_FILE | FILE_OPEN_REPARSE_POINT
+                    out _))
+                {
+                    if (existingTarget is not null && !existingTarget.IsInvalid)
+                    {
+                        if (IsHandleReparsePoint(existingTarget))
+                        {
+                            securityRejected = true;
+                            failureReason = $"Existing report candidate '{candidateName}' is a ReparsePoint/Symlink.";
+                            TryMarkDeleteOnClose(tmpHandle);
+                            return false;
+                        }
+                        attemptIdx++;
+                        continue;
+                    }
+                }
+
+                // Atomic handle-bound rename with ReplaceIfExists = FALSE (kernel never overwrites)
+                if (TryRenameOpenHandleInDirectory(tmpHandle, dirHandle, candidateName, out int renameNtStatus, replaceIfExists: false))
+                {
+                    if (!chain.VerifyChainUnchanged(out failureReason))
+                    {
+                        securityRejected = true;
+                        return false;
+                    }
+
+                    using var postTarget = OpenOrCreateRelativeNt(
+                        dirHandle,
+                        candidateName,
+                        desiredAccess: 0x00000080 | 0x00100000,
+                        shareAccess: 0x00000001 | 0x00000002 | 0x00000004,
+                        fileAttributes: 0x80,
+                        createDisposition: 1,
+                        createOptions: 0x00000040 | 0x00200000,
+                        out int postNtStatus);
+
+                    if (postTarget is null || postTarget.IsInvalid || IsHandleReparsePoint(postTarget) ||
+                        !TryGetFileIdInfo(postTarget, out var postId) || !postId.Equals(tmpIdentity))
+                    {
+                        securityRejected = true;
+                        failureReason = $"Post-rename report verification failed (NTSTATUS=0x{postNtStatus:X8}).";
+                        return false;
+                    }
+                    var postFinal = TryGetFinalPath(postTarget);
+                    if (postFinal is null || !postFinal.StartsWith(finalRootPrefix, StringComparison.OrdinalIgnoreCase))
+                    {
+                        securityRejected = true;
+                        failureReason = "Post-rename report final path escapes PortableRoot.";
+                        return false;
+                    }
+
+                    savedFileName = candidateName;
+                    renamedDueToCollision = attemptIdx > 0;
+                    return true;
+                }
+
+                // STATUS_OBJECT_NAME_COLLISION (0xC0000035): concurrent writer claimed candidateName; retry with next name
+                if (renameNtStatus == unchecked((int)0xC0000035))
+                {
+                    attemptIdx++;
+                    continue;
+                }
+
+                bool cleaned = TryMarkDeleteOnClose(tmpHandle);
+                failureReason = cleaned
+                    ? $"Handle-bound NtSetInformationFile(FileRenameInformation, ReplaceIfExists=0) failed (NTSTATUS=0x{renameNtStatus:X8})."
+                    : $"NtSetInformationFile failed (NTSTATUS=0x{renameNtStatus:X8}); temp cleanup also failed.";
+                return false;
+            }
+
+            conflictDetected = true;
+            TryMarkDeleteOnClose(tmpHandle);
+            failureReason = "Target report filename collision could not be resolved without overwriting.";
+            return false;
+        }
+        catch (Exception ex)
+        {
+            failureReason = ex.Message;
+            TryMarkDeleteOnClose(tmpHandle);
+            return false;
+        }
     }
 
     public static bool TryWriteAllBytesAtomicallyInsideRoot(
@@ -1520,7 +1736,8 @@ public sealed class LocalScanHistoryStore : ILocalScanHistoryStore
         SafeFileHandle fileHandle,
         SafeFileHandle targetDirHandle,
         string targetFileName,
-        out int win32Error)
+        out int win32Error,
+        bool replaceIfExists = true)
     {
         win32Error = 0;
         int nameBytes = targetFileName.Length * 2;
@@ -1532,7 +1749,7 @@ public sealed class LocalScanHistoryStore : ILocalScanHistoryStore
             for (int i = 0; i < totalSize; i++)
                 Marshal.WriteByte(buffer, i, 0);
 
-            Marshal.WriteByte(buffer, 0, 1); // ReplaceIfExists = 1
+            Marshal.WriteByte(buffer, 0, replaceIfExists ? (byte)1 : (byte)0);
             Marshal.WriteIntPtr(buffer, IntPtr.Size, targetDirHandle.DangerousGetHandle());
             Marshal.WriteInt32(buffer, IntPtr.Size * 2, nameBytes);
             Marshal.Copy(targetFileName.ToCharArray(), 0, IntPtr.Add(buffer, headerSize), targetFileName.Length);

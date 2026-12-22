@@ -127,6 +127,12 @@ static void test_redaction_and_ipv6_lock(void) {
     EXPECT(wcsstr(r, L"4&1234ABCD&0&0019") == NULL && wcsstr(r, L"PCI\\VEN_1002&DEV_73DF\\[REDACTED_PNP_ID]") != NULL, "Redacts PnP unique instance suffix");
     EXPECT(wcsstr(r, L"240e:abcd::1") != NULL, "IPv6 still preserved with redact_pnp enabled");
 
+    /* Custom PortableRoot outside \Users\ must also be redacted when redact_paths=1 */
+    WdiSnapshot sp; wdi_snapshot_init(&sp, L"D:\\PrivateFolder\\OwnerTools");
+    wdi_redact_text(L"PortableRoot: D:\\PrivateFolder\\OwnerTools", &cfg, &sp, &out);
+    r = wdi_sb_cstr(&out);
+    EXPECT(wcsstr(r, L"PrivateFolder") == NULL && wcsstr(r, L"[REDACTED_PORTABLE_ROOT]") != NULL, "Redacts custom PortableRoot outside Users");
+
     cfg.redact_pnp = 0;
     wdi_redact_text(L"PCI\\VEN_1002&DEV_73DF\\4&1234ABCD&0&0019", &cfg, &s, &out);
     EXPECT(wcsstr(wdi_sb_cstr(&out), L"4&1234ABCD&0&0019") != NULL, "Preserves PnP suffix when redact_pnp=0");

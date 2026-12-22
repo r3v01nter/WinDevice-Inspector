@@ -1,58 +1,25 @@
-# Roadmap — WinDevice Inspector
+# Roadmap — WinDevice-Inspector
 
-本路线图以项目负责人于 2026-12-04 确认的[产品需求总纲](完整设备诊断与报告导出需求.md)为当前目标。路线图描述计划，不构成编码、构建、测试或真机验证授权。
+> **状态更新（2026-12-22 · `v1.3.2`）**：原 Phase 0–5 中的核心产品功能已完成实现并收敛至 `main` 主分支（见 [PROJECT_STATUS.md](PROJECT_STATUS.md) 与 [CHANGELOG.md](../CHANGELOG.md)）。以下保留已完成里程碑与仍待推进的收尾/长期项。
 
-## Phase 0 — 产品方向与仓库基础
-- [x] 确认 Windows 桌面工具、离线优先和 U 盘便携方向。
-- [x] 确认用户主动扫描、开始前确认、只读采集和权限降级原则。
-- [x] 确认设备/PnP 信息尽可能全面枚举。
-- [x] 确认存储、网络当前状态、Windows 设置、电源管理和安全状态属于诊断范围。
-- [x] 确认事件日志采用定向采集，不做全量导出。
-- [x] 确认首版双语 TXT、固定章节、固定字段和 Ctrl+F 可检索。
-- [x] 建立任务中心、协作规范和交付中心。
-- [x] 既有 TASK-0001 Stage B-Plan R4 通过历史独立静态审查；Persistence 项目边界和根目录 solution 位置已获负责人批准。
-- [ ] 完成本次产品基线的技术可行性与架构影响评估。
-- [ ] 对照旧 Stage B R4、状态模型、Schema、采集器、报告模块和测试策略形成差距清单。
-- [ ] 形成修订后的架构/实施规划并通过独立静态审查。
-- [ ] 由负责人明确授权新的实施任务。
+## Completed Milestones (`v1.0` – `v1.3.2`)
+- [x] **核心框架与只读主流程**：启动不扫描、手动全面/专项扫描、默认请求管理员权限并支持普通权限降级、取消、超时与模块故障隔离。
+- [x] **全面硬件与环境采集**：PnP/设备管理器、CPU、GPU（含 PCIe 链路）、主板/BIOS、内存、显示器（EDID）、音频（分类与拓扑归组）、存储与 SMART（NVMe / ATA / USB-SAS `SAT-16 + LOG SENSE` / RPM / `LogicalSectorSize`）、网络（适配器/绑定/路由/代理/VPN/连接/端口）、运行库、Windows 配置/电源/安全状态与定向事件日志。
+- [x] **双版本单文件发布**：现代旗舰版 `WinDeviceInspector.exe`（`.NET 10` WPF x64）与经典兼容版 `WinDeviceInspector-XP.exe`（原生 Win32 C11 `PE32 i386 5.01`）统一收敛至 `main` 并配置双 CI。
+- [x] **安全、脱敏与路径加固（`v1.3.2`）**：
+  - `PortableReportStore` 主报告与分享副本全面复用 `LocalScanHistoryStore` 句柄相对安全链（禁止跟随 Junction/Symlink、`ReplaceIfExists=0`）。
+  - `ReportRedactionService` 补充代理 URL 凭据、独立用户字段、正斜杠路径、扩展序列号/服务标签、`SSID` 与 `PortableRoot` 规则；XP 版分享副本补齐 `PortableRoot` 脱敏。
+  - **IPv6 自动脱敏继续按 `TASK-0003-AUDIT-R7` 锁定关闭。**
+- [x] **UI/UX 与主题质量门禁（`v1.3.0` – `v1.3.2`）**：清除全生产 XAML 硬编码颜色/中文、`ModernTheme.xaml` 全面接入 `DynamicResource`（完整支持 `SoftDark`）、统一 `ClassicCardButtonStyle`、全局快捷键与右键复制、独立弹窗、`XamlQualityAuditTests` 全量遍历。
+- [x] **CI 质量门禁**：NuGet 漏洞扫描、文档/链接/SVG/通用 PII 静态校验、固定 15 章报告结构校验与单文件发布演练。
 
-## Phase 1 — 可运行基础与扫描主流程（待新规划确认）
-- [ ] 应用启动不扫描；用户主动选择全面或专项扫描。
-- [ ] 扫描前显示范围、目的、权限和敏感信息说明。
-- [ ] 默认请求管理员权限；拒绝 UAC 后允许普通权限降级。
-- [ ] 只读采集、取消、进度、并行调度、模块超时和故障隔离。
-- [ ] 本地保存扫描历史（按正式规划确认）。
-- [ ] 首版 TXT 报告生成与 U 盘 Reports 输出。
+## Still Open / `NOT VERIFIED`
+- [ ] 在真实/虚拟机 **Windows XP SP3** 与 **Windows 7** 上完成 `WinDeviceInspector-XP.exe` 实机验收。
+- [ ] 复核 `v1.3.2` 在 `100% / 125% / 150%` DPI 及 `SoftDark` 主题下的桌面实机截图。
+- [ ] 实测交互式 UAC 同意/拒绝（`Win32 1223`）弹窗路径。
+- [ ] 评估免费开源代码签名（如 SignPath）或商用 EV 签名。
+- [ ]（可选 P2）按职责渐进拆分 `MainViewModel.cs` / `MainWindow.xaml`（不急于一次性重构）。
+- [ ]（需独立审计）仅在完成独立安全审计后评估 `TASK-0003-AUDIT-R7`（IPv6 自动脱敏）。
 
-## Phase 2 — 全面设备与硬件采集
-- [ ] 全面枚举当前 Windows PnP 设备和设备管理器类别。
-- [ ] 采集设备身份、Hardware IDs、父子关系、拓扑、驱动、原始状态和 Problem Code。
-- [ ] 单独分类当前、历史/断开、隐藏、虚拟/逻辑设备。
-- [ ] 采集 CPU、GPU、主板/芯片组/BIOS、内存、显示器、音频等基础规格。
-- [ ] 采集物理磁盘、SMART/NVMe SMART、分区、卷、文件系统和映射关系。
-
-## Phase 3 — 当前系统环境与诊断上下文
-- [ ] 当前网络适配器、IP、DNS、DHCP、路由、代理、VPN 节点、活动连接和监听端口。
-- [ ] Windows 控制面板/设置中的相关系统配置和关键服务状态。
-- [ ] 电源计划、处理器/USB/PCIe 节能策略和设备电源管理。
-- [ ] Defender、防火墙、Windows 安全中心、TPM、Secure Boot、BitLocker、UAC、内核隔离等状态。
-
-## Phase 4 — 定向事件与报告质量
-- [ ] 定向查询当前诊断主题相关的近期重要事件，不导出完整 Event Viewer。
-- [ ] VPN 只记录当前连接/节点，并在可用日志源中取最近几次相关失败记录；不追踪节点切换历史。
-- [ ] 事件保留原始时间、UTC、时区、Provider、Event ID、Level、完整消息和可用原始字段。
-- [ ] 双语 TXT 固定目录、固定章节、固定字段、报告内唯一编号和 Ctrl+F 关键词。
-- [ ] 默认隐私脱敏可调整；原始与脱敏副本分开。
-
-## Phase 5 — 稳定化与发布
-- [ ] 在不同 Windows 版本、权限条件和硬件平台验证采集可用性。
-- [ ] 验证长扫描、取消、单项超时、故障隔离、数据真实性和报告可读性。
-- [ ] 验证 Windows 记事本、Word、macOS、iOS、Android 和 AI 工具读取 TXT。
-- [ ] 便携运行、U 盘输出、隐私与安全审查。
-- [ ] 许可证和发布流程另行确认。
-
-## 明确不在首版范围内
-CPU/GPU 实时温度/功耗/电压/风扇监控；第三方硬件监控依赖或自定义内核驱动；全量事件日志和注册表导出；VPN 历史节点切换追踪；自动修复/优化/驱动修改；在线 AI/自动上传/遥测；外部网络扫描/抓包；首版多格式报告包。
-
-## 授权与状态原则
-旧 Stage B R4 规划审查通过是历史审查事实，但本次产品范围和报告格式发生调整，必须先完成技术影响评估与规划修订。路线图勾选不代表实现完成；编码、构建、测试、Windows 真机验证、合并和最终验收分别需要对应授权和证据。
+## Explicitly Out of Scope
+- 实时温度/功耗/电压/风扇动态监控、自定义内核驱动、全量 Event Viewer / 注册表导出、自动修复/改写系统设置、联网遥测/自动上传、数据包抓包。
