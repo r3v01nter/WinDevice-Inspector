@@ -965,17 +965,19 @@ void wdi_collect_storage_and_smart(WdiSnapshot *s, volatile LONG *cancel) {
             ret >= sizeof(WDI_STORAGE_DEVICE_DESCRIPTOR)) {
             WDI_STORAGE_DEVICE_DESCRIPTOR *dd = (WDI_STORAGE_DEVICE_DESCRIPTOR *)desc_buf;
             char model_a[160] = "";
+            size_t mpos = 0;
             if (dd->VendorIdOffset && dd->VendorIdOffset < ret) {
                 size_t avail = (size_t)(ret - dd->VendorIdOffset);
                 if (avail > 60) avail = 60;
-                strncat(model_a, (const char *)desc_buf + dd->VendorIdOffset, avail);
-                strcat(model_a, " ");
+                int w = _snprintf(model_a + mpos, sizeof(model_a) - mpos, "%.*s ", (int)avail, (const char *)desc_buf + dd->VendorIdOffset);
+                if (w > 0) mpos = ((size_t)w < sizeof(model_a) - mpos) ? mpos + (size_t)w : sizeof(model_a) - 1;
             }
-            if (dd->ProductIdOffset && dd->ProductIdOffset < ret) {
+            if (dd->ProductIdOffset && dd->ProductIdOffset < ret && mpos + 1 < sizeof(model_a)) {
                 size_t avail = (size_t)(ret - dd->ProductIdOffset);
                 if (avail > 80) avail = 80;
-                strncat(model_a, (const char *)desc_buf + dd->ProductIdOffset, avail);
+                _snprintf(model_a + mpos, sizeof(model_a) - mpos, "%.*s", (int)avail, (const char *)desc_buf + dd->ProductIdOffset);
             }
+            model_a[sizeof(model_a) - 1] = '\0';
             wdi_wcopy_a(dk->model, 128, model_a); wdi_wtrim(dk->model);
             if (dd->ProductRevisionOffset && dd->ProductRevisionOffset < ret) {
                 wdi_wcopy_a(dk->firmware, 48, (const char *)desc_buf + dd->ProductRevisionOffset); wdi_wtrim(dk->firmware);

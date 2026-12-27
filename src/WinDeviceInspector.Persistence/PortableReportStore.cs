@@ -121,6 +121,34 @@ public sealed class PortableReportStore : IPortableReportStore
         }
     }
 
+    private static bool TryCheckFreeSpace(string targetPath, long contentLength, string fileName, out ReportSaveResult? failureResult)
+    {
+        failureResult = null;
+        try
+        {
+            var spaceRoot = Path.GetPathRoot(Path.GetFullPath(targetPath));
+            if (string.IsNullOrWhiteSpace(spaceRoot) || spaceRoot.StartsWith(@"\\", StringComparison.Ordinal))
+                return true; // Skip DriveInfo check for UNC/network roots (not supported by DriveInfo)
+            var drive = new DriveInfo(spaceRoot);
+            if (drive.IsReady && drive.AvailableFreeSpace < Math.Max(MinimumRequiredFreeBytes, contentLength + 1024L * 1024L))
+            {
+                failureResult = new ReportSaveResult
+                {
+                    Succeeded = false,
+                    UsedFallbackLocation = false,
+                    FailureReason = $"Insufficient free space on {spaceRoot}: available {drive.AvailableFreeSpace} bytes.",
+                    OriginalRequestedFileName = fileName
+                };
+                return false;
+            }
+        }
+        catch (Exception ex) when (ex is ArgumentException or NotSupportedException or IOException or UnauthorizedAccessException)
+        {
+            // Non-standard roots (subst/virtual/UNC) cannot always report free space; defer to actual atomic write.
+        }
+        return true;
+    }
+
     private static async Task<ReportSaveResult> TryWriteAtomicallyNoOverwriteAsync(
         string portableRoot,
         string directory,
@@ -129,9 +157,6 @@ public sealed class PortableReportStore : IPortableReportStore
         bool enforcePortableRootChain,
         CancellationToken cancellationToken)
     {
-        string? tempPath = null;
-        bool moved = false;
-
         try
         {
             cancellationToken.ThrowIfCancellationRequested();
@@ -156,21 +181,8 @@ public sealed class PortableReportStore : IPortableReportStore
                     };
                 }
 
-                var spaceRoot = Path.GetPathRoot(Path.GetFullPath(portableRoot));
-                if (!string.IsNullOrWhiteSpace(spaceRoot))
-                {
-                    var drive = new DriveInfo(spaceRoot);
-                    if (drive.IsReady && drive.AvailableFreeSpace < Math.Max(MinimumRequiredFreeBytes, contentBytes.LongLength + 1024L * 1024L))
-                    {
-                        return new ReportSaveResult
-                        {
-                            Succeeded = false,
-                            UsedFallbackLocation = false,
-                            FailureReason = $"Insufficient free space on {spaceRoot}: available {drive.AvailableFreeSpace} bytes.",
-                            OriginalRequestedFileName = fileName
-                        };
-                    }
-                }
+                if (!TryCheckFreeSpace(portableRoot, contentBytes.LongLength, fileName, out var spaceFail) && spaceFail is not null)
+                    return spaceFail;
 
                 string? savedName = null;
                 bool renamed = false;
@@ -222,21 +234,8 @@ public sealed class PortableReportStore : IPortableReportStore
             // Fallback explicit directory chosen by user via SaveFileDialog: open directory handle with
             // FILE_FLAG_OPEN_REPARSE_POINT (rejecting Junction/Symlink on the chosen dir itself while permitting
             // redirected ancestors like OneDrive) and reuse the same NT handle-relative atomic write & rename.
-            var rootPath = Path.GetPathRoot(directory);
-            if (!string.IsNullOrWhiteSpace(rootPath))
-            {
-                var drive = new DriveInfo(rootPath);
-                if (drive.IsReady && drive.AvailableFreeSpace < Math.Max(MinimumRequiredFreeBytes, contentBytes.LongLength + 1024L * 1024L))
-                {
-                    return new ReportSaveResult
-                    {
-                        Succeeded = false,
-                        UsedFallbackLocation = false,
-                        FailureReason = $"Insufficient free space on {rootPath}: available {drive.AvailableFreeSpace} bytes.",
-                        OriginalRequestedFileName = fileName
-                    };
-                }
-            }
+            if (!TryCheckFreeSpace(directory, contentBytes.LongLength, fileName, out var fbSpaceFail) && fbSpaceFail is not null)
+                return fbSpaceFail;
 
             string? fbSavedName = null;
             bool fbRenamed = false;
@@ -287,7 +286,7 @@ public sealed class PortableReportStore : IPortableReportStore
         {
             throw;
         }
-        catch (Exception ex) when (ex is UnauthorizedAccessException or IOException or Win32Exception)
+        catch (Exception ex) when (ex is UnauthorizedAccessException or IOException or Win32Exception or ArgumentException or NotSupportedException)
         {
             var nativeCode = ex is Win32Exception w32 ? w32.NativeErrorCode : (ex.HResult & 0xFFFF);
             return new ReportSaveResult
@@ -298,28 +297,6 @@ public sealed class PortableReportStore : IPortableReportStore
                 NativeErrorCode = nativeCode,
                 OriginalRequestedFileName = fileName
             };
-        }
-        finally
-        {
-            if (!moved && !string.IsNullOrWhiteSpace(tempPath))
-            {
-                TryDeleteTempFile(tempPath);
-            }
-        }
-    }
-
-    private static void TryDeleteTempFile(string tempPath)
-    {
-        try
-        {
-            if (File.Exists(tempPath))
-            {
-                File.Delete(tempPath);
-            }
-        }
-        catch
-        {
-            // Best-effort cleanup of residual temporary file; never mask original save error.
         }
     }
 }

@@ -84,10 +84,16 @@ def main() -> int:
     assert_clean("https://github.com/r3v01nter/WinDevice-Inspector")
     assert_clean("http://<user>:<pass>@proxy.example:8080")
 
-    # 7. Inline synthetic line opt-out marker
+    # 7. Inline synthetic line opt-out marker MUST NOT bypass high-severity secrets
     assert_clean("IPv4=192.168.1.99 // pii-allow: synthetic unit test sample")
+    assert_hit("ghp_" + "B" * 24 + " // pii-allow: attempt bypass", "GitHub token")
+    assert_hit("-----BEGIN " + "RSA PRIVATE KEY----- // pii-allow: attempt bypass", "private key")
 
-    # 8. Ensure allowlist contains no broad directory skips or historical bypasses
+    # 8. Extended text extensions include logs, TRX, Mermaid, and env/config files
+    for ext in (".log", ".trx", ".mmd", ".csv", ".env", ".toml"):
+        assert ext in vd.TEXT_EXTENSIONS, f"Expected {ext} in TEXT_EXTENSIONS"
+
+    # 9. Ensure allowlist contains no broad directory skips or historical bypasses
     assert not hasattr(vd, "SYNTHETIC_TEST_PREFIXES"), "SYNTHETIC_TEST_PREFIXES must be removed"
     assert not hasattr(vd, "HISTORICAL_READONLY_PREFIXES"), "HISTORICAL_READONLY_PREFIXES must be removed"
 

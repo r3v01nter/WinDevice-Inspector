@@ -184,6 +184,9 @@ public sealed class SecurityAndRedactionAuditTests
         payload.AppendLine("S/N: SN-EXTRA-5566 | ServiceTag=TAG-7788 | BoardSerial=BSN-9900 | SerialNumber=N/A");
         payload.AppendLine(@"Dev=BTHENUM\DEV_AABBCCDDEEFF\8&12345678&0&BLUETOOTHDEVICE_AABBCCDDEEFF");
         payload.AppendLine("WLAN SSID=CorpOffice-5G | BSSID=AA:BB:CC:DD:EE:FF");
+        payload.AppendLine("DriverVersion: 15.6.5.199 | Loop=127.0.0.1 | Bind=0.0.0.0 | Auth=Bearer tok987654");
+        payload.AppendLine(@"Path=C:\Users\JordanDoe\dir; Name=KeepMeVisible | Share=\\filesrv\Team Share\secret.txt | HashDev=\\?\SWD#MMDEVAPI#{0.0.0.00000000}.{11111111-2222-3333-4444-555555555555}#{e6327cad}");
+        payload.AppendLine("用户名: 张三测试 | 硬盘序列号: DISK-ZH-9988");
         payload.AppendLine("EmptyField= | Mixed=中文测试 Value_123 | IPv6=2001:db8::cafe");
         payload.AppendLine("LongCustom=" + new string('X', 2048));
 
@@ -209,15 +212,23 @@ public sealed class SecurityAndRedactionAuditTests
         Assert.DoesNotContain("proxyUser", txt);
         Assert.DoesNotContain("p@ss99", txt);
         Assert.DoesNotContain("tokUser", txt);
+        Assert.DoesNotContain("tok987654", txt);
         Assert.DoesNotContain("198.51.100.77", txt);
         Assert.DoesNotContain("SN-EXTRA-5566", txt);
         Assert.DoesNotContain("TAG-7788", txt);
         Assert.DoesNotContain("BSN-9900", txt);
+        Assert.DoesNotContain("DISK-ZH-9988", txt);
+        Assert.DoesNotContain("张三测试", txt);
+        Assert.DoesNotContain("Team Share", txt);
+        Assert.DoesNotContain("11111111-2222-3333-4444-555555555555", txt);
         Assert.DoesNotContain("8&12345678&0&BLUETOOTHDEVICE_AABBCCDDEEFF", txt);
         Assert.DoesNotContain("CorpOffice-5G", txt);
         Assert.DoesNotContain("AA:BB:CC:DD:EE:FF", txt);
 
         // Preserved invariants
+        Assert.Contains("DriverVersion: 15.6.5.199", txt);
+        Assert.Contains("Loop=127.0.0.1", txt);
+        Assert.Contains("Name=KeepMeVisible", txt);
         Assert.Contains("Account=SYSTEM", txt);
         Assert.Contains("SerialNumber=N/A", txt);
         Assert.Contains("中文测试 Value_123", txt);

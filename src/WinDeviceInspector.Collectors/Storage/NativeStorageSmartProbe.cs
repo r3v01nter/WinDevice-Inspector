@@ -35,8 +35,10 @@ internal static class NativeStorageSmartProbe
         bool skipUsbPassThrough = false,
         ulong? diskSizeBytes = null,
         string? operationalStatus = null,
-        uint? logicalSectorBytes = null)
+        uint? logicalSectorBytes = null,
+        CancellationToken cancellationToken = default)
     {
+        cancellationToken.ThrowIfCancellationRequested();
         ulong sectorBytes = logicalSectorBytes is >= 512 and <= 4096 ? logicalSectorBytes.Value : 512UL;
         bool isUsb = string.Equals(busType, "USB", StringComparison.OrdinalIgnoreCase);
 
@@ -63,6 +65,7 @@ internal static class NativeStorageSmartProbe
         // 1. NVMe Health Log works with access=0 or GENERIC_READ (no write required)
         if (isNvme || string.IsNullOrWhiteSpace(busType))
         {
+            cancellationToken.ThrowIfCancellationRequested();
             using var hZero = CreateFileW(path, 0, FILE_SHARE_READ_WRITE, IntPtr.Zero, OPEN_EXISTING, 0, IntPtr.Zero);
             if (!hZero.IsInvalid)
             {
@@ -78,6 +81,7 @@ internal static class NativeStorageSmartProbe
             }
         }
 
+        cancellationToken.ThrowIfCancellationRequested();
         // 2. SATA / ATA SMART_RCV_DRIVE_DATA (0x0007C088) and IOCTL_SCSI_PASS_THROUGH_DIRECT (0x0004D014)
         //    require GENERIC_READ | GENERIC_WRITE on Windows storage port drivers even for read-only commands.
         //    Security invariant: this probe ONLY issues read-only CDBs/subcommands (0xD0, non-USB 0xD1, 0x12, non-USB 0xEC, 0x4D PC=1);
@@ -90,6 +94,7 @@ internal static class NativeStorageSmartProbe
                 return new NativeSmartProbeResult(false, true, null, null, null, null, $"PhysicalDrive{diskNumber}: AccessDenied (Win32=5)");
 
             // Fallback read-only open for NVMe if busType wasn't tagged NVMe
+            cancellationToken.ThrowIfCancellationRequested();
             using var hRo = CreateFileW(path, GENERIC_READ, FILE_SHARE_READ_WRITE, IntPtr.Zero, OPEN_EXISTING, 0, IntPtr.Zero);
             if (!hRo.IsInvalid)
             {
@@ -102,6 +107,7 @@ internal static class NativeStorageSmartProbe
 
         if (isNvme)
         {
+            cancellationToken.ThrowIfCancellationRequested();
             var nvme = TryQueryNvmeHealthLog(hRw);
             if (nvme is not null)
                 return nvme;
@@ -109,13 +115,15 @@ internal static class NativeStorageSmartProbe
 
         if (!isUsb)
         {
+            cancellationToken.ThrowIfCancellationRequested();
             var ata = TryQueryAtaSmart(hRw, diskNumber, mediaType, sectorBytes);
             if (ata is not null)
-                return TryAttachRotationRate(hRw, ata, mediaType, isUsb: false);
+                return TryAttachRotationRate(hRw, ata, mediaType, isUsb: false, cancellationToken);
         }
 
         // 3. USB-to-SATA/SAS bridges: gentle SAT-16 (0x85, 0xD0) -> only needed 128-byte SCSI LOG SENSE pages (0x0D/0x0E/0x15).
         //    Skip SAT-12 (0xA1), READ THRESHOLDS (0xD1), and error log pages on USB to avoid resetting fragile bridge chips.
+        cancellationToken.ThrowIfCancellationRequested();
         var sat = TryQuerySatSmart(hRw, mediaType, isUsb, sectorBytes, out bool ioFailed);
         if (sat is not null)
         {
@@ -127,19 +135,21 @@ internal static class NativeStorageSmartProbe
             var result = sat;
             if (!ioFailed && (needTemp || needPoh || needCycles))
             {
+                cancellationToken.ThrowIfCancellationRequested();
                 var sasEnrich = TryQueryScsiLogSense(hRw, mediaType, isUsb, needTemp, needCycles, needPoh, out enrichIoFailed);
                 if (sasEnrich is not null)
                     result = MergeSatAndScsiLogSense(sat, sasEnrich);
             }
-            return (ioFailed || enrichIoFailed) ? result : TryAttachRotationRate(hRw, result, mediaType, isUsb);
+            return (ioFailed || enrichIoFailed) ? result : TryAttachRotationRate(hRw, result, mediaType, isUsb, cancellationToken);
         }
 
         if (ioFailed)
             return new NativeSmartProbeResult(false, false, null, null, null, null, $"PhysicalDrive{diskNumber}: Bridge I/O failed or timed out during SAT probe; aborted further pass-through to avoid USB reset.");
 
+        cancellationToken.ThrowIfCancellationRequested();
         var sas = TryQueryScsiLogSense(hRw, mediaType, isUsb, needTemp: true, needCycles: true, needPoh: true, out ioFailed);
         if (sas is not null)
-            return ioFailed ? sas : TryAttachRotationRate(hRw, sas, mediaType, isUsb);
+            return ioFailed ? sas : TryAttachRotationRate(hRw, sas, mediaType, isUsb, cancellationToken);
 
         if (ioFailed)
             return new NativeSmartProbeResult(false, false, null, null, null, null, $"PhysicalDrive{diskNumber}: Bridge I/O failed or timed out during SCSI LOG SENSE; aborted further pass-through to avoid USB reset.");
@@ -147,12 +157,14 @@ internal static class NativeStorageSmartProbe
         // 4. Final NVMe attempt only for non-USB controllers where BusType may be misreported as SCSI/RAID
         if (!isUsb)
         {
+            cancellationToken.ThrowIfCancellationRequested();
             var nvmeFallback = TryQueryNvmeHealthLog(hRw);
             if (nvmeFallback is not null)
                 return nvmeFallback;
         }
 
         // 5. Windows StorageDeviceTemperatureProperty (53) fallback
+        cancellationToken.ThrowIfCancellationRequested();
         var winTemp = TryQueryWindowsStorageTemperature(hRw, mediaType);
         if (winTemp is not null)
             return winTemp;
@@ -280,7 +292,8 @@ internal static class NativeStorageSmartProbe
             HostReadsGb = readsGb,
             HostWritesGb = writesGb,
             ReadErrorsUncorrected = mediaErrors <= ulong.MaxValue ? (ulong)mediaErrors : null,
-            WriteErrorsUncorrected = 0,
+            // NVMe Log Page 02h only exposes combined Media and Data Integrity Errors, not separate write errors.
+            WriteErrorsUncorrected = null,
             SmartSource = "DeviceIoControl:NVMeHealthLog",
             LimitationNote = "NVMe SMART / Health Information Log (Log Page 02h) via DeviceIoControl.",
             Attributes = attrs.ToImmutable()
@@ -329,6 +342,7 @@ internal static class NativeStorageSmartProbe
             bool shouldAdd = (entry.IdHex == "0D" && fillTemp)
                 || (entry.IdHex == "15" && fillPoh)
                 || (entry.IdHex == "0E" && fillCycles)
+                || (entry.IdHex == "0E-LU" && attrs.All(x => !string.Equals(x.IdHex, "0E-LU", StringComparison.OrdinalIgnoreCase)))
                 || (entry.IdHex == "2F" && attrs.All(x => !string.Equals(x.IdHex, "2F", StringComparison.OrdinalIgnoreCase)));
             if (shouldAdd)
             {
@@ -452,21 +466,32 @@ internal static class NativeStorageSmartProbe
         return anyAttr ? data : null;
     }
 
-    internal static ulong? DecodeScsiLogCycles(byte[] page)
+    internal static (ulong? StartStopCycles, ulong? LoadUnloadCycles) DecodeScsiLogCyclesDetailed(byte[] page)
     {
-        if (page.Length < 8) return null;
+        if (page.Length < 8) return (null, null);
+        ulong? startStop = null;
+        ulong? loadUnload = null;
         int off = 4;
         while (off + 4 <= page.Length)
         {
             ushort pCode = (ushort)((page[off] << 8) | page[off + 1]);
             byte pLen = page[off + 3];
             if (off + 4 + pLen > page.Length) break;
-            // SPC-4 Page 0x0E: 0x0003 = accumulated power-on start-stop cycles; 0x0004 = accumulated load-unload cycles (used by SAS HDD enclosures)
-            if ((pCode == 0x0003 || pCode == 0x0004) && pLen >= 4)
-                return ReadBigEndianUInt(page, off + 4, Math.Min((int)pLen, 8));
+            // SPC-4 Page 0x0E: 0x0003 = accumulated start-stop cycles; 0x0004 = accumulated load-unload cycles.
+            // Keep them strictly distinct — load-unload is typically 10x–100x higher than power/spin cycles.
+            if (pCode == 0x0003 && pLen >= 4)
+                startStop ??= ReadBigEndianUInt(page, off + 4, Math.Min((int)pLen, 8));
+            else if (pCode == 0x0004 && pLen >= 4)
+                loadUnload ??= ReadBigEndianUInt(page, off + 4, Math.Min((int)pLen, 8));
             off += 4 + pLen;
         }
-        return null;
+        return (startStop, loadUnload);
+    }
+
+    internal static ulong? DecodeScsiLogCycles(byte[] page)
+    {
+        var (startStop, loadUnload) = DecodeScsiLogCyclesDetailed(page);
+        return startStop ?? loadUnload;
     }
 
     private static NativeSmartProbeResult? TryQueryScsiLogSense(
@@ -483,6 +508,7 @@ internal static class NativeStorageSmartProbe
         int? refTempC = null;
         ulong? powerOnHours = null;
         ulong? powerCycles = null;
+        ulong? loadUnloadCycles = null;
         ulong? writeErrors = null;
         ulong? readErrors = null;
         ulong? verifyErrors = null;
@@ -504,9 +530,9 @@ internal static class NativeStorageSmartProbe
                     ushort pCode = (ushort)((p0D[off] << 8) | p0D[off + 1]);
                     byte pLen = p0D[off + 3];
                     if (off + 4 + pLen > p0D.Length) break;
-                    if (pCode == 0x0000 && pLen >= 2 && p0D[off + 5] != 0xFF)
+                    if (pCode == 0x0000 && pLen >= 2 && p0D[off + 5] != 0xFF && p0D[off + 5] > 0 && p0D[off + 5] < 120)
                         tempC = p0D[off + 5];
-                    else if (pCode == 0x0001 && pLen >= 2 && p0D[off + 5] != 0xFF)
+                    else if (pCode == 0x0001 && pLen >= 2 && p0D[off + 5] != 0xFF && p0D[off + 5] > 0 && p0D[off + 5] < 120)
                         refTempC = p0D[off + 5];
                     off += 4 + pLen;
                 }
@@ -536,13 +562,17 @@ internal static class NativeStorageSmartProbe
             }
         }
 
-        // 3. Page 0x0E: Start-Stop / Load-Unload Cycle Counter (0x0003 or 0x0004)
+        // 3. Page 0x0E: Start-Stop (0x0003) vs Load-Unload (0x0004) kept strictly separate
         if (needCycles)
         {
             var p0E = SendScsiLogSense(handle, 0x0E, out ioFailed);
             if (ioFailed) return null;
             if (p0E is not null)
-                powerCycles ??= DecodeScsiLogCycles(p0E);
+            {
+                var (startStop, loadUnload) = DecodeScsiLogCyclesDetailed(p0E);
+                powerCycles ??= startStop;
+                loadUnloadCycles ??= loadUnload;
+            }
         }
 
         // 4. Extra diagnostic pages ONLY for native non-USB SAS controllers (skip on USB bridges for safety)
@@ -583,7 +613,7 @@ internal static class NativeStorageSmartProbe
         if (needTemp && !tempC.HasValue)
             tempC = TryQueryWindowsStorageTempCelsius(handle);
 
-        if (!tempC.HasValue && !powerOnHours.HasValue && !powerCycles.HasValue &&
+        if (!tempC.HasValue && !powerOnHours.HasValue && !powerCycles.HasValue && !loadUnloadCycles.HasValue &&
             !writeErrors.HasValue && !readErrors.HasValue && !asc.HasValue)
             return null;
 
@@ -599,6 +629,8 @@ internal static class NativeStorageSmartProbe
             attrs.Add(new SmartAttributeEntry { IdHex = "15", Name = "通电时间 (SCSI Page 15h)", RawValueText = $"{powerOnHours.Value:N0} h" });
         if (powerCycles.HasValue)
             attrs.Add(new SmartAttributeEntry { IdHex = "0E", Name = "启停/通电周期 (Start-Stop Cycles)", RawValueText = $"{powerCycles.Value:N0}" });
+        if (loadUnloadCycles.HasValue)
+            attrs.Add(new SmartAttributeEntry { IdHex = "0E-LU", Name = "磁头加载/卸载周期 (SCSI Load-Unload Cycles)", RawValueText = $"{loadUnloadCycles.Value:N0}" });
         if (readErrors.HasValue)
             attrs.Add(new SmartAttributeEntry { IdHex = "03", Name = "未校正读取错误 (Uncorrected Read Errors)", RawValueText = $"{readErrors.Value:N0}", Status = readErrors.Value > 0 ? "Warning" : "Normal" });
         if (writeErrors.HasValue)
@@ -760,8 +792,10 @@ internal static class NativeStorageSmartProbe
         SafeFileHandle handle,
         NativeSmartProbeResult result,
         string? mediaType,
-        bool isUsb)
+        bool isUsb,
+        CancellationToken cancellationToken)
     {
+        cancellationToken.ThrowIfCancellationRequested();
         if (string.Equals(mediaType, "SSD", StringComparison.OrdinalIgnoreCase) ||
             (result.RotationRateText?.Contains("RPM", StringComparison.OrdinalIgnoreCase) == true) ||
             (result.RotationRateText?.Contains("SSD", StringComparison.OrdinalIgnoreCase) == true))
@@ -770,7 +804,10 @@ internal static class NativeStorageSmartProbe
         // Gentle read-only SCSI INQUIRY VPD 0xB1 (64 bytes, 3s timeout, immediate abort on ioFailed)
         string? rpmText = TryQueryScsiRotationRate(handle, out bool ioFailed);
         if (rpmText is null && !isUsb && !ioFailed)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
             rpmText = TryQueryAtaIdentifyRotationRate(handle);
+        }
 
         return rpmText is not null ? result with { RotationRateText = rpmText } : result;
     }
@@ -851,7 +888,7 @@ internal static class NativeStorageSmartProbe
         IntPtr sptdPtr = Marshal.AllocHGlobal(totalSize);
         try
         {
-            for (int i = 0; i < totalSize; i++) Marshal.WriteByte(sptdPtr, i, 0);
+            Marshal.Copy(new byte[totalSize], 0, sptdPtr, totalSize);
 
             bool is64 = IntPtr.Size == 8;
             ushort structLen = is64 ? (ushort)56 : (ushort)44;
@@ -897,18 +934,21 @@ internal static class NativeStorageSmartProbe
         return gb >= 0 && gb < 1_000_000_000.0 ? gb : null;
     }
 
-    internal static string FormatAtaRawValue(byte id, ulong raw48, byte lowByte, ulong sectorBytes = 512UL) => id switch
+    internal static string FormatAtaRawValue(byte id, ulong raw48, byte lowByte, ulong sectorBytes = 512UL, bool isSsd = false) => id switch
     {
         0xC2 or 0xBE when lowByte is > 0 and < 110 => $"{lowByte} °C",
         0x09 => $"{raw48 & 0xFFFFFFFFUL:N0} h",
         0xF1 or 0xF2 => TryConvertAtaLbaToGb(raw48, sectorBytes) is double gb
-            ? $"{raw48:N0} ({SmartAttributeEntry.FormatGbAutoUnit(gb)})"
+            ? isSsd
+                ? $"{raw48:N0} (est. {SmartAttributeEntry.FormatGbAutoUnit(gb)} @ {sectorBytes}B; vendor unit may differ)"
+                : $"{raw48:N0} ({SmartAttributeEntry.FormatGbAutoUnit(gb)})"
             : $"{raw48:N0} LBA",
         _ => $"{raw48:N0}"
     };
 
-    private static NativeSmartProbeResult? ParseAtaSmartTables(byte[] valData, byte[]? threshData, string? mediaType, string source, string note, ulong sectorBytes = 512UL)
+    internal static NativeSmartProbeResult? ParseAtaSmartTables(byte[] valData, byte[]? threshData, string? mediaType, string source, string note, ulong sectorBytes = 512UL)
     {
+        bool isSsd = string.Equals(mediaType, "SSD", StringComparison.OrdinalIgnoreCase);
         var threshMap = new Dictionary<byte, byte>();
         if (threshData is not null)
         {
@@ -930,6 +970,7 @@ internal static class NativeStorageSmartProbe
         ulong? uncorrectable = null;
         double? hostReadsGb = null;
         double? hostWritesGb = null;
+        bool hasLbaUnitCaveat = false;
 
         var attrs = ImmutableArray.CreateBuilder<SmartAttributeEntry>();
         for (int i = 0; i < 30; i++)
@@ -956,8 +997,9 @@ internal static class NativeStorageSmartProbe
             {
                 powerOnHours = raw48 & 0xFFFFFFFFUL;
             }
-            else if (id == 0x0C || (id == 0x04 && !powerCycles.HasValue))
+            else if (id == 0x0C)
             {
+                // Strictly use ATA 0x0C (Power Cycle Count); never conflate 0x04 (Start/Stop Count) as PowerCycles.
                 powerCycles = raw48 & 0xFFFFFFFFUL;
             }
             else if (id == 0x05)
@@ -972,17 +1014,22 @@ internal static class NativeStorageSmartProbe
             {
                 uncorrectable = raw48 & 0xFFFFFFFFUL;
             }
-            else if (id is 0xE7 or 0xCA or 0xAD)
+            else if (id is 0xE7 or 0xCA)
             {
-                if (current is > 0 and <= 100) healthPct ??= current;
+                // Allow 0% life left when not an all-zero placeholder; drop 0xAD (vendor-specific wear leveling).
+                bool isBlankStub = current == 0 && worst == 0 && (threshold ?? 0) == 0 && raw48 == 0;
+                if (!isBlankStub && current <= 100)
+                    healthPct ??= current;
             }
             else if (id == 0xF1)
             {
-                hostWritesGb ??= TryConvertAtaLbaToGb(raw48, sectorBytes);
+                if (isSsd) hasLbaUnitCaveat = true;
+                else hostWritesGb ??= TryConvertAtaLbaToGb(raw48, sectorBytes);
             }
             else if (id == 0xF2)
             {
-                hostReadsGb ??= TryConvertAtaLbaToGb(raw48, sectorBytes);
+                if (isSsd) hasLbaUnitCaveat = true;
+                else hostReadsGb ??= TryConvertAtaLbaToGb(raw48, sectorBytes);
             }
 
             string status;
@@ -1005,7 +1052,7 @@ internal static class NativeStorageSmartProbe
                 Current = current,
                 Worst = worst,
                 Threshold = threshold,
-                RawValueText = FormatAtaRawValue(id, raw48, valData[off + 5], sectorBytes),
+                RawValueText = FormatAtaRawValue(id, raw48, valData[off + 5], sectorBytes, isSsd),
                 RawHexText = $"0x{raw48:X12}",
                 Status = status
             });
@@ -1014,9 +1061,19 @@ internal static class NativeStorageSmartProbe
         if (attrs.Count == 0)
             return null;
 
-        bool hasSectorWarn = (reallocated ?? 0) > 0 || (pending ?? 0) > 0 || (uncorrectable ?? 0) > 0;
-        string healthStatus = hasSectorWarn ? "Caution" : "Healthy";
-        bool isSsd = string.Equals(mediaType, "SSD", StringComparison.OrdinalIgnoreCase);
+        bool anyWarningAttr = attrs.Any(a => a.Status == "Warning");
+        bool anySevereSectors = (reallocated ?? 0) >= 100 || (pending ?? 0) >= 50 || (uncorrectable ?? 0) >= 10;
+        bool anyCautionAttr = (reallocated ?? 0) > 0 || (pending ?? 0) > 0 || (uncorrectable ?? 0) > 0 ||
+                              attrs.Any(a => a.Status == "Caution");
+        string healthStatus = (anyWarningAttr || anySevereSectors || tempC is >= 60)
+            ? "Warning"
+            : (anyCautionAttr || tempC is >= 50)
+                ? "Caution"
+                : "Healthy";
+
+        var finalNote = hasLbaUnitCaveat
+            ? $"{note} ATA 0xF1/0xF2 SSD units are vendor-specific (may be 32MiB/GiB rather than LBA); top host R/W left blank instead of guessing."
+            : note;
 
         bool hasAllCore = tempC.HasValue && healthPct.HasValue && powerOnHours.HasValue && powerCycles.HasValue;
         var smart = new SmartHealthInfo
@@ -1032,9 +1089,10 @@ internal static class NativeStorageSmartProbe
             HostReadsGb = hostReadsGb,
             HostWritesGb = hostWritesGb,
             ReadErrorsUncorrected = uncorrectable,
-            WriteErrorsUncorrected = pending,
+            // Do NOT misreport ATA 0xC5 (Current Pending Sector) as WriteErrorsUncorrected.
+            WriteErrorsUncorrected = null,
             SmartSource = source,
-            LimitationNote = note,
+            LimitationNote = finalNote,
             Attributes = attrs.ToImmutable()
         };
 
@@ -1045,7 +1103,7 @@ internal static class NativeStorageSmartProbe
             StandardText: "ACS / ATA8-ACS",
             SupportedFeaturesText: isSsd ? "S.M.A.R.T., TRIM, NCQ" : "S.M.A.R.T., NCQ",
             RotationRateText: isSsd ? "---- (SSD)" : "HDD",
-            DiagnosticNote: note);
+            DiagnosticNote: finalNote);
     }
 
     private static byte[]? SendAtaSmartCommand(SafeFileHandle handle, byte driveNumber, byte smartSubCommand)
@@ -1060,7 +1118,7 @@ internal static class NativeStorageSmartProbe
         inBuf[6] = 1;                                 // bSectorNumberReg
         inBuf[7] = 0x4F;                              // bCylLowReg
         inBuf[8] = 0xC2;                              // bCylHighReg
-        inBuf[9] = (byte)(0xA0 | ((driveNumber & 1) << 4)); // bDriveHeadReg
+        inBuf[9] = 0xA0;                              // bDriveHeadReg (omit obsolete PATA slave bit for modern AHCI/SATA)
         inBuf[10] = 0xB0;                             // bCommandReg = SMART_CMD
         inBuf[11] = driveNumber;                      // bDriveNumber
 

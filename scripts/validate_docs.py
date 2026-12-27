@@ -36,7 +36,8 @@ SVG_FILES = [
 TEXT_EXTENSIONS = {
     ".md", ".txt", ".json", ".yml", ".yaml", ".xml", ".svg", ".ini",
     ".bat", ".cmd", ".ps1", ".py", ".c", ".h", ".cs", ".xaml",
-    ".csproj", ".sln",
+    ".csproj", ".sln", ".log", ".mmd", ".trx", ".csv", ".tsv",
+    ".html", ".cfg", ".conf", ".env", ".toml", ".sh", ".props",
 }
 
 SKIP_DIR_NAMES = {
@@ -74,6 +75,12 @@ EXPLICIT_SYNTHETIC_FILE_ALLOWLIST: dict[str, str] = {
 # Inline opt-out marker for individual synthetic test lines in non-allowlisted files.
 INLINE_ALLOW_MARKER = "pii-allow:"
 
+# High-severity secret patterns are ALWAYS scanned even in allowlisted files or lines containing pii-allow:.
+SECRET_PATTERNS = [
+    (re.compile(r"\b(?:ghp|gho|ghu|ghs|ghr)_[A-Za-z0-9]{20,}\b"), "Possible GitHub token"),
+    (re.compile(r"-----BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY-----"), "Possible private key header"),
+]
+
 # Strictly generic patterns: ZERO real or personal names whitelisted!
 PII_PATTERNS = [
     (re.compile(r"\bDESKTOP-[A-Z0-9]{7}\b"), "Possible default Windows desktop hostname"),
@@ -85,8 +92,6 @@ PII_PATTERNS = [
         "Possible Windows user profile path",
     ),
     (re.compile(r"\b[0-9A-Fa-f]{2}(?::[0-9A-Fa-f]{2}){5}\b"), "Possible literal MAC address"),
-    (re.compile(r"\b(?:ghp|gho|ghu|ghs|ghr)_[A-Za-z0-9]{20,}\b"), "Possible GitHub token"),
-    (re.compile(r"-----BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY-----"), "Possible private key header"),
     (
         re.compile(r"\b(?:https?|socks4a?|socks5h?|ftp)://(?![<\[])[^\s:/|]+:(?![<\[])[^\s/@|]+@"),
         "Possible URL with embedded credentials",
@@ -161,11 +166,19 @@ def _is_placeholder_value(raw_val: str) -> bool:
     return False
 
 
-def _scan_line_for_pii(line: str) -> list[tuple[str, str]]:
-    if INLINE_ALLOW_MARKER in line:
-        return []
-
+def _scan_line_for_secrets(line: str) -> list[tuple[str, str]]:
     hits: list[tuple[str, str]] = []
+    for rx, label in SECRET_PATTERNS:
+        m = rx.search(line)
+        if m:
+            hits.append((label, m.group(0)))
+    return hits
+
+
+def _scan_line_for_pii(line: str) -> list[tuple[str, str]]:
+    hits = _scan_line_for_secrets(line)
+    if INLINE_ALLOW_MARKER in line:
+        return hits
 
     for rx, label in PII_PATTERNS:
         m = rx.search(line)
@@ -287,6 +300,34 @@ def check_svg(rel_path: str) -> list[str]:
         return [f"INVALID_SVG: {rel_path}: {exc}"]
 
 
+def _read_text_auto(path: pathlib.Path) -> tuple[str | None, str | None]:
+    """Decode UTF-8, UTF-16 BOM, or GB18030 text files so non-UTF-8 Windows logs are never silently skipped."""
+    try:
+        raw = path.read_bytes()
+    except OSError as exc:
+        return None, f"OS error reading file: {exc}"
+    if raw.startswith((b"\xff\xfe", b"\xfe\xff")):
+        return raw.decode("utf-16", errors="replace"), None
+    try:
+        return raw.decode("utf-8"), None
+    except UnicodeDecodeError:
+        try:
+            return raw.decode("gb18030"), None
+        except UnicodeDecodeError as exc:
+            return None, f"Unreadable text encoding: {exc}"
+
+
+def scan_text_for_secrets(text: str) -> list[tuple[str, str]]:
+    hits: list[tuple[str, str]] = []
+    seen_labels: set[str] = set()
+    for line in text.splitlines():
+        for label, snippet in _scan_line_for_secrets(line):
+            if label not in seen_labels:
+                seen_labels.add(label)
+                hits.append((label, snippet))
+    return hits
+
+
 def scan_repository_pii(root: pathlib.Path) -> tuple[int, int, list[str]]:
     scanned = 0
     allowlisted = 0
@@ -299,12 +340,17 @@ def scan_repository_pii(root: pathlib.Path) -> tuple[int, int, list[str]]:
         if path.suffix.lower() not in TEXT_EXTENSIONS:
             continue
         rel = path.relative_to(root).as_posix()
+        text, decode_err = _read_text_auto(path)
+        if text is None:
+            errors.append(f"DECODE_ERROR: {rel} ({decode_err})")
+            continue
         if rel in EXPLICIT_SYNTHETIC_FILE_ALLOWLIST:
             allowlisted += 1
-            continue
-        try:
-            text = path.read_text(encoding="utf-8")
-        except (UnicodeDecodeError, OSError):
+            # Even allowlisted fixture files MUST still be scanned for high-severity secrets!
+            # Skip validate_docs.py / test_validate_docs.py themselves only for their regex definitions.
+            if rel not in ("scripts/validate_docs.py", "scripts/test_validate_docs.py"):
+                for label, snippet in scan_text_for_secrets(text):
+                    errors.append(f"SECRET_HIT ({label}): {rel} matched '{snippet}'")
             continue
         scanned += 1
         for label, snippet in scan_text_for_pii(text):

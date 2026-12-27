@@ -11,15 +11,20 @@ public sealed class ScanEngine : IScanEngine
     private static readonly TimeSpan CancellationGraceWindow = TimeSpan.FromMilliseconds(50);
 
     /// <summary>
-    /// 若某次定制构造未注册全部 15 章采集器，用于按官方 15 章编号诚实标记 NotRun (NotImplementedInCurrentVersion)。
-    /// 严禁再使用旧 Stage E 的 14 章编号（已统一修复：存储=8、网络=10、系统=11、安全=13、事件=14）。
+    /// 若某次定制构造未注册全部采集器，用于按官方 15 章编号诚实标记 NotRun (NotImplementedInCurrentVersion)。
+    /// 注：Ch01 采集器同时产出 Ch02/04/05，Ch15 由报告生成器自动汇总。
     /// </summary>
     private static readonly (string ModuleId, int Chapter, string Zh, string En)[] ExpectedChapterRegistry =
     [
+        ("basic_system_hardware", 1, "计算机概述与核心硬件", "Computer Overview & Core Hardware"),
+        ("gpu_info", 3, "显卡与显示适配器", "GPU & Display Adapters"),
+        ("pnp_devices_drivers", 6, "PnP 设备与拓扑", "PnP Devices & Topology"),
         ("drivers_inventory", 7, "驱动信息", "Drivers"),
         ("storage_disks", 8, "存储设备与磁盘管理", "Storage & Disk Management"),
+        ("display_info", 9, "显示器与音频设备", "Displays & Audio"),
         ("network_diag", 10, "网络与当前连接", "Network & Current Connections"),
         ("windows_settings", 11, "Windows 系统设置", "Windows System Configuration"),
+        ("power_battery", 12, "电源配置与电池状态", "Power & Battery Status"),
         ("windows_security", 13, "Windows 安全状态", "Windows Security"),
         ("system_events", 14, "定向错误与事件记录", "Relevant Errors & Event Records")
     ];
@@ -561,7 +566,8 @@ public sealed class ScanEngine : IScanEngine
         {
             try { await moduleTask.ConfigureAwait(false); }
             catch (ScanOperationCanceledException soc) when (soc.UnderlyingWorkerStillRunning) { return soc; }
-            catch { }
+            catch (OperationCanceledException) { /* Caller already handling timeout/cancellation. */ }
+            catch (Exception ex) { System.Diagnostics.Debug.WriteLine($"Detached worker check ignored {ex.GetType().Name}: {ex.Message}"); }
         }
         return null;
     }

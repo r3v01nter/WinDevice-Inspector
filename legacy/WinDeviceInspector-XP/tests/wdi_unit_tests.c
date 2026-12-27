@@ -153,6 +153,20 @@ static void test_redaction_and_ipv6_lock(void) {
     EXPECT(wcsstr(r, L"DIMM-SN-998877") != NULL && wcsstr(r, L"MON-SN-554433") != NULL,
            "Preserves DIMM & EDID serials when redact_serials=0");
 
+    /* Word-boundary safety + SSID + proxy cred + version-number IPv4 preservation */
+    cfg.redact_hostname = 1;
+    cfg.redact_paths = 1;
+    cfg.redact_mac = 1;
+    cfg.redact_ipv4 = 1;
+    wdi_redact_text(L"Windows 11 USB DriverVersion: 15.6.5.199 WLAN SSID=CorpNet Proxy=http://bob:pw9@proxy:8080 User=AliceLee",
+                    &cfg, &s, &out);
+    r = wdi_sb_cstr(&out);
+    EXPECT(wcsstr(r, L"Windows 11") != NULL && wcsstr(r, L"USB") != NULL, "Does not corrupt Windows/USB tokens");
+    EXPECT(wcsstr(r, L"15.6.5.199") != NULL, "Preserves driver version quad from IPv4 redaction");
+    EXPECT(wcsstr(r, L"CorpNet") == NULL && wcsstr(r, L"[REDACTED_SSID]") != NULL, "Redacts Wi-Fi SSID");
+    EXPECT(wcsstr(r, L"pw9") == NULL && wcsstr(r, L"[REDACTED_CRED]@") != NULL, "Redacts proxy URL credentials");
+    EXPECT(wcsstr(r, L"AliceLee") == NULL && wcsstr(r, L"User=[USER]") != NULL, "Redacts User= KV field");
+
     wdi_sb_free(&out);
     wdi_snapshot_free(&s);
 }

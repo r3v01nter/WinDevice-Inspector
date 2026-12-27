@@ -63,22 +63,78 @@ public sealed class XamlQualityAuditTests
     }
 
     [Fact]
-    public void AllProductionXamlFiles_HaveZeroHardcodedHexColors()
+    public void AllProductionXamlFiles_HaveZeroHardcodedHexOrNamedColors()
     {
         var files = EnumerateProductionNonThemeXamlFiles().ToList();
         Assert.True(files.Count >= 8, $"Expected at least 8 production XAML files (MainWindow + dialogs + App), found {files.Count}.");
 
         var violations = new List<string>();
+        var namedColorRx = new Regex(@"(?:Foreground|Background|BorderBrush|Fill|Stroke|Color)=""(?:White|Black|Red|Green|Blue|Gray|LightGray|DarkGray|Yellow|Orange)""");
         foreach (var file in files)
         {
             var xaml = File.ReadAllText(file);
+            // Parse with XDocument to verify well-formed XML/XAML
+            _ = System.Xml.Linq.XDocument.Parse(xaml);
             var stripped = Regex.Replace(xaml, @"<!--.*?-->", string.Empty, RegexOptions.Singleline);
             var matches = Regex.Matches(stripped, @"#[0-9A-Fa-f]{6,8}\b");
             if (matches.Count > 0)
-                violations.Add($"{Path.GetFileName(file)}: {string.Join(", ", matches.Select(m => m.Value))}");
+                violations.Add($"{Path.GetFileName(file)} [hex]: {string.Join(", ", matches.Select(m => m.Value))}");
+            var namedMatches = namedColorRx.Matches(stripped);
+            if (namedMatches.Count > 0)
+                violations.Add($"{Path.GetFileName(file)} [named]: {string.Join(", ", namedMatches.Select(m => m.Value))}");
         }
         Assert.True(violations.Count == 0,
-            $"Found hardcoded hex color(s) in production XAML (use DynamicResource brushes for SoftDark compatibility):{Environment.NewLine}{string.Join(Environment.NewLine, violations)}");
+            $"Found hardcoded color(s) in production XAML (use DynamicResource brushes for SoftDark compatibility):{Environment.NewLine}{string.Join(Environment.NewLine, violations)}");
+    }
+
+    [Fact]
+    public void ModernTheme_KeyControlStyles_HaveZeroHardcodedNamedColors()
+    {
+        var theme = File.ReadAllText(ResolveAppFilePath("Themes", "ModernTheme.xaml"));
+        _ = System.Xml.Linq.XDocument.Parse(theme);
+        var stripped = Regex.Replace(theme, @"<!--.*?-->", string.Empty, RegexOptions.Singleline);
+        var namedMatches = Regex.Matches(stripped, @"(?:Foreground|Background|BorderBrush|Value|Color)=""(?:White|Black|Red|Green|Blue|Gray|LightGray|DarkGray|Yellow|Orange)""");
+        Assert.True(namedMatches.Count == 0,
+            $"Found hardcoded named color(s) in ModernTheme.xaml: {string.Join(", ", namedMatches.Select(m => m.Value))}");
+
+        // Ensure core controls used across MainWindow have explicit styles defined in ModernTheme.xaml
+        foreach (var targetType in new[] { "MenuItem", "DataGrid", "DataGridColumnHeader", "DataGridRow", "DataGridCell", "TreeView", "TreeViewItem", "TextBox", "ProgressBar", "Button" })
+        {
+            Assert.Contains($"TargetType=\"{targetType}\"", theme);
+        }
+    }
+
+    [Fact]
+    public void EndUserLocalization_DoesNotLeakInternalTaskOrAuditIds()
+    {
+        var appDir = ResolveAppDirectory();
+        var csFiles = Directory.EnumerateFiles(appDir, "*.cs", SearchOption.AllDirectories)
+            .Where(p =>
+            {
+                var rel = Path.GetRelativePath(appDir, p);
+                return !rel.StartsWith("bin" + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase) &&
+                       !rel.StartsWith("obj" + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase);
+            });
+        var violations = new List<string>();
+        foreach (var file in csFiles)
+        {
+            var code = Regex.Replace(File.ReadAllText(file), @"//[^\r\n]*", string.Empty);
+            if (Regex.IsMatch(code, @"TASK-\d{4}|AUDIT-R\d|NOT VERIFIED"))
+                violations.Add(Path.GetFileName(file));
+        }
+        Assert.True(violations.Count == 0, $"Internal task/audit IDs leaked into end-user App code: {string.Join(", ", violations)}");
+    }
+
+    [Fact]
+    public void AppVersion_UsesSingleSourceOfTruthFromAssembly()
+    {
+        var appCs = File.ReadAllText(ResolveAppFilePath("App.xaml.cs"));
+        Assert.Contains("GetApplicationVersion()", appCs);
+        Assert.DoesNotMatch(@"""v1\.\d+\.\d+""", appCs);
+
+        var vmText = File.ReadAllText(ResolveAppFilePath("ViewModels", "MainViewModel.cs"));
+        Assert.Contains("App.GetApplicationVersion()", vmText);
+        Assert.DoesNotMatch(@"""v1\.\d+\.\d+""", vmText);
     }
 
     [Fact]
