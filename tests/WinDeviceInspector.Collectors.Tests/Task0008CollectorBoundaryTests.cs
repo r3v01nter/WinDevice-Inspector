@@ -205,6 +205,79 @@ public sealed class Task0008CollectorBoundaryTests
     }
 
     [Fact]
+    public void DecodeScsiLogCyclesDetailed_KeepsStartStopAndLoadUnloadDistinct()
+    {
+        var page = new byte[]
+        {
+            0x0E, 0x00, 0x00, 0x10, // Page 0x0E, length 16
+            0x00, 0x03, 0x00, 0x04, 0x00, 0x00, 0x00, 0x7B, // Start-Stop = 123
+            0x00, 0x04, 0x00, 0x04, 0x00, 0x00, 0x0F, 0xF4  // Load-Unload = 4084
+        };
+        var (startStop, loadUnload) = NativeStorageSmartProbe.DecodeScsiLogCyclesDetailed(page);
+        Assert.Equal(123UL, startStop);
+        Assert.Equal(4084UL, loadUnload);
+        Assert.Equal(123UL, NativeStorageSmartProbe.DecodeScsiLogCycles(page));
+
+        var onlyLoadUnload = new byte[]
+        {
+            0x0E, 0x00, 0x00, 0x08,
+            0x00, 0x04, 0x00, 0x04, 0x00, 0x00, 0x00, 0xF8 // 248
+        };
+        var (ss2, lu2) = NativeStorageSmartProbe.DecodeScsiLogCyclesDetailed(onlyLoadUnload);
+        Assert.Null(ss2);
+        Assert.Equal(248UL, lu2);
+    }
+
+    [Fact]
+    public void ParseAtaSmartTables_EnforcesHonestHealthThresholds_ZeroLife_NoPendingAsWrite_AndNo04AsPowerCycles()
+    {
+        static void WriteAttr(byte[] val, byte[] thresh, int slot, byte id, byte cur, byte worst, byte th, ulong raw)
+        {
+            int off = 2 + slot * 12;
+            val[off] = id;
+            val[off + 3] = cur;
+            val[off + 4] = worst;
+            for (int b = 0; b < 6; b++) val[off + 5 + b] = (byte)(raw >> (8 * b));
+            thresh[off] = id;
+            thresh[off + 1] = th;
+        }
+
+        // Case 1: 0xC5 pending > 0 must NOT map to WriteErrorsUncorrected; 0x04 alone must NOT populate PowerCycles; 0xAD must NOT fabricate HealthPercent.
+        var val = new byte[512];
+        var thr = new byte[512];
+        WriteAttr(val, thr, 0, 0x04, 100, 100, 0, 250); // Start/Stop only
+        WriteAttr(val, thr, 1, 0xC5, 100, 100, 0, 3);   // Pending sector
+        WriteAttr(val, thr, 2, 0xAD, 88, 88, 0, 123);   // Vendor-specific wear leveling
+        var r1 = NativeStorageSmartProbe.ParseAtaSmartTables(val, thr, "SSD", "Test", "Note");
+        Assert.NotNull(r1?.Smart);
+        Assert.Null(r1!.Smart!.WriteErrorsUncorrected);
+        Assert.Null(r1.Smart.PowerCycles);
+        Assert.Null(r1.Smart.HealthPercent);
+        Assert.Equal("Caution", r1.Smart.DeviceReportedHealthStatus);
+
+        // Case 2: Pre-fail threshold breach (current <= threshold) escalates to Warning; 0xE7 with cur=0, worst=100 reports 0%.
+        var val2 = new byte[512];
+        var thr2 = new byte[512];
+        WriteAttr(val2, thr2, 0, 0x01, 20, 20, 36, 0);   // Below threshold -> Warning
+        WriteAttr(val2, thr2, 1, 0xE7, 0, 100, 10, 100); // True 0% life left
+        WriteAttr(val2, thr2, 2, 0x0C, 100, 100, 0, 42); // Real power cycle count
+        WriteAttr(val2, thr2, 3, 0xF1, 100, 100, 0, 1000000);
+        var r2 = NativeStorageSmartProbe.ParseAtaSmartTables(val2, thr2, "SSD", "Test", "Note");
+        Assert.NotNull(r2?.Smart);
+        Assert.Equal("Warning", r2!.Smart!.DeviceReportedHealthStatus);
+        Assert.Equal(0, r2.Smart.HealthPercent);
+        Assert.Equal(42UL, r2.Smart.PowerCycles);
+        Assert.Null(r2.Smart.HostWritesGb); // SSD 0xF1 unit is ambiguous -> not blindly claimed
+        Assert.Contains("vendor-specific", r2.Smart.LimitationNote);
+
+        // Case 3: Cancelled token aborts before touching PhysicalDrive
+        using var cts = new CancellationTokenSource();
+        cts.Cancel();
+        Assert.Throws<OperationCanceledException>(() =>
+            NativeStorageSmartProbe.TryQueryPhysicalDrive(99, "SATA", "HDD", cancellationToken: cts.Token));
+    }
+
+    [Fact]
     public void FormatAtaRawValue_IncludesHonestUnitsForTempPohAndLba()
     {
         Assert.Equal("35 °C", NativeStorageSmartProbe.FormatAtaRawValue(0xC2, 35, 35));
@@ -212,6 +285,7 @@ public sealed class Task0008CollectorBoundaryTests
         Assert.Equal("48,825 h", NativeStorageSmartProbe.FormatAtaRawValue(0x09, 48825, 0xB9));
         Assert.Equal("167,642,515,312 (85.83 TB)", NativeStorageSmartProbe.FormatAtaRawValue(0xF1, 167642515312UL, 0, 512));
         Assert.Equal("4,102,035,254,768 (2.10 PB)", NativeStorageSmartProbe.FormatAtaRawValue(0xF2, 4102035254768UL, 0, 512));
+        Assert.Contains("vendor unit may differ", NativeStorageSmartProbe.FormatAtaRawValue(0xF1, 1000000UL, 0, 512, isSsd: true));
         Assert.Equal("250", NativeStorageSmartProbe.FormatAtaRawValue(0x04, 250, 250));
     }
 

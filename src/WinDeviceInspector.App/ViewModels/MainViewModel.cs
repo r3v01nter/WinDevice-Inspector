@@ -1686,7 +1686,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
         StatusMessage = T($"已恢复默认报告目录：{_defaultReportsDirectory}", $"Restored default reports directory: {_defaultReportsDirectory}");
     }
     public string SettingsPathDisplay => UserSettingsStore.GetSettingsFilePath(_paths);
-    public string SoftwareVersionDisplay => IsEnglishUi ? "v1.3.2" : "v1.3.2";
+    public string SoftwareVersionDisplay => App.GetApplicationVersion();
     public LoadedTxtChapter? SelectedReportChapter
     {
         get => _selectedReportChapter;
@@ -1716,8 +1716,8 @@ public sealed class MainViewModel : INotifyPropertyChanged
             "Current Mode: Privacy Protected — Shareable copies redact checked items below (raw reports always stay unredacted).");
 
     public string Ipv6GateNotice => IsEnglishUi
-        ? "IPv6 Auto-Redaction: DISABLED (NOT VERIFIED - Pending TASK-0003-AUDIT-R7)"
-        : "IPv6 自动脱敏门禁：已禁用（DISABLED · 待 TASK-0003-AUDIT-R7 审查通过前锁定关闭）";
+        ? "IPv6 Auto-Redaction: Disabled (IPv6 addresses remain unredacted; please review manually before sharing)"
+        : "IPv6 自动脱敏：当前已关闭（IPv6 地址暂保留原值，分享前请人工复核）";
 
     internal static string FormatSmartLimitationNote(string note, bool isEnglish)
     {
@@ -3785,8 +3785,8 @@ public sealed class MainViewModel : INotifyPropertyChanged
         var ok = await _confirmDialog(
             T("导出脱敏分享副本确认", "Confirm Shareable Redacted Export"),
             T(
-                "原始报告将保持原样不被覆盖。\n注意：受 TASK-0003-AUDIT-R7 安全门禁限制，自动 IPv6 脱敏当前处于关闭状态（NOT VERIFIED），分享前请人工复核 IPv6 信息。\n\n是否继续生成独立分享副本？",
-                "The raw report will remain unmodified.\nNotice: IPv6 Auto-Redaction is DISABLED per TASK-0003-AUDIT-R7 (NOT VERIFIED). Please review IPv6 values manually before sharing.\n\nContinue exporting shareable copy?"));
+                "原始报告将保持原样不被覆盖。\n注意：当前版本暂不自动脱敏 IPv6 地址，分享前请人工复核 IPv6 信息。\n\n是否继续生成独立分享副本？",
+                "The raw report will remain unmodified.\nNotice: IPv6 addresses are currently not auto-redacted. Please review IPv6 values manually before sharing.\n\nContinue exporting shareable copy?"));
         if (!ok) return;
 
         var policy = BuildRedactionPolicy();

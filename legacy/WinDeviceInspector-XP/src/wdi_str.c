@@ -935,7 +935,7 @@ int wdi_write_utf8_bom_file_atomic_in_root(const wchar_t *root_dir, const wchar_
         size_t ri_sz = offsetof(WDI_FILE_RENAME_INFO, FileName) + (tlen + 1) * sizeof(WCHAR);
         WDI_FILE_RENAME_INFO *ri = (WDI_FILE_RENAME_INFO *)calloc(1, ri_sz);
         if (ri) {
-            ri->ReplaceIfExists = TRUE;
+            ri->ReplaceIfExists = FALSE;
             ri->RootDirectory = NULL;
             ri->FileNameLength = (DWORD)(tlen * sizeof(WCHAR));
             memcpy(ri->FileName, target_path, (tlen + 1) * sizeof(WCHAR));
@@ -956,7 +956,7 @@ int wdi_write_utf8_bom_file_atomic_in_root(const wchar_t *root_dir, const wchar_
             wdi_wcopy(err_buf, err_cap, L"Blocked: ReparsePoint appeared before fallback replace");
             return 0;
         }
-        if (!MoveFileExW(tmp_path, target_path, MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH)) {
+        if (!MoveFileExW(tmp_path, target_path, MOVEFILE_WRITE_THROUGH)) {
             DWORD e = GetLastError();
             DeleteFileW(tmp_path);
             free(u8);
@@ -1018,9 +1018,15 @@ int wdi_read_text_file_auto(const wchar_t *path, wchar_t **out_text, size_t *out
     if (out_len) *out_len = 0;
     if (out_err) *out_err = 0;
     HANDLE h = CreateFileW(path, GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE,
-                           NULL, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, NULL);
+                           NULL, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL | FILE_FLAG_OPEN_REPARSE_POINT, NULL);
     if (h == INVALID_HANDLE_VALUE) {
         if (out_err) *out_err = GetLastError();
+        return 0;
+    }
+    BY_HANDLE_FILE_INFORMATION fi;
+    if (!GetFileInformationByHandle(h, &fi) || (fi.dwFileAttributes & FILE_ATTRIBUTE_REPARSE_POINT)) {
+        CloseHandle(h);
+        if (out_err) *out_err = ERROR_ACCESS_DENIED;
         return 0;
     }
     int ok = wdi_read_text_file_from_handle(h, out_text, out_len, out_err);

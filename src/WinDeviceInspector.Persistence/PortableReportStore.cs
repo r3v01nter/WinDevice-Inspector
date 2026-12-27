@@ -121,6 +121,34 @@ public sealed class PortableReportStore : IPortableReportStore
         }
     }
 
+    private static bool TryCheckFreeSpace(string targetPath, long contentLength, string fileName, out ReportSaveResult? failureResult)
+    {
+        failureResult = null;
+        try
+        {
+            var spaceRoot = Path.GetPathRoot(Path.GetFullPath(targetPath));
+            if (string.IsNullOrWhiteSpace(spaceRoot) || spaceRoot.StartsWith(@"\\", StringComparison.Ordinal))
+                return true; // Skip DriveInfo check for UNC/network roots (not supported by DriveInfo)
+            var drive = new DriveInfo(spaceRoot);
+            if (drive.IsReady && drive.AvailableFreeSpace < Math.Max(MinimumRequiredFreeBytes, contentLength + 1024L * 1024L))
+            {
+                failureResult = new ReportSaveResult
+                {
+                    Succeeded = false,
+                    UsedFallbackLocation = false,
+                    FailureReason = $"Insufficient free space on {spaceRoot}: available {drive.AvailableFreeSpace} bytes.",
+                    OriginalRequestedFileName = fileName
+                };
+                return false;
+            }
+        }
+        catch (Exception ex) when (ex is ArgumentException or NotSupportedException or IOException or UnauthorizedAccessException)
+        {
+            // Non-standard roots (subst/virtual/UNC) cannot always report free space; defer to actual atomic write.
+        }
+        return true;
+    }
+
     private static async Task<ReportSaveResult> TryWriteAtomicallyNoOverwriteAsync(
         string portableRoot,
         string directory,
@@ -129,9 +157,6 @@ public sealed class PortableReportStore : IPortableReportStore
         bool enforcePortableRootChain,
         CancellationToken cancellationToken)
     {
-        string? tempPath = null;
-        bool moved = false;
-
         try
         {
             cancellationToken.ThrowIfCancellationRequested();
@@ -156,21 +181,8 @@ public sealed class PortableReportStore : IPortableReportStore
                     };
                 }
 
-                var spaceRoot = Path.GetPathRoot(Path.GetFullPath(portableRoot));
-                if (!string.IsNullOrWhiteSpace(spaceRoot))
-                {
-                    var drive = new DriveInfo(spaceRoot);
-                    if (drive.IsReady && drive.AvailableFreeSpace < Math.Max(MinimumRequiredFreeBytes, contentBytes.LongLength + 1024L * 1024L))
-                    {
-                        return new ReportSaveResult
-                        {
-                            Succeeded = false,
-                            UsedFallbackLocation = false,
-                            FailureReason = $"Insufficient free space on {spaceRoot}: available {drive.AvailableFreeSpace} bytes.",
-                            OriginalRequestedFileName = fileName
-                        };
-                    }
-                }
+                if (!TryCheckFreeSpace(portableRoot, contentBytes.LongLength, fileName, out var spaceFail) && spaceFail is not null)
+                    return spaceFail;
 
                 string? savedName = null;
                 bool renamed = false;
@@ -219,91 +231,62 @@ public sealed class PortableReportStore : IPortableReportStore
                 };
             }
 
-            Directory.CreateDirectory(directory);
+            // Fallback explicit directory chosen by user via SaveFileDialog: open directory handle with
+            // FILE_FLAG_OPEN_REPARSE_POINT (rejecting Junction/Symlink on the chosen dir itself while permitting
+            // redirected ancestors like OneDrive) and reuse the same NT handle-relative atomic write & rename.
+            if (!TryCheckFreeSpace(directory, contentBytes.LongLength, fileName, out var fbSpaceFail) && fbSpaceFail is not null)
+                return fbSpaceFail;
 
-            var rootPath = Path.GetPathRoot(directory);
-            if (!string.IsNullOrWhiteSpace(rootPath))
-            {
-                var drive = new DriveInfo(rootPath);
-                if (drive.IsReady && drive.AvailableFreeSpace < Math.Max(MinimumRequiredFreeBytes, contentBytes.LongLength + 1024L * 1024L))
-                {
-                    return new ReportSaveResult
-                    {
-                        Succeeded = false,
-                        UsedFallbackLocation = false,
-                        FailureReason = $"Insufficient free space on {rootPath}: available {drive.AvailableFreeSpace} bytes.",
-                        OriginalRequestedFileName = fileName
-                    };
-                }
-            }
+            string? fbSavedName = null;
+            bool fbRenamed = false;
+            bool fbConflict = false;
+            bool fbSecRejected = false;
+            string? fbFailReason = null;
 
-            tempPath = Path.Combine(directory, tempName);
-
-            await using (var fs = new FileStream(tempPath, FileMode.CreateNew, FileAccess.Write, FileShare.None, bufferSize: 81920, useAsync: true))
-            {
-                await fs.WriteAsync(contentBytes, cancellationToken).ConfigureAwait(false);
-                await fs.FlushAsync(cancellationToken).ConfigureAwait(false);
-            }
-
-            int attempt = 0;
-            foreach (var candidateName in BuildCollisionCandidates(fileName, baseName, ext))
+            bool fbOk = await Task.Run(() =>
             {
                 cancellationToken.ThrowIfCancellationRequested();
+                return LocalScanHistoryStore.TryWriteNewFileAtomicallyInExplicitDirectory(
+                    directory,
+                    BuildCollisionCandidates(fileName, baseName, ext),
+                    tempName,
+                    contentBytes,
+                    out fbSavedName,
+                    out fbRenamed,
+                    out fbConflict,
+                    out fbSecRejected,
+                    out fbFailReason);
+            }, cancellationToken).ConfigureAwait(false);
 
-                var candidatePath = Path.Combine(directory, candidateName);
-                if (File.Exists(candidatePath) || Directory.Exists(candidatePath))
+            if (fbOk && !string.IsNullOrWhiteSpace(fbSavedName))
+            {
+                return new ReportSaveResult
                 {
-                    if (File.Exists(candidatePath) && (File.GetAttributes(candidatePath) & FileAttributes.ReparsePoint) != 0)
-                    {
-                        return new ReportSaveResult
-                        {
-                            Succeeded = false,
-                            UsedFallbackLocation = false,
-                            OriginalRequestedFileName = fileName,
-                            FailureReason = $"Blocked: fallback target '{candidateName}' is a ReparsePoint/Symlink."
-                        };
-                    }
-                    attempt++;
-                    continue;
-                }
-
-                try
-                {
-                    // NEVER silently overwrite an existing report.
-                    File.Move(tempPath, candidatePath, overwrite: false);
-                    moved = true;
-
-                    return new ReportSaveResult
-                    {
-                        Succeeded = true,
-                        UsedFallbackLocation = false,
-                        SavedFilePath = candidatePath,
-                        RenamedDueToCollision = attempt > 0,
-                        ConflictDetected = false,
-                        OriginalRequestedFileName = fileName
-                    };
-                }
-                catch (IOException) when (File.Exists(candidatePath))
-                {
-                    attempt++;
-                    continue;
-                }
+                    Succeeded = true,
+                    UsedFallbackLocation = false,
+                    SavedFilePath = Path.Combine(directory, fbSavedName),
+                    RenamedDueToCollision = fbRenamed,
+                    ConflictDetected = false,
+                    OriginalRequestedFileName = fileName
+                };
             }
 
             return new ReportSaveResult
             {
                 Succeeded = false,
                 UsedFallbackLocation = false,
-                ConflictDetected = true,
-                OriginalRequestedFileName = fileName,
-                FailureReason = $"Target report filename collision could not be resolved without overwriting after {MaxCollisionAttempts} attempts: {fileName}"
+                ConflictDetected = fbConflict,
+                FailureReason = fbSecRejected
+                    ? $"Blocked (SecurityRejected): {fbFailReason}"
+                    : fbFailReason ?? "Fallback handle-relative atomic report save failed.",
+                OriginalRequestedFileName = fileName
             };
         }
         catch (OperationCanceledException)
         {
             throw;
         }
-        catch (Exception ex) when (ex is UnauthorizedAccessException or IOException or Win32Exception)
+        catch (Exception ex) when (ex is UnauthorizedAccessException or IOException or Win32Exception or ArgumentException or NotSupportedException)
         {
             var nativeCode = ex is Win32Exception w32 ? w32.NativeErrorCode : (ex.HResult & 0xFFFF);
             return new ReportSaveResult
@@ -314,28 +297,6 @@ public sealed class PortableReportStore : IPortableReportStore
                 NativeErrorCode = nativeCode,
                 OriginalRequestedFileName = fileName
             };
-        }
-        finally
-        {
-            if (!moved && !string.IsNullOrWhiteSpace(tempPath))
-            {
-                TryDeleteTempFile(tempPath);
-            }
-        }
-    }
-
-    private static void TryDeleteTempFile(string tempPath)
-    {
-        try
-        {
-            if (File.Exists(tempPath))
-            {
-                File.Delete(tempPath);
-            }
-        }
-        catch
-        {
-            // Best-effort cleanup of residual temporary file; never mask original save error.
         }
     }
 }

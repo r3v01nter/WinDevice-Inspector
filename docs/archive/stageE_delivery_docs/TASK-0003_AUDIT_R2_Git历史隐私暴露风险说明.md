@@ -5,8 +5,8 @@
 
 ## 一、当前分支树状态 vs 旧提交历史（严格区分）
 1. **当前分支树已清理**：
-   - `delivery/TASK-0003-StageE-Expanded` 当前树已通过正常 `git rm` 移除 `stageE_delivery_docs/live_evidence/` 及 `stageD_delivery_docs/usb_acceptance_evidence/WDI_全面扫描_DESKTOP-H8FIMHM_20261204_213359_077_65a9056e.txt`。
-   - `delivery/TASK-0002-StageD-R1` 当前树已通过正常 `git rm` 移除 `stageD_delivery_docs/usb_acceptance_evidence/WDI_全面扫描_DESKTOP-H8FIMHM_20261204_213359_077_65a9056e.txt`。
+   - `delivery/TASK-0003-StageE-Expanded` 当前树已通过正常 `git rm` 移除 `stageE_delivery_docs/live_evidence/` 及 `stageD_delivery_docs/usb_acceptance_evidence/WDI_全面扫描_<REDACTED_HOST>_20261204_213359_077_65a9056e.txt`。
+   - `delivery/TASK-0002-StageD-R1` 当前树已通过正常 `git rm` 移除 `stageD_delivery_docs/usb_acceptance_evidence/WDI_全面扫描_<REDACTED_HOST>_20261204_213359_077_65a9056e.txt`。
    - 上述原始报告均仅保留在用户本地，未修改任何原始字节；Stage D 原始报告本地 SHA-256 为 `877147c2e729f2c0a88fe1d409f1d858a1cfeed11b6636c15be66454ad4b2195`。
 2. **旧提交历史仍可访问（Git 历史未被清除）**：
    - 原始报告曾进入以下历史提交：`a045d02b7b070f6d7e3e80ac65eb34bc48c3f528`、`4e341f92cd37e97eb36aa794ce8618da38187434`（Stage D-R1）、`5c4b3e15a6be8b8c2671ac83c479e0e347a89f29`、`27bc873f1902956f20731c9672d591636860c3a2`（Stage E）。

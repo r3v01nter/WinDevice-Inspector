@@ -28,6 +28,10 @@ DELIVERY/LOCAL_STAGING/
 *.log
 !DELIVERY/TASK-0005/**/*.log
 
+# Python bytecode caches
+__pycache__/
+*.pyc
+
 # OS/editor noise
 .DS_Store
 Thumbs.db

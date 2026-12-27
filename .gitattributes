@@ -1,10 +1,37 @@
-# Explicit line-ending rules for docs, workflows, and scripts (avoids touching .NET source files)
-*.md text eol=lf
-*.yml text eol=lf
-*.yaml text eol=lf
-*.json text eol=lf
-*.sh text eol=lf
+# Normalize line endings across Windows/Linux contributors and CI
+* text=auto
 
+# Keep source and docs deterministic
+*.cs text eol=crlf
+*.xaml text eol=crlf
+*.csproj text eol=crlf
+*.sln text eol=crlf
+*.props text eol=crlf
+*.targets text eol=crlf
+*.c text eol=crlf
+*.h text eol=crlf
 *.bat text eol=crlf
 *.cmd text eol=crlf
 *.ps1 text eol=crlf
+*.py text eol=lf
+*.sh text eol=lf
+*.yml text eol=lf
+*.yaml text eol=lf
+*.json text eol=lf
+*.md text eol=lf
+*.svg text eol=lf
+.gitattributes text eol=lf
+.editorconfig text eol=lf
+.gitignore text eol=lf
+
+# Never alter bytes of historical/evidence test logs & TRX blobs (preserves exact Git blob SHAs for TASK-0010-S1)
+*.trx -text
+*.log -text
+
+# Binary assets
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.ico binary
+*.exe binary
+*.dll binary

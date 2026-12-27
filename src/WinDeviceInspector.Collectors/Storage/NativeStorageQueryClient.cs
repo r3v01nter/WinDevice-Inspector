@@ -307,7 +307,8 @@ public sealed class NativeStorageQueryClient : IStorageQueryClient
                 skipUsbPassThrough: skipUsbSmartPassThrough,
                 diskSizeBytes: d.SizeBytes,
                 operationalStatus: d.WindowsDiskOperationalStatus,
-                logicalSectorBytes: d.LogicalSectorSize);
+                logicalSectorBytes: d.LogicalSectorSize,
+                cancellationToken: ct);
             var smart = d.Smart;
             if (probe.Supported && probe.Smart is { } ps)
             {

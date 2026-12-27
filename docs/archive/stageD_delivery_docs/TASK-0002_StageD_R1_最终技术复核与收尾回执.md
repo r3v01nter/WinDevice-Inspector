@@ -8,8 +8,8 @@
 ## 一、第一阶段：GitHub 实际状态核验结果
 已直接读取 GitHub 线上仓库 `delivery/TASK-0002-StageD-R1` 分支并逐文件比对 SHA-256：
 1. 最新 HEAD 确认为 `a045d02b7b070f6d7e3e80ac65eb34bc48c3f528`，直接父提交为 `5a5210e01e5e81f21df2bc525836e7349f901f1e`。
-2. `5a5210e..a045d02` 仅新增/更新 4 个文档与实机报告归档文件（`R1_FILE_MANIFEST.md`、`R1_SHA256SUMS.txt`、`TASK-0002_StageD_R1_进度与实机验收回执.md`、`usb_acceptance_evidence/WDI_全面扫描_DESKTOP-H8FIMHM_20261204_213359_077_65a9056e.txt`），未改动任何源码。
-3. 11 个 R1-v3 源码与测试文件的 SHA-256 与线上 `R1_SHA256SUMS.txt` 逐一字节级一致；归档 U 盘报告 `WDI_全面扫描_DESKTOP-H8FIMHM_20261204_213359_077_65a9056e.txt` SHA-256 (`877147c2e729f2c0a88fe1d409f1d858a1cfeed11b6636c15be66454ad4b2195`) 与声明完全一致。
+2. `5a5210e..a045d02` 仅新增/更新 4 个文档与实机报告归档文件（`R1_FILE_MANIFEST.md`、`R1_SHA256SUMS.txt`、`TASK-0002_StageD_R1_进度与实机验收回执.md`、`usb_acceptance_evidence/WDI_全面扫描_<REDACTED_HOST>_20261204_213359_077_65a9056e.txt`），未改动任何源码。
+3. 11 个 R1-v3 源码与测试文件的 SHA-256 与线上 `R1_SHA256SUMS.txt` 逐一字节级一致；归档 U 盘报告 `WDI_全面扫描_<REDACTED_HOST>_20261204_213359_077_65a9056e.txt` SHA-256 (`877147c2e729f2c0a88fe1d409f1d858a1cfeed11b6636c15be66454ad4b2195`) 与声明完全一致。
 
 ## 二、第二阶段：三项核心问题深度复核与本次收尾修复
 经逐行代码复核，发现并修复了 **2 处真实边界缺陷**，同时补齐了 **5 项自动化测试**：
@@ -33,7 +33,7 @@
 | :--- | :--- | :--- |
 | **1. 已由代码和自动化测试验证** | 全部 **20 项**单元测试（Core `3/3` + Collectors/Engine `7/7` + Reporting/Persistence `10/10`） | **已通过**（`dotnet test` Exit Code `0`，`20` Passed / `0` Failed / `0` Skipped） |
 | **2. 已由 Antigravity 实际运行验证** | Windows 11 Build `26300` / `.NET SDK 10.0.404` `dotnet build`（0 警告 0 错误）、`dotnet test`（20/20）、`PortableWinX64` 单文件发布 | **已通过**（`WinDeviceInspector.exe` = `65,037,446` Bytes / SHA-256 `5528c98b896571d4f29bd74c510a7b5b22bd5dc8f31c427c8ccf09b0b298950b`，未入库） |
-| **3. 已由用户物理 U 盘实测** | `DESKTOP-H8FIMHM`（Win11 Pro 26300）U 盘 `F:\win-x64-portable` 管理员权限运行、真实中文 TXT 报告（UTF-8 BOM + CRLF、防覆盖重复运行） | 已实测并归档至 `stageD_delivery_docs/usb_acceptance_evidence/` |
+| **3. 已由用户物理 U 盘实测** | `<REDACTED_HOST>`（Win11 Pro 26300）U 盘 `F:\win-x64-portable` 管理员权限运行、真实中文 TXT 报告（UTF-8 BOM + CRLF、防覆盖重复运行） | 已实测并归档至 `stageD_delivery_docs/usb_acceptance_evidence/` |
 | **4. 尚未执行（Not run）** | ① UAC 用户拒绝后降级实机验收（`ERROR_CANCELLED 1223`）<br>② 英文模式（`en-US`）U 盘实机导出<br>③ 物理只读介质另存为弹窗实测<br>④ Process Monitor 零注册表/零系统盘写入捕获 | **`Not run`**（严格保留，绝不以单元测试冒充物理验收） |
 | **5. 无法验证及其原因** | Linux 沙盒内执行 Windows `.NET 10` / WPF 构建、WMI 真机调用与物理 U 盘测试 | 无 `.NET 10 SDK` 与 Windows 11 桌面环境，由 Antigravity 与用户真机验证完成 |
 

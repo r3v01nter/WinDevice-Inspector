@@ -8,7 +8,7 @@
     <InternalsVisibleTo Include="WinDeviceInspector.Collectors.Tests" />
   </ItemGroup>
   <ItemGroup>
-    <PackageReference Include="System.Management" Version="10.0.0" />
+    <PackageReference Include="System.Management" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\WinDeviceInspector.Core\WinDeviceInspector.Core.csproj" />

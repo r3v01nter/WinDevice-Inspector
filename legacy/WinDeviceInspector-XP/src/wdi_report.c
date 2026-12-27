@@ -35,7 +35,7 @@ void wdi_generate_txt_report(const WdiSnapshot *s, int lang, WdiStrBuf *out) {
     wdi_sb_append(out, L"FormatVersion: WDI-TXT-15CH-v2 | Edition: Native-Win32-i686 | Encoding: UTF-8 BOM | LineEnding: CRLF\r\n");
     wdi_sb_appendf(out, L"ScanId: %s\r\n", s->scan_id[0] ? s->scan_id : L"-");
     wdi_sb_appendf(out, L"ScanMode: %s\r\n", s->mode_name);
-    wdi_sb_append(out, L"SoftwareVersion: 1.2.0-legacy-rc8 (Win32 XP/Win7/Win10/Win11)\r\n");
+    wdi_sb_appendf(out, L"SoftwareVersion: %s (Win32 XP/Win7/Win10/Win11)\r\n", WDI_LEGACY_VERSION);
     wdi_sb_appendf(out, L"Computer Name: %s\r\n", val_or_na(lang, s->basic.computer_name));
     wdi_sb_appendf(out, L"Started (Local): %s | Ended: %s | DurationMs: %lu ms\r\n",
                    s->started_local, s->ended_local, (unsigned long)s->total_duration_ms);
@@ -379,6 +379,148 @@ static void sb_replace_ci(WdiStrBuf *b, const wchar_t *needle, const wchar_t *re
     *b = tmp;
 }
 
+static int is_ident_char_w(wchar_t c) { return iswalnum(c) || c == L'_'; }
+
+/* Word-boundary-aware replacement so short usernames like "win"/"dev"/"usb" never corrupt "Windows"/"USB" */
+static void sb_replace_ci_word(WdiStrBuf *b, const wchar_t *needle, const wchar_t *repl) {
+    if (!needle || wcslen(needle) < 2) return;
+    size_t nlen = wcslen(needle);
+    WdiStrBuf tmp; wdi_sb_init(&tmp);
+    const wchar_t *base = wdi_sb_cstr(b);
+    const wchar_t *p = base;
+    while (*p) {
+        int left_ok = (p == base || !is_ident_char_w(*(p - 1)));
+        if (left_ok && _wcsnicmp(p, needle, nlen) == 0 && !is_ident_char_w(p[nlen])) {
+            wdi_sb_append(&tmp, repl);
+            p += nlen;
+        } else {
+            wdi_sb_append_char(&tmp, *p++);
+        }
+    }
+    wdi_sb_free(b);
+    *b = tmp;
+}
+
+static int is_common_word_username(const wchar_t *u) {
+    static const wchar_t *const STOP[] = {
+        L"SYSTEM", L"ADMIN", L"ADMINISTRATOR", L"USER", L"GUEST", L"DEFAULT", L"PUBLIC",
+        L"HOME", L"WORK", L"DISK", L"HOST", L"MODE", L"READ", L"TRUE", L"FALSE", L"DATA",
+        L"TEST", L"MAIN", L"INFO", L"NONE", L"AUTO", L"PORT", L"ROOT", L"NAME", L"PATH",
+        L"TYPE", L"FILE", L"CODE", L"CORE", L"WIN", L"DEV", L"PRO", L"SYS", L"USB", L"MAC", NULL
+    };
+    for (int i = 0; STOP[i]; i++) {
+        if (_wcsicmp(u, STOP[i]) == 0) return 1;
+    }
+    return 0;
+}
+
+static int is_serial_placeholder(const wchar_t *v) {
+    if (!v || wcslen(v) < 4) return 1;
+    static const wchar_t *const PH[] = {
+        L"To be filled by O.E.M.", L"Default string", L"Unknown", L"None", L"N/A", L"00000000", NULL
+    };
+    for (int i = 0; PH[i]; i++) {
+        if (_wcsicmp(v, PH[i]) == 0) return 1;
+    }
+    return 0;
+}
+
+static int has_version_context_before(const wchar_t *base, const wchar_t *pos) {
+    /* Only inspect the immediately preceding label token (stop at whitespace/separator before another field) */
+    const wchar_t *end = pos;
+    while (end > base && (*(end - 1) == L' ' || *(end - 1) == L'\t' || *(end - 1) == L':' || *(end - 1) == L'=' || *(end - 1) == L'"' || *(end - 1) == L'\''))
+        end--;
+    if (end == base) return 0;
+    const wchar_t *start = end;
+    while (start > base && (is_ident_char_w(*(start - 1)) || *(start - 1) == L'/'))
+        start--;
+    size_t len = (size_t)(end - start);
+    if (len == 0) return 0;
+    if (len == 1 && (*start == L'v' || *start == L'V')) return 1;
+    wchar_t tok[40];
+    if (len >= 39) len = 38;
+    memcpy(tok, start, len * sizeof(wchar_t));
+    tok[len] = L'\0';
+    return (wdi_wcontains_ci(tok, L"version") || wdi_wcontains_ci(tok, L"ver") ||
+            wdi_wcontains_ci(tok, L"driver") || wdi_wcontains_ci(tok, L"build") ||
+            wdi_wcontains_ci(tok, L"bios") || wdi_wcontains_ci(tok, L"firmware") ||
+            wdi_wcontains_ci(tok, L"assembly"));
+}
+
+static int next_token_is_kv(const wchar_t *sp) {
+    while (*sp == L' ' || *sp == L'\t') sp++;
+    if (!iswalnum(*sp) && *sp != L'_') return 0;
+    const wchar_t *t = sp;
+    while (*t && (is_ident_char_w(*t) || *t == L'-')) t++;
+    return (t > sp && (*t == L'=' || *t == L':'));
+}
+
+static void redact_kv_value(WdiStrBuf *b, const wchar_t *key, const wchar_t *repl, int skip_generic_users) {
+    size_t klen = wcslen(key);
+    WdiStrBuf tmp; wdi_sb_init(&tmp);
+    const wchar_t *base = wdi_sb_cstr(b);
+    const wchar_t *p = base;
+    while (*p) {
+        int left_ok = (p == base || !is_ident_char_w(*(p - 1)));
+        if (left_ok && _wcsnicmp(p, key, klen) == 0 && (p[klen] == L'=' || p[klen] == L':')) {
+            const wchar_t *v = p + klen + 1;
+            wdi_sb_append_len(&tmp, p, klen + 1);
+            while (*v == L' ' || *v == L'\t') wdi_sb_append_char(&tmp, *v++);
+            const wchar_t *ve = v;
+            while (*ve && *ve != L'\r' && *ve != L'\n' && *ve != L'|' && *ve != L',' && *ve != L';') {
+                if ((*ve == L' ' || *ve == L'\t') && next_token_is_kv(ve))
+                    break;
+                ve++;
+            }
+            while (ve > v && (*(ve - 1) == L' ' || *(ve - 1) == L'\t')) ve--;
+            size_t vlen = (size_t)(ve - v);
+            wchar_t val_copy[128];
+            if (vlen >= 127) vlen = 126;
+            if (vlen > 0) memcpy(val_copy, v, vlen * sizeof(wchar_t));
+            val_copy[vlen] = L'\0';
+            if (vlen == 0 || _wcsicmp(val_copy, L"N/A") == 0 || _wcsicmp(val_copy, L"-") == 0 ||
+                _wcsnicmp(val_copy, L"[REDACTED", 9) == 0 || _wcsnicmp(val_copy, L"<REDACTED", 9) == 0 ||
+                (skip_generic_users && is_common_word_username(val_copy))) {
+                wdi_sb_append_len(&tmp, v, (size_t)(ve - v));
+            } else {
+                wdi_sb_append(&tmp, repl);
+            }
+            p = ve;
+            continue;
+        }
+        wdi_sb_append_char(&tmp, *p++);
+    }
+    wdi_sb_free(b);
+    *b = tmp;
+}
+
+static void redact_url_creds(WdiStrBuf *b) {
+    WdiStrBuf tmp; wdi_sb_init(&tmp);
+    const wchar_t *p = wdi_sb_cstr(b);
+    while (*p) {
+        if (_wcsnicmp(p, L"://", 3) == 0) {
+            wdi_sb_append_len(&tmp, p, 3);
+            p += 3;
+            const wchar_t *q = p;
+            const wchar_t *colon = NULL, *at = NULL;
+            while (*q && *q != L' ' && *q != L'\t' && *q != L'\r' && *q != L'\n' && *q != L'|' && *q != L'/') {
+                if (*q == L':' && !colon) colon = q;
+                if (*q == L'@') at = q;
+                q++;
+            }
+            if (colon && at && colon > p && at > colon && _wcsnicmp(p, L"[REDACTED", 9) != 0 && _wcsnicmp(p, L"<REDACTED", 9) != 0) {
+                wdi_sb_append(&tmp, L"[REDACTED_CRED]@");
+                p = at + 1;
+                continue;
+            }
+            continue;
+        }
+        wdi_sb_append_char(&tmp, *p++);
+    }
+    wdi_sb_free(b);
+    *b = tmp;
+}
+
 static int is_ipv4_char(wchar_t c) { return (c >= L'0' && c <= L'9') || c == L'.'; }
 static int is_hex_w(wchar_t c) { return (c >= L'0' && c <= L'9') || (c >= L'a' && c <= L'f') || (c >= L'A' && c <= L'F'); }
 
@@ -423,7 +565,9 @@ static void redact_generic_user_paths(WdiStrBuf *b) {
 static int is_pnp_prefix_tok(const wchar_t *p, size_t *out_len) {
     static const wchar_t *const PFX[] = {
         L"PCI\\", L"USB\\", L"HID\\", L"DISPLAY\\", L"SWD\\", L"HDAUDIO\\",
-        L"ACPI\\", L"SCSI\\", L"IDE\\", L"BTHENUM\\", L"MMDEVAPI\\", NULL
+        L"ACPI\\", L"SCSI\\", L"IDE\\", L"BTHENUM\\", L"MMDEVAPI\\",
+        L"USBSTOR\\", L"STORAGE\\", L"BTH\\", L"BTHLE\\", L"BTHLEDEVICE\\",
+        L"WPDBUSENUMROOT\\", L"UMB\\", L"VMBUS\\", L"ROOT\\", L"PRINTENUM\\", NULL
     };
     for (int i = 0; PFX[i]; i++) {
         size_t l = wcslen(PFX[i]);
@@ -478,24 +622,28 @@ void wdi_redact_text(const wchar_t *src, const WdiSettings *cfg, const WdiSnapsh
     if (!cfg) return;
 
     if (cfg->redact_hostname && s && s->basic.computer_name[0]) {
-        sb_replace_ci(out, s->basic.computer_name, L"[REDACTED_HOST]");
+        sb_replace_ci_word(out, s->basic.computer_name, L"[REDACTED_HOST]");
+    }
+    if (cfg->redact_paths || cfg->redact_hostname || cfg->redact_ipv4) {
+        redact_url_creds(out);
+        redact_kv_value(out, L"ProxyPassword", L"[REDACTED_CRED]", 0);
+        redact_kv_value(out, L"ProxyPass", L"[REDACTED_CRED]", 0);
     }
     if (cfg->redact_serials && s) {
-        if (s->basic.mobo_serial[0] && _wcsicmp(s->basic.mobo_serial, L"To be filled by O.E.M.") != 0)
+        if (!is_serial_placeholder(s->basic.mobo_serial))
             sb_replace_ci(out, s->basic.mobo_serial, L"[REDACTED_SERIAL]");
-        if (s->basic.sys_serial[0] && _wcsicmp(s->basic.sys_serial, L"To be filled by O.E.M.") != 0)
+        if (!is_serial_placeholder(s->basic.sys_serial))
             sb_replace_ci(out, s->basic.sys_serial, L"[REDACTED_SERIAL]");
         for (size_t i = 0; i < s->disk_count; i++) {
-            if (wcslen(s->disks[i].serial) >= 4)
+            if (!is_serial_placeholder(s->disks[i].serial))
                 sb_replace_ci(out, s->disks[i].serial, L"[REDACTED_SERIAL]");
         }
         for (size_t i = 0; i < s->dimm_count; i++) {
-            if (wcslen(s->dimms[i].serial) >= 4 && _wcsicmp(s->dimms[i].serial, L"Unknown") != 0 &&
-                _wcsicmp(s->dimms[i].serial, L"00000000") != 0)
+            if (!is_serial_placeholder(s->dimms[i].serial))
                 sb_replace_ci(out, s->dimms[i].serial, L"[REDACTED_SERIAL]");
         }
         for (size_t i = 0; i < s->display_count; i++) {
-            if (wcslen(s->displays[i].edid_serial) >= 4 && _wcsicmp(s->displays[i].edid_serial, L"Unknown") != 0)
+            if (!is_serial_placeholder(s->displays[i].edid_serial))
                 sb_replace_ci(out, s->displays[i].edid_serial, L"[REDACTED_SERIAL]");
         }
     }
@@ -508,32 +656,40 @@ void wdi_redact_text(const wchar_t *src, const WdiSettings *cfg, const WdiSnapsh
             sb_replace_ci(out, s->portable_root, L"[REDACTED_PORTABLE_ROOT]");
         }
         wchar_t user[128] = L""; DWORD ul = 128;
-        if (GetUserNameW(user, &ul) && wcslen(user) >= 3) {
-            sb_replace_ci(out, user, L"[USER]");
+        if (GetUserNameW(user, &ul) && wcslen(user) >= 2 && !is_common_word_username(user)) {
+            sb_replace_ci_word(out, user, L"[USER]");
         }
+        redact_kv_value(out, L"User", L"[USER]", 1);
+        redact_kv_value(out, L"UserName", L"[USER]", 1);
+        redact_kv_value(out, L"Owner", L"[USER]", 1);
         redact_generic_user_paths(out);
     }
     if (cfg->redact_pnp) {
         redact_pnp_instance_suffixes(out);
     }
+    if (cfg->redact_mac || cfg->redact_hostname) {
+        redact_kv_value(out, L"SSID", L"[REDACTED_SSID]", 0);
+    }
     /* Pattern-based MAC & IPv4 redaction (NEVER touches IPv6 per TASK-0003-AUDIT-R7!) */
     if (cfg->redact_mac || cfg->redact_ipv4) {
         WdiStrBuf tmp; wdi_sb_init(&tmp);
-        const wchar_t *p = wdi_sb_cstr(out);
+        const wchar_t *base = wdi_sb_cstr(out);
+        const wchar_t *p = base;
         while (*p) {
-            if (cfg->redact_mac && wcslen(p) >= 17 &&
+            int mac_left_ok = (p == base || !is_hex_w(*(p - 1)));
+            if (cfg->redact_mac && mac_left_ok && wcslen(p) >= 17 &&
                 is_hex_w(p[0]) && is_hex_w(p[1]) && (p[2] == L':' || p[2] == L'-') &&
                 is_hex_w(p[3]) && is_hex_w(p[4]) && p[5] == p[2] &&
                 is_hex_w(p[6]) && is_hex_w(p[7]) && p[8] == p[2] &&
                 is_hex_w(p[9]) && is_hex_w(p[10]) && p[11] == p[2] &&
                 is_hex_w(p[12]) && is_hex_w(p[13]) && p[14] == p[2] &&
-                is_hex_w(p[15]) && is_hex_w(p[16])) {
+                is_hex_w(p[15]) && is_hex_w(p[16]) && !is_hex_w(p[17])) {
                 wdi_sb_append(&tmp, L"[REDACTED_MAC]");
                 p += 17;
                 continue;
             }
             if (cfg->redact_ipv4 && (p[0] >= L'0' && p[0] <= L'9') &&
-                (p == wdi_sb_cstr(out) || (!is_ipv4_char(*(p - 1)) && *(p - 1) != L':'))) {
+                (p == base || (!is_ipv4_char(*(p - 1)) && *(p - 1) != L':'))) {
                 const wchar_t *q = p;
                 int octs = 0, ok = 1;
                 unsigned vals[4] = {0};
@@ -546,9 +702,10 @@ void wdi_redact_text(const wchar_t *src, const WdiSettings *cfg, const WdiSnapsh
                     if (o < 3) { if (*q != L'.') { ok = 0; break; } q++; }
                 }
                 if (ok && octs == 4 && !is_ipv4_char(*q)) {
-                    /* Preserve loopback 127.0.0.1 and wildcard 0.0.0.0 verbatim (and consume entire token!) */
+                    /* Preserve loopback 127.0.0.1, wildcard 0.0.0.0, and version-number contexts verbatim */
                     if ((vals[0] == 127 && vals[1] == 0 && vals[2] == 0 && vals[3] == 1) ||
-                        (vals[0] == 0 && vals[1] == 0 && vals[2] == 0 && vals[3] == 0)) {
+                        (vals[0] == 0 && vals[1] == 0 && vals[2] == 0 && vals[3] == 0) ||
+                        has_version_context_before(base, p)) {
                         wdi_sb_append_len(&tmp, p, (size_t)(q - p));
                     } else {
                         wdi_sb_append(&tmp, L"[REDACTED_IPV4]");
@@ -604,11 +761,17 @@ int wdi_save_shareable_report(WdiSnapshot *s, const WdiSettings *cfg, wchar_t er
     wchar_t *raw = NULL; size_t rlen = 0; DWORD rerr = 0;
     WdiStrBuf gen_raw; wdi_sb_init(&gen_raw);
     const wchar_t *source_text = NULL;
-    if (src_path[0] && wdi_read_text_file_auto(src_path, &raw, &rlen, &rerr) && raw) {
-        source_text = raw;
-    } else if (s->is_imported_report && s->imported_text) {
+    if (src_path[0] && wdi_path_is_inside_root(cfg->portable_root, src_path)) {
+        HANDLE sh = INVALID_HANDLE_VALUE; wchar_t rbuf[256] = L"";
+        if (wdi_safe_open_read_file_in_root(cfg->portable_root, src_path, &sh, rbuf, 256)) {
+            if (wdi_read_text_file_from_handle(sh, &raw, &rlen, &rerr) && raw)
+                source_text = raw;
+            CloseHandle(sh);
+        }
+    }
+    if (!source_text && s->is_imported_report && s->imported_text) {
         source_text = s->imported_text;
-    } else {
+    } else if (!source_text) {
         wdi_generate_txt_report(s, cfg->report_lang, &gen_raw);
         source_text = wdi_sb_cstr(&gen_raw);
     }
@@ -641,9 +804,19 @@ int wdi_save_shareable_report(WdiSnapshot *s, const WdiSettings *cfg, wchar_t er
 
     WdiStrBuf red; wdi_sb_init(&red);
     wdi_redact_text(source_text, cfg, s, &red);
+    static const wchar_t *const NOTICE =
+        L"================================================================================\r\n"
+        L"[SHAREABLE COPY NOTICE | \x8131\x654F\x5206\x4EAB\x526F\x672C\x58F0\x660E]\r\n"
+        L"Original raw report is preserved untouched separately.\r\n"
+        L"IPv6 Auto-Redaction: DISABLED (review IPv6 addresses manually before sharing).\r\n"
+        L"WARNING / \x8B66\x544A: This copy may still contain unredacted IPv6 addresses.\r\n"
+        L"================================================================================\r\n";
+    WdiStrBuf final_out; wdi_sb_init(&final_out);
+    wdi_sb_append(&final_out, NOTICE);
+    wdi_sb_append(&final_out, wdi_sb_cstr(&red));
     wchar_t sha[65] = L"";
-    int ok = wdi_write_utf8_bom_file_atomic_in_root(cfg->portable_root, full_path, wdi_sb_cstr(&red), sha, err_buf, 256);
-    wdi_sb_free(&red); wdi_sb_free(&gen_raw);
+    int ok = wdi_write_utf8_bom_file_atomic_in_root(cfg->portable_root, full_path, wdi_sb_cstr(&final_out), sha, err_buf, 256);
+    wdi_sb_free(&final_out); wdi_sb_free(&red); wdi_sb_free(&gen_raw);
     if (raw) free(raw);
     if (!ok) {
         if (!err_buf[0]) _snwprintf(err_buf, 256, L"Write shareable report failed (Win32=%lu)", GetLastError());

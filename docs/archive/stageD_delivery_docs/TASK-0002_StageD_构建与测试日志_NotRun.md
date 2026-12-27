@@ -73,8 +73,8 @@ Host:
 2. **本机真实 CIM/WMI 采集 + 14 章双语 TXT + `PortableReportStore` 落盘冒烟**：
    - 通过独立临时测试程序调用编译后的 `WindowsCimSystemQueryClient`、`BasicSystemAndHardwareCollector`、`ScanEngine`、`BilingualTxtReportGenerator` 与 `PortableReportStore` 针对 `...\测试 U盘目录` 执行真实专项采集（耗时 `121 ms`）：
      - 在同级目录自动创建 `Reports\`，写入：
-       - `WDI_专项扫描_DESKTOP-H8FIMHM_20261204_193208.txt`（`9,585` Bytes）
-       - `WDI_TargetedScan_DESKTOP-H8FIMHM_20261204_193208.txt`（`9,580` Bytes）
+       - `WDI_专项扫描_<REDACTED_HOST>_20261204_193208.txt`（`9,585` Bytes）
+       - `WDI_TargetedScan_<REDACTED_HOST>_20261204_193208.txt`（`9,580` Bytes）
      - 二进制字节校验：`HasBom=True`（首 3 字节 `EF BB BF`），`PureCrlf=True`（无裸 `\n` 或裸 `\r`）。
      - 报告内容与本机真实硬件一致：`Microsoft Windows 11 专业版` (`10.0.26300 / 26300`, `64 位`)、`AMD Ryzen 5 7500F 6-Core Processor` (`6 / 12`, `5201 MHz`)、`JGINYUE / B650M Snow Dream WIFI`、`American Megatrends International, LLC. / AM5MH007`、`16767688704 Bytes (15991 MiB)`；未实现的 Stage E–G 章节如实标为 `NotExecuted`。
 

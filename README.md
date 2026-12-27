@@ -25,9 +25,22 @@
 
 - **一处看全**：无需安装 AIDA64、CrystalDiskInfo、GPU-Z 或翻遍设备管理器/事件查看器，点击一次即可只读汇总 CPU、GPU、内存、主板/BIOS、存储 SMART、显示器 EDID、音频端点、网络与端口、运行库、启动项、系统安全状态和崩溃证据。
 - **报告对人和 AI 都友好**：每次扫描自动生成固定 15 章、UTF-8 BOM、CRLF 的纯文本 `.txt` 报告，支持 `Ctrl+F` 快速检索、软件内导入查看、两份报告对比（Diff）以及一键「复制 AI 简报」。
+- **真实数据绝不擅自遮挡**：**软件实时界面与默认保存的原始报告（Raw Report）100% 保留真实公网 IPv4 / 公网 IPv6 与全部硬件信息**，方便你自己排障核对；脱敏仅在你主动点击「导出脱敏分享副本」且勾选对应项时生效。
 - **安心便携**：无需安装、不自动联网上传、不修改目标电脑系统设置；拷贝到 U 盘即可即插即用，删掉文件夹即可彻底清理。
 
-> **当前正式推荐版本**：统一入口 **[v1.3.2](https://github.com/r3v01nter/WinDevice-Inspector/releases/tag/v1.3.2)**（GitHub `Latest`）同时提供两个独立单文件：现代旗舰版 **`WinDeviceInspector.exe`**（`.NET 10` WPF，Win10/11 x64，`~62.6 MiB`）与经典兼容版 **`WinDeviceInspector-XP.exe`**（原生 Win32 C11 `v1.2.0-legacy-rc8`，`XP SP3 – Win11`，`~384 KiB`）。源码均已收敛至唯一主分支 **`main`**。
+> **当前正式发布版本**：统一入口 **[v1.3.2](https://github.com/r3v01nter/WinDevice-Inspector/releases/tag/v1.3.2)**（GitHub `Latest`）同时提供现代旗舰版 **`WinDeviceInspector.exe`**（`.NET 10` WPF，Win10/11 x64，`~62.6 MiB`）与经典兼容版 **`WinDeviceInspector-XP.exe`**（原生 Win32 C11 `v1.2.0-legacy-rc8`，`XP SP3 – Win11`，`~384 KiB`）。
+
+## 仓库目录导航（开发与审查先看源码）
+
+| 目录 | 用途 |
+| :--- | :--- |
+| [`src/`](src/) | 旗舰版 `.NET 10` WPF 源码（6 个分层项目） |
+| [`legacy/WinDeviceInspector-XP/`](legacy/WinDeviceInspector-XP/) | 经典兼容版原生 Win32 C11 源码与测试 |
+| [`tests/`](tests/) | 旗舰版自动化单元测试（`Core` / `Collectors` / `ReportingAndPersistence` / `App`） |
+| [`scripts/`](scripts/) | 文档链接、SVG 与仓库级 PII/秘密扫描脚本 |
+| [`.github/`](.github/) | CI 工作流（含临时 TRX Artifact 上传）、Dependabot、PR/Issue 模板、`CODEOWNERS` |
+| [`docs/PII_EXCEPTIONS.md`](docs/PII_EXCEPTIONS.md) | 经负责人明确批准保留原样的历史 TRX 精确例外清单（路径 + Git blob SHA） |
+| [`DELIVERY/`](DELIVERY/) | 历史交付与任务归档证据（保留追溯，**不要**作为日常源码入口） |
 
 ---
 
@@ -37,7 +50,7 @@
 flowchart LR
     Start(["选择你的 Windows 环境"]) --> Q1{"系统版本是什么？"}
     Q1 -- "Windows 10 / 11 (64 位)" --> Q2{"更看重什么体验？"}
-    Q1 -- "Windows XP SP3 / Vista / 7 / 8" --> Legacy["下载 XP 兼容版<br/>WinDeviceInspector-XP.exe (v1.3.2)<br/>(原生 Win32 · ~384 KiB · 零依赖)"]
+    Q1 -- "Windows XP SP3 / Vista / 7 / 8" --> Legacy["下载 XP 兼容版<br/>WinDeviceInspector-XP.exe (v1.2.0-legacy-rc8)<br/>(原生 Win32 · ~384 KiB · 零依赖)"]
     Q2 -- "完整现代 UI 与全部功能" --> Flagship["下载旗舰版 (推荐)<br/>WinDeviceInspector.exe (v1.3.2)<br/>(.NET 10 WPF · 免安装便携)"]
     Q2 -- "极致小巧、秒开、老硬件" --> Legacy
 ```
@@ -59,6 +72,8 @@ flowchart LR
 ## 界面预览
 
 ### 旗舰版 `.NET 10` WPF（`v1.2.1` 实机脱敏截图）
+
+> **诚实说明**：以下旗舰版与兼容版截图分别拍摄于 `v1.2.1` 与 `rc3` 时期，`v1.3.0`–`v1.3.2` 的 UI 精修与多 DPI（100%/125%/150%/200%）实机重拍截图尚待补充。
 
 | 首次打开空状态引导 + 弹性顶栏（150% DPI） | `Ctrl+K` 纯内存全局跨页搜索 |
 | :---: | :---: |

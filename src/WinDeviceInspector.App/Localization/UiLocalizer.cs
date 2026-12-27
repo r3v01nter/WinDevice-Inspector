@@ -199,8 +199,8 @@ public sealed class UiLocalizer : INotifyPropertyChanged
     public string ChkRedactIpv4 => T("脱敏 IPv4 地址", "Redact IPv4 Addresses");
     public string ChkRedactPnp => T("脱敏 PnP 唯一实例后缀", "Redact PnP Unique Instance Suffixes");
     public string ChkIpv6Locked => T(
-        "自动脱敏 IPv6 地址（已关闭：完整保留 IPv6 地址，门禁见 TASK-0003-AUDIT-R7）",
-        "IPv6 Auto-Redaction (Disabled: IPv6 addresses preserved per TASK-0003-AUDIT-R7)");
+        "自动脱敏 IPv6 地址（当前已禁用：暂保留原值，分享前请人工检查）",
+        "IPv6 Auto-Redaction (Disabled: IPv6 addresses preserved; review manually before sharing)");
     public string SaveSettingsBtn => T("保存便携设置", "Save Settings");
     public string SettingsPathsTitle => T("便携路径（只读）", "Portable Paths (Read-Only)");
     public string LabelPortableRoot => T("便携根目录：", "Portable Root:");
@@ -219,8 +219,8 @@ public sealed class UiLocalizer : INotifyPropertyChanged
         "• 八态诚实汇报：严格区分 Success / Partial / PermissionDenied / Unsupported / Unavailable / Failed / NotFound / NotRun。",
         "• Honest 8-State Model: Distinguishes Success, Partial, PermissionDenied, Unsupported, Unavailable, Failed, NotFound, and NotRun.");
     public string AboutPrinciple4 => T(
-        "• 隐私隔离保护：原始 TXT 报告永不被覆盖；分享副本独立生成，IPv6 自动脱敏严格遵守 TASK-0003-AUDIT-R7 安全门禁。",
-        "• Privacy Isolation: Raw TXT reports remain unmodified; shareable copies are saved separately and IPv6 auto-redaction remains locked.");
+        "• 隐私隔离保护：原始 TXT 报告永不被覆盖；分享副本独立生成，当前版本暂不自动脱敏 IPv6 地址。",
+        "• Privacy Isolation: Raw TXT reports remain unmodified; shareable copies are saved separately and IPv6 addresses are not auto-redacted yet.");
 
     // Memory DIMM Spec Cards
     public string MemSlotLabel => T("插槽位置 (Slot)：", "Slot:");

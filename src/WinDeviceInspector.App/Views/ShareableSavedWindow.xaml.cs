@@ -23,8 +23,8 @@ public partial class ShareableSavedWindow : Window
             : $"已脱敏替换项数：{redactedCount}";
         PathBox.Text = savedPath;
         Ipv6WarnText.Text = isEnglish
-            ? "⚠ IPv6 auto-redaction is DISABLED per TASK-0003-AUDIT-R7. Please review IPv6 addresses before sharing."
-            : "⚠ 注意：IPv6 自动脱敏当前仍锁定关闭（TASK-0003-AUDIT-R7），外发前请人工复核 IPv6 地址。";
+            ? "⚠ IPv6 auto-redaction is currently disabled. Please review IPv6 addresses manually before sharing."
+            : "⚠ 注意：当前版本暂不自动脱敏 IPv6 地址，外发前请人工复核 IPv6 信息。";
         OpenFileBtn.Content = isEnglish ? "Open File" : "打开文件";
         CopyPathBtn.Content = isEnglish ? "Copy Path" : "复制路径";
         CloseBtn.Content = isEnglish ? "Close" : "关闭";

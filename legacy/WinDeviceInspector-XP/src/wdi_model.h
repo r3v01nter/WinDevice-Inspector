@@ -20,6 +20,7 @@ typedef enum {
 const wchar_t *wdi_status_name(WdiStatus s, int is_en);
 
 #define WDI_CHAPTER_COUNT 15
+#define WDI_LEGACY_VERSION L"1.2.0-legacy-rc8"
 
 typedef struct {
     wchar_t source[128];
