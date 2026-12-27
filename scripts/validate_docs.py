@@ -7,6 +7,8 @@ placeholder syntax are excluded.
 """
 from __future__ import annotations
 
+from collections import Counter
+import hashlib
 import ipaddress
 import pathlib
 import re
@@ -20,6 +22,7 @@ MD_LINK_FILES = [
     "README.en.md",
     "CHANGELOG.md",
     "SECURITY.md",
+    "docs/PII_EXCEPTIONS.md",
     "docs/PROJECT_STATUS.md",
     "docs/ROADMAP.md",
     "docs/TECHNICAL_ARCHITECTURE.md",
@@ -38,10 +41,23 @@ TEXT_EXTENSIONS = {
     ".bat", ".cmd", ".ps1", ".py", ".c", ".h", ".cs", ".xaml",
     ".csproj", ".sln", ".log", ".mmd", ".trx", ".csv", ".tsv",
     ".html", ".cfg", ".conf", ".env", ".toml", ".sh", ".props",
+    ".targets", ".config", ".editorconfig",
+}
+
+TEXT_FILENAMES = {
+    ".editorconfig", ".gitattributes", ".gitignore",
 }
 
 SKIP_DIR_NAMES = {
     ".git", "bin", "obj", "build", "node_modules", "__pycache__", ".vs",
+}
+
+# TASK-0010-S1 immutable historical TRX exceptions: matched ONLY when BOTH the exact
+# repository-relative POSIX path AND the exact SHA-1 Git blob hash match byte-for-byte.
+# These files are NOT sanitized/clean and are NEVER counted as "clean/passed".
+IMMUTABLE_HISTORICAL_TRX_EXCEPTIONS: dict[str, str] = {
+    "DELIVERY/INBOX/待交付/TASK-0007/07_测试与构建证据/trx/full-tests.trx": "1919c404d744c3e5212198b69c59928f0199b0fa",
+    "DELIVERY/INBOX/待交付/TASK-0008/07_测试与构建证据/trx/full-tests.trx": "ca03f6faf764d1249ac3710a28289193d97048b0",
 }
 
 # Explicit file-level allowlist ONLY for unit-test/specification fixtures and validator scripts that
@@ -300,21 +316,61 @@ def check_svg(rel_path: str) -> list[str]:
         return [f"INVALID_SVG: {rel_path}: {exc}"]
 
 
+TRX_ATTR_RE = re.compile(
+    r'\b(runUser|computerName|runDeploymentRoot)="([^"]*)"',
+    re.IGNORECASE,
+)
+TRX_TESTRUN_NAME_RE = re.compile(r'<TestRun\b[^>]*\bname="([^"]*)"', re.IGNORECASE)
+TRX_GENERIC_USERS = {
+    "", "-", "n/a", "system", "runneradmin", "local service", "network service",
+}
+
+
+def git_blob_sha1(raw: bytes) -> str:
+    """Compute exact Git blob SHA-1 identical to `git hash-object -- <file>` without subprocesses."""
+    header = f"blob {len(raw)}\0".encode("ascii")
+    return hashlib.sha1(header + raw).hexdigest()
+
+
+def _is_trx_redacted_or_generic(value: str) -> bool:
+    v = value.strip()
+    low = v.lower()
+    if low in TRX_GENERIC_USERS:
+        return True
+    if "redacted" in low or v.startswith(("<", "[")) or v.endswith((">", "]")):
+        return True
+    return False
+
+
+def _scan_line_for_trx_pii(line: str) -> list[tuple[str, str]]:
+    hits: list[tuple[str, str]] = []
+    for attr_name, attr_val in TRX_ATTR_RE.findall(line):
+        if _is_trx_redacted_or_generic(attr_val):
+            continue
+        an = attr_name.lower()
+        if an == "rundeploymentroot":
+            if re.search(r"\\Users\\(?!(?:Public|Default|All Users)\b)[^\\]+", attr_val, re.IGNORECASE):
+                hits.append(("Possible TRX runDeploymentRoot user path", f'{attr_name}="<path>"'))
+        else:
+            hits.append((f"Possible TRX {attr_name} identifier", f'{attr_name}="<non-placeholder>"'))
+    for tr_name in TRX_TESTRUN_NAME_RE.findall(line):
+        if "@" in tr_name and not _is_trx_redacted_or_generic(tr_name):
+            hits.append(("Possible TRX TestRun user@host identifier", 'TestRun name="<user@host>"'))
+    return hits
+
+
 def _read_text_auto(path: pathlib.Path) -> tuple[str | None, str | None]:
-    """Decode UTF-8, UTF-16 BOM, or GB18030 text files so non-UTF-8 Windows logs are never silently skipped."""
+    """Strictly decode UTF-16 BOM or UTF-8/UTF-8-BOM text; never mask bytes with replace/ignore."""
     try:
         raw = path.read_bytes()
     except OSError as exc:
-        return None, f"OS error reading file: {exc}"
-    if raw.startswith((b"\xff\xfe", b"\xfe\xff")):
-        return raw.decode("utf-16", errors="replace"), None
+        return None, type(exc).__name__
     try:
-        return raw.decode("utf-8"), None
-    except UnicodeDecodeError:
-        try:
-            return raw.decode("gb18030"), None
-        except UnicodeDecodeError as exc:
-            return None, f"Unreadable text encoding: {exc}"
+        if raw.startswith((b"\xff\xfe", b"\xfe\xff")):
+            return raw.decode("utf-16"), None
+        return raw.decode("utf-8-sig"), None
+    except UnicodeDecodeError as exc:
+        return None, type(exc).__name__
 
 
 def scan_text_for_secrets(text: str) -> list[tuple[str, str]]:
@@ -328,34 +384,96 @@ def scan_text_for_secrets(text: str) -> list[tuple[str, str]]:
     return hits
 
 
-def scan_repository_pii(root: pathlib.Path) -> tuple[int, int, list[str]]:
+def scan_text_for_trx_pii(text: str) -> list[tuple[str, str]]:
+    hits = scan_text_for_pii(text)
+    seen_labels = {label for label, _ in hits}
+    for line in text.splitlines():
+        for label, snippet in _scan_line_for_trx_pii(line):
+            if label not in seen_labels:
+                seen_labels.add(label)
+                hits.append((label, snippet))
+    return hits
+
+
+def _is_scannable_text_file(path: pathlib.Path) -> bool:
+    return path.suffix.lower() in TEXT_EXTENSIONS or path.name.lower() in TEXT_FILENAMES
+
+
+def scan_repository_pii(
+    root: pathlib.Path,
+    trx_exceptions: dict[str, str] | None = None,
+) -> dict[str, object]:
+    if trx_exceptions is None:
+        trx_exceptions = IMMUTABLE_HISTORICAL_TRX_EXCEPTIONS
     scanned = 0
     allowlisted = 0
+    decode_errors = 0
+    ext_counts: Counter[str] = Counter()
+    exception_hits: list[tuple[str, str]] = []
     errors: list[str] = []
+    pii_hit_count = 0
+
     for path in sorted(root.rglob("*")):
         if not path.is_file():
             continue
         if any(part in SKIP_DIR_NAMES for part in path.parts):
             continue
-        if path.suffix.lower() not in TEXT_EXTENSIONS:
+        if not _is_scannable_text_file(path):
             continue
         rel = path.relative_to(root).as_posix()
-        text, decode_err = _read_text_auto(path)
-        if text is None:
-            errors.append(f"DECODE_ERROR: {rel} ({decode_err})")
+        ext_key = path.suffix.lower() or path.name.lower()
+        ext_counts[ext_key] += 1
+
+        try:
+            raw = path.read_bytes()
+        except OSError as exc:
+            decode_errors += 1
+            errors.append(f"DECODE_ERROR: {rel} ({type(exc).__name__})")
             continue
+
+        # TASK-0010-S1: Exact relative path AND exact Git blob SHA-1 required.
+        expected_blob = trx_exceptions.get(rel)
+        if expected_blob is not None:
+            actual_blob = git_blob_sha1(raw)
+            if actual_blob == expected_blob:
+                exception_hits.append((rel, actual_blob))
+                continue
+
+        # Strict UTF-16 BOM or UTF-8 decoding (no ignore/replace masking; no raw line output on error)
+        try:
+            if raw.startswith((b"\xff\xfe", b"\xfe\xff")):
+                text = raw.decode("utf-16")
+            else:
+                text = raw.decode("utf-8-sig")
+        except UnicodeDecodeError as exc:
+            decode_errors += 1
+            errors.append(f"DECODE_ERROR: {rel} ({type(exc).__name__})")
+            continue
+
         if rel in EXPLICIT_SYNTHETIC_FILE_ALLOWLIST:
             allowlisted += 1
             # Even allowlisted fixture files MUST still be scanned for high-severity secrets!
-            # Skip validate_docs.py / test_validate_docs.py themselves only for their regex definitions.
             if rel not in ("scripts/validate_docs.py", "scripts/test_validate_docs.py"):
                 for label, snippet in scan_text_for_secrets(text):
+                    pii_hit_count += 1
                     errors.append(f"SECRET_HIT ({label}): {rel} matched '{snippet}'")
             continue
+
         scanned += 1
-        for label, snippet in scan_text_for_pii(text):
+        findings = scan_text_for_trx_pii(text) if path.suffix.lower() == ".trx" else scan_text_for_pii(text)
+        for label, snippet in findings:
+            pii_hit_count += 1
             errors.append(f"PII_HIT ({label}): {rel} matched '{snippet}'")
-    return scanned, allowlisted, errors
+
+    return {
+        "scanned": scanned,
+        "allowlisted": allowlisted,
+        "decode_errors": decode_errors,
+        "pii_hits": pii_hit_count,
+        "exception_hits": exception_hits,
+        "ext_counts": dict(sorted(ext_counts.items())),
+        "errors": errors,
+    }
 
 
 def main() -> int:
@@ -368,15 +486,22 @@ def main() -> int:
         errors.extend(check_markdown_links_and_fences(rel))
     for rel in SVG_FILES:
         errors.extend(check_svg(rel))
-    scanned, allowlisted, pii_errors = scan_repository_pii(REPO_ROOT)
-    errors.extend(pii_errors)
-    print(f"SCANNED_REPO_TEXT_FILES: {scanned} (explicit_synthetic_allowlisted={allowlisted})")
+    res = scan_repository_pii(REPO_ROOT)
+    errors.extend(res["errors"])  # type: ignore[arg-type]
+    exc_hits: list[tuple[str, str]] = res["exception_hits"]  # type: ignore[assignment]
+    print(f"SCANNED_REPO_TEXT_FILES: {res['scanned']} (explicit_synthetic_allowlisted={res['allowlisted']})")
+    print(f"EXTENSION_COUNTS: {res['ext_counts']}")
+    print(f"HISTORICAL_TRX_EXCEPTIONS_HIT: {len(exc_hits)} (NOT sanitized; retained verbatim per TASK-0010-S1 / docs/PII_EXCEPTIONS.md)")
+    for rel, blob in exc_hits:
+        print(f"  [EXCEPTION] {rel} (git-blob-sha1={blob})")
+    print(f"DECODE_ERRORS: {res['decode_errors']}")
+    print(f"PII_HITS: {res['pii_hits']}")
     if errors:
         print("VALIDATION FAILED:", file=sys.stderr)
         for e in errors:
             print("  -", e, file=sys.stderr)
         return 1
-    print("ALL DOC LINKS, MERMAID FENCES, SVG XML & REPO-WIDE GENERIC PII CHECKS: PASS")
+    print("DOC LINKS, MERMAID FENCES, SVG XML & NON-EXCEPTION PII CHECKS: PASS")
     return 0
 
 

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import pathlib
 import sys
+import tempfile
 
 SCRIPT_DIR = pathlib.Path(__file__).resolve().parent
 sys.path.insert(0, str(SCRIPT_DIR))
@@ -89,13 +90,86 @@ def main() -> int:
     assert_hit("ghp_" + "B" * 24 + " // pii-allow: attempt bypass", "GitHub token")
     assert_hit("-----BEGIN " + "RSA PRIVATE KEY----- // pii-allow: attempt bypass", "private key")
 
-    # 8. Extended text extensions include logs, TRX, Mermaid, and env/config files
-    for ext in (".log", ".trx", ".mmd", ".csv", ".env", ".toml"):
+    # 8. Extended text extensions include logs, TRX, Mermaid, configs, and dotfiles
+    for ext in (".log", ".trx", ".mmd", ".csv", ".env", ".toml", ".targets", ".config", ".editorconfig"):
         assert ext in vd.TEXT_EXTENSIONS, f"Expected {ext} in TEXT_EXTENSIONS"
+    for fn in (".editorconfig", ".gitattributes", ".gitignore"):
+        assert fn in vd.TEXT_FILENAMES, f"Expected {fn} in TEXT_FILENAMES"
 
-    # 9. Ensure allowlist contains no broad directory skips or historical bypasses
+    # 9. Ensure allowlists contain no broad directory skips, wildcards, or historical bypasses
     assert not hasattr(vd, "SYNTHETIC_TEST_PREFIXES"), "SYNTHETIC_TEST_PREFIXES must be removed"
     assert not hasattr(vd, "HISTORICAL_READONLY_PREFIXES"), "HISTORICAL_READONLY_PREFIXES must be removed"
+    for mapping in (vd.EXPLICIT_SYNTHETIC_FILE_ALLOWLIST, vd.IMMUTABLE_HISTORICAL_TRX_EXCEPTIONS):
+        for rel in mapping:
+            assert "*" not in rel and "?" not in rel and not rel.endswith("/"), f"Wildcard or dir entry disallowed: {rel}"
+
+    # 10. TASK-0010-S1: TRX scanning, exact path + blob SHA exceptions, strict decode errors
+    with tempfile.TemporaryDirectory() as td:
+        root = pathlib.Path(td)
+        # (a) Normal TRX with hostname/runUser/deployment path -> HIT
+        bad_trx = root / "other" / "full-tests.trx"
+        bad_trx.parent.mkdir(parents=True, exist_ok=True)
+        bad_bytes = (
+            '<TestRun name="alice@TESTBOX" runUser="TESTBOX\\alice" '
+            'xmlns="http://microsoft.com/schemas/VisualStudio/TeamTest/2010">'
+            '<TestSettings><Deployment runDeploymentRoot="C:\\Users\\Alice\\out" /></TestSettings>'
+            '<ResultSummary><Output><StdOut>ok</StdOut></Output></ResultSummary>'
+            '<Results><UnitTestResult computerName="HOST-99" /></Results></TestRun>'
+        ).encode("utf-8")
+        bad_trx.write_bytes(bad_bytes)
+        bad_sha = vd.git_blob_sha1(bad_bytes)
+
+        r_unexempt = vd.scan_repository_pii(root, trx_exceptions={})
+        assert r_unexempt["pii_hits"] >= 3, f"Expected TRX PII hits, got {r_unexempt}"
+
+        # (b) Exact path + exact Git blob SHA -> recorded as exception, NOT clean/scanned
+        exc_map = {"other/full-tests.trx": bad_sha}
+        r_exc = vd.scan_repository_pii(root, trx_exceptions=exc_map)
+        assert r_exc["pii_hits"] == 0 and len(r_exc["exception_hits"]) == 1 and r_exc["scanned"] == 0
+
+        # (c) Same path + 1-byte changed content -> exception invalidated, scanned & HIT
+        bad_trx.write_bytes(bad_bytes + b"\n")
+        r_changed = vd.scan_repository_pii(root, trx_exceptions=exc_map)
+        assert r_changed["pii_hits"] >= 3 and len(r_changed["exception_hits"]) == 0
+
+        # (d) Different path + same filename + exact same bytes -> NOT exempted, HIT
+        bad_trx.unlink()
+        other_trx = root / "another" / "full-tests.trx"
+        other_trx.parent.mkdir(parents=True, exist_ok=True)
+        other_trx.write_bytes(bad_bytes)
+        r_diff_path = vd.scan_repository_pii(root, trx_exceptions=exc_map)
+        assert r_diff_path["pii_hits"] >= 3 and len(r_diff_path["exception_hits"]) == 0
+        other_trx.unlink()
+
+        # (e) Clean TRX with redacted placeholders -> PASS
+        clean_trx = root / "clean.trx"
+        clean_trx.write_text(
+            '\ufeff<TestRun name="ci" runUser="runneradmin">'
+            '<Results><UnitTestResult computerName="<REDACTED_HOST>" /></Results></TestRun>\r\n',
+            encoding="utf-8",
+        )
+        r_clean = vd.scan_repository_pii(root, trx_exceptions={})
+        assert r_clean["pii_hits"] == 0 and r_clean["decode_errors"] == 0 and r_clean["scanned"] == 1
+        clean_trx.unlink()
+
+        # (f) UTF-16 BOM clean log decodes strictly without error
+        u16 = root / "ok.log"
+        u16.write_bytes("Build succeeded\r\n".encode("utf-16"))
+        r_u16 = vd.scan_repository_pii(root, trx_exceptions={})
+        assert r_u16["decode_errors"] == 0 and r_u16["pii_hits"] == 0
+        u16.unlink()
+
+        # (g) Invalid UTF-8 bytes -> hard DECODE_ERROR (never silently skipped or masked)
+        corrupt = root / "bad.log"
+        corrupt.write_bytes(b"\xff\xfe\x00") # broken UTF-16LE odd byte
+        r_bad_dec = vd.scan_repository_pii(root, trx_exceptions={})
+        assert r_bad_dec["decode_errors"] == 1 and any("DECODE_ERROR" in e for e in r_bad_dec["errors"])
+        corrupt.unlink()
+
+        bad_utf8 = root / "bad_utf8.txt"
+        bad_utf8.write_bytes(b"ok\x80\x81bad")
+        r_bad_u8 = vd.scan_repository_pii(root, trx_exceptions={})
+        assert r_bad_u8["decode_errors"] == 1 and any("UnicodeDecodeError" in e for e in r_bad_u8["errors"])
 
     print("ALL validate_docs.py SELF-TESTS: PASS")
     return 0

@@ -25,9 +25,22 @@
 
 - **Everything in one place**: Collect CPU, GPU, RAM, motherboard/BIOS, storage SMART, display EDID, audio endpoints, network adapters/WLAN/ports, runtimes, startup items, security posture, and crash evidence in one read-only scan.
 - **Human- & AI-friendly output**: Generates a deterministic 15-chapter UTF-8 BOM CRLF `.txt` report for fast `Ctrl+F`, in-app import viewing, order/duplicate-sensitive LCS Diff, and one-click AI brief copy.
+- **Unaltered real data for owner inspection**: **Live UI views and raw `.txt` reports preserve 100% real public IPv4/IPv6 addresses and hardware identifiers** with zero automatic redaction. Redaction runs only when you explicitly click "Export Shareable Copy" with those toggles enabled.
 - **Truly portable**: Zero installer, zero telemetry/upload, zero Windows system setting modifications. Copy it to a folder or USB stick; delete the folder to remove it completely.
 
-> **Current Release (`Latest`)**: **[v1.3.2](https://github.com/r3v01nter/WinDevice-Inspector/releases/tag/v1.3.2)** provides both standalone executables in one place: **Flagship `WinDeviceInspector.exe`** (`.NET 10` WPF, Win10/11 x64, `~62.6 MiB`) and **Legacy XP Edition `WinDeviceInspector-XP.exe`** (native Win32 C11 `v1.2.0-legacy-rc8`, `XP SP3 – Win11`, `~384 KiB`). All source code is consolidated on **`main`**.
+> **Current Release (`Latest`)**: **[v1.3.2](https://github.com/r3v01nter/WinDevice-Inspector/releases/tag/v1.3.2)** provides both standalone executables: **Flagship `WinDeviceInspector.exe`** (`.NET 10` WPF, Win10/11 x64, `~62.6 MiB`) and **Legacy XP Edition `WinDeviceInspector-XP.exe`** (native Win32 C11 `v1.2.0-legacy-rc8`, `XP SP3 – Win11`, `~384 KiB`).
+
+## Repository Layout
+
+| Path | Purpose |
+| :--- | :--- |
+| [`src/`](src/) | Flagship `.NET 10` WPF source code (6 layered projects) |
+| [`legacy/WinDeviceInspector-XP/`](legacy/WinDeviceInspector-XP/) | Legacy native Win32 C11 source and tests |
+| [`tests/`](tests/) | Automated unit tests (`Core` / `Collectors` / `ReportingAndPersistence` / `App`) |
+| [`scripts/`](scripts/) | Doc link, SVG, and strict repo-wide PII/secret validator |
+| [`.github/`](.github/) | CI workflows (ephemeral TRX Artifacts), Dependabot, PR/Issue templates, `CODEOWNERS` |
+| [`docs/PII_EXCEPTIONS.md`](docs/PII_EXCEPTIONS.md) | Exact path + Git blob SHA ledger for owner-retained historical TRX artifacts |
+| [`DELIVERY/`](DELIVERY/) | Historical task & delivery records (kept read-only for traceability; not code) |
 
 ---
 
@@ -57,6 +70,8 @@ flowchart LR
 ## UI Preview
 
 ### Flagship `.NET 10` WPF (`v1.2.1` Live Audited Shots)
+
+> **Honest Note**: Flagship and Legacy screenshots below were captured on `v1.2.1` and `rc3` respectively; refreshed multi-DPI (`100%/125%/150%/200%`) captures for `v1.3.x` are pending.
 
 | Empty-State Onboarding & Flexible Toolbar (150% DPI) | `Ctrl+K` Read-Only Global Search |
 | :---: | :---: |

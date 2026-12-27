@@ -2,17 +2,13 @@
 
 这里是 WinDevice Inspector 的中文项目管理入口。当前发布基线为 v1.3.2，当前活动评测任务为 TASK-0010。
 
-## 当前项目状态（2026-12-22）
+## 当前项目状态（2026-12-27）
 
-- **当前正式发布基线**：v1.3.2（旗舰版 .NET 10 WPF + 原生 Win32 C11 兼容版）。
-- **当前主分支**：`main`；TASK-0010 使用独立审查分支，不直接修改 main。
-- **当前活动任务**：[TASK-0010 深度评测与残余风险闭环](../../DELIVERY/TASK-0010/README.md)。
-- **任务分支**：`review/TASK-0010-deep-evaluation`。
-- **当前 PR**：[Draft PR #23](https://github.com/r3v01nter/WinDevice-Inspector/pull/23)，保持 Draft，未合并。
-- **任务状态**：首轮深度评测、修复及双 CI 已提交；ChatGPT 独立审计发现两份历史 TRX 有已知隐私残留。负责人明确决定两份文件原样保留、不脱敏；补充任务 TASK-0010-S1 待执行。
-- **历史 TRX 例外**：仅 TASK-0007 与 TASK-0008 各一份 `full-tests.trx`，原始内容不得修改/删除/移动。例外必须精确绑定路径与 Git blob SHA，其他 TRX 一律正常扫描。
-- **IPv6 自动脱敏**：继续锁定关闭，未获得解除安全门禁授权。
-- **未验证边界**：XP/Win7 实机、旗舰版多 DPI / SoftDark 实机复核、交互式 UAC 等仍需真实证据。
+- **当前正式发布基线**：v1.3.2（旗舰版 .NET 10 WPF + 原生 Win32 C11 兼容版；新二进制发版待负责人授权）。
+- **主线与 PR 收敛**：`fix/deep-audit-hardening`（PR #24）已整合 `review/TASK-0010-deep-evaluation`（`5fdd909`）、`origin/main`（`bec9613`，完整保留 `sync-from-gdrive.yml`）、深度审计修复、TASK-0010-S1 扫描门禁、CPM（`Directory.Packages.props`）、`.gitattributes`、Dependabot、PR 模板与 `CODEOWNERS`。
+- **历史 TRX 例外**：详见 [docs/PII_EXCEPTIONS.md](../PII_EXCEPTIONS.md)。仅 TASK-0007 与 TASK-0008 各一份 `full-tests.trx`，原样未脱敏、不计为“无隐私残留”，精确绑定路径 + Git blob SHA。
+- **用户核心原则**：软件实时界面与默认保存的**原始报告 100% 保留真实公网 IPv4 / IPv6 与全部硬件信息**；脱敏仅在主动导出分享副本时触发。IPv6 自动脱敏继续锁定关闭。
+- **未验证边界**：XP/Win7 实机、旗舰版多 DPI / SoftDark 实机复核、`v1.3.x` 新截图、交互式 UAC、代码签名与 `MainViewModel`/`MainWindow` 渐进拆分仍待后续。
 
 ## 从这里开始
 

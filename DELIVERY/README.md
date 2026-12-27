@@ -4,13 +4,12 @@ WinDevice Inspector 的统一交付管理入口。项目负责人手动上传执
 
 ## 当前活动任务
 
-- **任务**：[TASK-0010｜v1.3.2 深度评测、残余风险闭环与发布文档校准](TASK-0010/TASK-0010_深度评测与残余风险闭环任务书.md)
+- **任务**：[TASK-0010｜v1.3.2 深度评测、残余风险闭环与发布文档校准](TASK-0010/TASK-0010_深度评测与残余风险闭环任务书.md)（含 [TASK-0010-S1](TASK-0010/TASK-0010-S1_PII扫描边界补强与历史TRX明确例外.md)）
 - **任务目录**：[TASK-0010 README](TASK-0010/README.md)
-- **执行分支**：`review/TASK-0010-deep-evaluation`
-- **基线**：`main` @ `082a89a6980118ad9dd4d6dc8de1604811cfeef9`
-- **收件目录**：[TASK-0010 专用收件目录](INBOX/待交付/TASK-0010/README.md)
-- **状态**：任务已建立，等待执行；尚未审计通过、尚未修复完成。
-- **当前正式发布基线**：v1.3.2。TASK-0010 不创建新 Release，也不自动授权合并 main。
+- **执行分支**：`fix/deep-audit-hardening`（整合 `review/TASK-0010-deep-evaluation` `5fdd909` + `origin/main` `bec9613` + 深度审计修复）
+- **历史例外清单**：[docs/PII_EXCEPTIONS.md](../docs/PII_EXCEPTIONS.md)（精确路径 + Git blob SHA；两份历史 TRX 未脱敏、原样保留）
+- **状态**：已通过 PR #24 完成代码、S1 扫描器、CPM、`.gitattributes`、GitHub 治理与双端 CI 闭环（以 `main` 合并记录与 Actions 日志为准）。
+- **当前正式发布基线**：v1.3.2（新二进制发版待负责人明确授权）。
 
 ## 历史交付
 

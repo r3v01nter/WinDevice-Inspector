@@ -15,9 +15,13 @@ on:
       - "CHANGELOG.md"
       - "SECURITY.md"
       - "Directory.Build.props"
+      - "Directory.Packages.props"
       - "global.json"
+      - ".gitattributes"
       - "WinDeviceInspector.sln"
       - ".github/workflows/dotnet-flagship-ci.yml"
+      - ".github/dependabot.yml"
+      - ".github/PULL_REQUEST_TEMPLATE.md"
   pull_request:
     paths:
       - "src/**"
@@ -30,9 +34,13 @@ on:
       - "CHANGELOG.md"
       - "SECURITY.md"
       - "Directory.Build.props"
+      - "Directory.Packages.props"
       - "global.json"
+      - ".gitattributes"
       - "WinDeviceInspector.sln"
       - ".github/workflows/dotnet-flagship-ci.yml"
+      - ".github/dependabot.yml"
+      - ".github/PULL_REQUEST_TEMPLATE.md"
 
 permissions:
   contents: read
@@ -58,7 +66,19 @@ jobs:
         run: dotnet build WinDeviceInspector.sln -c Release --no-restore
 
       - name: Test Release (incl. full XAML, SoftDark, Junction, Redaction & 15-Chapter audits)
-        run: dotnet test WinDeviceInspector.sln -c Release --no-build --verbosity normal
+        shell: pwsh
+        run: |
+          $trxDir = Join-Path $env:RUNNER_TEMP "wdi_trx"
+          dotnet test WinDeviceInspector.sln -c Release --no-build --verbosity normal --logger "trx" --results-directory $trxDir
+
+      - name: Upload test TRX artifacts (ephemeral; never committed to Git)
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: flagship-test-results-trx
+          path: ${{ runner.temp }}/wdi_trx/*.trx
+          retention-days: 14
+          if-no-files-found: warn
 
       - name: Audit docs, links, SVG & repo-wide generic PII hygiene
         run: |
