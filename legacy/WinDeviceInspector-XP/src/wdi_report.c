@@ -447,6 +447,14 @@ static int has_version_context_before(const wchar_t *base, const wchar_t *pos) {
             wdi_wcontains_ci(tok, L"assembly"));
 }
 
+static int next_token_is_kv(const wchar_t *sp) {
+    while (*sp == L' ' || *sp == L'\t') sp++;
+    if (!iswalnum(*sp) && *sp != L'_') return 0;
+    const wchar_t *t = sp;
+    while (*t && (is_ident_char_w(*t) || *t == L'-')) t++;
+    return (t > sp && (*t == L'=' || *t == L':'));
+}
+
 static void redact_kv_value(WdiStrBuf *b, const wchar_t *key, const wchar_t *repl, int skip_generic_users) {
     size_t klen = wcslen(key);
     WdiStrBuf tmp; wdi_sb_init(&tmp);
@@ -459,7 +467,11 @@ static void redact_kv_value(WdiStrBuf *b, const wchar_t *key, const wchar_t *rep
             wdi_sb_append_len(&tmp, p, klen + 1);
             while (*v == L' ' || *v == L'\t') wdi_sb_append_char(&tmp, *v++);
             const wchar_t *ve = v;
-            while (*ve && *ve != L'\r' && *ve != L'\n' && *ve != L'|' && *ve != L',' && *ve != L';') ve++;
+            while (*ve && *ve != L'\r' && *ve != L'\n' && *ve != L'|' && *ve != L',' && *ve != L';') {
+                if ((*ve == L' ' || *ve == L'\t') && next_token_is_kv(ve))
+                    break;
+                ve++;
+            }
             while (ve > v && (*(ve - 1) == L' ' || *(ve - 1) == L'\t')) ve--;
             size_t vlen = (size_t)(ve - v);
             wchar_t val_copy[128];
