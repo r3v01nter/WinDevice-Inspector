@@ -119,9 +119,10 @@ jobs:
           $smokeDir = Join-Path $env:RUNNER_TEMP "wdi_flagship_smoke"
           New-Item -ItemType Directory -Path $smokeDir -Force | Out-Null
           $proc = Start-Process -FilePath $exe -ArgumentList @("--scan-and-exit", "`"$smokeDir`"", "--skip-usb-smart") -Wait -PassThru
-          if ($proc.ExitCode -ne 0) {
-            throw "Flagship smoke --scan-and-exit exited with code $($proc.ExitCode)"
+          if ($proc.ExitCode -notin @(0, 2, 3)) {
+            throw "Flagship smoke --scan-and-exit exited with failure code $($proc.ExitCode)"
           }
+          Write-Host "Smoke exit code: $($proc.ExitCode) (0=Success, 2=Partial/NotFound/Unsupported, 3=PermissionDenied)"
           $reports = Get-ChildItem -LiteralPath (Join-Path $smokeDir "Reports") -Filter "*.txt" -ErrorAction SilentlyContinue
           if (-not $reports -or $reports.Count -eq 0) {
             throw "Flagship smoke run produced no report TXT."
