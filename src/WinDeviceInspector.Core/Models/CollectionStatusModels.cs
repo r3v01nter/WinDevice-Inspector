@@ -3,17 +3,18 @@ namespace WinDeviceInspector.Core.Models;
 /// <summary>
 /// 需求总纲第 6 节规定的严格八态采集状态枚举（不包含第九态）：
 /// NotRun 统一承载 NotRun/Skipped 语义，并通过 ModuleExecutionResult.NotRunReason 区分具体原因。
+/// 枚举 0 值固定为 NotRun（避免默认初始化伪装为 Success）；快照持久化使用 JsonStringEnumConverter（按名称序列化），向后兼容。
 /// </summary>
 public enum CollectionItemStatus
 {
-    Success = 0,
-    Partial = 1,
-    PermissionDenied = 2,
-    Unsupported = 3,
-    Unavailable = 4,
-    Failed = 5,
-    NotFound = 6,
-    NotRun = 7
+    NotRun = 0,
+    Success = 1,
+    Partial = 2,
+    PermissionDenied = 3,
+    Unsupported = 4,
+    Unavailable = 5,
+    Failed = 6,
+    NotFound = 7
 }
 
 public enum NotRunReason

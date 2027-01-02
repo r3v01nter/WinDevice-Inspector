@@ -43,6 +43,11 @@ public sealed record SettingsSaveResult(bool Succeeded, string? SettingsFilePath
 /// </summary>
 public sealed class UserSettingsStore
 {
+    public const int MaxSettingsFileBytes = 64 * 1024;
+    private const string ConfigDirName = ".wdi_config";
+    private const string SettingsFileName = "settings.json";
+    private static readonly string RelativeSettingsPath = Path.Combine(ConfigDirName, SettingsFileName);
+
     private static readonly JsonSerializerOptions JsonOpts = new()
     {
         WriteIndented = true,
@@ -52,19 +57,22 @@ public sealed class UserSettingsStore
     public static string GetSettingsFilePath(PortablePathInfo paths)
     {
         ArgumentNullException.ThrowIfNull(paths);
-        return Path.Combine(paths.PortableRoot, ".wdi_config", "settings.json");
+        return Path.Combine(paths.PortableRoot, ConfigDirName, SettingsFileName);
     }
 
     public UserAppSettings Load(PortablePathInfo paths)
     {
         ArgumentNullException.ThrowIfNull(paths);
-        var filePath = GetSettingsFilePath(paths);
-        if (!File.Exists(filePath))
+        if (!LocalScanHistoryStore.TryReadAllBytesInsideRoot(
+                paths.PortableRoot, RelativeSettingsPath, MaxSettingsFileBytes, out var bytes, out _))
+        {
             return new UserAppSettings();
+        }
 
         try
         {
-            var json = File.ReadAllText(filePath, Encoding.UTF8);
+            int offset = bytes.Length >= 3 && bytes[0] == 0xEF && bytes[1] == 0xBB && bytes[2] == 0xBF ? 3 : 0;
+            var json = Encoding.UTF8.GetString(bytes, offset, bytes.Length - offset);
             var parsed = JsonSerializer.Deserialize<UserAppSettings>(json, JsonOpts);
             if (parsed is null)
                 return new UserAppSettings();
@@ -97,17 +105,22 @@ public sealed class UserSettingsStore
         var filePath = GetSettingsFilePath(paths);
         try
         {
-            var dir = Path.GetDirectoryName(filePath)!;
-            Directory.CreateDirectory(dir);
             var safe = settings with
             {
                 ThemeMode = string.Equals(settings.ThemeMode, "SoftDark", StringComparison.OrdinalIgnoreCase) ? "SoftDark" : "Light",
                 UiLanguage = NormalizeUiLanguage(settings.UiLanguage),
                 AllowIpv6AutoRedaction = false
             };
-            var tmp = Path.Combine(dir, $".tmp_settings_{Guid.NewGuid():N}.json");
-            File.WriteAllText(tmp, JsonSerializer.Serialize(safe, JsonOpts), Encoding.UTF8);
-            File.Move(tmp, filePath, overwrite: true);
+            var bytes = Encoding.UTF8.GetBytes(JsonSerializer.Serialize(safe, JsonOpts));
+            if (bytes.Length > MaxSettingsFileBytes)
+                return new SettingsSaveResult(false, filePath, $"Settings payload exceeds {MaxSettingsFileBytes} bytes limit.");
+
+            var tempRel = Path.Combine(ConfigDirName, $".tmp_settings_{Guid.NewGuid():N}.json");
+            if (!LocalScanHistoryStore.TryWriteAllBytesAtomicallyInsideRoot(
+                    paths.PortableRoot, RelativeSettingsPath, tempRel, bytes, out var err))
+            {
+                return new SettingsSaveResult(false, filePath, err ?? "Handle-relative settings save rejected.");
+            }
             return new SettingsSaveResult(true, filePath);
         }
         catch (Exception ex)

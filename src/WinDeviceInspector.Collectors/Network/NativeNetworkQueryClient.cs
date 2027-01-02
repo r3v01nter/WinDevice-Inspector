@@ -7,6 +7,7 @@ using System.Net.Sockets;
 using System.Runtime.InteropServices;
 using System.Text;
 using Microsoft.Win32;
+using WinDeviceInspector.Collectors.SystemInfo;
 using WinDeviceInspector.Core.Classification;
 using WinDeviceInspector.Core.Models;
 
@@ -50,13 +51,28 @@ public sealed class NativeNetworkQueryClient : INetworkQueryClient
         string? DriverVersion,
         string? DriverDateRaw);
 
-    public Task<NetworkQueryOutcome> QueryNetworkAsync(ExecutionPrivilegeLevel privilege, CancellationToken cancellationToken)
+    private sealed class TimeoutTracker
     {
-        return Task.Run(() => QueryCore(privilege, cancellationToken), cancellationToken);
+        public bool AnyTimedOut { get; set; }
+        public bool AnyDetached { get; set; }
     }
 
-    private static NetworkQueryOutcome QueryCore(ExecutionPrivilegeLevel privilege, CancellationToken ct)
+    private readonly INativeSystemQueryClient _cimClient;
+    private readonly TimeSpan _defaultTimeout;
+
+    public NativeNetworkQueryClient(INativeSystemQueryClient? cimClient = null, TimeSpan? defaultTimeout = null)
     {
+        _cimClient = cimClient ?? new WindowsCimSystemQueryClient();
+        _defaultTimeout = defaultTimeout is { TotalMilliseconds: > 0 } t ? t : TimeSpan.FromSeconds(15);
+    }
+
+    public Task<NetworkQueryOutcome> QueryNetworkAsync(ExecutionPrivilegeLevel privilege, CancellationToken cancellationToken)
+        => QueryCoreAsync(privilege, cancellationToken);
+
+    private async Task<NetworkQueryOutcome> QueryCoreAsync(ExecutionPrivilegeLevel privilege, CancellationToken ct)
+    {
+        var deadlineUtc = DateTimeOffset.UtcNow + _defaultTimeout;
+        var timeoutTracker = new TimeoutTracker();
         var errors = new List<CollectionErrorDetail>();
         var adapters = new List<NetworkAdapterInfo>();
         var routes = new List<NetworkRouteInfo>();
@@ -64,11 +80,11 @@ public sealed class NativeNetworkQueryClient : INetworkQueryClient
         var vpns = new List<VpnConnectionInfo>();
         bool anySuccess = false;
 
-        // Pre-query CIM StandardCimv2 metadata (best-effort per table)
-        var cimDriverMeta = QueryStandardCimv2AdapterMeta(errors, ct);
-        var cimNetCategories = QueryConnectionProfiles(errors, ct);
-        var cimBindings = QueryAdapterBindings(errors, ct);
-        var cimAdvanced = QueryAdapterAdvancedProperties(errors, ct);
+        // Pre-query CIM StandardCimv2 metadata (timeout-isolated with shared deadline deduction)
+        var cimDriverMeta = await QueryStandardCimv2AdapterMetaAsync(_cimClient, deadlineUtc, timeoutTracker, errors, ct).ConfigureAwait(false);
+        var cimNetCategories = await QueryConnectionProfilesAsync(_cimClient, deadlineUtc, timeoutTracker, errors, ct).ConfigureAwait(false);
+        var cimBindings = await QueryAdapterBindingsAsync(_cimClient, deadlineUtc, timeoutTracker, errors, ct).ConfigureAwait(false);
+        var cimAdvanced = await QueryAdapterAdvancedPropertiesAsync(_cimClient, deadlineUtc, timeoutTracker, errors, ct).ConfigureAwait(false);
         var wlanByGuid = QueryWlanLiveDetails(errors, ct);
 
         // 1. Network Adapters (managed IP Helper wrapper + CIM + WLAN)
@@ -208,28 +224,36 @@ public sealed class NativeNetworkQueryClient : INetworkQueryClient
             errors.Add(MakeErr("Network:GetAllNetworkInterfaces", ex));
         }
 
-        // 2. IPv4 Routes (CIM Win32_IP4RouteTable, capped at 128 entries)
-        try
+        // 2. IPv4 Routes (CIM Win32_IP4RouteTable, capped at 128 entries, timeout-isolated)
+        ct.ThrowIfCancellationRequested();
+        var routeRes = await QueryCimTableAsync(
+            _cimClient,
+            @"\\.\root\cimv2",
+            "Win32_IP4RouteTable",
+            ["Destination", "Mask", "NextHop", "InterfaceIndex", "Metric1"],
+            "Network:Win32_IP4RouteTable",
+            deadlineUtc,
+            timeoutTracker,
+            errors,
+            ct).ConfigureAwait(false);
+        if (routeRes is { Succeeded: true })
         {
-            ct.ThrowIfCancellationRequested();
-            using var rSearcher = new ManagementObjectSearcher("SELECT Destination, Mask, NextHop, InterfaceIndex, Metric1 FROM Win32_IP4RouteTable");
             int rCount = 0;
-            foreach (ManagementBaseObject obj in rSearcher.Get())
+            foreach (var obj in routeRes.Rows)
             {
                 if (rCount++ >= 128) break;
                 routes.Add(new NetworkRouteInfo
                 {
-                    DestinationPrefix = $"{obj["Destination"]}/{obj["Mask"]}",
-                    NextHop = obj["NextHop"]?.ToString(),
-                    InterfaceIndex = int.TryParse(obj["InterfaceIndex"]?.ToString(), out var ii) ? ii : null,
-                    RouteMetric = int.TryParse(obj["Metric1"]?.ToString(), out var rm) ? rm : null
+                    DestinationPrefix = $"{(obj.TryGetValue("Destination", out var dst) ? dst : null)}/{(obj.TryGetValue("Mask", out var msk) ? msk : null)}",
+                    NextHop = obj.TryGetValue("NextHop", out var nh) ? nh?.ToString() : null,
+                    InterfaceIndex = obj.TryGetValue("InterfaceIndex", out var iiObj) && int.TryParse(iiObj?.ToString(), out var ii) ? ii : null,
+                    RouteMetric = obj.TryGetValue("Metric1", out var rmObj) && int.TryParse(rmObj?.ToString(), out var rm) ? rm : null
                 });
             }
         }
-        catch (OperationCanceledException) { throw; }
-        catch (Exception ex)
+        else if (routeRes?.Error is { } rEx)
         {
-            errors.Add(MakeErr("Network:Win32_IP4RouteTable", ex));
+            errors.Add(MakeErr("Network:Win32_IP4RouteTable", rEx));
         }
 
         // 3. System Proxy (HKCU Internet Settings) + WinHTTP Proxy (winhttp.dll)
@@ -267,10 +291,13 @@ public sealed class NativeNetworkQueryClient : INetworkQueryClient
         };
 
         var overall = anySuccess
-            ? (errors.Count == 0 ? CollectionItemStatus.Success : CollectionItemStatus.Partial)
+            ? (errors.Count == 0 && !timeoutTracker.AnyTimedOut ? CollectionItemStatus.Success : CollectionItemStatus.Partial)
             : CollectionItemStatus.Failed;
+        var execState = timeoutTracker.AnyDetached
+            ? "DetachedBackgroundWorkerStillRunning"
+            : (timeoutTracker.AnyTimedOut ? "SubqueryTimedOut" : "Completed");
 
-        return new NetworkQueryOutcome(overall, dto, errors.ToImmutableArray());
+        return new NetworkQueryOutcome(overall, dto, errors.ToImmutableArray(), execState);
     }
 
     private static int ConnectionSortOrder(string? state) => state switch
@@ -342,46 +369,93 @@ public sealed class NativeNetworkQueryClient : INetworkQueryClient
         return (ReadProfile("DomainProfile"), ReadProfile("StandardProfile"), ReadProfile("PublicProfile"));
     }
 
-    private static Dictionary<string, AdapterDriverMeta> QueryStandardCimv2AdapterMeta(List<CollectionErrorDetail> errors, CancellationToken ct)
+    private static async Task<CimMultiRowQueryOutcome?> QueryCimTableAsync(
+        INativeSystemQueryClient cimClient,
+        string ns,
+        string cls,
+        string[] props,
+        string sourceLabel,
+        DateTimeOffset deadlineUtc,
+        TimeoutTracker tracker,
+        List<CollectionErrorDetail> errors,
+        CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        if (!WindowsCimSystemQueryClient.TryGetRemainingTimeout(deadlineUtc, out var rem))
+        {
+            tracker.AnyTimedOut = true;
+            errors.Add(MakeTimeoutErr(sourceLabel, null, detached: false));
+            return null;
+        }
+        var res = await cimClient.QueryClassRowsAsync(ns, cls, props, rem, ct).ConfigureAwait(false);
+        if (res.TimedOut)
+        {
+            tracker.AnyTimedOut = true;
+            if (res.BackgroundWorkerStillRunning) tracker.AnyDetached = true;
+            errors.Add(MakeTimeoutErr(sourceLabel, res.Error, res.BackgroundWorkerStillRunning));
+            return null;
+        }
+        return res;
+    }
+
+    private static CollectionErrorDetail MakeTimeoutErr(string src, Exception? ex, bool detached) => new()
+    {
+        DataSource = src,
+        ErrorCode = detached ? "MODULE_TIMEOUT_DETACHED" : "SUBQUERY_TIMEOUT",
+        RawErrorMessage = ex?.Message ?? $"Module deadline expired before executing {src}.",
+        ExceptionType = ex?.GetType().FullName ?? nameof(TimeoutException)
+    };
+
+    private static async Task<Dictionary<string, AdapterDriverMeta>> QueryStandardCimv2AdapterMetaAsync(
+        INativeSystemQueryClient cimClient, DateTimeOffset deadlineUtc, TimeoutTracker tracker, List<CollectionErrorDetail> errors, CancellationToken ct)
     {
         var map = new Dictionary<string, AdapterDriverMeta>(StringComparer.OrdinalIgnoreCase);
-        try
+        var res = await QueryCimTableAsync(
+            cimClient,
+            @"\\.\root\StandardCimv2",
+            "MSFT_NetAdapter",
+            ["Name", "InterfaceDescription", "DriverProvider", "DriverVersionString", "DriverDate"],
+            "Network:MSFT_NetAdapter",
+            deadlineUtc, tracker, errors, ct).ConfigureAwait(false);
+        if (res is { Succeeded: true })
         {
-            ct.ThrowIfCancellationRequested();
-            using var searcher = new ManagementObjectSearcher(@"\\.\root\StandardCimv2",
-                "SELECT Name, InterfaceDescription, DriverProvider, DriverVersionString, DriverDate FROM MSFT_NetAdapter");
-            foreach (ManagementBaseObject obj in searcher.Get())
+            foreach (var obj in res.Rows)
             {
-                var name = obj["Name"]?.ToString();
-                var desc = obj["InterfaceDescription"]?.ToString();
+                var name = obj.TryGetValue("Name", out var n) ? n?.ToString() : null;
+                var desc = obj.TryGetValue("InterfaceDescription", out var d) ? d?.ToString() : null;
                 var meta = new AdapterDriverMeta(
-                    obj["DriverProvider"]?.ToString(),
-                    obj["DriverVersionString"]?.ToString(),
-                    obj["DriverDate"]?.ToString());
+                    obj.TryGetValue("DriverProvider", out var dp) ? dp?.ToString() : null,
+                    obj.TryGetValue("DriverVersionString", out var dv) ? dv?.ToString() : null,
+                    obj.TryGetValue("DriverDate", out var dd) ? dd?.ToString() : null);
                 if (!string.IsNullOrWhiteSpace(name)) map[name] = meta;
                 if (!string.IsNullOrWhiteSpace(desc)) map[desc] = meta;
             }
         }
-        catch (OperationCanceledException) { throw; }
-        catch (Exception ex)
+        else if (res?.Error is { } ex)
         {
             errors.Add(MakeErr("Network:MSFT_NetAdapter", ex));
         }
         return map;
     }
 
-    private static Dictionary<int, string> QueryConnectionProfiles(List<CollectionErrorDetail> errors, CancellationToken ct)
+    private static async Task<Dictionary<int, string>> QueryConnectionProfilesAsync(
+        INativeSystemQueryClient cimClient, DateTimeOffset deadlineUtc, TimeoutTracker tracker, List<CollectionErrorDetail> errors, CancellationToken ct)
     {
         var map = new Dictionary<int, string>();
-        try
+        var res = await QueryCimTableAsync(
+            cimClient,
+            @"\\.\root\StandardCimv2",
+            "MSFT_NetConnectionProfile",
+            ["InterfaceIndex", "NetworkCategory"],
+            "Network:MSFT_NetConnectionProfile",
+            deadlineUtc, tracker, errors, ct).ConfigureAwait(false);
+        if (res is { Succeeded: true })
         {
-            ct.ThrowIfCancellationRequested();
-            using var searcher = new ManagementObjectSearcher(@"\\.\root\StandardCimv2",
-                "SELECT InterfaceIndex, NetworkCategory FROM MSFT_NetConnectionProfile");
-            foreach (ManagementBaseObject obj in searcher.Get())
+            foreach (var obj in res.Rows)
             {
-                if (int.TryParse(obj["InterfaceIndex"]?.ToString(), out var idx) &&
-                    uint.TryParse(obj["NetworkCategory"]?.ToString(), out var cat))
+                var idxRaw = obj.TryGetValue("InterfaceIndex", out var i) ? i?.ToString() : null;
+                var catRaw = obj.TryGetValue("NetworkCategory", out var c) ? c?.ToString() : null;
+                if (int.TryParse(idxRaw, out var idx) && uint.TryParse(catRaw, out var cat))
                 {
                     map[idx] = cat switch
                     {
@@ -393,29 +467,33 @@ public sealed class NativeNetworkQueryClient : INetworkQueryClient
                 }
             }
         }
-        catch (OperationCanceledException) { throw; }
-        catch (Exception ex)
+        else if (res?.Error is { } ex)
         {
             errors.Add(MakeErr("Network:MSFT_NetConnectionProfile", ex));
         }
         return map;
     }
 
-    private static Dictionary<string, List<NetworkAdapterBindingInfo>> QueryAdapterBindings(List<CollectionErrorDetail> errors, CancellationToken ct)
+    private static async Task<Dictionary<string, List<NetworkAdapterBindingInfo>>> QueryAdapterBindingsAsync(
+        INativeSystemQueryClient cimClient, DateTimeOffset deadlineUtc, TimeoutTracker tracker, List<CollectionErrorDetail> errors, CancellationToken ct)
     {
         var map = new Dictionary<string, List<NetworkAdapterBindingInfo>>(StringComparer.OrdinalIgnoreCase);
-        try
+        var res = await QueryCimTableAsync(
+            cimClient,
+            @"\\.\root\StandardCimv2",
+            "MSFT_NetAdapterBindingSettingData",
+            ["Name", "DisplayName", "ComponentID", "Enabled"],
+            "Network:MSFT_NetAdapterBindingSettingData",
+            deadlineUtc, tracker, errors, ct).ConfigureAwait(false);
+        if (res is { Succeeded: true })
         {
-            ct.ThrowIfCancellationRequested();
-            using var searcher = new ManagementObjectSearcher(@"\\.\root\StandardCimv2",
-                "SELECT Name, DisplayName, ComponentID, Enabled FROM MSFT_NetAdapterBindingSettingData");
-            foreach (ManagementBaseObject obj in searcher.Get())
+            foreach (var obj in res.Rows)
             {
-                var name = obj["Name"]?.ToString();
-                var disp = obj["DisplayName"]?.ToString();
+                var name = obj.TryGetValue("Name", out var n) ? n?.ToString() : null;
+                var disp = obj.TryGetValue("DisplayName", out var d) ? d?.ToString() : null;
                 if (string.IsNullOrWhiteSpace(name) || string.IsNullOrWhiteSpace(disp)) continue;
-                var compId = obj["ComponentID"]?.ToString();
-                var enabled = obj["Enabled"] is bool b && b;
+                var compId = obj.TryGetValue("ComponentID", out var cid) ? cid?.ToString() : null;
+                var enabled = obj.TryGetValue("Enabled", out var en) && en is bool b && b;
                 if (!map.TryGetValue(name, out var list))
                 {
                     list = [];
@@ -424,29 +502,33 @@ public sealed class NativeNetworkQueryClient : INetworkQueryClient
                 list.Add(new NetworkAdapterBindingInfo(disp, compId, enabled));
             }
         }
-        catch (OperationCanceledException) { throw; }
-        catch (Exception ex)
+        else if (res?.Error is { } ex)
         {
             errors.Add(MakeErr("Network:MSFT_NetAdapterBindingSettingData", ex));
         }
         return map;
     }
 
-    private static Dictionary<string, List<NetworkAdapterAdvancedProperty>> QueryAdapterAdvancedProperties(List<CollectionErrorDetail> errors, CancellationToken ct)
+    private static async Task<Dictionary<string, List<NetworkAdapterAdvancedProperty>>> QueryAdapterAdvancedPropertiesAsync(
+        INativeSystemQueryClient cimClient, DateTimeOffset deadlineUtc, TimeoutTracker tracker, List<CollectionErrorDetail> errors, CancellationToken ct)
     {
         var map = new Dictionary<string, List<NetworkAdapterAdvancedProperty>>(StringComparer.OrdinalIgnoreCase);
-        try
+        var res = await QueryCimTableAsync(
+            cimClient,
+            @"\\.\root\StandardCimv2",
+            "MSFT_NetAdapterAdvancedPropertySettingData",
+            ["Name", "DisplayName", "DisplayValue", "RegistryKeyword"],
+            "Network:MSFT_NetAdapterAdvancedPropertySettingData",
+            deadlineUtc, tracker, errors, ct).ConfigureAwait(false);
+        if (res is { Succeeded: true })
         {
-            ct.ThrowIfCancellationRequested();
-            using var searcher = new ManagementObjectSearcher(@"\\.\root\StandardCimv2",
-                "SELECT Name, DisplayName, DisplayValue, RegistryKeyword FROM MSFT_NetAdapterAdvancedPropertySettingData");
-            foreach (ManagementBaseObject obj in searcher.Get())
+            foreach (var obj in res.Rows)
             {
-                var name = obj["Name"]?.ToString();
-                var disp = obj["DisplayName"]?.ToString();
+                var name = obj.TryGetValue("Name", out var n) ? n?.ToString() : null;
+                var disp = obj.TryGetValue("DisplayName", out var d) ? d?.ToString() : null;
                 if (string.IsNullOrWhiteSpace(name) || string.IsNullOrWhiteSpace(disp)) continue;
-                var val = obj["DisplayValue"]?.ToString() ?? string.Empty;
-                var kw = obj["RegistryKeyword"]?.ToString();
+                var val = obj.TryGetValue("DisplayValue", out var dv) ? dv?.ToString() ?? string.Empty : string.Empty;
+                var kw = obj.TryGetValue("RegistryKeyword", out var rk) ? rk?.ToString() : null;
                 if (!map.TryGetValue(name, out var list))
                 {
                     list = [];
@@ -455,8 +537,7 @@ public sealed class NativeNetworkQueryClient : INetworkQueryClient
                 list.Add(new NetworkAdapterAdvancedProperty(disp, val, kw));
             }
         }
-        catch (OperationCanceledException) { throw; }
-        catch (Exception ex)
+        else if (res?.Error is { } ex)
         {
             errors.Add(MakeErr("Network:MSFT_NetAdapterAdvancedPropertySettingData", ex));
         }

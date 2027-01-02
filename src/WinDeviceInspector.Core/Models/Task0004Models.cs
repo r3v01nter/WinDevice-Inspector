@@ -304,7 +304,7 @@ public sealed record NetworkSnapshotDto
     public ImmutableArray<VpnConnectionInfo> VpnConnections { get; init; } = ImmutableArray<VpnConnectionInfo>.Empty;
     public ImmutableArray<DiagnosticEventRecord> RecentVpnFailures { get; init; } = ImmutableArray<DiagnosticEventRecord>.Empty;
     public CollectionItemStatus ConnectionsStatus { get; init; } = CollectionItemStatus.Unavailable;
-    public CollectionItemStatus VpnStatus { get; init; } = CollectionItemStatus.NotFound;
+    public CollectionItemStatus VpnStatus { get; init; } = CollectionItemStatus.NotRun;
     public bool? FirewallDomainEnabled { get; init; }
     public bool? FirewallPrivateEnabled { get; init; }
     public bool? FirewallPublicEnabled { get; init; }
@@ -326,7 +326,7 @@ public sealed record KeyServiceStatusInfo
     public string? DisplayName { get; init; }
     public string? RunState { get; init; }
     public string? StartType { get; init; }
-    public CollectionItemStatus QueryStatus { get; init; } = CollectionItemStatus.Success;
+    public CollectionItemStatus QueryStatus { get; init; } = CollectionItemStatus.Unavailable;
 }
 
 public sealed record DiagnosticPolicyItem
@@ -334,7 +334,7 @@ public sealed record DiagnosticPolicyItem
     public required string Name { get; init; }
     public string? Value { get; init; }
     public string? SourcePath { get; init; }
-    public CollectionItemStatus Status { get; init; } = CollectionItemStatus.Success;
+    public CollectionItemStatus Status { get; init; } = CollectionItemStatus.Unavailable;
 }
 
 public sealed record RuntimeEnvironmentItem
@@ -374,7 +374,7 @@ public sealed record PendingRebootStatus
     public bool IsRebootPending { get; init; }
     public ImmutableArray<string> Signals { get; init; } = ImmutableArray<string>.Empty;
     public int PendingFileRenameCount { get; init; }
-    public CollectionItemStatus Status { get; init; } = CollectionItemStatus.Success;
+    public CollectionItemStatus Status { get; init; } = CollectionItemStatus.Unavailable;
     public required string DataSource { get; init; }
 }
 
@@ -541,8 +541,8 @@ public sealed record TargetedEventsSnapshotDto
     public ImmutableArray<EventTopicQueryResult> Topics { get; init; } = ImmutableArray<EventTopicQueryResult>.Empty;
     public ImmutableArray<MinidumpSummaryItem> Minidumps { get; init; } = ImmutableArray<MinidumpSummaryItem>.Empty;
     public ImmutableArray<WerCrashSummaryItem> WerCrashes { get; init; } = ImmutableArray<WerCrashSummaryItem>.Empty;
-    public CollectionItemStatus MinidumpQueryStatus { get; init; } = CollectionItemStatus.Success;
-    public CollectionItemStatus WerQueryStatus { get; init; } = CollectionItemStatus.Success;
+    public CollectionItemStatus MinidumpQueryStatus { get; init; } = CollectionItemStatus.NotRun;
+    public CollectionItemStatus WerQueryStatus { get; init; } = CollectionItemStatus.NotRun;
     public string? CrashProbeNote { get; init; }
 }
 

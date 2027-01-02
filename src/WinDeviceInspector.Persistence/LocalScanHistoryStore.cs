@@ -49,6 +49,69 @@ public sealed class LocalScanHistoryStore : ILocalScanHistoryStore
         }, cancellationToken);
     }
 
+    public static bool IsAllowedHistoryReportRelativePath(string? relativePath)
+    {
+        if (string.IsNullOrWhiteSpace(relativePath) || Path.IsPathRooted(relativePath))
+            return false;
+        var normalized = relativePath.Replace('/', '\\').Trim();
+        if (normalized.StartsWith('\\') || normalized.Contains(':'))
+            return false;
+        var parts = normalized.Split('\\', StringSplitOptions.RemoveEmptyEntries);
+        if (parts.Any(p => p is "." or ".."))
+            return false;
+        bool validFolder = (parts.Length == 2 && string.Equals(parts[0], "Reports", StringComparison.OrdinalIgnoreCase)) ||
+                           (parts.Length == 3 && string.Equals(parts[0], "Reports", StringComparison.OrdinalIgnoreCase) &&
+                            string.Equals(parts[1], "Shareable", StringComparison.OrdinalIgnoreCase));
+        if (!validFolder)
+            return false;
+        var fileName = parts[^1];
+        return fileName.EndsWith(".txt", StringComparison.OrdinalIgnoreCase) && fileName.Length > 4;
+    }
+
+    public static bool IsSafeTextFileToOpen(string? fullPath, out string? failureReason)
+    {
+        failureReason = null;
+        if (string.IsNullOrWhiteSpace(fullPath))
+        {
+            failureReason = "Empty report path.";
+            return false;
+        }
+        try
+        {
+            var resolved = Path.GetFullPath(fullPath);
+            if (!string.Equals(Path.GetExtension(resolved), ".txt", StringComparison.OrdinalIgnoreCase))
+            {
+                failureReason = "Blocked: only .txt report files may be opened.";
+                return false;
+            }
+            if (!PathExistsIncludingReparsePoint(resolved))
+            {
+                failureReason = "Report file does not exist.";
+                return false;
+            }
+            using var handle = OpenReadHandleNoFollow(resolved, isDirectory: false);
+            if (handle is null || handle.IsInvalid)
+            {
+                failureReason = "Unable to safely open report handle (may be a directory or inaccessible).";
+                return false;
+            }
+            if (IsHandleReparsePoint(handle))
+            {
+                failureReason = "Blocked: target file is a ReparsePoint / Symbolic Link.";
+                return false;
+            }
+            return true;
+        }
+        catch (Exception ex)
+        {
+            failureReason = ex.Message;
+            return false;
+        }
+    }
+
+    private static string NormalizeRelForMatch(string path) =>
+        path.Replace('/', '\\').Trim();
+
     public Task<bool> DeleteHistoryEntryAsync(PortablePathInfo paths, string relativeReportPath, bool deleteTxtFile, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(paths);
@@ -58,6 +121,9 @@ public sealed class LocalScanHistoryStore : ILocalScanHistoryStore
         return Task.Run(() =>
         {
             cancellationToken.ThrowIfCancellationRequested();
+            if (!IsAllowedHistoryReportRelativePath(relativeReportPath))
+                return false; // 仅允许删除 Reports\*.txt 或 Reports\Shareable\*.txt
+
             var fullTarget = ResolveSafePathInsideRoot(paths.PortableRoot, relativeReportPath);
             if (fullTarget is null)
                 return false; // 拒绝路径穿越 / ReparsePoint
@@ -66,23 +132,26 @@ public sealed class LocalScanHistoryStore : ILocalScanHistoryStore
             if (loaded.Status is not (HistoryLoadStatus.Success or HistoryLoadStatus.NotFound) || loaded.SecurityRejected)
                 return false; // 历史加载失败或存在越界链接，拒绝操作
 
+            var normTarget = NormalizeRelForMatch(relativeReportPath);
+            var matched = loaded.Entries.Any(e =>
+                string.Equals(NormalizeRelForMatch(e.RelativeReportPath), normTarget, StringComparison.OrdinalIgnoreCase));
+            if (!matched)
+                return false; // 必须精确匹配已加载索引中的条目
+
             var remaining = loaded.Entries
-                .Where(e => !string.Equals(e.RelativeReportPath, relativeReportPath, StringComparison.OrdinalIgnoreCase))
+                .Where(e => !string.Equals(NormalizeRelForMatch(e.RelativeReportPath), normTarget, StringComparison.OrdinalIgnoreCase))
                 .ToList();
-            bool removed = remaining.Count != loaded.Entries.Length;
 
             if (deleteTxtFile)
             {
-                if (TryDeleteFileInsideRoot(paths.PortableRoot, relativeReportPath))
-                    removed = true;
-                else if (File.Exists(fullTarget))
+                if (!TryDeleteFileInsideRoot(paths.PortableRoot, relativeReportPath) && File.Exists(fullTarget))
                     return false; // 安全策略拒绝删除
             }
 
             if (!WriteIndexAtomic(paths, remaining, out _))
                 return false;
 
-            return removed;
+            return true;
         }, cancellationToken);
     }
 
@@ -118,7 +187,9 @@ public sealed class LocalScanHistoryStore : ILocalScanHistoryStore
                         if (parsed is not null)
                         {
                             var valid = parsed
-                                .Where(e => ResolveSafePathInsideRoot(paths.PortableRoot, e.RelativeReportPath) is { } fp && File.Exists(fp))
+                                .Where(e => IsAllowedHistoryReportRelativePath(e.RelativeReportPath) &&
+                                            ResolveSafePathInsideRoot(paths.PortableRoot, e.RelativeReportPath) is { } fp &&
+                                            File.Exists(fp))
                                 .OrderByDescending(e => e.CreatedAtUtc)
                                 .ToImmutableArray();
                             return new ScanHistoryLoadResult
@@ -1503,13 +1574,16 @@ public sealed class LocalScanHistoryStore : ILocalScanHistoryStore
     public static bool TryReadAllBytesInsideRoot(string rootDir, string relativePath, out byte[] bytes, out string? failureReason) =>
         TryReadAllBytesInsideRootCore(rootDir, relativePath, out bytes, out _, out failureReason);
 
+    public static bool TryReadAllBytesInsideRoot(string rootDir, string relativePath, long maxBytes, out byte[] bytes, out string? failureReason) =>
+        TryReadAllBytesInsideRootCore(rootDir, relativePath, out bytes, out _, out failureReason, duringReadBarrier: null, maxBytes: maxBytes);
+
     internal static bool TryReadAllBytesInsideRootCore(
         string rootDir,
         string relativePath,
         out byte[] bytes,
         out string? failureReason,
         Action? duringReadBarrier = null) =>
-        TryReadAllBytesInsideRootCore(rootDir, relativePath, out bytes, out _, out failureReason, duringReadBarrier);
+        TryReadAllBytesInsideRootCore(rootDir, relativePath, out bytes, out _, out failureReason, duringReadBarrier, maxBytes: -1);
 
     internal static bool TryReadAllBytesInsideRootCore(
         string rootDir,
@@ -1517,7 +1591,8 @@ public sealed class LocalScanHistoryStore : ILocalScanHistoryStore
         out byte[] bytes,
         out HistoryLoadStatus status,
         out string? failureReason,
-        Action? duringReadBarrier = null)
+        Action? duringReadBarrier = null,
+        long maxBytes = -1)
     {
         bytes = Array.Empty<byte>();
         status = HistoryLoadStatus.Success;
@@ -1576,9 +1651,35 @@ public sealed class LocalScanHistoryStore : ILocalScanHistoryStore
             }
 
             using var fs = new FileStream(handle, FileAccess.Read, bufferSize: 4096, isAsync: false);
+            if (maxBytes >= 0 && fs.Length > maxBytes)
+            {
+                status = HistoryLoadStatus.SecurityRejected;
+                failureReason = $"File size ({fs.Length} bytes) exceeds maximum allowed limit ({maxBytes} bytes).";
+                return false;
+            }
             using var ms = new MemoryStream();
             duringReadBarrier?.Invoke();
-            fs.CopyTo(ms);
+            if (maxBytes >= 0)
+            {
+                var buffer = new byte[4096];
+                long total = 0;
+                int read;
+                while ((read = fs.Read(buffer, 0, buffer.Length)) > 0)
+                {
+                    total += read;
+                    if (total > maxBytes)
+                    {
+                        status = HistoryLoadStatus.SecurityRejected;
+                        failureReason = $"File read exceeded maximum allowed limit ({maxBytes} bytes).";
+                        return false;
+                    }
+                    ms.Write(buffer, 0, read);
+                }
+            }
+            else
+            {
+                fs.CopyTo(ms);
+            }
 
             if (!chain.VerifyChainUnchanged(out failureReason))
             {

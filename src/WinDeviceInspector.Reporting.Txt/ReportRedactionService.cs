@@ -22,10 +22,25 @@ public sealed class ReportRedactionService : IReportRedactionService
     private static readonly Regex SerialKvRe = new(@"((?:(?:Board|Disk|Drive|Monitor|Baseboard|System|EDID|Volume|BIOS|Chassis|DIMM)\s*)?(?:Serial(?:\s*Number)?|S/N|Service\s*Tag|Asset\s*Tag|(?:硬盘|主板)?序列号)\s*[:=]\s*)((?:(?!\s+[A-Za-z_][A-Za-z0-9_/-]*[:=])[^\r\n|,;])+)", RegexOptions.IgnoreCase | RegexOptions.Compiled, RegexTimeout);
     private static readonly Regex UserKvRe = new(@"((?:\b(?:User(?:Name)?|LogonUser|Owner|Account)|用户名|当前用户|登录用户|账户|所有者)\s*[:=]\s*)((?:(?!\s+[A-Za-z_][A-Za-z0-9_/-]*[:=])[^\r\n|,;])+)", RegexOptions.IgnoreCase | RegexOptions.Compiled, RegexTimeout);
     private static readonly Regex ProxyCredRe = new(@"(\b(?:https?|socks4a?|socks5h?|ftp)://)([^\s:/|]+:[^\s/|]+@)", RegexOptions.IgnoreCase | RegexOptions.Compiled, RegexTimeout);
-    private static readonly Regex ProxySecretKvRe = new(@"(\b(?:ProxyPassword|ProxyPass|ProxySecret|ProxyAuth|ProxyCred(?:ential)?s?)\s*[:=]\s*|Bearer\s+)((?:(?!\s+[A-Za-z_][A-Za-z0-9_/-]*[:=])[^\r\n|,;])+)", RegexOptions.IgnoreCase | RegexOptions.Compiled, RegexTimeout);
+    private static readonly Regex ProxySecretKvRe = new(@"(\b(?:ProxyPassword|ProxyPass|ProxySecret|ProxyAuth|ProxyCred(?:ential)?s?|Password|Passwd|Pwd|ClientSecret|Client_Secret|ApiKey|Api_Key|AccessToken|Access_Token|RefreshToken|Refresh_Token|IdToken|Id_Token|AuthToken|Auth_Token|Secret|Token|Cookie|Set-Cookie)\s*[:=]\s*|Authorization\s*:\s*(?:Basic|Bearer|Digest)\s+|Bearer\s+)((?:(?!\s+[A-Za-z_][A-Za-z0-9_/-]*[:=])[^\r\n|,;])+)", RegexOptions.IgnoreCase | RegexOptions.Compiled, RegexTimeout);
+    private static readonly Regex CliSecretFlagRe = new(@"((?:--password|--passwd|--token|--api-key|--apikey|--secret|--client-secret|/password)(?:\s+|[:=]))(""[^""]*""|'[^']*'|[^\s|,;]+)", RegexOptions.IgnoreCase | RegexOptions.Compiled, RegexTimeout);
+    private static readonly Regex UrlQuerySecretRe = new(@"([?&](?:token|access_token|refresh_token|id_token|api_key|apikey|key|sig|signature|password|passwd|pwd|secret|auth|authorization)=)([^&#\s|""'<>;,]+)", RegexOptions.IgnoreCase | RegexOptions.Compiled, RegexTimeout);
     private static readonly Regex SsidKvRe = new(@"(\b(?:WLAN\s+|Wi-?Fi\s+)?SSID\s*[:=]\s*)((?:(?!\s+[A-Za-z_][A-Za-z0-9_/-]*[:=])[^\r\n|,;])+)", RegexOptions.IgnoreCase | RegexOptions.Compiled, RegexTimeout);
     private static readonly Regex PnpInstRe = new(@"\b((?:PCI|USB|HID|HDAUDIO|ACPI|MONITOR|SCSI|IDE|STORAGE|SWD|BTH|BTHENUM|BTHLE|BTHLEDEVICE|DISPLAY|USBSTOR|WPDBUSENUMROOT|UMB|VMBUS|MMDEVAPI|WPD|PRINTENUM|AVCTP|BTHHFENUM|ROOT)\\[^\\\r\n|\s]+\\)([^\r\n|\s;,]+)", RegexOptions.IgnoreCase | RegexOptions.Compiled, RegexTimeout);
     private static readonly Regex PnpHashInstRe = new(@"(\\\\\?\\(?:SWD|USB|HID|HDAUDIO|PCI|BTH|BTHENUM|BTHLE|DISPLAY|STORAGE|MONITOR|ROOT)#[^#\r\n|\s]+#)([^\r\n|\s;,]+)", RegexOptions.IgnoreCase | RegexOptions.Compiled, RegexTimeout);
+    private static readonly Regex PnpFallbackKvRe = new(@"((?:InstanceId|DeviceInstanceId|Parent|PnP)\s*[:=]\s*[A-Za-z0-9_.-]+\\[^\\\r\n|\s;,]+\\)([^\r\n|\s;,]+)", RegexOptions.IgnoreCase | RegexOptions.Compiled, RegexTimeout);
+    private static readonly Regex PnpFallbackEnumRe = new(@"(?<![A-Za-z0-9_\\])((?:(?!(?:HKLM|HKCU|HKCR|HKU|HKCC|SOFTWARE|SYSTEM|Windows|Microsoft|Program|Users|DEVICE|GLOBAL|LOCAL|http|https)\\)[A-Z][A-Z0-9_]{1,19})\\[^\\\r\n|\s;,]+\\)([^\r\n|\s;,]+)", RegexOptions.Compiled, RegexTimeout);
+    private static readonly Regex SidRe = new(@"\bS-1-(?:\d+-){1,14}\d+\b", RegexOptions.Compiled, RegexTimeout);
+    private static readonly Regex GuidRe = new(@"(?<![0-9A-Fa-f-])[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}(?![0-9A-Fa-f-])", RegexOptions.Compiled, RegexTimeout);
+    private static readonly Regex Ipv6CandidateRe = new(@"(?<![0-9A-Za-z_:])(?:(?:[0-9A-Fa-f]{1,4}:){7}[0-9A-Fa-f]{1,4}|(?:[0-9A-Fa-f]{1,4}:){1,7}:|(?:[0-9A-Fa-f]{1,4}:){1,6}:[0-9A-Fa-f]{1,4}|(?:[0-9A-Fa-f]{1,4}:){1,5}(?::[0-9A-Fa-f]{1,4}){1,2}|(?:[0-9A-Fa-f]{1,4}:){1,4}(?::[0-9A-Fa-f]{1,4}){1,3}|(?:[0-9A-Fa-f]{1,4}:){1,3}(?::[0-9A-Fa-f]{1,4}){1,4}|(?:[0-9A-Fa-f]{1,4}:){1,2}(?::[0-9A-Fa-f]{1,4}){1,5}|[0-9A-Fa-f]{1,4}:(?::[0-9A-Fa-f]{1,4}){1,6}|:(?::[0-9A-Fa-f]{1,4}){1,7}|fe80:(?::[0-9A-Fa-f]{0,4}){0,4}%[0-9a-zA-Z]+)(?![0-9A-Za-z_:])", RegexOptions.Compiled, RegexTimeout);
+
+    private static readonly HashSet<string> WellKnownGptTypeGuids = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "c12a7328-f81f-11d2-ba4b-00a0c93ec93b", // EFI System Partition
+        "e3c9e316-0b5c-4db8-817d-f92df00215ae", // Microsoft Reserved (MSR)
+        "de94bba4-06d1-4d40-a16a-bfd50179d6ac", // Windows Recovery Environment
+        "ebd0a0a2-b9e5-4433-87c0-68b6b72699c7"  // Basic Data Partition
+    };
 
     private static readonly HashSet<string> GenericSystemAccounts = new(StringComparer.OrdinalIgnoreCase)
     {
@@ -84,8 +99,8 @@ public sealed class ReportRedactionService : IReportRedactionService
             CountAndReplace(ref text, hostRe, "<REDACTED_HOST>", "Hostname");
         }
 
-        // Proxy URL credentials (user:pass@host) and proxy secret KV / Bearer tokens are always redacted when privacy redaction is active.
-        if (policy.RedactUsernameAndPaths || policy.RedactHostname || policy.RedactIpv4Addresses)
+        // B7: Credentials, tokens, proxy secrets, URL query secrets, and SSID are ALWAYS redacted
+        // on exported copies regardless of the 6 privacy toggles.
         {
             int c = 0;
             text = ProxyCredRe.Replace(text, m => { c++; return $"{m.Groups[1].Value}<REDACTED_CRED>@"; });
@@ -97,7 +112,36 @@ public sealed class ReportRedactionService : IReportRedactionService
                 c++;
                 return $"{m.Groups[1].Value}<REDACTED_CRED>";
             });
+            text = CliSecretFlagRe.Replace(text, m =>
+            {
+                var v = m.Groups[2].Value.Trim('"', '\'');
+                if (IsRedactionPlaceholderOrNa(v))
+                    return m.Value;
+                c++;
+                return $"{m.Groups[1].Value}<REDACTED_CRED>";
+            });
+            text = UrlQuerySecretRe.Replace(text, m =>
+            {
+                var v = m.Groups[2].Value.Trim();
+                if (IsRedactionPlaceholderOrNa(v))
+                    return m.Value;
+                c++;
+                return $"{m.Groups[1].Value}<REDACTED_CRED>";
+            });
             counts["ProxyCredential"] = c;
+        }
+
+        {
+            int ssidCount = 0;
+            text = SsidKvRe.Replace(text, m =>
+            {
+                var v = m.Groups[2].Value.Trim();
+                if (IsRedactionPlaceholderOrNa(v))
+                    return m.Value;
+                ssidCount++;
+                return $"{m.Groups[1].Value}<REDACTED_SSID>";
+            });
+            counts["Ssid"] = ssidCount;
         }
 
         if (policy.RedactUsernameAndPaths)
@@ -144,8 +188,30 @@ public sealed class ReportRedactionService : IReportRedactionService
         if (policy.RedactPnpUniqueInstances)
         {
             int c = 0;
-            text = PnpInstRe.Replace(text, m => { c++; return $"{m.Groups[1].Value}<REDACTED_INSTANCE>"; });
-            text = PnpHashInstRe.Replace(text, m => { c++; return $"{m.Groups[1].Value}<REDACTED_INSTANCE>"; });
+            text = PnpInstRe.Replace(text, m =>
+            {
+                if (m.Groups[2].Value.StartsWith("<REDACTED_", StringComparison.Ordinal)) return m.Value;
+                c++;
+                return $"{m.Groups[1].Value}<REDACTED_INSTANCE>";
+            });
+            text = PnpHashInstRe.Replace(text, m =>
+            {
+                if (m.Groups[2].Value.StartsWith("<REDACTED_", StringComparison.Ordinal)) return m.Value;
+                c++;
+                return $"{m.Groups[1].Value}<REDACTED_INSTANCE>";
+            });
+            text = PnpFallbackKvRe.Replace(text, m =>
+            {
+                if (m.Groups[2].Value.StartsWith("<REDACTED_", StringComparison.Ordinal)) return m.Value;
+                c++;
+                return $"{m.Groups[1].Value}<REDACTED_INSTANCE>";
+            });
+            text = PnpFallbackEnumRe.Replace(text, m =>
+            {
+                if (m.Groups[2].Value.StartsWith("<REDACTED_", StringComparison.Ordinal)) return m.Value;
+                c++;
+                return $"{m.Groups[1].Value}<REDACTED_INSTANCE>";
+            });
             counts["PnpInstance"] = c;
         }
 
@@ -168,22 +234,26 @@ public sealed class ReportRedactionService : IReportRedactionService
             counts["SerialNumber"] = c;
         }
 
+        if (policy.RedactUsernameAndPaths || policy.RedactPnpUniqueInstances)
+        {
+            CountAndReplace(ref text, SidRe, "<REDACTED_SID>", "Sid");
+        }
+
+        if (policy.RedactPnpUniqueInstances || policy.RedactSerialNumbers)
+        {
+            int guidCount = 0;
+            text = GuidRe.Replace(text, m =>
+            {
+                if (WellKnownGptTypeGuids.Contains(m.Value))
+                    return m.Value;
+                guidCount++;
+                return "<REDACTED_GUID>";
+            });
+            counts["Guid"] = guidCount;
+        }
+
         if (policy.RedactMacAddresses)
             CountAndReplace(ref text, MacRe, "<REDACTED_MAC>", "MacAddress");
-
-        if (policy.RedactMacAddresses || policy.RedactHostname)
-        {
-            int c = 0;
-            text = SsidKvRe.Replace(text, m =>
-            {
-                var v = m.Groups[2].Value.Trim();
-                if (IsRedactionPlaceholderOrNa(v))
-                    return m.Value;
-                c++;
-                return $"{m.Groups[1].Value}<REDACTED_SSID>";
-            });
-            counts["Ssid"] = c;
-        }
 
         if (policy.RedactIpv4Addresses)
         {
@@ -204,14 +274,40 @@ public sealed class ReportRedactionService : IReportRedactionService
             counts["Ipv4Address"] = ipv4Count;
         }
 
+        // B9: Honest residual category scan across output body (excluding banner)
+        int residualIpv6 = Ipv6CandidateRe.Matches(text).Count(m => m.Value is not "::" and not "::1");
+        int residualGuid = GuidRe.Matches(text).Count(m => !WellKnownGptTypeGuids.Contains(m.Value));
+        int residualSid = SidRe.Matches(text).Count;
+        int residualPnp =
+            PnpInstRe.Matches(text).Count(m => !m.Groups[2].Value.StartsWith("<REDACTED_", StringComparison.Ordinal)) +
+            PnpHashInstRe.Matches(text).Count(m => !m.Groups[2].Value.StartsWith("<REDACTED_", StringComparison.Ordinal)) +
+            PnpFallbackKvRe.Matches(text).Count(m => !m.Groups[2].Value.StartsWith("<REDACTED_", StringComparison.Ordinal));
+
+        var disabledToggles = new List<string>();
+        if (!policy.RedactHostname) disabledToggles.Add("Hostname");
+        if (!policy.RedactUsernameAndPaths) disabledToggles.Add("UsernameAndPaths");
+        if (!policy.RedactSerialNumbers) disabledToggles.Add("SerialNumbers");
+        if (!policy.RedactMacAddresses) disabledToggles.Add("MacAddresses");
+        if (!policy.RedactIpv4Addresses) disabledToggles.Add("Ipv4Addresses");
+        if (!policy.RedactPnpUniqueInstances) disabledToggles.Add("PnpUniqueInstances");
+        bool isUnredactedMode = disabledToggles.Count == 6;
+
         // TASK-0003-AUDIT-R7 硬门禁：即使调用方传入 AllowIpv6AutoRedaction=true，在独立审查通过前仍强制关闭并警告
         const string ipv6GateStatus = "DISABLED (NOT VERIFIED - Pending TASK-0003-AUDIT-R7)";
-        const string warningBanner =
+        var bannerTitle = isUnredactedMode
+            ? "[UNREDACTED COPY NOTICE | 未脱敏副本声明]"
+            : "[SHAREABLE COPY NOTICE | 脱敏分享副本声明]";
+        var disabledSummary = disabledToggles.Count == 0
+            ? "Disabled Privacy Toggles: None (all 6 enabled; credentials/SSID always scrubbed)."
+            : $"Disabled Privacy Toggles: {string.Join(", ", disabledToggles)} (credentials/SSID still always scrubbed).";
+        var warningBanner =
             "================================================================================\r\n" +
-            "[SHAREABLE COPY NOTICE | 脱敏分享副本声明]\r\n" +
+            $"{bannerTitle}\r\n" +
             "Original raw report is preserved untouched separately.\r\n" +
+            $"{disabledSummary}\r\n" +
             "IPv6 Auto-Redaction: DISABLED (NOT VERIFIED - Pending TASK-0003-AUDIT-R7).\r\n" +
-            "WARNING / 警告: This copy may still contain unredacted IPv6 addresses. Please review manually before sharing.\r\n" +
+            $"Residual Scan Summary: IPv6={residualIpv6} | GUID={residualGuid} | SID={residualSid} | PnPInstance={residualPnp}\r\n" +
+            "WARNING / 警告: Review all residual categories listed above manually before sharing.\r\n" +
             "================================================================================\r\n";
 
         var finalText = warningBanner + text;

@@ -2,6 +2,7 @@ using System.Collections.Immutable;
 using System.Management;
 using System.Text.RegularExpressions;
 using Microsoft.Win32;
+using WinDeviceInspector.Collectors.SystemInfo;
 using WinDeviceInspector.Core.Classification;
 using WinDeviceInspector.Core.Models;
 
@@ -89,42 +90,104 @@ public static class SystemHealthAndStartupProbe
         var list = new List<NonMicrosoftServiceItem>();
         try
         {
-            using var searcher = new ManagementObjectSearcher(
-                @"root\CIMV2",
-                "SELECT Name, DisplayName, State, StartMode, ExitCode, PathName FROM Win32_Service WHERE StartMode='Auto'");
+            var timeout = TimeSpan.FromSeconds(8);
+            var scope = new ManagementScope(@"root\CIMV2", new ConnectionOptions { Timeout = timeout });
+            var query = new ObjectQuery("SELECT Name, DisplayName, State, StartMode, ExitCode, PathName FROM Win32_Service WHERE StartMode='Auto'");
+            var enumOpts = new System.Management.EnumerationOptions { Timeout = timeout, ReturnImmediately = true, Rewindable = false };
+            using var searcher = new ManagementObjectSearcher(scope, query, enumOpts);
             using var results = searcher.Get();
             foreach (ManagementObject obj in results)
             {
-                ct.ThrowIfCancellationRequested();
-                var bin = obj["PathName"]?.ToString()?.Trim();
-                if (!string.IsNullOrWhiteSpace(bin) &&
-                    (bin.Contains(@"\Windows\system32\", StringComparison.OrdinalIgnoreCase) ||
-                     bin.Contains(@"\Windows\servicing\", StringComparison.OrdinalIgnoreCase) ||
-                     bin.Contains(@"\Windows Defender\", StringComparison.OrdinalIgnoreCase)))
+                using (obj)
                 {
-                    continue;
+                    ct.ThrowIfCancellationRequested();
+                    AddNonMicrosoftServiceRow(
+                        obj["Name"]?.ToString(), obj["DisplayName"]?.ToString(), obj["State"]?.ToString(),
+                        obj["StartMode"]?.ToString(), obj["ExitCode"]?.ToString(), obj["PathName"]?.ToString(), list);
+                    if (list.Count >= 60) break;
                 }
-
-                var svcName = obj["Name"]?.ToString()?.Trim();
-                if (string.IsNullOrWhiteSpace(svcName)) continue;
-
-                uint? exitCode = uint.TryParse(obj["ExitCode"]?.ToString(), out var ec) ? ec : null;
-                list.Add(new NonMicrosoftServiceItem
-                {
-                    ServiceName = svcName,
-                    DisplayName = obj["DisplayName"]?.ToString()?.Trim() ?? svcName,
-                    State = obj["State"]?.ToString()?.Trim(),
-                    StartMode = obj["StartMode"]?.ToString()?.Trim(),
-                    ExitCode = exitCode,
-                    BinaryPath = bin,
-                    DataSource = "CIMv2:Win32_Service"
-                });
-                if (list.Count >= 60) break;
             }
         }
         catch (OperationCanceledException) { throw; }
         catch (Exception ex) { RecordError(errors, @"CIMv2:Win32_Service(Auto)", ex); }
         return list.ToImmutableArray();
+    }
+
+    public static async Task<(ImmutableArray<NonMicrosoftServiceItem> Items, bool TimedOut, bool Detached)> QueryNonMicrosoftAutoServicesAsync(
+        List<CollectionErrorDetail> errors,
+        INativeSystemQueryClient cimClient,
+        DateTimeOffset deadlineUtc,
+        CancellationToken ct = default)
+    {
+        ct.ThrowIfCancellationRequested();
+        if (!WindowsCimSystemQueryClient.TryGetRemainingTimeout(deadlineUtc, out var remaining))
+        {
+            errors.Add(MakeTimeoutErr(@"CIMv2:Win32_Service(Auto)", null, detached: false));
+            return (ImmutableArray<NonMicrosoftServiceItem>.Empty, true, false);
+        }
+
+        var res = await cimClient.QueryWhereRowsAsync(
+            @"root\CIMV2",
+            "Win32_Service",
+            ["Name", "DisplayName", "State", "StartMode", "ExitCode", "PathName"],
+            "StartMode='Auto'",
+            remaining,
+            ct).ConfigureAwait(false);
+
+        if (!res.Succeeded)
+        {
+            if (res.TimedOut)
+            {
+                errors.Add(MakeTimeoutErr(@"CIMv2:Win32_Service(Auto)", res.Error, res.BackgroundWorkerStillRunning));
+                return (ImmutableArray<NonMicrosoftServiceItem>.Empty, true, res.BackgroundWorkerStillRunning);
+            }
+            if (res.Error is not null)
+                RecordError(errors, @"CIMv2:Win32_Service(Auto)", res.Error);
+            return (ImmutableArray<NonMicrosoftServiceItem>.Empty, false, false);
+        }
+
+        var list = new List<NonMicrosoftServiceItem>();
+        foreach (var row in res.Rows)
+        {
+            ct.ThrowIfCancellationRequested();
+            AddNonMicrosoftServiceRow(
+                row.TryGetValue("Name", out var n) ? n?.ToString() : null,
+                row.TryGetValue("DisplayName", out var dn) ? dn?.ToString() : null,
+                row.TryGetValue("State", out var st) ? st?.ToString() : null,
+                row.TryGetValue("StartMode", out var sm) ? sm?.ToString() : null,
+                row.TryGetValue("ExitCode", out var ec) ? ec?.ToString() : null,
+                row.TryGetValue("PathName", out var pn) ? pn?.ToString() : null,
+                list);
+            if (list.Count >= 60) break;
+        }
+        return (list.ToImmutableArray(), false, false);
+    }
+
+    private static void AddNonMicrosoftServiceRow(
+        string? name, string? displayName, string? state, string? startMode, string? exitCodeRaw, string? pathName,
+        List<NonMicrosoftServiceItem> list)
+    {
+        var bin = pathName?.Trim();
+        if (!string.IsNullOrWhiteSpace(bin) &&
+            (bin.Contains(@"\Windows\system32\", StringComparison.OrdinalIgnoreCase) ||
+             bin.Contains(@"\Windows\servicing\", StringComparison.OrdinalIgnoreCase) ||
+             bin.Contains(@"\Windows Defender\", StringComparison.OrdinalIgnoreCase)))
+        {
+            return;
+        }
+        var svcName = name?.Trim();
+        if (string.IsNullOrWhiteSpace(svcName)) return;
+        uint? exitCode = uint.TryParse(exitCodeRaw, out var ecVal) ? ecVal : null;
+        list.Add(new NonMicrosoftServiceItem
+        {
+            ServiceName = svcName,
+            DisplayName = displayName?.Trim() ?? svcName,
+            State = state?.Trim(),
+            StartMode = startMode?.Trim(),
+            ExitCode = exitCode,
+            BinaryPath = bin,
+            DataSource = "CIMv2:Win32_Service"
+        });
     }
 
     public static PendingRebootStatus QueryPendingReboot(List<CollectionErrorDetail> errors)
@@ -280,6 +343,43 @@ public static class SystemHealthAndStartupProbe
 
     public static ImmutableArray<ScheduledTaskItem> QueryScheduledTasks(List<CollectionErrorDetail> errors, CancellationToken ct = default) =>
         QueryScheduledTasksWithStatus(errors, ct).Items;
+
+    public static async Task<(ScheduledTasksQueryOutcome Outcome, bool TimedOut, bool Detached)> QueryScheduledTasksWithStatusAsync(
+        List<CollectionErrorDetail> errors,
+        DateTimeOffset deadlineUtc,
+        CancellationToken ct = default)
+    {
+        ct.ThrowIfCancellationRequested();
+        if (!WindowsCimSystemQueryClient.TryGetRemainingTimeout(deadlineUtc, out var remaining))
+        {
+            errors.Add(MakeTimeoutErr("TaskScheduler:Schedule.Service", null, detached: false));
+            return (new ScheduledTasksQueryOutcome(ImmutableArray<ScheduledTaskItem>.Empty, CollectionItemStatus.Failed, 1), true, false);
+        }
+
+        var localErrors = new List<CollectionErrorDetail>();
+        var isolated = await WindowsCimSystemQueryClient.RunWithIsolatedTimeoutAsync(
+            () => QueryScheduledTasksWithStatus(localErrors, CancellationToken.None),
+            "TaskScheduler:Schedule.Service",
+            remaining,
+            ct).ConfigureAwait(false);
+        errors.AddRange(localErrors);
+
+        if (isolated.Succeeded && isolated.Value is not null)
+            return (isolated.Value, false, false);
+
+        if (isolated.TimedOut)
+        {
+            errors.Add(MakeTimeoutErr("TaskScheduler:Schedule.Service", isolated.Error, isolated.BackgroundWorkerStillRunning));
+            return (new ScheduledTasksQueryOutcome(ImmutableArray<ScheduledTaskItem>.Empty, CollectionItemStatus.Failed, 1), true, isolated.BackgroundWorkerStillRunning);
+        }
+
+        if (isolated.Error is not null)
+            RecordError(errors, "TaskScheduler:Schedule.Service", isolated.Error);
+        var errStatus = isolated.Error is not null
+            ? NativeErrorClassifier.ClassifyException(NativeApiNamespace.Win32, isolated.Error)
+            : CollectionItemStatus.Failed;
+        return (new ScheduledTasksQueryOutcome(ImmutableArray<ScheduledTaskItem>.Empty, errStatus, 1), false, false);
+    }
 
     public static ScheduledTasksQueryOutcome QueryScheduledTasksWithStatus(List<CollectionErrorDetail> errors, CancellationToken ct = default)
     {
@@ -511,7 +611,78 @@ public static class SystemHealthAndStartupProbe
         return list.ToImmutable();
     }
 
-    public static InfrastructureHealthOutcome QueryInfrastructureHealthWithStatus(List<CollectionErrorDetail>? errors = null)
+    public static InfrastructureHealthOutcome QueryInfrastructureHealthWithStatus(List<CollectionErrorDetail>? errors = null) =>
+        QueryInfrastructureHealthCore(errors, efiOverride: null);
+
+    public static async Task<(InfrastructureHealthOutcome Outcome, bool TimedOut, bool Detached)> QueryInfrastructureHealthWithStatusAsync(
+        List<CollectionErrorDetail>? errors,
+        INativeSystemQueryClient cimClient,
+        DateTimeOffset deadlineUtc,
+        CancellationToken ct = default)
+    {
+        ct.ThrowIfCancellationRequested();
+        bool timedOut = false;
+        bool detached = false;
+        (string? Summary, CollectionItemStatus Status) efiOverride;
+
+        if (!WindowsCimSystemQueryClient.TryGetRemainingTimeout(deadlineUtc, out var remaining))
+        {
+            timedOut = true;
+            errors?.Add(MakeTimeoutErr("Infrastructure:EFI(MSFT_Partition)", null, detached: false));
+            efiOverride = ("Failed (Timeout before executing MSFT_Partition)", CollectionItemStatus.Failed);
+        }
+        else
+        {
+            const string espGuid = "{c12a7328-f81f-11d2-ba4b-00a0c93ec93b}";
+            var res = await cimClient.QueryWhereRowsAsync(
+                @"root\Microsoft\Windows\Storage",
+                "MSFT_Partition",
+                ["DiskNumber", "PartitionNumber", "GptType", "Size"],
+                $"GptType='{espGuid}'",
+                remaining,
+                ct).ConfigureAwait(false);
+
+            if (res.Succeeded)
+            {
+                if (res.Rows.Count > 0)
+                {
+                    var obj = res.Rows[0];
+                    var diskNum = obj.TryGetValue("DiskNumber", out var dn) ? dn?.ToString() ?? "?" : "?";
+                    var partNum = obj.TryGetValue("PartitionNumber", out var pn) ? pn?.ToString() ?? "?" : "?";
+                    ulong sizeBytes = obj.TryGetValue("Size", out var sz) && ulong.TryParse(sz?.ToString(), out var s) ? s : 0;
+                    efiOverride = ($"EFI System Partition (GPT Type {espGuid}): Disk #{diskNum} Partition #{partNum} · {sizeBytes / (1024 * 1024)} MB", CollectionItemStatus.Success);
+                }
+                else
+                {
+                    efiOverride = ("NotFound (No GPT ESP GUID {c12a7328-...} detected)", CollectionItemStatus.NotFound);
+                }
+            }
+            else if (res.TimedOut)
+            {
+                timedOut = true;
+                detached = res.BackgroundWorkerStillRunning;
+                errors?.Add(MakeTimeoutErr("Infrastructure:EFI(MSFT_Partition)", res.Error, res.BackgroundWorkerStillRunning));
+                efiOverride = ($"Failed ({(detached ? "DetachedTimeout" : "Timeout")} on MSFT_Partition)", CollectionItemStatus.Failed);
+            }
+            else
+            {
+                if (res.Error is not null && errors is not null)
+                    RecordError(errors, "Infrastructure:EFI(MSFT_Partition)", res.Error);
+                var st = res.Error is not null
+                    ? NativeErrorClassifier.ClassifyException(NativeApiNamespace.ComOrWmi, res.Error)
+                    : CollectionItemStatus.Failed;
+                efiOverride = ($"{st} (MSFT_Partition inaccessible)", st);
+            }
+        }
+
+        ct.ThrowIfCancellationRequested();
+        var outcome = QueryInfrastructureHealthCore(errors, efiOverride);
+        return (outcome, timedOut, detached);
+    }
+
+    private static InfrastructureHealthOutcome QueryInfrastructureHealthCore(
+        List<CollectionErrorDetail>? errors,
+        (string? Summary, CollectionItemStatus Status)? efiOverride)
     {
         string? pagefile = null;
         CollectionItemStatus pfStatus = CollectionItemStatus.NotFound;
@@ -569,29 +740,42 @@ public static class SystemHealthAndStartupProbe
         // Authoritative UEFI GPT EFI System Partition Type GUID check via MSFT_Partition (no FAT32/size guessing)
         string? efi = null;
         CollectionItemStatus efiStatus = CollectionItemStatus.NotFound;
-        try
+        if (efiOverride.HasValue)
         {
-            const string espGuid = "{c12a7328-f81f-11d2-ba4b-00a0c93ec93b}";
-            using var searcher = new System.Management.ManagementObjectSearcher(
-                @"root\Microsoft\Windows\Storage",
-                $"SELECT DiskNumber, PartitionNumber, GptType, Size FROM MSFT_Partition WHERE GptType='{espGuid}'");
-            foreach (System.Management.ManagementBaseObject obj in searcher.Get())
-            {
-                var diskNum = obj["DiskNumber"]?.ToString() ?? "?";
-                var partNum = obj["PartitionNumber"]?.ToString() ?? "?";
-                ulong sizeBytes = ulong.TryParse(obj["Size"]?.ToString(), out var s) ? s : 0;
-                efi = $"EFI System Partition (GPT Type {espGuid}): Disk #{diskNum} Partition #{partNum} · {sizeBytes / (1024 * 1024)} MB";
-                efiStatus = CollectionItemStatus.Success;
-                break;
-            }
-            if (efiStatus == CollectionItemStatus.NotFound)
-                efi = "NotFound (No GPT ESP GUID {c12a7328-...} detected)";
+            efi = efiOverride.Value.Summary;
+            efiStatus = efiOverride.Value.Status;
         }
-        catch (Exception ex)
+        else
         {
-            if (errors is not null) RecordError(errors, "Infrastructure:EFI(MSFT_Partition)", ex);
-            efiStatus = NativeErrorClassifier.ClassifyException(NativeApiNamespace.ComOrWmi, ex);
-            efi = $"{efiStatus} (MSFT_Partition inaccessible)";
+            try
+            {
+                const string espGuid = "{c12a7328-f81f-11d2-ba4b-00a0c93ec93b}";
+                var timeout = TimeSpan.FromSeconds(8);
+                var scope = new ManagementScope(@"root\Microsoft\Windows\Storage", new ConnectionOptions { Timeout = timeout });
+                var query = new ObjectQuery($"SELECT DiskNumber, PartitionNumber, GptType, Size FROM MSFT_Partition WHERE GptType='{espGuid}'");
+                var enumOpts = new System.Management.EnumerationOptions { Timeout = timeout, ReturnImmediately = true, Rewindable = false };
+                using var searcher = new ManagementObjectSearcher(scope, query, enumOpts);
+                foreach (ManagementBaseObject obj in searcher.Get())
+                {
+                    using (obj)
+                    {
+                        var diskNum = obj["DiskNumber"]?.ToString() ?? "?";
+                        var partNum = obj["PartitionNumber"]?.ToString() ?? "?";
+                        ulong sizeBytes = ulong.TryParse(obj["Size"]?.ToString(), out var s) ? s : 0;
+                        efi = $"EFI System Partition (GPT Type {espGuid}): Disk #{diskNum} Partition #{partNum} · {sizeBytes / (1024 * 1024)} MB";
+                        efiStatus = CollectionItemStatus.Success;
+                        break;
+                    }
+                }
+                if (efiStatus == CollectionItemStatus.NotFound)
+                    efi = "NotFound (No GPT ESP GUID {c12a7328-...} detected)";
+            }
+            catch (Exception ex)
+            {
+                if (errors is not null) RecordError(errors, "Infrastructure:EFI(MSFT_Partition)", ex);
+                efiStatus = NativeErrorClassifier.ClassifyException(NativeApiNamespace.ComOrWmi, ex);
+                efi = $"{efiStatus} (MSFT_Partition inaccessible)";
+            }
         }
 
         string? lastWake = null;
@@ -704,6 +888,14 @@ public static class SystemHealthAndStartupProbe
 
     [System.Runtime.InteropServices.DllImport("wevtapi.dll", SetLastError = true)]
     private static extern bool EvtClose(IntPtr handle);
+
+    private static CollectionErrorDetail MakeTimeoutErr(string src, Exception? ex, bool detached) => new()
+    {
+        DataSource = src,
+        ErrorCode = detached ? "MODULE_TIMEOUT_DETACHED" : "SUBQUERY_TIMEOUT",
+        RawErrorMessage = ex?.Message ?? $"Module deadline expired before executing {src}.",
+        ExceptionType = ex?.GetType().FullName ?? nameof(TimeoutException)
+    };
 
     private static void RecordError(List<CollectionErrorDetail> errors, string source, Exception ex)
     {

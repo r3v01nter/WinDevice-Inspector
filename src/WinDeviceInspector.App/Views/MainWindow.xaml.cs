@@ -43,13 +43,13 @@ public partial class MainWindow : Window, IScanConfirmationGate
             new PnpDevicesAndDriversCollector(cim, cfgMgr),
             new UsbTopologyCollector(cim, cfgMgr),
             new DriverInventoryCollector(cim),
-            new StorageAndDiskCollector(new NativeStorageQueryClient(skipUsbSmartPassThrough)),
+            new StorageAndDiskCollector(new NativeStorageQueryClient(skipUsbSmartPassThrough, cim)),
             new DisplayInfoCollector(new NativeDisplayClient(cim)),
             new AudioDevicesAndEndpointsCollector(cim, new NativeCoreAudioClient()),
-            new NetworkAndConnectionsCollector(new NativeNetworkQueryClient()),
-            new WindowsSystemCollector(new NativeWindowsSystemQueryClient()),
+            new NetworkAndConnectionsCollector(new NativeNetworkQueryClient(cim)),
+            new WindowsSystemCollector(new NativeWindowsSystemQueryClient(cim)),
             new PowerAndBatteryCollector(new NativePowerClient(cim)),
-            new WindowsSecurityCollector(new NativeSecurityQueryClient()),
+            new WindowsSecurityCollector(new NativeSecurityQueryClient(cim)),
             new TargetedEventsCollector(new NativeEventLogQueryClient())
         ];
     }
@@ -82,9 +82,9 @@ public partial class MainWindow : Window, IScanConfirmationGate
         Loaded += async (_, _) => await _vm.InitializeOnStartupAsync();
     }
 
-    private void OnShareableExportCompleted(string savedPath, int redactedCount)
+    private void OnShareableExportCompleted(string savedPath, int redactedCount, bool isUnredactedCopy)
     {
-        var dlg = new ShareableSavedWindow(savedPath, redactedCount, _vm.IsEnglishUi) { Owner = this };
+        var dlg = new ShareableSavedWindow(savedPath, redactedCount, _vm.IsEnglishUi, isUnredactedCopy) { Owner = this };
         dlg.ShowDialog();
     }
 
@@ -209,43 +209,64 @@ public partial class MainWindow : Window, IScanConfirmationGate
         }
     }
 
+    private Task<T> RunOnUiThreadAsync<T>(Func<T> action, CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        if (Dispatcher.CheckAccess())
+            return Task.FromResult(action());
+        return Dispatcher.InvokeAsync(() =>
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            return action();
+        }, System.Windows.Threading.DispatcherPriority.Normal, cancellationToken).Task;
+    }
+
     public Task<bool> ConfirmScanAsync(ScanMode mode, ExecutionPrivilegeLevel privilege, CancellationToken cancellationToken)
     {
-        string title;
-        string msg;
-        if (_vm.IsEnglishUi)
+        return RunOnUiThreadAsync(() =>
         {
-            title = "Confirm Read-Only Scan";
-            msg = $"Start read-only {mode} scan? (Privilege: {privilege})\n" +
-                  "This tool never modifies system settings, drivers, power plans, or the Registry, and never uploads data.";
-        }
-        else
-        {
-            title = "扫描确认";
-            msg = $"确认启动只读 {mode} 扫描？（当前权限：{privilege}）\n" +
-                  "本工具不会修改任何系统设置、驱动、电源计划或注册表，也不会联网上传数据。";
-        }
-        var res = MessageBox.Show(this, msg, title, MessageBoxButton.YesNo, MessageBoxImage.Question);
-        return Task.FromResult(res == MessageBoxResult.Yes);
+            string title;
+            string msg;
+            if (_vm.IsEnglishUi)
+            {
+                title = "Confirm Read-Only Scan";
+                msg = $"Start read-only {mode} scan? (Privilege: {privilege})\n" +
+                      "This tool never modifies system settings, drivers, power plans, or the Registry, and never uploads data.";
+            }
+            else
+            {
+                title = "扫描确认";
+                msg = $"确认启动只读 {mode} 扫描？（当前权限：{privilege}）\n" +
+                      "本工具不会修改任何系统设置、驱动、电源计划或注册表，也不会联网上传数据。";
+            }
+            var res = MessageBox.Show(this, msg, title, MessageBoxButton.YesNo, MessageBoxImage.Question);
+            return res == MessageBoxResult.Yes;
+        }, cancellationToken);
     }
 
     private Task<bool> ConfirmDialogAsync(string title, string message)
     {
-        var res = MessageBox.Show(this, message, title, MessageBoxButton.YesNo, MessageBoxImage.Warning);
-        return Task.FromResult(res == MessageBoxResult.Yes);
+        return RunOnUiThreadAsync(() =>
+        {
+            var res = MessageBox.Show(this, message, title, MessageBoxButton.YesNo, MessageBoxImage.Warning);
+            return res == MessageBoxResult.Yes;
+        });
     }
 
     private Task<string?> PromptFallbackPathAsync(string failureReason, string defaultFileName)
     {
-        var dlg = new SaveFileDialog
+        return RunOnUiThreadAsync<string?>(() =>
         {
-            Title = _vm.IsEnglishUi
-                ? $"Primary path write failed; choose fallback path ({failureReason})"
-                : $"主目录写入失败，请另选保存路径 ({failureReason})",
-            FileName = defaultFileName,
-            Filter = "Text Report (*.txt)|*.txt"
-        };
-        return Task.FromResult(dlg.ShowDialog(this) == true ? dlg.FileName : null);
+            var dlg = new SaveFileDialog
+            {
+                Title = _vm.IsEnglishUi
+                    ? $"Primary path write failed; choose fallback path ({failureReason})"
+                    : $"主目录写入失败，请另选保存路径 ({failureReason})",
+                FileName = defaultFileName,
+                Filter = "Text Report (*.txt)|*.txt"
+            };
+            return dlg.ShowDialog(this) == true ? dlg.FileName : null;
+        });
     }
 
     private static void SafeCopyText(string? text)
@@ -476,7 +497,7 @@ public partial class MainWindow : Window, IScanConfirmationGate
 
     private void OnOpenWindowsNetworkSettingsClick(object sender, RoutedEventArgs e) => OpenSystemUriOrTool("ms-settings:network");
     private void OnOpenNcpaCplClick(object sender, RoutedEventArgs e) => OpenSystemUriOrTool("ncpa.cpl");
-    private void OnEnableUnredactedAgentModeClick(object sender, RoutedEventArgs e) => _vm.EnableUnredactedAgentMode();
+    private async void OnEnableUnredactedAgentModeClick(object sender, RoutedEventArgs e) => await _vm.EnableUnredactedAgentModeAsync();
     private void OnRestoreDefaultRedactionClick(object sender, RoutedEventArgs e) => _vm.RestoreDefaultRedaction();
 
     private void OnImportTxtReportClick(object sender, RoutedEventArgs e)

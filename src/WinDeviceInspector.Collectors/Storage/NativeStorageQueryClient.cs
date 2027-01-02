@@ -1,5 +1,6 @@
 using System.Collections.Immutable;
 using System.Management;
+using WinDeviceInspector.Collectors.SystemInfo;
 using WinDeviceInspector.Core.Classification;
 using WinDeviceInspector.Core.Models;
 
@@ -19,17 +20,25 @@ public interface IStorageQueryClient
 public sealed class NativeStorageQueryClient : IStorageQueryClient
 {
     private readonly Func<bool>? _skipUsbSmartPassThrough;
+    private readonly INativeSystemQueryClient _cimClient;
+    private readonly TimeSpan _defaultTimeout;
 
-    public NativeStorageQueryClient(Func<bool>? skipUsbSmartPassThrough = null)
-        => _skipUsbSmartPassThrough = skipUsbSmartPassThrough;
-
-    public Task<StorageQueryOutcome> QueryStorageAsync(ExecutionPrivilegeLevel privilege, CancellationToken cancellationToken)
+    public NativeStorageQueryClient(
+        Func<bool>? skipUsbSmartPassThrough = null,
+        INativeSystemQueryClient? cimClient = null,
+        TimeSpan? defaultTimeout = null)
     {
-        return Task.Run(() => QueryCore(privilege, _skipUsbSmartPassThrough?.Invoke() == true, cancellationToken), cancellationToken);
+        _skipUsbSmartPassThrough = skipUsbSmartPassThrough;
+        _cimClient = cimClient ?? new WindowsCimSystemQueryClient();
+        _defaultTimeout = defaultTimeout is { TotalMilliseconds: > 0 } t ? t : TimeSpan.FromSeconds(15);
     }
 
-    private static StorageQueryOutcome QueryCore(ExecutionPrivilegeLevel privilege, bool skipUsbSmartPassThrough, CancellationToken ct)
+    public Task<StorageQueryOutcome> QueryStorageAsync(ExecutionPrivilegeLevel privilege, CancellationToken cancellationToken)
+        => QueryCoreAsync(privilege, _skipUsbSmartPassThrough?.Invoke() == true, cancellationToken);
+
+    private async Task<StorageQueryOutcome> QueryCoreAsync(ExecutionPrivilegeLevel privilege, bool skipUsbSmartPassThrough, CancellationToken ct)
     {
+        var deadlineUtc = DateTimeOffset.UtcNow + _defaultTimeout;
         var errors = new List<CollectionErrorDetail>();
         var disks = new List<PhysicalDiskInfo>();
         var partitions = new List<DiskPartitionInfo>();
@@ -38,80 +47,118 @@ public sealed class NativeStorageQueryClient : IStorageQueryClient
         var unallocNotes = new List<string>();
         bool anySuccess = false;
         bool anyDenied = false;
+        bool anyTimedOut = false;
+        bool anyDetached = false;
+
+        object? GetVal(IReadOnlyDictionary<string, object?> row, string key) =>
+            row.TryGetValue(key, out var v) ? v : null;
+
+        async Task<CimMultiRowQueryOutcome?> QueryStorageClassAsync(string ns, string cls, string[] props, string sourceLabel)
+        {
+            ct.ThrowIfCancellationRequested();
+            if (!WindowsCimSystemQueryClient.TryGetRemainingTimeout(deadlineUtc, out var rem))
+            {
+                anyTimedOut = true;
+                errors.Add(MakeTimeoutErr(sourceLabel, null, detached: false));
+                return null;
+            }
+            var res = await _cimClient.QueryClassRowsAsync(ns, cls, props, rem, ct).ConfigureAwait(false);
+            if (res.TimedOut)
+            {
+                anyTimedOut = true;
+                if (res.BackgroundWorkerStillRunning) anyDetached = true;
+                errors.Add(MakeTimeoutErr(sourceLabel, res.Error, res.BackgroundWorkerStillRunning));
+                return null;
+            }
+            return res;
+        }
 
         // 1. MSFT_Disk + MSFT_PhysicalDisk + MSFT_StorageReliabilityCounter (ROOT\Microsoft\Windows\Storage)
         var reliabilityByDiskId = new Dictionary<string, SmartHealthInfo>(StringComparer.OrdinalIgnoreCase);
-        try
+        var relRes = await QueryStorageClassAsync(
+            @"\\.\ROOT\Microsoft\Windows\Storage",
+            "MSFT_StorageReliabilityCounter",
+            ["DeviceId", "Temperature", "Wear", "PowerOnHours", "ReadErrorsUncorrected", "WriteErrorsUncorrected"],
+            "Storage:MSFT_StorageReliabilityCounter").ConfigureAwait(false);
+        if (relRes is { Succeeded: true })
         {
-            ct.ThrowIfCancellationRequested();
-            using var relSearcher = new ManagementObjectSearcher(@"\\.\ROOT\Microsoft\Windows\Storage",
-                "SELECT DeviceId, Temperature, Wear, PowerOnHours, ReadErrorsUncorrected, WriteErrorsUncorrected FROM MSFT_StorageReliabilityCounter");
-            foreach (ManagementBaseObject obj in relSearcher.Get())
+            foreach (var obj in relRes.Rows)
             {
-                var did = obj["DeviceId"]?.ToString();
+                var did = GetVal(obj, "DeviceId")?.ToString();
                 if (string.IsNullOrWhiteSpace(did)) continue;
                 reliabilityByDiskId[did] = new SmartHealthInfo
                 {
                     CollectionStatus = CollectionItemStatus.Success,
                     CalibrationType = "DeviceReportedUncalibrated",
-                    TemperatureCelsiusDeviceReported = TryInt(obj["Temperature"]),
-                    WearPercentDeviceReported = TryInt(obj["Wear"]),
-                    PowerOnHours = TryUlong(obj["PowerOnHours"]),
-                    ReadErrorsUncorrected = TryUlong(obj["ReadErrorsUncorrected"]),
-                    WriteErrorsUncorrected = TryUlong(obj["WriteErrorsUncorrected"]),
+                    TemperatureCelsiusDeviceReported = TryInt(GetVal(obj, "Temperature")),
+                    WearPercentDeviceReported = TryInt(GetVal(obj, "Wear")),
+                    PowerOnHours = TryUlong(GetVal(obj, "PowerOnHours")),
+                    ReadErrorsUncorrected = TryUlong(GetVal(obj, "ReadErrorsUncorrected")),
+                    WriteErrorsUncorrected = TryUlong(GetVal(obj, "WriteErrorsUncorrected")),
                     LimitationNote = "Device-reported SMART/reliability counters (uncalibrated; does not measure PSU quality)."
                 };
             }
         }
-        catch (OperationCanceledException) { throw; }
-        catch (Exception ex)
+        else if (relRes?.Error is { } relEx)
         {
-            var st = NativeErrorClassifier.ClassifyException(NativeApiNamespace.ComOrWmi, ex);
+            var st = NativeErrorClassifier.ClassifyException(NativeApiNamespace.ComOrWmi, relEx);
             if (st == CollectionItemStatus.PermissionDenied) anyDenied = true;
-            errors.Add(MakeErr("Storage:MSFT_StorageReliabilityCounter", ex));
+            errors.Add(MakeErr("Storage:MSFT_StorageReliabilityCounter", relEx));
         }
 
-        try
+        var physByNum = new Dictionary<int, (string? Bus, string? Media, string? Health, string? Fw, string? Serial, string? Model, string? Mfg, string? DevId)>();
+        var pRes = await QueryStorageClassAsync(
+            @"\\.\ROOT\Microsoft\Windows\Storage",
+            "MSFT_PhysicalDisk",
+            ["DeviceId", "FriendlyName", "Manufacturer", "Model", "SerialNumber", "FirmwareVersion", "BusType", "MediaType", "HealthStatus"],
+            "Storage:MSFT_PhysicalDisk").ConfigureAwait(false);
+        if (pRes is { Succeeded: true })
         {
-            ct.ThrowIfCancellationRequested();
-            var physByNum = new Dictionary<int, (string? Bus, string? Media, string? Health, string? Fw, string? Serial, string? Model, string? Mfg, string? DevId)>();
-            using (var pSearcher = new ManagementObjectSearcher(@"\\.\ROOT\Microsoft\Windows\Storage",
-                "SELECT DeviceId, FriendlyName, Manufacturer, Model, SerialNumber, FirmwareVersion, BusType, MediaType, HealthStatus FROM MSFT_PhysicalDisk"))
+            foreach (var obj in pRes.Rows)
             {
-                foreach (ManagementBaseObject obj in pSearcher.Get())
+                var devId = GetVal(obj, "DeviceId")?.ToString();
+                if (int.TryParse(devId, out var num))
                 {
-                    var devId = obj["DeviceId"]?.ToString();
-                    if (int.TryParse(devId, out var num))
-                    {
-                        physByNum[num] = (
-                            MapBusType(TryInt(obj["BusType"])),
-                            MapMediaType(TryInt(obj["MediaType"])),
-                            MapHealth(TryInt(obj["HealthStatus"])),
-                            obj["FirmwareVersion"]?.ToString()?.Trim(),
-                            obj["SerialNumber"]?.ToString()?.Trim(),
-                            obj["Model"]?.ToString()?.Trim(),
-                            obj["Manufacturer"]?.ToString()?.Trim(),
-                            devId);
-                    }
+                    physByNum[num] = (
+                        MapBusType(TryInt(GetVal(obj, "BusType"))),
+                        MapMediaType(TryInt(GetVal(obj, "MediaType"))),
+                        MapHealth(TryInt(GetVal(obj, "HealthStatus"))),
+                        GetVal(obj, "FirmwareVersion")?.ToString()?.Trim(),
+                        GetVal(obj, "SerialNumber")?.ToString()?.Trim(),
+                        GetVal(obj, "Model")?.ToString()?.Trim(),
+                        GetVal(obj, "Manufacturer")?.ToString()?.Trim(),
+                        devId);
                 }
             }
+        }
+        else if (pRes?.Error is { } pEx)
+        {
+            var st = NativeErrorClassifier.ClassifyException(NativeApiNamespace.ComOrWmi, pEx);
+            if (st == CollectionItemStatus.PermissionDenied) anyDenied = true;
+            errors.Add(MakeErr("Storage:MSFT_PhysicalDisk", pEx));
+        }
 
-            using var dSearcher = new ManagementObjectSearcher(@"\\.\ROOT\Microsoft\Windows\Storage",
-                "SELECT Number, FriendlyName, Manufacturer, Model, SerialNumber, FirmwareVersion, BusType, PartitionStyle, Size, AllocatedSize, LogicalSectorSize, OperationalStatus, HealthStatus, IsOffline, IsReadOnly FROM MSFT_Disk");
-            foreach (ManagementBaseObject obj in dSearcher.Get())
+        var dRes = await QueryStorageClassAsync(
+            @"\\.\ROOT\Microsoft\Windows\Storage",
+            "MSFT_Disk",
+            ["Number", "FriendlyName", "Manufacturer", "Model", "SerialNumber", "FirmwareVersion", "BusType", "PartitionStyle", "Size", "AllocatedSize", "LogicalSectorSize", "OperationalStatus", "HealthStatus", "IsOffline", "IsReadOnly"],
+            "Storage:MSFT_Disk").ConfigureAwait(false);
+        if (dRes is { Succeeded: true })
+        {
+            foreach (var obj in dRes.Rows)
             {
                 anySuccess = true;
-                var num = TryInt(obj["Number"]);
-                var size = TryUlong(obj["Size"]);
-                var alloc = TryUlong(obj["AllocatedSize"]);
+                var num = TryInt(GetVal(obj, "Number"));
+                var size = TryUlong(GetVal(obj, "Size"));
+                var alloc = TryUlong(GetVal(obj, "AllocatedSize"));
                 if (size.HasValue && alloc.HasValue && size.Value > alloc.Value && (size.Value - alloc.Value) >= 1024UL * 1024UL)
                 {
                     unallocNotes.Add($"Disk #{num}: Unallocated={(size.Value - alloc.Value) / (1024UL * 1024UL)} MiB");
                 }
 
-                string? bus = MapBusType(TryInt(obj["BusType"]));
+                string? bus = MapBusType(TryInt(GetVal(obj, "BusType")));
                 string? media = null;
-                string? devHealth = MapHealth(TryInt(obj["HealthStatus"]));
+                string? devHealth = MapHealth(TryInt(GetVal(obj, "HealthStatus")));
                 SmartHealthInfo smart;
                 if (num.HasValue && physByNum.TryGetValue(num.Value, out var ph))
                 {
@@ -143,79 +190,81 @@ public sealed class NativeStorageQueryClient : IStorageQueryClient
                 disks.Add(new PhysicalDiskInfo
                 {
                     DiskNumber = num,
-                    FriendlyName = obj["FriendlyName"]?.ToString()?.Trim(),
-                    Manufacturer = obj["Manufacturer"]?.ToString()?.Trim(),
-                    Model = obj["Model"]?.ToString()?.Trim(),
-                    SerialNumber = obj["SerialNumber"]?.ToString()?.Trim(),
-                    FirmwareVersion = obj["FirmwareVersion"]?.ToString()?.Trim(),
+                    FriendlyName = GetVal(obj, "FriendlyName")?.ToString()?.Trim(),
+                    Manufacturer = GetVal(obj, "Manufacturer")?.ToString()?.Trim(),
+                    Model = GetVal(obj, "Model")?.ToString()?.Trim(),
+                    SerialNumber = GetVal(obj, "SerialNumber")?.ToString()?.Trim(),
+                    FirmwareVersion = GetVal(obj, "FirmwareVersion")?.ToString()?.Trim(),
                     BusType = bus,
                     MediaType = media,
-                    PartitionStyle = MapPartitionStyle(TryInt(obj["PartitionStyle"])),
+                    PartitionStyle = MapPartitionStyle(TryInt(GetVal(obj, "PartitionStyle"))),
                     SizeBytes = size,
-                    LogicalSectorSize = TryUlong(obj["LogicalSectorSize"]) is ulong lss && lss is >= 512 and <= 4096 ? (uint)lss : null,
-                    WindowsDiskOperationalStatus = FormatOpStatus(obj["OperationalStatus"]),
+                    LogicalSectorSize = TryUlong(GetVal(obj, "LogicalSectorSize")) is ulong lss && lss is >= 512 and <= 4096 ? (uint)lss : null,
+                    WindowsDiskOperationalStatus = FormatOpStatus(GetVal(obj, "OperationalStatus")),
                     DeviceReportedHealth = devHealth,
                     SoftwareReferenceCategory = bus == "USB" ? "RemovableOrUsbExternal" : "InternalOrFixed",
-                    IsOfflineOrReadOnly = (obj["IsOffline"] is true) || (obj["IsReadOnly"] is true),
+                    IsOfflineOrReadOnly = (GetVal(obj, "IsOffline") is true) || (GetVal(obj, "IsReadOnly") is true),
                     Smart = smart
                 });
             }
         }
-        catch (OperationCanceledException) { throw; }
-        catch (Exception ex)
+        else if (dRes?.Error is { } dEx)
         {
-            var st = NativeErrorClassifier.ClassifyException(NativeApiNamespace.ComOrWmi, ex);
+            var st = NativeErrorClassifier.ClassifyException(NativeApiNamespace.ComOrWmi, dEx);
             if (st == CollectionItemStatus.PermissionDenied) anyDenied = true;
-            errors.Add(MakeErr("Storage:MSFT_Disk", ex));
+            errors.Add(MakeErr("Storage:MSFT_Disk", dEx));
         }
 
         // 2. Partitions (MSFT_Partition: WMI exposes MbrType + GptType rather than CDXML-computed Type)
-        try
+        var partRes = await QueryStorageClassAsync(
+            @"\\.\ROOT\Microsoft\Windows\Storage",
+            "MSFT_Partition",
+            ["DiskNumber", "PartitionNumber", "DriveLetter", "Offset", "Size", "MbrType", "GptType", "IsHidden", "IsBoot", "IsSystem"],
+            "Storage:MSFT_Partition").ConfigureAwait(false);
+        if (partRes is { Succeeded: true })
         {
-            ct.ThrowIfCancellationRequested();
-            using var partSearcher = new ManagementObjectSearcher(@"\\.\ROOT\Microsoft\Windows\Storage",
-                "SELECT DiskNumber, PartitionNumber, DriveLetter, Offset, Size, MbrType, GptType, IsHidden, IsBoot, IsSystem FROM MSFT_Partition");
-            foreach (ManagementBaseObject obj in partSearcher.Get())
+            foreach (var obj in partRes.Rows)
             {
                 anySuccess = true;
-                var dlObj = obj["DriveLetter"];
+                var dlObj = GetVal(obj, "DriveLetter");
                 string? dl = dlObj is char ch && ch != '\0' ? $"{ch}:" : (dlObj?.ToString()?.Trim('\0', ' ') is { Length: > 0 } s ? (s.EndsWith(':') ? s : s + ":") : null);
-                var gptType = obj["GptType"]?.ToString()?.Trim();
+                var gptType = GetVal(obj, "GptType")?.ToString()?.Trim();
                 partitions.Add(new DiskPartitionInfo
                 {
-                    DiskNumber = TryInt(obj["DiskNumber"]),
-                    PartitionNumber = TryInt(obj["PartitionNumber"]),
-                    PartitionTypeLabel = MapPartitionTypeLabel(gptType, obj["MbrType"]),
+                    DiskNumber = TryInt(GetVal(obj, "DiskNumber")),
+                    PartitionNumber = TryInt(GetVal(obj, "PartitionNumber")),
+                    PartitionTypeLabel = MapPartitionTypeLabel(gptType, GetVal(obj, "MbrType")),
                     DriveLetter = dl,
-                    OffsetBytes = TryUlong(obj["Offset"]),
-                    SizeBytes = TryUlong(obj["Size"]),
-                    IsHidden = obj["IsHidden"] as bool?,
-                    IsBoot = obj["IsBoot"] as bool?,
-                    IsSystem = obj["IsSystem"] as bool?,
+                    OffsetBytes = TryUlong(GetVal(obj, "Offset")),
+                    SizeBytes = TryUlong(GetVal(obj, "Size")),
+                    IsHidden = GetVal(obj, "IsHidden") as bool?,
+                    IsBoot = GetVal(obj, "IsBoot") as bool?,
+                    IsSystem = GetVal(obj, "IsSystem") as bool?,
                     GptTypeGuid = gptType
                 });
             }
         }
-        catch (OperationCanceledException) { throw; }
-        catch (Exception ex)
+        else if (partRes?.Error is { } partEx)
         {
-            errors.Add(MakeErr("Storage:MSFT_Partition", ex));
+            errors.Add(MakeErr("Storage:MSFT_Partition", partEx));
         }
 
         // 3. Volumes (MSFT_Volume)
-        try
+        var volRes = await QueryStorageClassAsync(
+            @"\\.\ROOT\Microsoft\Windows\Storage",
+            "MSFT_Volume",
+            ["Path", "DriveLetter", "FileSystemLabel", "FileSystem", "FileSystemType", "Size", "SizeRemaining", "HealthStatus", "OperationalStatus"],
+            "Storage:MSFT_Volume").ConfigureAwait(false);
+        if (volRes is { Succeeded: true })
         {
-            ct.ThrowIfCancellationRequested();
-            using var volSearcher = new ManagementObjectSearcher(@"\\.\ROOT\Microsoft\Windows\Storage",
-                "SELECT Path, DriveLetter, FileSystemLabel, FileSystem, FileSystemType, Size, SizeRemaining, HealthStatus, OperationalStatus FROM MSFT_Volume");
-            foreach (ManagementBaseObject obj in volSearcher.Get())
+            foreach (var obj in volRes.Rows)
             {
                 anySuccess = true;
-                var dlObj = obj["DriveLetter"];
+                var dlObj = GetVal(obj, "DriveLetter");
                 string? dl = dlObj is char ch && ch != '\0' ? $"{ch}:" : (dlObj?.ToString()?.Trim('\0', ' ') is { Length: > 0 } s ? (s.EndsWith(':') ? s : s + ":") : null);
-                var volPath = obj["Path"]?.ToString()?.Trim();
-                var fsName = obj["FileSystem"]?.ToString()?.Trim();
-                var rawFsType = obj["FileSystemType"]?.ToString()?.Trim();
+                var volPath = GetVal(obj, "Path")?.ToString()?.Trim();
+                var fsName = GetVal(obj, "FileSystem")?.ToString()?.Trim();
+                var rawFsType = GetVal(obj, "FileSystemType")?.ToString()?.Trim();
                 var fsDisplay = !string.IsNullOrWhiteSpace(fsName)
                     ? fsName
                     : MapFileSystemType(rawFsType);
@@ -223,48 +272,47 @@ public sealed class NativeStorageQueryClient : IStorageQueryClient
                 {
                     VolumePath = volPath,
                     DriveLetter = dl,
-                    FileSystemLabel = obj["FileSystemLabel"]?.ToString()?.Trim(),
+                    FileSystemLabel = GetVal(obj, "FileSystemLabel")?.ToString()?.Trim(),
                     FileSystemType = fsDisplay,
-                    SizeBytes = TryUlong(obj["Size"]),
-                    SizeRemainingBytes = TryUlong(obj["SizeRemaining"]),
+                    SizeBytes = TryUlong(GetVal(obj, "Size")),
+                    SizeRemainingBytes = TryUlong(GetVal(obj, "SizeRemaining")),
                     VolumeMountState = dl is not null ? "MountedWithDriveLetter" : "MountedNoDriveLetter",
                     FileSystemAccessState = string.IsNullOrWhiteSpace(fsDisplay) || fsDisplay == "Unknown" ? "RawOrUnrecognized" : "RecognizedFileSystem",
                     IsDirty = TryQueryVolumeDirtyBit(dl, volPath),
-                    HealthStatus = MapHealth(TryInt(obj["HealthStatus"]))
+                    HealthStatus = MapHealth(TryInt(GetVal(obj, "HealthStatus")))
                 });
             }
         }
-        catch (OperationCanceledException) { throw; }
-        catch (Exception ex)
+        else if (volRes?.Error is { } volEx)
         {
-            errors.Add(MakeErr("Storage:MSFT_Volume", ex));
+            errors.Add(MakeErr("Storage:MSFT_Volume", volEx));
         }
 
         // 4. BitLocker status only (NEVER reads recovery keys or protectors!)
-        try
+        var blRes = await QueryStorageClassAsync(
+            @"\\.\ROOT\CIMV2\Security\MicrosoftVolumeEncryption",
+            "Win32_EncryptableVolume",
+            ["DriveLetter", "ProtectionStatus", "ConversionStatus", "EncryptionMethod", "LockStatus"],
+            "Storage:Win32_EncryptableVolume").ConfigureAwait(false);
+        if (blRes is { Succeeded: true })
         {
-            ct.ThrowIfCancellationRequested();
-            using var blSearcher = new ManagementObjectSearcher(@"\\.\ROOT\CIMV2\Security\MicrosoftVolumeEncryption",
-                "SELECT DriveLetter, ProtectionStatus, ConversionStatus, EncryptionMethod, LockStatus FROM Win32_EncryptableVolume");
-            foreach (ManagementBaseObject obj in blSearcher.Get())
+            foreach (var obj in blRes.Rows)
             {
                 anySuccess = true;
                 bitlocker.Add(new BitLockerVolumeStatus
                 {
-                    DriveLetterOrPath = obj["DriveLetter"]?.ToString()?.Trim(),
+                    DriveLetterOrPath = GetVal(obj, "DriveLetter")?.ToString()?.Trim(),
                     QueryStatus = CollectionItemStatus.Success,
-                    ProtectionStatus = obj["ProtectionStatus"]?.ToString(),
-                    ConversionStatus = obj["ConversionStatus"]?.ToString(),
-                    EncryptionMethod = obj["EncryptionMethod"]?.ToString(),
-                    LockStatus = obj["LockStatus"]?.ToString(),
+                    ProtectionStatus = GetVal(obj, "ProtectionStatus")?.ToString(),
+                    ConversionStatus = GetVal(obj, "ConversionStatus")?.ToString(),
+                    EncryptionMethod = GetVal(obj, "EncryptionMethod")?.ToString(),
+                    LockStatus = GetVal(obj, "LockStatus")?.ToString(),
                     Note = "Status summary only; recovery keys and credentials are never queried."
                 });
             }
         }
-        catch (OperationCanceledException) { throw; }
-        catch (ManagementException mex) when (mex.ErrorCode is ManagementStatus.InvalidClass or ManagementStatus.InvalidNamespace or ManagementStatus.InvalidQuery)
+        else if (blRes?.Error is ManagementException mex && mex.ErrorCode is ManagementStatus.InvalidClass or ManagementStatus.InvalidNamespace or ManagementStatus.InvalidQuery)
         {
-            // BitLocker WMI provider is absent/disabled on Windows Home editions — report honestly as Unsupported and point to Device Encryption UI.
             bitlocker.Add(new BitLockerVolumeStatus
             {
                 DriveLetterOrPath = "*",
@@ -273,17 +321,17 @@ public sealed class NativeStorageQueryClient : IStorageQueryClient
                 Note = $"Win32_EncryptableVolume unavailable ({mex.ErrorCode}); on Windows Home editions, check Settings -> Privacy & security -> Device encryption."
             });
         }
-        catch (Exception ex)
+        else if (blRes?.Error is { } blEx)
         {
-            var st = NativeErrorClassifier.ClassifyException(NativeApiNamespace.ComOrWmi, ex);
+            var st = NativeErrorClassifier.ClassifyException(NativeApiNamespace.ComOrWmi, blEx);
             if (st == CollectionItemStatus.PermissionDenied) anyDenied = true;
             bitlocker.Add(new BitLockerVolumeStatus
             {
                 DriveLetterOrPath = "*",
                 QueryStatus = st,
-                Note = $"BitLocker status query returned {st}: {ex.Message}"
+                Note = $"BitLocker status query returned {st}: {blEx.Message}"
             });
-            errors.Add(MakeErr("Storage:Win32_EncryptableVolume", ex));
+            errors.Add(MakeErr("Storage:Win32_EncryptableVolume", blEx));
         }
 
         // 5. Enrich PhysicalDisks with DriveLetters and DeviceIoControl NVMe/SATA SMART attributes
@@ -376,11 +424,22 @@ public sealed class NativeStorageQueryClient : IStorageQueryClient
         };
 
         var overall = anySuccess
-            ? (errors.Count == 0 ? CollectionItemStatus.Success : CollectionItemStatus.Partial)
+            ? (errors.Count == 0 && !anyTimedOut ? CollectionItemStatus.Success : CollectionItemStatus.Partial)
             : (anyDenied ? CollectionItemStatus.PermissionDenied : CollectionItemStatus.Failed);
+        var execState = anyDetached
+            ? "DetachedBackgroundWorkerStillRunning"
+            : (anyTimedOut ? "SubqueryTimedOut" : "Completed");
 
-        return new StorageQueryOutcome(overall, dto, errors.ToImmutableArray());
+        return new StorageQueryOutcome(overall, dto, errors.ToImmutableArray(), execState);
     }
+
+    private static CollectionErrorDetail MakeTimeoutErr(string src, Exception? ex, bool detached) => new()
+    {
+        DataSource = src,
+        ErrorCode = detached ? "MODULE_TIMEOUT_DETACHED" : "SUBQUERY_TIMEOUT",
+        RawErrorMessage = ex?.Message ?? $"Module deadline expired before executing {src}.",
+        ExceptionType = ex?.GetType().FullName ?? nameof(TimeoutException)
+    };
 
     private static CollectionErrorDetail MakeErr(string src, Exception ex)
     {

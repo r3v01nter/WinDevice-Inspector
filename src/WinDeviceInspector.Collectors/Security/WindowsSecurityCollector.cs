@@ -1,6 +1,7 @@
 using System.Collections.Immutable;
 using System.Management;
 using Microsoft.Win32;
+using WinDeviceInspector.Collectors.SystemInfo;
 using WinDeviceInspector.Core.Classification;
 using WinDeviceInspector.Core.Interfaces;
 using WinDeviceInspector.Core.Models;
@@ -23,41 +24,70 @@ public interface ISecurityQueryClient
 /// </summary>
 public sealed class NativeSecurityQueryClient : ISecurityQueryClient
 {
-    public Task<SecurityQueryOutcome> QuerySecurityAsync(ExecutionPrivilegeLevel privilege, CancellationToken cancellationToken)
+    private readonly INativeSystemQueryClient _cimClient;
+    private readonly TimeSpan _defaultTimeout;
+
+    public NativeSecurityQueryClient(INativeSystemQueryClient? cimClient = null, TimeSpan? defaultTimeout = null)
     {
-        return Task.Run(() => QueryCore(cancellationToken), cancellationToken);
+        _cimClient = cimClient ?? new WindowsCimSystemQueryClient();
+        _defaultTimeout = defaultTimeout is { TotalMilliseconds: > 0 } t ? t : TimeSpan.FromSeconds(12);
     }
 
-    private static SecurityQueryOutcome QueryCore(CancellationToken ct)
+    public Task<SecurityQueryOutcome> QuerySecurityAsync(ExecutionPrivilegeLevel privilege, CancellationToken cancellationToken)
+        => QueryCoreAsync(cancellationToken);
+
+    private async Task<SecurityQueryOutcome> QueryCoreAsync(CancellationToken ct)
     {
+        var deadlineUtc = DateTimeOffset.UtcNow + _defaultTimeout;
         var errors = new List<CollectionErrorDetail>();
         bool anySuccess = false;
+        bool anyDetached = false;
+        bool anyTimedOut = false;
 
         // 1. Defender status
         var defStatus = CollectionItemStatus.Unavailable;
         bool? defAv = null, defRtp = null;
         string? defSigVer = null, defSigUpd = null;
-        try
+        ct.ThrowIfCancellationRequested();
+        if (WindowsCimSystemQueryClient.TryGetRemainingTimeout(deadlineUtc, out var defTimeout))
         {
-            ct.ThrowIfCancellationRequested();
-            using var s = new ManagementObjectSearcher(@"\\.\ROOT\Microsoft\Windows\Defender",
-                "SELECT AntivirusEnabled, RealTimeProtectionEnabled, AntivirusSignatureVersion, AntivirusSignatureLastUpdated FROM MSFT_MpComputerStatus");
-            foreach (ManagementBaseObject obj in s.Get())
+            var defRes = await _cimClient.QueryClassRowsAsync(
+                @"\\.\ROOT\Microsoft\Windows\Defender",
+                "MSFT_MpComputerStatus",
+                ["AntivirusEnabled", "RealTimeProtectionEnabled", "AntivirusSignatureVersion", "AntivirusSignatureLastUpdated"],
+                defTimeout,
+                ct).ConfigureAwait(false);
+            if (defRes.Succeeded)
             {
-                anySuccess = true;
-                defStatus = CollectionItemStatus.Success;
-                defAv = obj["AntivirusEnabled"] as bool?;
-                defRtp = obj["RealTimeProtectionEnabled"] as bool?;
-                defSigVer = obj["AntivirusSignatureVersion"]?.ToString();
-                defSigUpd = obj["AntivirusSignatureLastUpdated"]?.ToString();
-                break;
+                if (defRes.Rows.Count > 0)
+                {
+                    var obj = defRes.Rows[0];
+                    anySuccess = true;
+                    defStatus = CollectionItemStatus.Success;
+                    defAv = obj.TryGetValue("AntivirusEnabled", out var avObj) ? avObj as bool? : null;
+                    defRtp = obj.TryGetValue("RealTimeProtectionEnabled", out var rtpObj) ? rtpObj as bool? : null;
+                    defSigVer = obj.TryGetValue("AntivirusSignatureVersion", out var svObj) ? svObj?.ToString() : null;
+                    defSigUpd = obj.TryGetValue("AntivirusSignatureLastUpdated", out var suObj) ? suObj?.ToString() : null;
+                }
+            }
+            else if (defRes.TimedOut)
+            {
+                anyTimedOut = true;
+                if (defRes.BackgroundWorkerStillRunning) anyDetached = true;
+                defStatus = CollectionItemStatus.Failed;
+                errors.Add(MakeTimeoutErr("Security:MSFT_MpComputerStatus", defRes.Error, defRes.BackgroundWorkerStillRunning));
+            }
+            else if (defRes.Error is { } defEx)
+            {
+                defStatus = NativeErrorClassifier.ClassifyException(NativeApiNamespace.ComOrWmi, defEx);
+                errors.Add(MakeErr("Security:MSFT_MpComputerStatus", defEx));
             }
         }
-        catch (OperationCanceledException) { throw; }
-        catch (Exception ex)
+        else
         {
-            defStatus = NativeErrorClassifier.ClassifyException(NativeApiNamespace.ComOrWmi, ex);
-            errors.Add(MakeErr("Security:MSFT_MpComputerStatus", ex));
+            anyTimedOut = true;
+            defStatus = CollectionItemStatus.Failed;
+            errors.Add(MakeTimeoutErr("Security:MSFT_MpComputerStatus", null, detached: false));
         }
 
         // 2. Firewall Profiles (read-only registry)
@@ -69,6 +99,7 @@ public sealed class NativeSecurityQueryClient : ISecurityQueryClient
             ("Public", @"SYSTEM\CurrentControlSet\Services\SharedAccess\Parameters\FirewallPolicy\PublicProfile")
         })
         {
+            ct.ThrowIfCancellationRequested();
             try
             {
                 using var k = Registry.LocalMachine.OpenSubKey(regPath, writable: false);
@@ -94,36 +125,59 @@ public sealed class NativeSecurityQueryClient : ISecurityQueryClient
         var tpmStatus = CollectionItemStatus.Unavailable;
         bool? tpmPresent = null, tpmEnabled = null;
         string? tpmSpec = null;
-        try
+        ct.ThrowIfCancellationRequested();
+        if (WindowsCimSystemQueryClient.TryGetRemainingTimeout(deadlineUtc, out var tpmTimeout))
         {
-            ct.ThrowIfCancellationRequested();
-            using var s = new ManagementObjectSearcher(@"\\.\ROOT\CIMV2\Security\MicrosoftTpm",
-                "SELECT IsEnabled_InitialValue, SpecVersion FROM Win32_Tpm");
-            bool found = false;
-            foreach (ManagementBaseObject obj in s.Get())
+            var tpmRes = await _cimClient.QueryClassRowsAsync(
+                @"\\.\ROOT\CIMV2\Security\MicrosoftTpm",
+                "Win32_Tpm",
+                ["IsEnabled_InitialValue", "SpecVersion"],
+                tpmTimeout,
+                ct).ConfigureAwait(false);
+            if (tpmRes.Succeeded)
             {
-                found = true;
-                anySuccess = true;
-                tpmStatus = CollectionItemStatus.Success;
-                tpmPresent = true;
-                tpmEnabled = obj["IsEnabled_InitialValue"] as bool?;
-                tpmSpec = obj["SpecVersion"]?.ToString();
-                break;
+                if (tpmRes.Rows.Count > 0)
+                {
+                    var obj = tpmRes.Rows[0];
+                    anySuccess = true;
+                    tpmStatus = CollectionItemStatus.Success;
+                    tpmPresent = true;
+                    tpmEnabled = obj.TryGetValue("IsEnabled_InitialValue", out var enObj) ? enObj as bool? : null;
+                    tpmSpec = obj.TryGetValue("SpecVersion", out var spObj) ? spObj?.ToString() : null;
+                }
+                else
+                {
+                    tpmStatus = CollectionItemStatus.NotFound;
+                    tpmPresent = false;
+                }
             }
-            if (!found) { tpmStatus = CollectionItemStatus.NotFound; tpmPresent = false; }
+            else if (tpmRes.TimedOut)
+            {
+                anyTimedOut = true;
+                if (tpmRes.BackgroundWorkerStillRunning) anyDetached = true;
+                tpmStatus = CollectionItemStatus.Failed;
+                errors.Add(MakeTimeoutErr("Security:Win32_Tpm", tpmRes.Error, tpmRes.BackgroundWorkerStillRunning));
+            }
+            else if (tpmRes.Error is { } tpmEx)
+            {
+                tpmStatus = NativeErrorClassifier.ClassifyException(NativeApiNamespace.TbsTpm, tpmEx);
+                errors.Add(MakeErr("Security:Win32_Tpm", tpmEx));
+            }
         }
-        catch (OperationCanceledException) { throw; }
-        catch (Exception ex)
+        else
         {
-            tpmStatus = NativeErrorClassifier.ClassifyException(NativeApiNamespace.TbsTpm, ex);
-            errors.Add(MakeErr("Security:Win32_Tpm", ex));
+            anyTimedOut = true;
+            tpmStatus = CollectionItemStatus.Failed;
+            errors.Add(MakeTimeoutErr("Security:Win32_Tpm", null, detached: false));
         }
 
         // 4. Secure Boot (read-only registry)
+        ct.ThrowIfCancellationRequested();
         var (sbStatus, sbEnabled) = ReadRegBool(@"SYSTEM\CurrentControlSet\Control\SecureBoot\State", "UEFISecureBootEnabled", errors, "Security:SecureBoot");
         if (sbStatus == CollectionItemStatus.Success) anySuccess = true;
 
         // 5. UAC (read-only registry)
+        ct.ThrowIfCancellationRequested();
         var (uacStatus, uacEnabled) = ReadRegBool(@"SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System", "EnableLUA", errors, "Security:UAC");
         string? uacPrompt = null;
         try
@@ -135,23 +189,36 @@ public sealed class NativeSecurityQueryClient : ISecurityQueryClient
         if (uacStatus == CollectionItemStatus.Success) anySuccess = true;
 
         // 6. HVCI / Memory Integrity (read-only registry, fallback to Win32_DeviceGuard WMI)
+        ct.ThrowIfCancellationRequested();
         var (hvciStatus, hvciEnabled) = ReadRegBool(@"SYSTEM\CurrentControlSet\Control\DeviceGuard\Scenarios\HypervisorEnforcedCodeIntegrity", "Enabled", errors, "Security:HVCI");
         if (hvciStatus != CollectionItemStatus.Success)
         {
-            try
+            if (WindowsCimSystemQueryClient.TryGetRemainingTimeout(deadlineUtc, out var dgTimeout))
             {
-                using var dgSearcher = new ManagementObjectSearcher(@"\\.\ROOT\Microsoft\Windows\DeviceGuard",
-                    "SELECT SecurityServicesRunning, VirtualizationBasedSecurityStatus FROM Win32_DeviceGuard");
-                foreach (ManagementBaseObject obj in dgSearcher.Get())
+                var dgRes = await _cimClient.QueryClassRowsAsync(
+                    @"\\.\ROOT\Microsoft\Windows\DeviceGuard",
+                    "Win32_DeviceGuard",
+                    ["SecurityServicesRunning", "VirtualizationBasedSecurityStatus"],
+                    dgTimeout,
+                    ct).ConfigureAwait(false);
+                if (dgRes.Succeeded && dgRes.Rows.Count > 0)
                 {
-                    var running = obj["SecurityServicesRunning"] as uint[] ?? Array.Empty<uint>();
+                    var running = dgRes.Rows[0].TryGetValue("SecurityServicesRunning", out var rObj) ? rObj as uint[] ?? Array.Empty<uint>() : Array.Empty<uint>();
                     hvciEnabled = running.Contains(2u);
                     hvciStatus = CollectionItemStatus.Success;
-                    break;
+                }
+                else if (dgRes.TimedOut)
+                {
+                    anyTimedOut = true;
+                    if (dgRes.BackgroundWorkerStillRunning) anyDetached = true;
+                    errors.Add(MakeTimeoutErr("Security:Win32_DeviceGuard", dgRes.Error, dgRes.BackgroundWorkerStillRunning));
                 }
             }
-            catch (OperationCanceledException) { throw; }
-            catch { /* keep original registry status if DeviceGuard WMI is absent/unsupported */ }
+            else
+            {
+                anyTimedOut = true;
+                errors.Add(MakeTimeoutErr("Security:Win32_DeviceGuard", null, detached: false));
+            }
         }
         if (hvciStatus == CollectionItemStatus.Success) anySuccess = true;
 
@@ -177,11 +244,22 @@ public sealed class NativeSecurityQueryClient : ISecurityQueryClient
         };
 
         var overall = anySuccess
-            ? (errors.Count == 0 ? CollectionItemStatus.Success : CollectionItemStatus.Partial)
+            ? (errors.Count == 0 && !anyTimedOut ? CollectionItemStatus.Success : CollectionItemStatus.Partial)
             : CollectionItemStatus.Failed;
+        var execState = anyDetached
+            ? "DetachedBackgroundWorkerStillRunning"
+            : (anyTimedOut ? "SubqueryTimedOut" : "Completed");
 
-        return new SecurityQueryOutcome(overall, dto, errors.ToImmutableArray());
+        return new SecurityQueryOutcome(overall, dto, errors.ToImmutableArray(), execState);
     }
+
+    private static CollectionErrorDetail MakeTimeoutErr(string src, Exception? ex, bool detached) => new()
+    {
+        DataSource = src,
+        ErrorCode = detached ? "MODULE_TIMEOUT_DETACHED" : "SUBQUERY_TIMEOUT",
+        RawErrorMessage = ex?.Message ?? $"Module deadline expired before executing {src}.",
+        ExceptionType = ex?.GetType().FullName ?? nameof(TimeoutException)
+    };
 
     private static (CollectionItemStatus Status, bool? Value) ReadRegBool(string path, string valName, List<CollectionErrorDetail> errors, string source)
     {

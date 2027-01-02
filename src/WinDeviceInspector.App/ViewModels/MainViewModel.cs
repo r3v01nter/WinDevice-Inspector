@@ -1527,7 +1527,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
         }
     }
 
-    public event Action<string, int>? ShareableExportCompleted;
+    public event Action<string, int, bool>? ShareableExportCompleted;
 
     public void ApplyGlobalSearchSelection(int targetNavIndex, string? keyword)
     {
@@ -1660,22 +1660,127 @@ public sealed class MainViewModel : INotifyPropertyChanged
     public string PortableRootDisplay => _paths.PortableRoot;
     public string ReportsDirDisplay => _paths.ReportsDirectory;
 
-    public void SetCustomReportsDirectory(string? dir)
+    internal static bool TryResolveSafeReportsDirectoryInsideRoot(
+        string portableRoot,
+        string? candidateDir,
+        bool createIfMissing,
+        out string? safeFullDir,
+        out string? errorReason)
     {
-        if (string.IsNullOrWhiteSpace(dir)) return;
+        safeFullDir = null;
+        errorReason = null;
+        if (string.IsNullOrWhiteSpace(candidateDir))
+        {
+            errorReason = "Directory path is empty.";
+            return false;
+        }
         try
         {
-            var full = Path.GetFullPath(dir.Trim());
-            Directory.CreateDirectory(full);
-            _paths = _paths with { ReportsDirectory = full };
-            OnPropertyChanged(nameof(ReportsDirDisplay));
-            SaveSettings();
-            StatusMessage = T($"报告输出目录已更改并保存：{full}", $"Reports directory updated & saved: {full}");
+            var fullRoot = Path.GetFullPath(portableRoot).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+            var fullCandidate = Path.GetFullPath(candidateDir.Trim()).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+            if (!string.Equals(fullCandidate, fullRoot, StringComparison.OrdinalIgnoreCase) &&
+                !fullCandidate.StartsWith(fullRoot + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase))
+            {
+                errorReason = "Reports directory must stay inside PortableRoot (to preserve symlink protection and history indexing).";
+                return false;
+            }
+            var relDir = string.Equals(fullCandidate, fullRoot, StringComparison.OrdinalIgnoreCase)
+                ? string.Empty
+                : Path.GetRelativePath(fullRoot, fullCandidate);
+            if (createIfMissing)
+            {
+                if (!LocalScanHistoryStore.EnsureSafeDirectoryInsideRoot(fullRoot, relDir, out safeFullDir, out errorReason))
+                    return false;
+                return true;
+            }
+            if (!LocalScanHistoryStore.IsExistingDirectorySafeInsideRoot(fullRoot, relDir, out errorReason))
+                return false;
+            safeFullDir = fullCandidate;
+            return true;
         }
         catch (Exception ex)
         {
-            SettingsStatusNote = T($"无效目录或无写入权限：{ex.Message}", $"Invalid or unwritable directory: {ex.Message}");
+            errorReason = ex.Message;
+            return false;
         }
+    }
+
+    internal static bool TryValidateSafeTxtReportToOpen(
+        string? candidatePath,
+        string? portableRoot,
+        bool requireInsideRoot,
+        out string? safeFullPath,
+        out string? errorReason)
+    {
+        safeFullPath = null;
+        errorReason = null;
+        if (string.IsNullOrWhiteSpace(candidatePath))
+        {
+            errorReason = "Report path is empty.";
+            return false;
+        }
+        if (requireInsideRoot)
+        {
+            if (string.IsNullOrWhiteSpace(portableRoot))
+            {
+                errorReason = "PortableRoot is unavailable.";
+                return false;
+            }
+            string relPath;
+            if (Path.IsPathRooted(candidatePath))
+            {
+                var fullRoot = Path.GetFullPath(portableRoot).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+                var fullCandidate = Path.GetFullPath(candidatePath);
+                if (!fullCandidate.StartsWith(fullRoot + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase))
+                {
+                    errorReason = "Blocked: report path escapes PortableRoot.";
+                    return false;
+                }
+                relPath = Path.GetRelativePath(fullRoot, fullCandidate);
+            }
+            else
+            {
+                relPath = candidatePath;
+            }
+            if (!LocalScanHistoryStore.IsAllowedHistoryReportRelativePath(relPath))
+            {
+                errorReason = "Blocked: only Reports\\*.txt files are allowed.";
+                return false;
+            }
+            var resolved = LocalScanHistoryStore.ResolveSafePathInsideRoot(portableRoot, relPath);
+            if (resolved is null)
+            {
+                errorReason = "Blocked: path traversal or ReparsePoint detected.";
+                return false;
+            }
+            if (!LocalScanHistoryStore.IsSafeTextFileToOpen(resolved, out errorReason))
+                return false;
+            safeFullPath = resolved;
+            return true;
+        }
+
+        if (!LocalScanHistoryStore.IsSafeTextFileToOpen(candidatePath, out errorReason))
+            return false;
+        safeFullPath = Path.GetFullPath(candidatePath);
+        return true;
+    }
+
+    public void SetCustomReportsDirectory(string? dir)
+    {
+        if (string.IsNullOrWhiteSpace(dir)) return;
+        if (!TryResolveSafeReportsDirectoryInsideRoot(_paths.PortableRoot, dir, createIfMissing: true, out var safeFull, out var reason) ||
+            string.IsNullOrWhiteSpace(safeFull))
+        {
+            SettingsStatusNote = T(
+                $"已拒绝该报告输出目录：{reason}",
+                $"Reports directory rejected: {reason}");
+            StatusMessage = SettingsStatusNote;
+            return;
+        }
+        _paths = _paths with { ReportsDirectory = safeFull };
+        OnPropertyChanged(nameof(ReportsDirDisplay));
+        SaveSettings();
+        StatusMessage = T($"报告输出目录已更改并保存：{safeFull}", $"Reports directory updated & saved: {safeFull}");
     }
 
     public void ResetDefaultReportsDirectory()
@@ -1911,8 +2016,12 @@ public sealed class MainViewModel : INotifyPropertyChanged
 
     public bool CanStart => !IsBusy;
     public bool CanExportShareable => !IsBusy && _lastSnapshot is not null && _lastRawBytes is not null;
-    public bool CanOpenLastRaw => !string.IsNullOrWhiteSpace(_lastSavedPath) && File.Exists(_lastSavedPath);
-    public bool CanOpenLastShareable => !string.IsNullOrWhiteSpace(_lastShareablePath) && File.Exists(_lastShareablePath);
+    public bool CanOpenLastRaw => !string.IsNullOrWhiteSpace(_lastSavedPath) &&
+                                  string.Equals(Path.GetExtension(_lastSavedPath), ".txt", StringComparison.OrdinalIgnoreCase) &&
+                                  File.Exists(_lastSavedPath);
+    public bool CanOpenLastShareable => !string.IsNullOrWhiteSpace(_lastShareablePath) &&
+                                        string.Equals(Path.GetExtension(_lastShareablePath), ".txt", StringComparison.OrdinalIgnoreCase) &&
+                                        File.Exists(_lastShareablePath);
 
     public int ProgressPercent { get => _progressPercent; private set { if (_progressPercent != value) { _progressPercent = value; OnPropertyChanged(); } } }
     public string CurrentModuleLabel { get => _currentModuleLabel; private set { if (_currentModuleLabel != value) { _currentModuleLabel = value; OnPropertyChanged(); } } }
@@ -2268,8 +2377,18 @@ public sealed class MainViewModel : INotifyPropertyChanged
         _redactPnpUniqueInstances = loaded.RedactPnpUniqueInstances;
         if (!string.IsNullOrWhiteSpace(loaded.CustomReportsDirectory))
         {
-            _paths = _paths with { ReportsDirectory = loaded.CustomReportsDirectory };
-            OnPropertyChanged(nameof(ReportsDirDisplay));
+            if (TryResolveSafeReportsDirectoryInsideRoot(_paths.PortableRoot, loaded.CustomReportsDirectory, createIfMissing: false, out var safeCustom, out _) &&
+                !string.IsNullOrWhiteSpace(safeCustom))
+            {
+                _paths = _paths with { ReportsDirectory = safeCustom };
+                OnPropertyChanged(nameof(ReportsDirDisplay));
+            }
+            else
+            {
+                SettingsStatusNote = T(
+                    "已忽略不安全或超出便携根目录的自定义报告目录，恢复使用默认 Reports 目录。",
+                    "Ignored unsafe or out-of-root custom reports directory; using default Reports folder.");
+            }
         }
         _applyThemeCallback(string.Equals(_themeMode, "SoftDark", StringComparison.OrdinalIgnoreCase));
         Ui.SetLanguage(string.Equals(_uiLanguage, "EnUs", StringComparison.OrdinalIgnoreCase));
@@ -2319,20 +2438,30 @@ public sealed class MainViewModel : INotifyPropertyChanged
         AllowIpv6AutoRedaction = false
     };
 
-    public void EnableUnredactedAgentMode()
+    public async Task EnableUnredactedAgentModeAsync()
     {
+        var ok = await _confirmDialog(
+            T("确认开启全量无脱敏模式", "Confirm Unredacted Mode"),
+            T(
+                "此操作将关闭全部 6 项隐私脱敏开关（计算机名、本地/UNC 路径与用户名、序列号、MAC、IPv4、PnP 实例后缀）：\n" +
+                "• 仅当前会话生效，不会自动写入便携配置（重启后恢复已保存策略）。\n" +
+                "• 导出副本仍会强制脱敏凭据/令牌/SSID，且将标记为 UNREDACTED_ 未脱敏副本。\n\n是否继续？",
+                "This turns OFF all 6 privacy redaction toggles (Hostname, Paths/User, Serials, MAC, IPv4, PnP suffixes):\n" +
+                "• Active for the current session only (NOT silently saved to disk; restarting restores saved policy).\n" +
+                "• Exported copies still scrub credentials/tokens/SSID and will be labeled UNREDACTED_.\n\nContinue?"));
+        if (!ok) return;
+
         RedactHostname = false;
         RedactUsernameAndPaths = false;
         RedactSerialNumbers = false;
         RedactMacAddresses = false;
         RedactIpv4Addresses = false;
         RedactPnpUniqueInstances = false;
-        SaveSettings();
         OnPropertyChanged(nameof(IsUnredactedAgentMode));
         OnPropertyChanged(nameof(RedactionModeSummary));
         SettingsStatusNote = T(
-            "已开启「全量无脱敏（Agent 完整诊断模式）」并保存：所有网络/设备/路径信息均完整导出。",
-            "Enabled & saved FULL UNREDACTED (AI Agent Diagnostic Mode): all network, device & path info preserved.");
+            "已在当前会话开启「全量无脱敏模式」（未自动保存至磁盘，重启后恢复已保存策略）。",
+            "Enabled FULL UNREDACTED mode for this session only (not auto-saved to disk; restart restores saved policy).");
     }
 
     public void RestoreDefaultRedaction()
@@ -2358,8 +2487,13 @@ public sealed class MainViewModel : INotifyPropertyChanged
     {
         try
         {
-            Directory.CreateDirectory(_paths.ReportsDirectory);
-            Process.Start(new ProcessStartInfo { FileName = _paths.ReportsDirectory, UseShellExecute = true });
+            if (!TryResolveSafeReportsDirectoryInsideRoot(_paths.PortableRoot, _paths.ReportsDirectory, createIfMissing: true, out var safeDir, out var reason) ||
+                string.IsNullOrWhiteSpace(safeDir))
+            {
+                StatusMessage = T($"已拒绝打开报告目录：{reason}", $"Blocked opening reports folder: {reason}");
+                return;
+            }
+            Process.Start(new ProcessStartInfo { FileName = safeDir, UseShellExecute = true });
         }
         catch (Exception ex)
         {
@@ -2369,14 +2503,38 @@ public sealed class MainViewModel : INotifyPropertyChanged
 
     public void OpenLastRawReport()
     {
-        if (CanOpenLastRaw)
-            Process.Start(new ProcessStartInfo { FileName = _lastSavedPath, UseShellExecute = true });
+        if (!TryValidateSafeTxtReportToOpen(_lastSavedPath, _paths.PortableRoot, requireInsideRoot: false, out var safePath, out var reason) ||
+            string.IsNullOrWhiteSpace(safePath))
+        {
+            StatusMessage = T($"已拒绝打开原始报告：{reason}", $"Blocked opening raw report: {reason}");
+            return;
+        }
+        try
+        {
+            Process.Start(new ProcessStartInfo { FileName = safePath, UseShellExecute = true });
+        }
+        catch (Exception ex)
+        {
+            StatusMessage = T($"打开原始报告失败：{ex.Message}", $"Failed to open raw report: {ex.Message}");
+        }
     }
 
     public void OpenLastShareableReport()
     {
-        if (CanOpenLastShareable)
-            Process.Start(new ProcessStartInfo { FileName = _lastShareablePath, UseShellExecute = true });
+        if (!TryValidateSafeTxtReportToOpen(_lastShareablePath, _paths.PortableRoot, requireInsideRoot: false, out var safePath, out var reason) ||
+            string.IsNullOrWhiteSpace(safePath))
+        {
+            StatusMessage = T($"已拒绝打开导出副本：{reason}", $"Blocked opening exported copy: {reason}");
+            return;
+        }
+        try
+        {
+            Process.Start(new ProcessStartInfo { FileName = safePath, UseShellExecute = true });
+        }
+        catch (Exception ex)
+        {
+            StatusMessage = T($"打开导出副本失败：{ex.Message}", $"Failed to open exported copy: {ex.Message}");
+        }
     }
 
     public ElevationAttemptSummary BuildElevationSummary() => new()
@@ -3778,20 +3936,59 @@ public sealed class MainViewModel : INotifyPropertyChanged
             $"Showing {FilteredDevices.Count} / {_allDevices.Count} devices ({probCount} problems · {disCount} disabled)");
     }
 
+    internal static List<string> BuildDisabledRedactionItems(RedactionPolicy policy, bool isEnglish)
+    {
+        var disabled = new List<string>();
+        if (!policy.RedactHostname) disabled.Add(isEnglish ? "Hostname" : "计算机名");
+        if (!policy.RedactUsernameAndPaths) disabled.Add(isEnglish ? "Username & Paths" : "用户名与路径");
+        if (!policy.RedactSerialNumbers) disabled.Add(isEnglish ? "Serial Numbers" : "硬件序列号");
+        if (!policy.RedactMacAddresses) disabled.Add(isEnglish ? "MAC Addresses" : "MAC 地址");
+        if (!policy.RedactIpv4Addresses) disabled.Add(isEnglish ? "IPv4 Addresses" : "IPv4 地址");
+        if (!policy.RedactPnpUniqueInstances) disabled.Add(isEnglish ? "PnP Instance Suffixes" : "PnP 实例后缀");
+        return disabled;
+    }
+
+    internal static string BuildExportedCopyFileName(DiagnosticScanSnapshot snap, ReportLanguage language, RedactionPolicy policy)
+    {
+        bool isUnredacted = BuildDisabledRedactionItems(policy, isEnglish: true).Count == 6;
+        var prefix = isUnredacted ? "UNREDACTED_" : "SHAREABLE_";
+        return prefix + BuildHumanReportFileName(snap, language, includeHostname: false);
+    }
+
     public async Task ExportShareableCopyAsync()
     {
         if (!CanExportShareable || _lastSnapshot is null || _lastRawBytes is null) return;
 
+        var policy = BuildRedactionPolicy();
+        var disabled = BuildDisabledRedactionItems(policy, IsEnglishUi);
+        bool isUnredactedCopy = disabled.Count == 6;
+        var disabledLine = disabled.Count == 0
+            ? T("已开启全部 6 项隐私脱敏开关。", "All 6 privacy redaction toggles are ENABLED.")
+            : T($"当前已关闭以下脱敏项：{string.Join("、", disabled)}", $"DISABLED privacy toggles: {string.Join(", ", disabled)}");
+
         var ok = await _confirmDialog(
-            T("导出脱敏分享副本确认", "Confirm Shareable Redacted Export"),
+            isUnredactedCopy
+                ? T("导出未脱敏副本确认（高风险）", "Confirm UNREDACTED Copy Export")
+                : T("导出脱敏分享副本确认", "Confirm Shareable Redacted Export"),
             T(
-                "原始报告将保持原样不被覆盖。\n注意：当前版本暂不自动脱敏 IPv6 地址，分享前请人工复核 IPv6 信息。\n\n是否继续生成独立分享副本？",
-                "The raw report will remain unmodified.\nNotice: IPv6 addresses are currently not auto-redacted. Please review IPv6 values manually before sharing.\n\nContinue exporting shareable copy?"));
+                $"原始报告将保持原样不被覆盖。\n{disabledLine}\n" +
+                "凭据/密钥/代理密码/SSID 仍会强制脱敏；当前版本暂不自动脱敏 IPv6 地址，外发前请人工复核。\n\n是否继续？",
+                $"The raw report will remain unmodified.\n{disabledLine}\n" +
+                "Credentials/secrets/proxy passwords/SSID are always scrubbed. IPv6 auto-redaction is disabled; review manually before sharing.\n\nContinue?"));
         if (!ok) return;
 
-        var policy = BuildRedactionPolicy();
+        if (isUnredactedCopy)
+        {
+            var confirmSecond = await _confirmDialog(
+                T("二次确认：未脱敏副本", "Second Confirmation: UNREDACTED Copy"),
+                T(
+                    "您正在导出「UNREDACTED_ 未脱敏诊断副本」，而非脱敏分享件！\n文件将保留真实计算机名、本地路径、序列号、MAC、IPv4 与 PnP 实例后缀。\n\n确认继续导出未脱敏副本？",
+                    "You are exporting an UNREDACTED diagnostic copy (prefix: UNREDACTED_), NOT a redacted shareable copy!\nReal hostname, paths, serials, MAC, IPv4, and PnP suffixes will remain visible.\n\nConfirm exporting unredacted copy?"));
+            if (!confirmSecond) return;
+        }
+
         var res = _redactor.CreateShareableRedactedCopy(_lastRawBytes, _lastSnapshot, policy);
-        var shareName = "SHAREABLE_" + BuildHumanReportFileName(_lastSnapshot, _language);
+        var shareName = BuildExportedCopyFileName(_lastSnapshot, _language, policy);
         var sharePaths = _paths with { ReportsDirectory = Path.Combine(_paths.ReportsDirectory, "Shareable") };
         var save = await _store.SaveReportAsync(sharePaths, shareName, res.RedactedUtf8BomCrlfBytes, _fallbackPrompt, CancellationToken.None);
         if (save.Succeeded && !string.IsNullOrWhiteSpace(save.SavedFilePath))
@@ -3799,13 +3996,15 @@ public sealed class MainViewModel : INotifyPropertyChanged
             LastShareablePath = save.SavedFilePath;
             _lastShareableRedactedCount = res.RedactedCounts.Values.Sum();
             UpdateShareableMetadata(save.SavedFilePath, _lastShareableRedactedCount);
-            StatusMessage = T($"分享副本已生成（原始报告未改动）：{save.SavedFilePath}", $"Shareable copy saved (raw unchanged): {save.SavedFilePath}");
+            StatusMessage = isUnredactedCopy
+                ? T($"未脱敏副本已生成（原始报告未改动）：{save.SavedFilePath}", $"UNREDACTED copy saved (raw unchanged): {save.SavedFilePath}")
+                : T($"分享副本已生成（原始报告未改动）：{save.SavedFilePath}", $"Shareable copy saved (raw unchanged): {save.SavedFilePath}");
             await RefreshHistoryAsync();
-            ShareableExportCompleted?.Invoke(save.SavedFilePath, _lastShareableRedactedCount);
+            ShareableExportCompleted?.Invoke(save.SavedFilePath, _lastShareableRedactedCount, isUnredactedCopy);
         }
         else
         {
-            StatusMessage = T($"分享副本保存失败：{save.FailureReason}", $"Shareable save failed: {save.FailureReason}");
+            StatusMessage = T($"导出副本保存失败：{save.FailureReason}", $"Export save failed: {save.FailureReason}");
         }
     }
 
@@ -4165,9 +4364,20 @@ public sealed class MainViewModel : INotifyPropertyChanged
     public void OpenSelectedHistoryTxt()
     {
         if (SelectedHistoryEntry is null) return;
-        var full = LocalScanHistoryStore.ResolveSafePathInsideRoot(_paths.PortableRoot, SelectedHistoryEntry.RelativeReportPath);
-        if (full is not null && File.Exists(full))
-            Process.Start(new ProcessStartInfo { FileName = full, UseShellExecute = true });
+        if (!TryValidateSafeTxtReportToOpen(SelectedHistoryEntry.RelativeReportPath, _paths.PortableRoot, requireInsideRoot: true, out var safeFull, out var reason) ||
+            string.IsNullOrWhiteSpace(safeFull))
+        {
+            StatusMessage = T($"已拒绝打开历史条目：{reason}", $"Blocked opening history entry: {reason}");
+            return;
+        }
+        try
+        {
+            Process.Start(new ProcessStartInfo { FileName = safeFull, UseShellExecute = true });
+        }
+        catch (Exception ex)
+        {
+            StatusMessage = T($"打开历史报告失败：{ex.Message}", $"Failed to open history report: {ex.Message}");
+        }
     }
 
     public void LocateSelectedHistoryInExplorer()
@@ -4203,7 +4413,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
 
     public void CancelScan() => _cts?.Cancel();
 
-    private string BuildHumanReportFileName(DiagnosticScanSnapshot snap, ReportLanguage language)
+    internal static string BuildHumanReportFileName(DiagnosticScanSnapshot snap, ReportLanguage language, bool includeHostname = false)
     {
         var invalid = Path.GetInvalidFileNameChars();
         string SanitizeAscii(string? s)
@@ -4216,7 +4426,6 @@ public sealed class MainViewModel : INotifyPropertyChanged
             return string.IsNullOrWhiteSpace(cleaned) ? "Device" : cleaned;
         }
 
-        var host = SanitizeAscii(snap.ComputerName);
         var ts = snap.StartedAtLocal.ToString("yyyy.MM.dd-HH.mm.ss");
 
         string scopeLabel;
@@ -4240,7 +4449,12 @@ public sealed class MainViewModel : INotifyPropertyChanged
             }
         }
 
-        return $"{host} {scopeLabel} {ts}.txt";
+        if (includeHostname)
+        {
+            var host = SanitizeAscii(snap.ComputerName);
+            return $"{host} {scopeLabel} {ts}.txt";
+        }
+        return $"{scopeLabel} {ts}.txt";
     }
 
     public event PropertyChangedEventHandler? PropertyChanged;

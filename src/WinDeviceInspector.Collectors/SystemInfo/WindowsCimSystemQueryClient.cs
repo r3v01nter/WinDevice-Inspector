@@ -5,6 +5,14 @@ using WinDeviceInspector.Core.Models;
 
 namespace WinDeviceInspector.Collectors.SystemInfo;
 
+public sealed record IsolatedExecutionOutcome<T>(
+    bool Succeeded,
+    T? Value,
+    Exception? Error = null,
+    bool TimedOut = false,
+    bool BackgroundWorkerStillRunning = false,
+    long ElapsedMs = 0);
+
 /// <summary>
 /// 真实 Windows 只读 CIM/WMI 查询实现（仅使用 SELECT 只读查询，严禁任何写操作）。
 /// 使用独立 LongRunning 后台线程隔离执行同步 WMI 调用，避免阻塞 WPF UI 线程或耗尽默认线程池；
@@ -13,6 +21,89 @@ namespace WinDeviceInspector.Collectors.SystemInfo;
 public sealed class WindowsCimSystemQueryClient : INativeSystemQueryClient
 {
     private static readonly TimeSpan CancelGracePeriod = TimeSpan.FromMilliseconds(50);
+
+    public static bool TryGetRemainingTimeout(DateTimeOffset deadlineUtc, out TimeSpan remaining)
+    {
+        remaining = deadlineUtc - DateTimeOffset.UtcNow;
+        if (remaining <= TimeSpan.Zero)
+        {
+            remaining = TimeSpan.Zero;
+            return false;
+        }
+        return true;
+    }
+
+    public static async Task<IsolatedExecutionOutcome<T>> RunWithIsolatedTimeoutAsync<T>(
+        Func<T> work,
+        string operationName,
+        TimeSpan timeout,
+        CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        var effectiveTimeout = timeout > TimeSpan.Zero ? timeout : TimeSpan.FromSeconds(8);
+        var sw = Stopwatch.StartNew();
+
+        var workerTask = Task.Factory.StartNew(
+            work,
+            CancellationToken.None,
+            TaskCreationOptions.LongRunning,
+            TaskScheduler.Default);
+
+        using var timeoutCts = new CancellationTokenSource(effectiveTimeout);
+        using var linkedCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, timeoutCts.Token);
+
+        try
+        {
+            var value = await workerTask.WaitAsync(linkedCts.Token).ConfigureAwait(false);
+            sw.Stop();
+            return new IsolatedExecutionOutcome<T>(true, value, ElapsedMs: sw.ElapsedMilliseconds);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            await Task.WhenAny(workerTask, Task.Delay(CancelGracePeriod)).ConfigureAwait(false);
+            sw.Stop();
+            var stillRunning = !workerTask.IsCompleted;
+            if (stillRunning)
+                ObserveDetachedFaults(workerTask);
+
+            var state = stillRunning
+                ? "DetachedBackgroundWorkerStillRunning"
+                : "CooperativelyCancelled";
+            throw new ScanOperationCanceledException(
+                stillRunning
+                    ? $"Cancellation requested during '{operationName}' after {sw.ElapsedMilliseconds} ms, but the isolated worker thread remains detached/running."
+                    : $"Operation '{operationName}' was cancelled after {sw.ElapsedMilliseconds} ms.",
+                operationName,
+                stillRunning,
+                state,
+                sw.ElapsedMilliseconds,
+                cancellationToken);
+        }
+        catch (OperationCanceledException)
+        {
+            await Task.WhenAny(workerTask, Task.Delay(CancelGracePeriod)).ConfigureAwait(false);
+            sw.Stop();
+            var stillRunning = !workerTask.IsCompleted;
+            if (stillRunning)
+                ObserveDetachedFaults(workerTask);
+
+            var stateText = stillRunning
+                ? "Isolated worker thread did not respond to timeout and remains detached/running in background."
+                : "Isolated worker thread stopped after timeout.";
+            return new IsolatedExecutionOutcome<T>(
+                Succeeded: false,
+                Value: default,
+                Error: new TimeoutException($"Operation '{operationName}' exceeded timeout of {effectiveTimeout.TotalSeconds:F2}s (elapsed {sw.ElapsedMilliseconds} ms). {stateText}"),
+                TimedOut: true,
+                BackgroundWorkerStillRunning: stillRunning,
+                ElapsedMs: sw.ElapsedMilliseconds);
+        }
+        catch (Exception ex)
+        {
+            sw.Stop();
+            return new IsolatedExecutionOutcome<T>(false, default, ex, ElapsedMs: sw.ElapsedMilliseconds);
+        }
+    }
 
     public string GetComputerName() => Environment.MachineName;
 
@@ -43,13 +134,34 @@ public sealed class WindowsCimSystemQueryClient : INativeSystemQueryClient
         TimeSpan timeout,
         CancellationToken cancellationToken)
     {
-        return QueryClassRowsAsync(wmiNamespace, wmiClassName, propertyNames, timeout, cancellationToken, maxRows: int.MaxValue);
+        return QueryClassRowsAsync(wmiNamespace, wmiClassName, propertyNames, whereClause: null, timeout, cancellationToken, maxRows: int.MaxValue);
     }
+
+    public Task<CimMultiRowQueryOutcome> QueryWhereRowsAsync(
+        string wmiNamespace,
+        string wmiClassName,
+        string[] propertyNames,
+        string? whereClause,
+        TimeSpan timeout,
+        CancellationToken cancellationToken)
+    {
+        return QueryClassRowsAsync(wmiNamespace, wmiClassName, propertyNames, whereClause, timeout, cancellationToken, maxRows: int.MaxValue);
+    }
+
+    private Task<CimMultiRowQueryOutcome> QueryClassRowsAsync(
+        string wmiNamespace,
+        string wmiClassName,
+        string[] propertyNames,
+        TimeSpan timeout,
+        CancellationToken cancellationToken,
+        int maxRows) =>
+        QueryClassRowsAsync(wmiNamespace, wmiClassName, propertyNames, whereClause: null, timeout, cancellationToken, maxRows);
 
     private async Task<CimMultiRowQueryOutcome> QueryClassRowsAsync(
         string wmiNamespace,
         string wmiClassName,
         string[] propertyNames,
+        string? whereClause,
         TimeSpan timeout,
         CancellationToken cancellationToken,
         int maxRows)
@@ -59,7 +171,7 @@ public sealed class WindowsCimSystemQueryClient : INativeSystemQueryClient
         var sw = Stopwatch.StartNew();
 
         var workerTask = Task.Factory.StartNew(
-            () => ExecuteSyncMultiRow(wmiNamespace, wmiClassName, propertyNames, effectiveTimeout, maxRows),
+            () => ExecuteSyncMultiRow(wmiNamespace, wmiClassName, propertyNames, effectiveTimeout, maxRows, whereClause),
             CancellationToken.None,
             TaskCreationOptions.LongRunning,
             TaskScheduler.Default);
@@ -129,7 +241,8 @@ public sealed class WindowsCimSystemQueryClient : INativeSystemQueryClient
         string wmiClassName,
         string[] propertyNames,
         TimeSpan timeout,
-        int maxRows)
+        int maxRows,
+        string? whereClause = null)
     {
         var sw = Stopwatch.StartNew();
         try
@@ -137,7 +250,10 @@ public sealed class WindowsCimSystemQueryClient : INativeSystemQueryClient
             var props = propertyNames.Length > 0 ? string.Join(", ", propertyNames) : "*";
             var scopeOptions = new ConnectionOptions { Timeout = timeout };
             var scope = new ManagementScope(wmiNamespace, scopeOptions);
-            var query = new ObjectQuery($"SELECT {props} FROM {wmiClassName}");
+            var wql = string.IsNullOrWhiteSpace(whereClause)
+                ? $"SELECT {props} FROM {wmiClassName}"
+                : $"SELECT {props} FROM {wmiClassName} WHERE {whereClause}";
+            var query = new ObjectQuery(wql);
             var enumOptions = new System.Management.EnumerationOptions
             {
                 Timeout = timeout,
