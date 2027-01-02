@@ -149,25 +149,57 @@ public sealed class NativeWindowsSystemQueryClient : IWindowsSystemQueryClient
         policies.Add(ReadPolicy("CrashDumpEnabled", @"SYSTEM\CurrentControlSet\Control\CrashControl", "CrashDumpEnabled"));
         policies.Add(ReadPolicy("HiberbootEnabled (FastStartup)", @"SYSTEM\CurrentControlSet\Control\Session Manager\Power", "HiberbootEnabled"));
 
-        ct.ThrowIfCancellationRequested();
-        var runtimeOutcome = RuntimeEnvironmentScanner.Scan(ct);
-        errors.AddRange(runtimeOutcome.Errors);
-        var runtimes = runtimeOutcome.Items;
+        var activeTier = ScanTierContext.CurrentTier.Value;
+        bool runDeepProbes = activeTier is null or ScanMode.Deep;
 
-        var (infra, infraTimedOut, infraDetached) = await SystemHealthAndStartupProbe
-            .QueryInfrastructureHealthWithStatusAsync(errors, _cimClient, deadlineUtc, ct).ConfigureAwait(false);
-        if (infraTimedOut) anyTimedOut = true;
-        if (infraDetached) anyDetached = true;
+        // T3: Run independent heavy sub-probes in parallel (and skip heavy probes on Fast/Full tiers unless Deep).
+        ImmutableArray<RuntimeEnvironmentItem> runtimes = ImmutableArray<RuntimeEnvironmentItem>.Empty;
+        (string? Pagefile, CollectionItemStatus PagefileStatus, string? Hiberfil, CollectionItemStatus HiberfilStatus, string? EfiPartition, CollectionItemStatus EfiPartitionStatus, string? LastWake, CollectionItemStatus LastWakeStatus) infra =
+            (null, CollectionItemStatus.NotRun, null, CollectionItemStatus.NotRun, null, CollectionItemStatus.NotRun, null, CollectionItemStatus.NotRun);
+        var schedOutcome = new SystemHealthAndStartupProbe.ScheduledTasksQueryOutcome(ImmutableArray<ScheduledTaskItem>.Empty, CollectionItemStatus.NotRun, 0);
+        ImmutableArray<NonMicrosoftServiceItem> nonMsServices = ImmutableArray<NonMicrosoftServiceItem>.Empty;
 
-        var (schedOutcome, schedTimedOut, schedDetached) = await SystemHealthAndStartupProbe
-            .QueryScheduledTasksWithStatusAsync(errors, deadlineUtc, ct).ConfigureAwait(false);
-        if (schedTimedOut) anyTimedOut = true;
-        if (schedDetached) anyDetached = true;
+        if (runDeepProbes)
+        {
+            var rtErrors = new List<CollectionErrorDetail>();
+            var infraErrors = new List<CollectionErrorDetail>();
+            var schedErrors = new List<CollectionErrorDetail>();
+            var svcErrors = new List<CollectionErrorDetail>();
 
-        var (nonMsServices, svcTimedOut, svcDetached) = await SystemHealthAndStartupProbe
-            .QueryNonMicrosoftAutoServicesAsync(errors, _cimClient, deadlineUtc, ct).ConfigureAwait(false);
-        if (svcTimedOut) anyTimedOut = true;
-        if (svcDetached) anyDetached = true;
+            var rtTask = Task.Run(() =>
+            {
+                ct.ThrowIfCancellationRequested();
+                return RuntimeEnvironmentScanner.Scan(ct);
+            }, ct);
+            var infraTask = SystemHealthAndStartupProbe.QueryInfrastructureHealthWithStatusAsync(infraErrors, _cimClient, deadlineUtc, ct);
+            var schedTask = SystemHealthAndStartupProbe.QueryScheduledTasksWithStatusAsync(schedErrors, deadlineUtc, ct);
+            var svcTask = SystemHealthAndStartupProbe.QueryNonMicrosoftAutoServicesAsync(svcErrors, _cimClient, deadlineUtc, ct);
+
+            await Task.WhenAll(rtTask, infraTask, schedTask, svcTask).ConfigureAwait(false);
+
+            var runtimeOutcome = rtTask.Result;
+            runtimes = runtimeOutcome.Items;
+            errors.AddRange(runtimeOutcome.Errors);
+            errors.AddRange(rtErrors);
+
+            var (infraVal, infraTimedOut, infraDetached) = infraTask.Result;
+            infra = (infraVal.Pagefile, infraVal.PagefileStatus, infraVal.Hiberfil, infraVal.HiberfilStatus, infraVal.EfiPartition, infraVal.EfiPartitionStatus, infraVal.LastWake, infraVal.LastWakeStatus);
+            errors.AddRange(infraErrors);
+            if (infraTimedOut) anyTimedOut = true;
+            if (infraDetached) anyDetached = true;
+
+            var (schedVal, schedTimedOut, schedDetached) = schedTask.Result;
+            schedOutcome = schedVal;
+            errors.AddRange(schedErrors);
+            if (schedTimedOut) anyTimedOut = true;
+            if (schedDetached) anyDetached = true;
+
+            var (svcVal, svcTimedOut, svcDetached) = svcTask.Result;
+            nonMsServices = svcVal;
+            errors.AddRange(svcErrors);
+            if (svcTimedOut) anyTimedOut = true;
+            if (svcDetached) anyDetached = true;
+        }
 
         var dto = new WindowsSystemSnapshotDto
         {
@@ -183,15 +215,15 @@ public sealed class NativeWindowsSystemQueryClient : IWindowsSystemQueryClient
             KeyServices = services.ToImmutableArray(),
             Policies = policies.ToImmutableArray(),
             RuntimesAndEnvironments = runtimes,
-            StartupItems = SystemHealthAndStartupProbe.QueryStartupItems(errors, ct),
+            StartupItems = runDeepProbes ? SystemHealthAndStartupProbe.QueryStartupItems(errors, ct) : ImmutableArray<StartupEntryItem>.Empty,
             NonMicrosoftAutoServices = nonMsServices,
             PendingReboot = SystemHealthAndStartupProbe.QueryPendingReboot(errors),
-            PathConflicts = SystemHealthAndStartupProbe.QueryPathConflicts(Environment.GetEnvironmentVariable("PATH"), errors, ct),
+            PathConflicts = runDeepProbes ? SystemHealthAndStartupProbe.QueryPathConflicts(Environment.GetEnvironmentVariable("PATH"), errors, ct) : ImmutableArray<PathConflictItem>.Empty,
             EnvFlags = SystemHealthAndStartupProbe.QueryEnvFlags(),
             ScheduledTasks = schedOutcome.Items,
             ScheduledTasksStatus = schedOutcome.Status,
             ScheduledTasksFailedCount = schedOutcome.FailedCount,
-            HijackAuditItems = SystemHealthAndStartupProbe.QueryHijackAudits(errors),
+            HijackAuditItems = runDeepProbes ? SystemHealthAndStartupProbe.QueryHijackAudits(errors) : ImmutableArray<HijackAuditItem>.Empty,
             RecentUpdateTimeline = SystemHealthAndStartupProbe.QueryUpdateAndDriverTimeline(errors, ct),
             PagefileSummary = infra.Pagefile,
             PagefileStatus = infra.PagefileStatus,

@@ -3,6 +3,7 @@ using System.Text;
 using System.Text.RegularExpressions;
 using WinDeviceInspector.Core.Interfaces;
 using WinDeviceInspector.Core.Models;
+using WinDeviceInspector.Core.Security;
 
 namespace WinDeviceInspector.Reporting.Txt;
 
@@ -109,6 +110,7 @@ public sealed class ReportRedactionService : IReportRedactionService
         string text = hasBom
             ? Encoding.UTF8.GetString(rawUtf8BomCrlfBytes, 3, rawUtf8BomCrlfBytes.Length - 3)
             : Encoding.UTF8.GetString(rawUtf8BomCrlfBytes);
+        text = ReportEvidenceEnvelope.StripEnvelope(text, out var existingEnvelope);
 
         var counts = new Dictionary<string, int>(StringComparer.Ordinal);
         int CountAndReplace(ref string target, Regex re, string repl, string key)
@@ -408,6 +410,17 @@ public sealed class ReportRedactionService : IReportRedactionService
             "================================================================================\r\n";
 
         var finalText = warningBanner + text;
+        if (existingEnvelope.Status != EnvelopeVerificationStatus.NoEnvelope)
+        {
+            var meta = new ReportEnvelopeMetadata(
+                ExeSha256: existingEnvelope.ExeSha256 ?? "Unavailable",
+                SoftwareVersion: existingEnvelope.SoftwareVersion ?? snapshot.SoftwareVersion,
+                BuildCommit: existingEnvelope.BuildCommit ?? "Unknown",
+                MachineFingerprint: existingEnvelope.MachineFingerprint ?? ReportEvidenceEnvelope.ComputeMachineFingerprint(snapshot),
+                ClockCredibility: existingEnvelope.ClockCredibility ?? "LocalSystemClock_Unverified",
+                ClockNotes: existingEnvelope.ClockNotes);
+            finalText = ReportEvidenceEnvelope.AppendEnvelope(finalText, meta);
+        }
         var bodyBytes = Encoding.UTF8.GetBytes(finalText);
         var bom = Utf8WithBom.GetPreamble();
         var outBytes = new byte[bom.Length + bodyBytes.Length];

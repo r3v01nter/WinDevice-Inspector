@@ -1,0 +1,193 @@
+using System.Collections.Immutable;
+using System.Text;
+using WinDeviceInspector.Core.Models;
+using WinDeviceInspector.Core.Security;
+using WinDeviceInspector.Persistence;
+using WinDeviceInspector.Reporting.Txt;
+using Xunit;
+
+namespace WinDeviceInspector.ReportingAndPersistence.Tests;
+
+public sealed class Wave2EvidenceAndDiffTests
+{
+    private static DiagnosticScanSnapshot BuildSampleSnapshot(string boardSerial, string biosVer, string host = "SYNTH-BOX")
+    {
+        var t0 = new DateTimeOffset(2027, 1, 2, 10, 0, 0, TimeSpan.FromHours(8));
+        var basic = new BasicSystemSnapshotDto
+        {
+            ComputerName = host,
+            OsCaption = "Windows 11 Pro",
+            BaseboardManufacturer = "ASUS",
+            BaseboardProduct = "PRIME B650M",
+            BaseboardSerialNumber = boardSerial,
+            BiosManufacturer = "AMI",
+            BiosVersion = biosVer,
+            BiosSerialNumber = "BIOS-SN-1",
+            SystemManufacturer = "SyntheticCorp",
+            SystemModel = "Bench-01",
+            MemoryModules =
+            [
+                new MemoryDimmInfo { DeviceLocator = "DIMM_A1", CapacityBytes = 16UL * 1024 * 1024 * 1024, ConfiguredClockSpeedMhz = 5600, MemoryTypeLabel = "DDR5" }
+            ],
+            EmptyMemorySlots =
+            [
+                new MemoryDimmInfo { DeviceLocator = "DIMM_B1", IsEmptySlot = true, CapacityBytes = 0, MemoryTypeLabel = "DDR5" }
+            ],
+            ExpansionSlots =
+            [
+                new PcieSlotInfo { SlotDesignation = "PCIEX16_1", SlotType = "PCIe Gen4 x16", DataBusWidth = "x16", CurrentUsage = "InUse" }
+            ]
+        };
+
+        var usb = new UsbTopologySnapshotDto
+        {
+            Ports =
+            [
+                new UsbHubPortInfo
+                {
+                    HubInstanceId = @"USB\ROOT_HUB30\1",
+                    PortIndex = 1,
+                    ConnectionStatus = "DeviceConnected",
+                    IsOccupied = true,
+                    VendorId = "046D",
+                    ProductId = "C52B",
+                    NegotiatedSpeedTier = "FullSpeed_12Mbps",
+                    SpeedSource = "IOCTL_USB_GET_NODE_CONNECTION_INFORMATION_EX"
+                }
+            ]
+        };
+
+        var modBasic = new ModuleExecutionResult
+        {
+            ModuleId = "basic_system_hardware",
+            ChapterNumber = 1,
+            DisplayNameZh = "基础",
+            DisplayNameEn = "Basic",
+            Status = CollectionItemStatus.Success,
+            DataSource = "Test",
+            StartedAtUtc = t0.ToUniversalTime(),
+            EndedAtUtc = t0.ToUniversalTime().AddMilliseconds(50),
+            Privilege = ExecutionPrivilegeLevel.StandardUser,
+            ParsedData = basic
+        };
+        var modUsb = new ModuleExecutionResult
+        {
+            ModuleId = "usb_topology",
+            ChapterNumber = 6,
+            DisplayNameZh = "USB",
+            DisplayNameEn = "USB",
+            Status = CollectionItemStatus.Success,
+            DataSource = "Test",
+            StartedAtUtc = t0.ToUniversalTime(),
+            EndedAtUtc = t0.ToUniversalTime().AddMilliseconds(25),
+            Privilege = ExecutionPrivilegeLevel.StandardUser,
+            ParsedData = usb
+        };
+
+        return new DiagnosticScanSnapshot
+        {
+            ScanId = Guid.NewGuid(),
+            ScanMode = ScanMode.Full,
+            ComputerName = host,
+            SoftwareVersion = "v1.3.3-dev",
+            StartedAtLocal = t0,
+            EndedAtLocal = t0.AddMilliseconds(80),
+            TimeZoneId = "China Standard Time",
+            UtcOffset = TimeSpan.FromHours(8),
+            StartedAtUtc = t0.ToUniversalTime(),
+            EndedAtUtc = t0.ToUniversalTime().AddMilliseconds(80),
+            Privilege = ExecutionPrivilegeLevel.StandardUser,
+            PortableRoot = @"C:\WDI_Test",
+            ModuleResults = [modBasic, modUsb],
+            StageTimings = new ScanStageTimings(10, 5, 80, 12),
+            CriticalPathModuleId = "basic_system_hardware",
+            CriticalPathDurationMs = 50,
+            TierName = "Full"
+        };
+    }
+
+    [Fact]
+    public void EvidenceEnvelope_DetectsSingleCharTamper_AndPreservesFingerprintAcrossRedaction()
+    {
+        var snap1 = BuildSampleSnapshot("BB-SERIAL-AAA", "1.00");
+        var snap2 = BuildSampleSnapshot("BB-SERIAL-AAA", "1.01");
+        var snapSwap = BuildSampleSnapshot("BB-SERIAL-NEW", "2.00");
+
+        var fp1 = ReportEvidenceEnvelope.ComputeMachineFingerprint(snap1);
+        var fp2 = ReportEvidenceEnvelope.ComputeMachineFingerprint(snap2);
+        var fpSwap = ReportEvidenceEnvelope.ComputeMachineFingerprint(snapSwap);
+        Assert.Equal(fp1, fp2);
+        Assert.NotEqual(fp1, fpSwap);
+
+        var gen = new BilingualTxtReportGenerator();
+        var rawBytes = gen.GenerateUtf8BomCrlfBytes(snap1, ReportLanguage.BilingualZhEn);
+        var rawText = Encoding.UTF8.GetString(rawBytes[3..]);
+
+        // Verify intact
+        var ok = ReportEvidenceEnvelope.VerifyEnvelope(rawText);
+        Assert.Equal(EnvelopeVerificationStatus.Intact, ok.Status);
+        Assert.Equal(fp1, ok.MachineFingerprint);
+        Assert.Contains("DIMM_B1", rawText);
+        Assert.Contains("PCIEX16_1", rawText);
+        Assert.Contains("Unsupported", rawText);
+        Assert.Contains("TimingsMs:", rawText);
+        Assert.Contains("CriticalPath=basic_system_hardware", rawText);
+
+        // Edit a single character -> Modified!
+        var tampered = rawText.Replace("PRIME B650M", "PRIME B650X", StringComparison.Ordinal);
+        var bad = ReportEvidenceEnvelope.VerifyEnvelope(tampered);
+        Assert.Equal(EnvelopeVerificationStatus.Modified, bad.Status);
+
+        // Redacted copy scrubs serial but re-seals envelope as Intact with identical MachineFingerprint!
+        var redacted = new ReportRedactionService().CreateShareableRedactedCopy(rawBytes, snap1, new RedactionPolicy());
+        var redText = Encoding.UTF8.GetString(redacted.RedactedUtf8BomCrlfBytes[3..]);
+        Assert.DoesNotContain("BB-SERIAL-AAA", redText);
+        var redEnv = ReportEvidenceEnvelope.VerifyEnvelope(redText);
+        Assert.Equal(EnvelopeVerificationStatus.Intact, redEnv.Status);
+        Assert.Equal(fp1, redEnv.MachineFingerprint);
+    }
+
+    [Fact]
+    public void ReportDiffEngine_SemanticVerdictTable_DetectsBoardSwap()
+    {
+        var gen = new BilingualTxtReportGenerator();
+        var a = Encoding.UTF8.GetString(gen.GenerateUtf8BomCrlfBytes(BuildSampleSnapshot("BB-OLD", "1.00"), ReportLanguage.BilingualZhEn)[3..])
+            .Split(["\r\n", "\n"], StringSplitOptions.None);
+        var b = Encoding.UTF8.GetString(gen.GenerateUtf8BomCrlfBytes(BuildSampleSnapshot("BB-NEW", "2.00"), ReportLanguage.BilingualZhEn)[3..])
+            .Split(["\r\n", "\n"], StringSplitOptions.None);
+
+        var diff = ReportDiffEngine.ComputeLineDiff(a, b);
+        Assert.NotNull(diff.SemanticVerdicts);
+        Assert.Contains(diff.SemanticVerdicts!, x => x.Field == "MachineFingerprint" && x.Verdict == "Changed");
+        Assert.Contains(diff.SemanticVerdicts!, x => x.Field == "BaseboardSerial" && x.Verdict == "Changed");
+        Assert.Contains(diff.SemanticVerdicts!, x => x.Field == "[RAM-01]" && x.Verdict == "Same");
+    }
+
+    [Fact]
+    public void LastScanSnapshotStore_RoundTripsUsbTopologySnapshot()
+    {
+        var tempRoot = Path.Combine(Path.GetTempPath(), $"wdi_usb_rt_{Guid.NewGuid():N}");
+        Directory.CreateDirectory(tempRoot);
+        try
+        {
+            var paths = new PortablePathInfo
+            {
+                PortableRoot = tempRoot,
+                ReportsDirectory = Path.Combine(tempRoot, "Reports"),
+                SourceDescription = "UnitTest"
+            };
+            var snap = BuildSampleSnapshot("BB-RT", "1.00");
+            Assert.True(LastScanSnapshotStore.TrySave(paths, snap, out var err), err);
+            var loaded = LastScanSnapshotStore.TryLoad(paths);
+            Assert.NotNull(loaded);
+            var usb = loaded!.ModuleResults.Select(static m => m.ParsedData).OfType<UsbTopologySnapshotDto>().FirstOrDefault();
+            Assert.NotNull(usb);
+            Assert.Single(usb!.Ports);
+            Assert.Equal("FullSpeed_12Mbps", usb.Ports[0].NegotiatedSpeedTier);
+        }
+        finally
+        {
+            try { Directory.Delete(tempRoot, recursive: true); } catch { }
+        }
+    }
+}

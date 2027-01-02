@@ -15,6 +15,8 @@ public static class LastScanSnapshotStore
     private const string RelativeSnapshotPath = ".wdi_history\\last_snapshot.json";
     private const string RelativeTempPath = ".wdi_history\\.tmp_last_snapshot.json";
 
+    public static IReadOnlyList<string> LastUnknownDtoTypes { get; private set; } = Array.Empty<string>();
+
     private static readonly JsonSerializerOptions JsonOpts = new()
     {
         PropertyNameCaseInsensitive = true,
@@ -27,6 +29,7 @@ public static class LastScanSnapshotStore
         [nameof(GpuSnapshotDto)] = typeof(GpuSnapshotDto),
         [nameof(StorageSnapshotDto)] = typeof(StorageSnapshotDto),
         [nameof(PnpDevicesSnapshotDto)] = typeof(PnpDevicesSnapshotDto),
+        [nameof(UsbTopologySnapshotDto)] = typeof(UsbTopologySnapshotDto),
         [nameof(DriverSnapshotDto)] = typeof(DriverSnapshotDto),
         [nameof(DisplaySnapshotDto)] = typeof(DisplaySnapshotDto),
         [nameof(AudioSnapshotDto)] = typeof(AudioSnapshotDto),
@@ -194,15 +197,26 @@ public static class LastScanSnapshotStore
             var dto = JsonSerializer.Deserialize<PersistedSnapshotDto>(json, JsonOpts);
             if (dto is null) return null;
 
+            var unknownTypes = new List<string>();
             var modules = dto.Modules.Select(m =>
             {
                 object? parsed = null;
-                if (!string.IsNullOrWhiteSpace(m.ParsedDataType) &&
-                    m.ParsedDataJson.HasValue &&
-                    KnownDtoTypes.TryGetValue(m.ParsedDataType, out var targetType))
+                if (!string.IsNullOrWhiteSpace(m.ParsedDataType) && m.ParsedDataJson.HasValue)
                 {
-                    parsed = m.ParsedDataJson.Value.Deserialize(targetType, JsonOpts);
+                    if (KnownDtoTypes.TryGetValue(m.ParsedDataType, out var targetType))
+                    {
+                        parsed = m.ParsedDataJson.Value.Deserialize(targetType, JsonOpts);
+                    }
+                    else
+                    {
+                        unknownTypes.Add($"{m.ModuleId}:{m.ParsedDataType}");
+                        System.Diagnostics.Debug.WriteLine($"[LastScanSnapshotStore] Unknown ParsedDataType '{m.ParsedDataType}' for module '{m.ModuleId}' (dropped).");
+                    }
                 }
+
+                var notes = m.Notes.IsDefault ? ImmutableArray<string>.Empty : m.Notes;
+                if (!string.IsNullOrWhiteSpace(m.ParsedDataType) && !KnownDtoTypes.ContainsKey(m.ParsedDataType))
+                    notes = notes.Add($"WARN:UNKNOWN_DTO_TYPE:{m.ParsedDataType}");
 
                 return new ModuleExecutionResult
                 {
@@ -216,11 +230,12 @@ public static class LastScanSnapshotStore
                     EndedAtUtc = m.EndedAtUtc,
                     Privilege = m.Privilege,
                     DataSource = m.DataSource,
-                    Notes = m.Notes,
-                    Errors = m.Errors,
+                    Notes = notes,
+                    Errors = m.Errors.IsDefault ? ImmutableArray<CollectionErrorDetail>.Empty : m.Errors,
                     ParsedData = parsed
                 };
             }).ToImmutableArray();
+            LastUnknownDtoTypes = unknownTypes.ToArray();
 
             return new DiagnosticScanSnapshot
             {

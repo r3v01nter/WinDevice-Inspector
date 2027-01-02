@@ -132,15 +132,18 @@ public partial class App : Application
             // Do NOT pre-create Reports via raw Directory.CreateDirectory; let PortableReportStore's
             // NT handle-relative chain create/validate it safely (rejecting ReparsePoints/Junctions).
 
+            var totalSw = System.Diagnostics.Stopwatch.StartNew();
             var privilege = ElevationBootstrapper.IsCurrentProcessAdministrator()
                 ? ExecutionPrivilegeLevel.Administrator
                 : ExecutionPrivilegeLevel.StandardUser;
+            long elevMs = totalSw.ElapsedMilliseconds;
 
             var settings = new UserSettingsStore().Load(cliPaths);
             bool skipUsb = settings.SkipUsbSmartPassThrough ||
                 args.Any(a => string.Equals(a, "--skip-usb-smart", StringComparison.OrdinalIgnoreCase));
             var collectors = Views.MainWindow.CreateDefaultCollectors(() => skipUsb);
-            var engine = new ScanEngine(new AutoConfirmGate(), collectors, maxConcurrency: 2, logger: new InMemorySafeLogger());
+            var engine = new ScanEngine(new AutoConfirmGate(), collectors, maxConcurrency: 0, logger: new InMemorySafeLogger());
+            var collectSw = System.Diagnostics.Stopwatch.StartNew();
             var outcome = await engine.ExecuteAsync(
                 ScanMode.Full,
                 collectors.Select(c => c.ModuleId).ToHashSet(StringComparer.OrdinalIgnoreCase),
@@ -149,6 +152,7 @@ public partial class App : Application
                 GetApplicationVersion(),
                 progress: null,
                 cancellationToken: CancellationToken.None);
+            collectSw.Stop();
 
             if (outcome.Snapshot is null)
             {
@@ -156,11 +160,19 @@ public partial class App : Application
                 return 1;
             }
 
-            var bytes = new BilingualTxtReportGenerator().GenerateUtf8BomCrlfBytes(outcome.Snapshot, ReportLanguage.BilingualZhEn);
+            var saveSw = System.Diagnostics.Stopwatch.StartNew();
+            var timedSnapshot = outcome.Snapshot with
+            {
+                StageTimings = new ScanStageTimings(0, elevMs, collectSw.ElapsedMilliseconds, null)
+            };
+            var bytes = new BilingualTxtReportGenerator().GenerateUtf8BomCrlfBytes(timedSnapshot, ReportLanguage.BilingualZhEn);
             var fileName = $"WinDeviceInspector_FullScan_{outcome.Snapshot.StartedAtLocal:yyyyMMdd_HHmmss}.txt";
             var save = await store.SaveReportAsync(cliPaths, fileName, bytes, (_, _) => Task.FromResult<string?>(null), CancellationToken.None);
+            saveSw.Stop();
             if (!save.Succeeded)
                 Console.Error.WriteLine($"[WinDeviceInspector] CLI report save failed: {save.FailureReason}");
+            else
+                Console.WriteLine($"[WinDeviceInspector] TimingsMs: Startup=0 Elevation={elevMs} Collection={collectSw.ElapsedMilliseconds} Save={saveSw.ElapsedMilliseconds}");
             return save.Succeeded ? 0 : 1;
         }
         catch (Exception ex)

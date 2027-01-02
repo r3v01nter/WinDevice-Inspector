@@ -192,6 +192,33 @@ public sealed record AudioSnapshotDto
 // ============================================================================
 // E05: USB Controllers & Device Topology
 // ============================================================================
+public sealed record UsbHubPortInfo
+{
+    public required string HubInstanceId { get; init; }
+    public required int PortIndex { get; init; }
+    public string ConnectionStatus { get; init; } = "Unknown"; // NoDeviceConnected | DeviceConnected | DeviceFailedEnumeration | DeviceGeneralFailure | DeviceCausedOvercurrent | Unknown
+    public bool IsOccupied { get; init; }
+    public string? DeviceInstanceId { get; init; }
+    public string? DeviceName { get; init; }
+    public string? VendorId { get; init; }
+    public string? ProductId { get; init; }
+    public string? SerialNumber { get; init; }
+    public string? SerialSource { get; init; }
+    public string NegotiatedSpeedTier { get; init; } = "Unknown"; // LowSpeed_1.5Mbps | FullSpeed_12Mbps | HighSpeed_480Mbps | SuperSpeed_5Gbps | SuperSpeedPlus_10Gbps+ | Unknown
+    public string SpeedSource { get; init; } = "Unavailable";
+    public string? UsbVersionText { get; init; }
+    public int? CompanionPortNumber { get; init; }
+    public string? CompanionPortNote { get; init; }
+    public bool? IsExternalConnector { get; init; }
+    public bool? SupportsSuperSpeed { get; init; }
+    public bool? SupportsSuperSpeedPlus { get; init; }
+    public string? LinkDowngradeNote { get; init; }
+    public string? DriverKeyName { get; init; }
+    public ImmutableArray<string> LocationPaths { get; init; } = ImmutableArray<string>.Empty;
+    public int? ProblemCode { get; init; }
+    public string? ErrorDetail { get; init; }
+}
+
 public sealed record UsbNodeInfo
 {
     public string NodeRole { get; init; } = "UsbDevice"; // HostController | RootHub | Hub | UsbDevice
@@ -202,12 +229,16 @@ public sealed record UsbNodeInfo
     public string? VendorId { get; init; }
     public string? ProductId { get; init; }
     public string? SerialNumber { get; init; }
+    public string? SerialSource { get; init; }
     public string? ParentDeviceInstanceId { get; init; }
     public ImmutableArray<string> LocationPaths { get; init; } = ImmutableArray<string>.Empty;
     public string ConnectionState { get; init; } = "Unknown";
     public string? DeviceStatusRaw { get; init; }
     public int? ProblemCode { get; init; }
     public string? ProtocolOrSpeedInfo { get; init; }
+    public string? NegotiatedSpeedTier { get; init; }
+    public string? SpeedSource { get; init; }
+    public string? ProtocolHintIsInferredNote { get; init; }
     public string TopologyRelationNote { get; init; } = "Unknown";
 }
 
@@ -216,8 +247,11 @@ public sealed record UsbTopologySnapshotDto
     public ImmutableArray<UsbNodeInfo> HostControllers { get; init; } = ImmutableArray<UsbNodeInfo>.Empty;
     public ImmutableArray<UsbNodeInfo> Hubs { get; init; } = ImmutableArray<UsbNodeInfo>.Empty;
     public ImmutableArray<UsbNodeInfo> Devices { get; init; } = ImmutableArray<UsbNodeInfo>.Empty;
+    public ImmutableArray<UsbHubPortInfo> Ports { get; init; } = ImmutableArray<UsbHubPortInfo>.Empty;
     public int NodesWithKnownParent { get; init; }
     public int NodesWithUnknownParent { get; init; }
+    public string Usb4SupportNote { get; init; } = "Unsupported (USB4 Connection Manager API not queried in MVP)";
+    public ImmutableArray<string> HubEnumerationWarnings { get; init; } = ImmutableArray<string>.Empty;
 }
 
 // ============================================================================

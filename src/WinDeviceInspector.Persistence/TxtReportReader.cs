@@ -1,6 +1,7 @@
 using System.Collections.Immutable;
 using System.Text;
 using System.Text.RegularExpressions;
+using WinDeviceInspector.Core.Security;
 
 namespace WinDeviceInspector.Persistence;
 
@@ -32,7 +33,8 @@ public sealed record LoadedTxtReport(
     string NetworkSummary,
     string PowerSecuritySummary,
     ImmutableArray<LoadedTxtChapter> Chapters,
-    string FullText);
+    string FullText,
+    EnvelopeVerificationResult? EnvelopeVerification = null);
 
 /// <summary>
 /// 读取并解析 WinDevice-Inspector 生成的 15 章双语 TXT 报告（支持本机最新报告及外部导入报告）。
@@ -71,8 +73,12 @@ public static partial class TxtReportReader
             string endedLocal = ExtractHeaderValue(lines, "结束时间 (本地)", "Ended (Local)") ?? startedLocal;
             string privilege = ExtractHeaderValue(lines, "执行权限", "Privilege") ?? "Unknown";
             string softwareVersion = ExtractHeaderValue(lines, "软件版本", "SoftwareVersion") ?? "Unknown";
-            bool isShareable = text.Contains("[SHAREABLE REDACTED COPY]", StringComparison.OrdinalIgnoreCase)
+            bool isShareable = text.Contains("[SHAREABLE COPY NOTICE", StringComparison.OrdinalIgnoreCase)
+                || text.Contains("[PARTIALLY REDACTED COPY NOTICE", StringComparison.OrdinalIgnoreCase)
+                || text.Contains("[UNREDACTED COPY NOTICE", StringComparison.OrdinalIgnoreCase)
+                || text.Contains("[SHAREABLE REDACTED COPY]", StringComparison.OrdinalIgnoreCase)
                 || fi.Name.Contains(".Shareable.", StringComparison.OrdinalIgnoreCase);
+            var envelope = ReportEvidenceEnvelope.VerifyEnvelope(text);
 
             // Parse chapters [01] .. [15]
             var chapters = ImmutableArray.CreateBuilder<LoadedTxtChapter>();
@@ -142,7 +148,8 @@ public static partial class TxtReportReader
                 NetworkSummary: networkSummary,
                 PowerSecuritySummary: powerSecSummary,
                 Chapters: chapters.ToImmutable(),
-                FullText: text);
+                FullText: text,
+                EnvelopeVerification: envelope);
 
             return true;
         }

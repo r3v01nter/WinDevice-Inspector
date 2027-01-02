@@ -23,7 +23,8 @@ public enum NotRunReason
     SkippedByTargetedFilter = 1,
     NotImplementedInCurrentVersion = 2,
     CancelledBeforeStart = 3,
-    DependencyNotRun = 4
+    DependencyNotRun = 4,
+    SkippedByScanTier = 5
 }
 
 public enum ExecutionPrivilegeLevel
@@ -35,7 +36,9 @@ public enum ExecutionPrivilegeLevel
 public enum ScanMode
 {
     Full = 0,
-    Targeted = 1
+    Targeted = 1,
+    Fast = 2,
+    Deep = 3
 }
 
 public enum ReportLanguage

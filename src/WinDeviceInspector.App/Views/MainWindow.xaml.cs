@@ -41,7 +41,7 @@ public partial class MainWindow : Window, IScanConfirmationGate
             new BasicSystemAndHardwareCollector(cim),
             new GpuInfoCollector(cim, cfgMgr),
             new PnpDevicesAndDriversCollector(cim, cfgMgr),
-            new UsbTopologyCollector(cim, cfgMgr),
+            new UsbTopologyCollector(cim, cfgMgr, new NativeUsbHubClient()),
             new DriverInventoryCollector(cim),
             new StorageAndDiskCollector(new NativeStorageQueryClient(skipUsbSmartPassThrough, cim)),
             new DisplayInfoCollector(new NativeDisplayClient(cim)),
@@ -66,7 +66,7 @@ public partial class MainWindow : Window, IScanConfirmationGate
         var collectors = CreateDefaultCollectors(() => _vm?.SkipUsbSmartPassThrough == true);
 
         var logger = new InMemorySafeLogger();
-        var engine = new ScanEngine(this, collectors, maxConcurrency: 2, logger: logger);
+        var engine = new ScanEngine(this, collectors, maxConcurrency: 0, logger: logger);
         var generator = new BilingualTxtReportGenerator();
         var redactor = new ReportRedactionService();
         var historyStore = new LocalScanHistoryStore();

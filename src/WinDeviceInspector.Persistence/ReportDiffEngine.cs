@@ -4,11 +4,18 @@ namespace WinDeviceInspector.Persistence;
 
 public sealed record ReportDiffEntry(string Marker, string Kind, string LineText);
 
+public sealed record SemanticDiffItem(
+    string Field,
+    string OldValue,
+    string NewValue,
+    string Verdict); // Same | Changed | Missing | Added | Removed
+
 public sealed record ReportDiffResult(
     IReadOnlyList<ReportDiffEntry> Rows,
     int AddedCount,
     int RemovedCount,
-    int UnchangedCount);
+    int UnchangedCount,
+    IReadOnlyList<SemanticDiffItem>? SemanticVerdicts = null);
 
 public static class ReportDiffEngine
 {
@@ -107,7 +114,79 @@ public static class ReportDiffEngine
             unchanged++;
         }
 
-        return new ReportDiffResult(rows, added, removed, unchanged);
+        var semantic = ComputeSemanticDiff(oldLines, newLines);
+        return new ReportDiffResult(rows, added, removed, unchanged, semantic);
+    }
+
+    public static IReadOnlyList<SemanticDiffItem> ComputeSemanticDiff(IReadOnlyList<string> oldLines, IReadOnlyList<string> newLines)
+    {
+        var oldMap = ExtractSemanticFacts(oldLines);
+        var newMap = ExtractSemanticFacts(newLines);
+        var keys = oldMap.Keys.Union(newMap.Keys, StringComparer.OrdinalIgnoreCase)
+            .OrderBy(static k => k, StringComparer.OrdinalIgnoreCase);
+
+        var items = new List<SemanticDiffItem>();
+        foreach (var k in keys)
+        {
+            bool hasOld = oldMap.TryGetValue(k, out var ov) && !string.IsNullOrWhiteSpace(ov);
+            bool hasNew = newMap.TryGetValue(k, out var nv) && !string.IsNullOrWhiteSpace(nv);
+            var verdict = (hasOld, hasNew) switch
+            {
+                (true, true) when string.Equals(ov, nv, StringComparison.Ordinal) => "Same",
+                (true, true) => "Changed",
+                (true, false) => "Removed",
+                (false, true) => "Added",
+                _ => "Missing"
+            };
+            items.Add(new SemanticDiffItem(k, hasOld ? ov! : "-", hasNew ? nv! : "-", verdict));
+        }
+        return items;
+    }
+
+    private static Dictionary<string, string> ExtractSemanticFacts(IReadOnlyList<string> lines)
+    {
+        var map = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var raw in lines)
+        {
+            var ln = raw.Trim();
+            if (ln.StartsWith("MachineFingerprint:", StringComparison.OrdinalIgnoreCase))
+                map["MachineFingerprint"] = ln["MachineFingerprint:".Length..].Trim();
+            else if (ln.StartsWith("SoftwareVersion:", StringComparison.OrdinalIgnoreCase))
+                map["SoftwareVersion"] = ln["SoftwareVersion:".Length..].Trim();
+            else if (ln.StartsWith("ClockCredibility:", StringComparison.OrdinalIgnoreCase))
+                map["ClockCredibility"] = ln["ClockCredibility:".Length..].Trim();
+            else if (ln.StartsWith("主板厂商/型号/版本", StringComparison.OrdinalIgnoreCase) || ln.StartsWith("Baseboard:", StringComparison.OrdinalIgnoreCase))
+                map["Baseboard"] = ln[(ln.IndexOf(':') + 1)..].Trim();
+            else if (ln.StartsWith("主板序列号", StringComparison.OrdinalIgnoreCase) || ln.StartsWith("Baseboard Serial:", StringComparison.OrdinalIgnoreCase))
+                map["BaseboardSerial"] = ln[(ln.IndexOf(':') + 1)..].Trim();
+            else if (ln.StartsWith("BIOS/UEFI", StringComparison.OrdinalIgnoreCase))
+                map["BIOS/UEFI"] = ln[(ln.IndexOf(':') + 1)..].Trim();
+            else if (ln.StartsWith("处理器型号", StringComparison.OrdinalIgnoreCase) || ln.StartsWith("CPU Name:", StringComparison.OrdinalIgnoreCase))
+                map["CPU"] = ln[(ln.IndexOf(':') + 1)..].Trim();
+            else if (ln.StartsWith("[RAM-", StringComparison.Ordinal))
+            {
+                int sp = ln.IndexOf(']');
+                if (sp > 0) map[ln[..(sp + 1)]] = ln[(sp + 1)..].Trim();
+            }
+            else if (ln.StartsWith("[DISK-", StringComparison.Ordinal) && ln.Contains("Disk #", StringComparison.Ordinal))
+            {
+                int sp = ln.IndexOf(']');
+                if (sp > 0) map[ln[..(sp + 1)]] = ln[(sp + 1)..].Trim();
+            }
+            else if (ln.StartsWith("Status4Layer:", StringComparison.Ordinal) && ln.Contains("SMART=", StringComparison.Ordinal))
+            {
+                int idx = map.Keys.Count(static k => k.StartsWith("SMART#", StringComparison.Ordinal));
+                map[$"SMART#{idx + 1}"] = ln["Status4Layer:".Length..].Trim();
+            }
+            else if (ln.StartsWith("[USB-PORT]", StringComparison.Ordinal) && !ln.Contains("NoDeviceConnected", StringComparison.Ordinal))
+            {
+                int pipe = ln.IndexOf('|');
+                var key = pipe > 0 ? ln[..pipe].Trim() : ln;
+                var val = pipe > 0 ? ln[(pipe + 1)..].Trim() : "-";
+                map[key] = val;
+            }
+        }
+        return map;
     }
 
     private static void ComputeLcsMiddle(

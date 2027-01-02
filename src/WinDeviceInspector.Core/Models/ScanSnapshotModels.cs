@@ -127,6 +127,17 @@ public sealed record BasicSystemSnapshotDto
     public ImmutableDictionary<string, CollectionItemStatus> FieldStatuses { get; init; } = ImmutableDictionary<string, CollectionItemStatus>.Empty;
 }
 
+public sealed record ScanStageTimings(
+    long? StartupMs,
+    long? ElevationMs,
+    long? CollectionMs,
+    long? SaveMs);
+
+public static class ScanTierContext
+{
+    public static readonly AsyncLocal<ScanMode?> CurrentTier = new();
+}
+
 public sealed record DiagnosticScanSnapshot
 {
     public required Guid ScanId { get; init; }
@@ -145,6 +156,10 @@ public sealed record DiagnosticScanSnapshot
     public required string PortableRoot { get; init; }
     public ImmutableArray<ModuleExecutionResult> ModuleResults { get; init; } = ImmutableArray<ModuleExecutionResult>.Empty;
     public ObjectIdRegistry? ObjectIds { get; init; }
+    public ScanStageTimings? StageTimings { get; init; }
+    public string? CriticalPathModuleId { get; init; }
+    public long? CriticalPathDurationMs { get; init; }
+    public string? TierName { get; init; }
 }
 
 public sealed record PortablePathInfo
