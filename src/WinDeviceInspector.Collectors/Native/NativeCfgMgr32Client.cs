@@ -11,7 +11,8 @@ public sealed record CfgMgrNodeDetails(
     uint ProblemCode,
     string? ParentInstanceId,
     ImmutableArray<string> LocationPaths,
-    string? ContainerId);
+    string? ContainerId,
+    uint ConfigRetCode = 0);
 
 public interface ICfgMgr32Client
 {
@@ -137,14 +138,15 @@ public sealed class NativeCfgMgr32Client : ICfgMgr32Client
                 isPresent = false;
                 cr = CM_Locate_DevNodeW(out devInst, deviceInstanceId, CM_LOCATE_DEVNODE_PHANTOM);
                 if (cr != CR_SUCCESS)
-                    return new CfgMgrNodeDetails(false, false, 0, 0, null, ImmutableArray<string>.Empty, null);
+                    return new CfgMgrNodeDetails(false, false, 0, 0, null, ImmutableArray<string>.Empty, null, cr);
             }
 
             uint status = 0;
             uint prob = 0;
+            uint statusCr = CR_SUCCESS;
             if (isPresent)
             {
-                _ = CM_Get_DevNode_Status(out status, out prob, devInst, 0);
+                statusCr = CM_Get_DevNode_Status(out status, out prob, devInst, 0);
             }
 
             string? parentId = null;
@@ -161,7 +163,7 @@ public sealed class NativeCfgMgr32Client : ICfgMgr32Client
             var locations = TryGetMultiStringProperty(devInst, DEVPKEY_Device_LocationPaths);
             var containerId = TryGetGuidProperty(devInst, DEVPKEY_Device_ContainerId);
 
-            return new CfgMgrNodeDetails(true, isPresent, status, prob, parentId, locations, containerId);
+            return new CfgMgrNodeDetails(true, isPresent, status, prob, parentId, locations, containerId, statusCr);
         }
         catch
         {

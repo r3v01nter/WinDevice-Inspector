@@ -6,6 +6,8 @@ using WinDeviceInspector.App.Startup;
 using WinDeviceInspector.App.Views;
 using WinDeviceInspector.Core.Interfaces;
 using WinDeviceInspector.Core.Models;
+using WinDeviceInspector.Core.Security;
+using WinDeviceInspector.Core.Serialization;
 using WinDeviceInspector.Engine;
 using WinDeviceInspector.Persistence;
 using WinDeviceInspector.Reporting.Txt;
@@ -39,12 +41,25 @@ public partial class App : Application
         var store = new PortableReportStore();
         var paths = store.ResolvePortablePaths(e.Args, Environment.ProcessPath, AppContext.BaseDirectory);
 
-        // Optional headless CLI scan mode: WinDeviceInspector.exe --scan-and-exit <outputDir>
-        int cliIdx = Array.FindIndex(e.Args, a => string.Equals(a, "--scan-and-exit", StringComparison.OrdinalIgnoreCase));
-        if (cliIdx >= 0)
+        // Strict CLI option parsing (T8): --help, unknown arg error, --format, --tier, --modules, --lang, --redacted, --quiet
+        if (!CliOptionsParser.TryParse(e.Args, out var cliOpts, out var cliErr) || cliOpts is null)
+        {
+            Console.Error.WriteLine($"[WinDeviceInspector] {cliErr}");
+            ShutdownMode = ShutdownMode.OnExplicitShutdown;
+            Shutdown(1);
+            return;
+        }
+        if (cliOpts.ShowHelp)
+        {
+            Console.WriteLine(CliOptionsParser.UsageText);
+            ShutdownMode = ShutdownMode.OnExplicitShutdown;
+            Shutdown(0);
+            return;
+        }
+        if (cliOpts.IsScanAndExit)
         {
             ShutdownMode = ShutdownMode.OnExplicitShutdown;
-            int code = await RunCliScanAndExitAsync(e.Args, cliIdx, paths, store);
+            int code = await RunCliScanAndExitAsync(cliOpts, paths, store);
             Shutdown(code);
             return;
         }
@@ -116,12 +131,12 @@ public partial class App : Application
         e.SetObserved();
     }
 
-    private static async Task<int> RunCliScanAndExitAsync(string[] args, int cliIdx, PortablePathInfo defaultPaths, IPortableReportStore store)
+    private static async Task<int> RunCliScanAndExitAsync(CliOptions opts, PortablePathInfo defaultPaths, IPortableReportStore store)
     {
         try
         {
-            var outRoot = (cliIdx + 1 < args.Length && !string.IsNullOrWhiteSpace(args[cliIdx + 1]))
-                ? Path.GetFullPath(args[cliIdx + 1])
+            var outRoot = !string.IsNullOrWhiteSpace(opts.OutputDirectory)
+                ? Path.GetFullPath(opts.OutputDirectory)
                 : defaultPaths.PortableRoot;
             var cliPaths = new PortablePathInfo
             {
@@ -132,23 +147,48 @@ public partial class App : Application
             // Do NOT pre-create Reports via raw Directory.CreateDirectory; let PortableReportStore's
             // NT handle-relative chain create/validate it safely (rejecting ReparsePoints/Junctions).
 
+            var totalSw = System.Diagnostics.Stopwatch.StartNew();
+            long? startupMs = null;
+            try
+            {
+                var elapsed = (DateTime.UtcNow - System.Diagnostics.Process.GetCurrentProcess().StartTime.ToUniversalTime()).TotalMilliseconds;
+                if (elapsed >= 0 && elapsed < 600_000)
+                    startupMs = (long)Math.Round(elapsed);
+            }
+            catch { startupMs = null; }
             var privilege = ElevationBootstrapper.IsCurrentProcessAdministrator()
                 ? ExecutionPrivilegeLevel.Administrator
                 : ExecutionPrivilegeLevel.StandardUser;
+            long elevMs = totalSw.ElapsedMilliseconds;
 
             var settings = new UserSettingsStore().Load(cliPaths);
-            bool skipUsb = settings.SkipUsbSmartPassThrough ||
-                args.Any(a => string.Equals(a, "--skip-usb-smart", StringComparison.OrdinalIgnoreCase));
+            bool skipUsb = settings.SkipUsbSmartPassThrough || opts.SkipUsbSmart;
             var collectors = Views.MainWindow.CreateDefaultCollectors(() => skipUsb);
-            var engine = new ScanEngine(new AutoConfirmGate(), collectors, maxConcurrency: 2, logger: new InMemorySafeLogger());
+
+            ScanMode runMode = opts.ModuleIds is not null ? ScanMode.Targeted : opts.TierMode;
+            IReadOnlySet<string> selectedIds = opts.ModuleIds ?? collectors.Select(c => c.ModuleId).ToHashSet(StringComparer.OrdinalIgnoreCase);
+            if (opts.ModuleIds is not null)
+            {
+                var valid = collectors.Select(c => c.ModuleId).ToHashSet(StringComparer.OrdinalIgnoreCase);
+                var bad = opts.ModuleIds.Where(id => !valid.Contains(id)).ToList();
+                if (bad.Count > 0)
+                {
+                    Console.Error.WriteLine($"[WinDeviceInspector] Unknown module ID(s): {string.Join(", ", bad)}");
+                    return 1;
+                }
+            }
+
+            var engine = new ScanEngine(new AutoConfirmGate(), collectors, maxConcurrency: 0, logger: new InMemorySafeLogger());
+            var collectSw = System.Diagnostics.Stopwatch.StartNew();
             var outcome = await engine.ExecuteAsync(
-                ScanMode.Full,
-                collectors.Select(c => c.ModuleId).ToHashSet(StringComparer.OrdinalIgnoreCase),
+                runMode,
+                selectedIds,
                 privilege,
                 cliPaths.PortableRoot,
                 GetApplicationVersion(),
                 progress: null,
                 cancellationToken: CancellationToken.None);
+            collectSw.Stop();
 
             if (outcome.Snapshot is null)
             {
@@ -156,12 +196,64 @@ public partial class App : Application
                 return 1;
             }
 
-            var bytes = new BilingualTxtReportGenerator().GenerateUtf8BomCrlfBytes(outcome.Snapshot, ReportLanguage.BilingualZhEn);
-            var fileName = $"WinDeviceInspector_FullScan_{outcome.Snapshot.StartedAtLocal:yyyyMMdd_HHmmss}.txt";
-            var save = await store.SaveReportAsync(cliPaths, fileName, bytes, (_, _) => Task.FromResult<string?>(null), CancellationToken.None);
-            if (!save.Succeeded)
-                Console.Error.WriteLine($"[WinDeviceInspector] CLI report save failed: {save.FailureReason}");
-            return save.Succeeded ? 0 : 1;
+            var timedSnapshot = outcome.Snapshot with
+            {
+                StageTimings = new ScanStageTimings(startupMs, elevMs, collectSw.ElapsedMilliseconds, null)
+            };
+
+            var savedPaths = new List<string>();
+            var shaMap = new Dictionary<string, string>(StringComparer.Ordinal);
+            var stamp = timedSnapshot.StartedAtLocal.ToString("yyyyMMdd_HHmmss");
+
+            var saveSw = System.Diagnostics.Stopwatch.StartNew();
+            if (opts.Format is CliOutputFormat.Txt or CliOutputFormat.Both)
+            {
+                var rawBytes = new BilingualTxtReportGenerator().GenerateUtf8BomCrlfBytes(timedSnapshot, opts.Language);
+                var outBytes = opts.Redacted
+                    ? new ReportRedactionService().CreateShareableRedactedCopy(rawBytes, timedSnapshot, settings.ToRedactionPolicy()).RedactedUtf8BomCrlfBytes
+                    : rawBytes;
+                var fileName = opts.Redacted
+                    ? $"WinDeviceInspector_{runMode}_{stamp}.Shareable.txt"
+                    : $"WinDeviceInspector_{runMode}_{stamp}.txt";
+                var save = await store.SaveReportAsync(cliPaths, fileName, outBytes, (_, _) => Task.FromResult<string?>(null), CancellationToken.None);
+                if (!save.Succeeded || save.SavedFilePath is null)
+                {
+                    Console.Error.WriteLine($"[WinDeviceInspector] CLI TXT save failed: {save.FailureReason}");
+                    return 1;
+                }
+                savedPaths.Add(save.SavedFilePath);
+                shaMap[save.SavedFilePath] = ReportEvidenceEnvelope.ComputeSha256Hex(outBytes);
+            }
+            if (opts.Format is CliOutputFormat.Json or CliOutputFormat.Both)
+            {
+                var rawJsonBytes = JsonReportExporter.ExportUtf8Bytes(timedSnapshot, redactedMarkerOnly: opts.Redacted);
+                var jsonBytes = opts.Redacted
+                    ? new ReportRedactionService().CreateRedactedJsonCopy(rawJsonBytes, timedSnapshot, settings.ToRedactionPolicy())
+                    : rawJsonBytes;
+                var jsonName = opts.Redacted
+                    ? $"WinDeviceInspector_{runMode}_{stamp}.Shareable.json"
+                    : $"WinDeviceInspector_{runMode}_{stamp}.json";
+                var save = await store.SaveReportAsync(cliPaths, jsonName, jsonBytes, (_, _) => Task.FromResult<string?>(null), CancellationToken.None);
+                if (!save.Succeeded || save.SavedFilePath is null)
+                {
+                    Console.Error.WriteLine($"[WinDeviceInspector] CLI JSON save failed: {save.FailureReason}");
+                    return 1;
+                }
+                savedPaths.Add(save.SavedFilePath);
+                shaMap[save.SavedFilePath] = ReportEvidenceEnvelope.ComputeSha256Hex(jsonBytes);
+            }
+            saveSw.Stop();
+            var finalSnapshot = timedSnapshot with
+            {
+                StageTimings = new ScanStageTimings(startupMs, elevMs, collectSw.ElapsedMilliseconds, saveSw.ElapsedMilliseconds)
+            };
+
+            int exitCode = CliOptionsParser.ComputeExitCode(finalSnapshot);
+            if (opts.Quiet)
+                Console.WriteLine(JsonReportExporter.BuildQuietSummaryLine(exitCode, savedPaths, shaMap, finalSnapshot));
+            else
+                Console.WriteLine($"[WinDeviceInspector] ExitCode={exitCode} TimingsMs: Startup={(startupMs?.ToString() ?? "N/A")} Elevation={elevMs} Collection={collectSw.ElapsedMilliseconds} Save={saveSw.ElapsedMilliseconds} Files={savedPaths.Count}");
+            return exitCode;
         }
         catch (Exception ex)
         {

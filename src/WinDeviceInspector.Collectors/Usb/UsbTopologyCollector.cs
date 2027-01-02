@@ -10,18 +10,21 @@ using WinDeviceInspector.Core.Models;
 namespace WinDeviceInspector.Collectors.Usb;
 
 /// <summary>
-/// E05 USB 控制器与设备连接拓扑采集器：尽量建立 HostController -> RootHub/Hub -> UsbDevice 父子关系。
-/// 无法确认父节点时如实记录 Unknown，严禁依据名称或 USB 接口推断内部 SATA/NVMe 协议。
+/// E05 / T1 USB 控制器、设备拓扑与只读端口枚举采集器。
+/// 红线：空口仅报 NoDeviceConnected；不自动识别物理面板位置；速率仅报协商档位；
+/// 禁止依据名称或 UASP 字样推断 SuperSpeed；USB4 显式标 Unsupported。
 /// </summary>
 public sealed partial class UsbTopologyCollector : IDiagnosticCollectorModule
 {
     private readonly INativeSystemQueryClient _cimClient;
     private readonly ICfgMgr32Client _cfgMgr;
+    private readonly IUsbHubClient? _hubClient;
 
-    public UsbTopologyCollector(INativeSystemQueryClient cimClient, ICfgMgr32Client cfgMgr)
+    public UsbTopologyCollector(INativeSystemQueryClient cimClient, ICfgMgr32Client cfgMgr, IUsbHubClient? hubClient = null)
     {
         _cimClient = cimClient;
         _cfgMgr = cfgMgr;
+        _hubClient = hubClient;
     }
 
     public string ModuleId => "usb_topology";
@@ -37,6 +40,8 @@ public sealed partial class UsbTopologyCollector : IDiagnosticCollectorModule
         var errors = ImmutableArray.CreateBuilder<CollectionErrorDetail>();
         var notes = ImmutableArray.CreateBuilder<string>();
         notes.Add("NOTE:USB_NO_PROTOCOL_INFERENCE");
+        notes.Add("NOTE:USB_EMPTY_PORT_NO_HEALTH_GUESS");
+        notes.Add("NOTE:USB4_UNSUPPORTED_MVP");
 
         var ctrlOutcome = await _cimClient.QueryClassRowsAsync(
             @"\\.\root\cimv2",
@@ -94,7 +99,7 @@ public sealed partial class UsbTopologyCollector : IDiagnosticCollectorModule
             var parentId = cfg?.ParentInstanceId;
             if (!string.IsNullOrWhiteSpace(parentId)) knownParent++; else unknownParent++;
 
-            var (vid, pid, serial) = ParseUsbIdParts(id);
+            var (vid, pid, serial, serialSource) = ParseUsbIdParts(id);
             bool? present = GetBool(row, "Present") ?? (cfg is { Found: true } ? cfg.IsPresent : null);
             var connState = present switch
             {
@@ -102,6 +107,8 @@ public sealed partial class UsbTopologyCollector : IDiagnosticCollectorModule
                 false => "Disconnected/NonPresent",
                 null => "Unknown"
             };
+            var protoDecoded = FormatProtocolSupported(row.TryGetValue("ProtocolSupported", out var ps) ? ps : null);
+            var (hint, hintNote) = FormatControllerDescriptorHint(GetStr(row, "Name"), protoDecoded);
 
             return new UsbNodeInfo
             {
@@ -113,12 +120,14 @@ public sealed partial class UsbTopologyCollector : IDiagnosticCollectorModule
                 VendorId = vid,
                 ProductId = pid,
                 SerialNumber = serial,
+                SerialSource = serialSource,
                 ParentDeviceInstanceId = parentId,
                 LocationPaths = cfg?.LocationPaths ?? ImmutableArray<string>.Empty,
                 ConnectionState = connState,
                 DeviceStatusRaw = GetStr(row, "Status"),
                 ProblemCode = GetInt(row, "ConfigManagerErrorCode") ?? (cfg is { Found: true } ? (int)cfg.ProblemCode : null),
-                ProtocolOrSpeedInfo = MapUsbProtocolHint(GetStr(row, "Name"), GetStr(row, "ProtocolSupported"), parentId, GetStringArray(row, "HardwareID")),
+                ProtocolOrSpeedInfo = hint,
+                ProtocolHintIsInferredNote = hintNote,
                 TopologyRelationNote = !string.IsNullOrWhiteSpace(parentId)
                     ? $"Parent={parentId}"
                     : "ParentUnknown (Windows API did not expose parent node)"
@@ -134,9 +143,11 @@ public sealed partial class UsbTopologyCollector : IDiagnosticCollectorModule
 
         foreach (var r in hubOutcome.Rows)
         {
+            var id = GetStr(r, "DeviceID") ?? string.Empty;
             var name = GetStr(r, "Name") ?? string.Empty;
-            var role = name.Contains("Root", StringComparison.OrdinalIgnoreCase) ? "RootHub" : "Hub";
-            var n = BuildNode(role, r);
+            bool isRootHub = id.StartsWith(@"USB\ROOT_HUB", StringComparison.OrdinalIgnoreCase) ||
+                             name.Contains("Root Hub", StringComparison.OrdinalIgnoreCase);
+            var n = BuildNode(isRootHub ? "RootHub" : "Hub", r);
             hubs.Add(n);
             if (!string.IsNullOrWhiteSpace(n.DeviceInstanceId)) knownIds.Add(n.DeviceInstanceId);
         }
@@ -149,13 +160,38 @@ public sealed partial class UsbTopologyCollector : IDiagnosticCollectorModule
             devices.Add(BuildNode("UsbDevice", r));
         }
 
+        // Static hub/port enumeration via read-only IOCTL whitelist (optional client keeps unit tests fast & deterministic)
+        var ports = ImmutableArray<UsbHubPortInfo>.Empty;
+        var hubWarnings = ImmutableArray<string>.Empty;
+        if (_hubClient is not null)
+        {
+            var hubEnum = _hubClient.EnumerateHubPorts(cancellationToken);
+            var warnList = new List<string>(hubEnum.Warnings);
+            var devList = devices.ToList();
+
+            ports = hubEnum.Ports
+                .Select(p =>
+                {
+                    if (!string.IsNullOrWhiteSpace(p.ErrorDetail))
+                        warnList.Add($"USB_PORT_IOCTL_ERROR({p.HubInstanceId}#{p.PortIndex}): {p.ErrorDetail}");
+                    return EnrichPortFromDevices(p, devList, _cfgMgr);
+                })
+                .OrderBy(static p => p.HubInstanceId, StringComparer.OrdinalIgnoreCase)
+                .ThenBy(static p => p.PortIndex)
+                .ToImmutableArray();
+            hubWarnings = warnList.ToImmutableArray();
+        }
+
         var dto = new UsbTopologySnapshotDto
         {
-            HostControllers = controllers.ToImmutable(),
-            Hubs = hubs.ToImmutable(),
-            Devices = devices.ToImmutable(),
+            HostControllers = controllers.OrderBy(static n => n.DeviceInstanceId ?? n.Name ?? string.Empty, StringComparer.OrdinalIgnoreCase).ToImmutableArray(),
+            Hubs = hubs.OrderBy(static n => n.DeviceInstanceId ?? n.Name ?? string.Empty, StringComparer.OrdinalIgnoreCase).ToImmutableArray(),
+            Devices = devices.OrderBy(static n => n.DeviceInstanceId ?? n.Name ?? string.Empty, StringComparer.OrdinalIgnoreCase).ToImmutableArray(),
+            Ports = ports,
             NodesWithKnownParent = knownParent,
-            NodesWithUnknownParent = unknownParent
+            NodesWithUnknownParent = unknownParent,
+            Usb4SupportNote = "Unsupported (USB4 Connection Manager API not queried in MVP)",
+            HubEnumerationWarnings = hubWarnings
         };
 
         var totalNodes = controllers.Count + hubs.Count + devices.Count;
@@ -163,7 +199,7 @@ public sealed partial class UsbTopologyCollector : IDiagnosticCollectorModule
             ? CollectionItemStatus.Failed
             : totalNodes == 0 && errors.Count == 0
                 ? CollectionItemStatus.NotFound
-                : errors.Count > 0
+                : (errors.Count > 0 || !hubWarnings.IsEmpty)
                     ? CollectionItemStatus.Partial
                     : CollectionItemStatus.Success;
 
@@ -174,7 +210,9 @@ public sealed partial class UsbTopologyCollector : IDiagnosticCollectorModule
             DisplayNameZh = DisplayNameZh,
             DisplayNameEn = DisplayNameEn,
             Status = status,
-            DataSource = "CIMv2 (Win32_USBController, Win32_USBHub, Win32_PnPEntity) + CfgMgr32",
+            DataSource = _hubClient is not null
+                ? "CIMv2 (Win32_USBController, Win32_USBHub, Win32_PnPEntity) + CfgMgr32 + ReadOnlyHubIOCTL"
+                : "CIMv2 (Win32_USBController, Win32_USBHub, Win32_PnPEntity) + CfgMgr32",
             StartedAtUtc = startedUtc,
             EndedAtUtc = DateTimeOffset.UtcNow,
             Privilege = privilege,
@@ -189,45 +227,115 @@ public sealed partial class UsbTopologyCollector : IDiagnosticCollectorModule
         };
     }
 
-    private static (string? Vid, string? Pid, string? Serial) ParseUsbIdParts(string? id)
+    private static UsbHubPortInfo EnrichPortFromDevices(UsbHubPortInfo port, IReadOnlyList<UsbNodeInfo> devices, ICfgMgr32Client cfgMgr)
     {
-        if (string.IsNullOrWhiteSpace(id)) return (null, null, null);
+        if (!port.IsOccupied || string.IsNullOrWhiteSpace(port.VendorId) || string.IsNullOrWhiteSpace(port.ProductId))
+            return port;
+
+        var candidates = devices.Where(d =>
+            string.Equals(d.VendorId, port.VendorId, StringComparison.OrdinalIgnoreCase) &&
+            string.Equals(d.ProductId, port.ProductId, StringComparison.OrdinalIgnoreCase) &&
+            !string.IsNullOrWhiteSpace(d.ParentDeviceInstanceId) &&
+            (port.HubInstanceId.Contains(d.ParentDeviceInstanceId, StringComparison.OrdinalIgnoreCase) ||
+             d.ParentDeviceInstanceId.Contains(port.HubInstanceId, StringComparison.OrdinalIgnoreCase))).ToList();
+
+        if (candidates.Count == 0)
+        {
+            candidates = devices.Where(d =>
+                string.Equals(d.VendorId, port.VendorId, StringComparison.OrdinalIgnoreCase) &&
+                string.Equals(d.ProductId, port.ProductId, StringComparison.OrdinalIgnoreCase)).ToList();
+        }
+
+        if (candidates.Count == 0)
+            return port;
+
+        if (candidates.Count > 1)
+        {
+            // Multiple devices share VID:PID without exact driver-key/port-number binding — never pick arbitrarily.
+            return port with
+            {
+                DeviceName = $"AmbiguousMatch({candidates.Count} devices with {port.VendorId}:{port.ProductId})"
+            };
+        }
+
+        var match = candidates[0];
+        var loc = match.LocationPaths;
+        if (loc.IsEmpty && !string.IsNullOrWhiteSpace(match.DeviceInstanceId))
+        {
+            var cfg = cfgMgr.TryQueryNode(match.DeviceInstanceId);
+            if (cfg is { Found: true }) loc = cfg.LocationPaths;
+        }
+
+        return port with
+        {
+            DeviceInstanceId = match.DeviceInstanceId,
+            DeviceName = match.Name,
+            SerialNumber = match.SerialNumber,
+            SerialSource = match.SerialSource,
+            LocationPaths = loc,
+            ProblemCode = match.ProblemCode
+        };
+    }
+
+    internal static (string? Vid, string? Pid, string? Serial, string? SerialSource) ParseUsbIdParts(string? id)
+    {
+        if (string.IsNullOrWhiteSpace(id)) return (null, null, null, null);
         var vid = VidRegex().Match(id);
         var pid = PidRegex().Match(id);
         string? serial = null;
+        string? serialSource = null;
+
         var segments = id.Split('\\');
-        if (segments.Length >= 3 && !segments[2].Contains('&'))
-            serial = segments[2];
+        if (segments.Length >= 3)
+        {
+            var seg = segments[2].Trim();
+            // Position/instance-generated IDs contain '&' (e.g. "5&1234abcd&0&2") or are purely tiny port tokens — never report those as hardware serials.
+            if (seg.Length >= 4 && !seg.Contains('&') && !PositionTokenRegex().IsMatch(seg))
+            {
+                serial = seg;
+                serialSource = "InstanceIdToken(UnverifiedHardwareSerial)";
+            }
+        }
+
         return (
             vid.Success ? vid.Groups[1].Value.ToUpperInvariant() : null,
             pid.Success ? pid.Groups[1].Value.ToUpperInvariant() : null,
-            serial);
+            serial,
+            serialSource);
     }
 
-    private static string? MapUsbProtocolHint(string? name, string? protoSupported)
+    internal static string? FormatProtocolSupported(object? raw)
+    {
+        if (raw is null) return null;
+        if (raw is ushort[] u16Arr) return string.Join(",", u16Arr.Select(MapProtocolCode));
+        if (raw is uint[] u32Arr) return string.Join(",", u32Arr.Select(static x => MapProtocolCode((ushort)x)));
+        if (raw is int[] i32Arr) return string.Join(",", i32Arr.Select(static x => MapProtocolCode((ushort)x)));
+        if (raw is object[] objArr) return string.Join(",", objArr.Select(static o => o?.ToString() ?? "").Where(static s => s.Length > 0));
+        var s = raw.ToString();
+        if (string.IsNullOrWhiteSpace(s) || s.EndsWith("[]", StringComparison.Ordinal)) return null;
+        return s;
+    }
+
+    private static string MapProtocolCode(ushort code) => code switch
+    {
+        1 => "Other",
+        2 => "Unknown",
+        16 => "USB",
+        _ => code.ToString(CultureInfo.InvariantCulture)
+    };
+
+    private static (string? Hint, string? Note) FormatControllerDescriptorHint(string? name, string? protoSupported)
     {
         if (!string.IsNullOrWhiteSpace(name))
         {
             if (name.Contains("xHCI", StringComparison.OrdinalIgnoreCase) || name.Contains("USB 3.", StringComparison.OrdinalIgnoreCase))
-                return "xHCI / USB 3.x Controller (from controller descriptor)";
+                return ("xHCI Controller Descriptor", "ControllerDescriptor (not negotiated port speed)");
             if (name.Contains("EHCI", StringComparison.OrdinalIgnoreCase) || name.Contains("USB 2.0", StringComparison.OrdinalIgnoreCase))
-                return "EHCI / USB 2.0 Controller (from controller descriptor)";
+                return ("EHCI Controller Descriptor", "ControllerDescriptor (not negotiated port speed)");
         }
-        return !string.IsNullOrWhiteSpace(protoSupported) ? $"ProtocolSupported({protoSupported})" : null;
-    }
-
-    private static string? MapUsbProtocolHint(string? name, string? protoSupported, string? parentId, ImmutableArray<string> hwIds)
-    {
-        var baseHint = MapUsbProtocolHint(name, protoSupported);
-        if (!string.IsNullOrWhiteSpace(baseHint)) return baseHint;
-        var joined = string.Join(" ", hwIds);
-        if (joined.Contains("UASP", StringComparison.OrdinalIgnoreCase) || (name?.Contains("UASP", StringComparison.OrdinalIgnoreCase) ?? false))
-            return "UASP / USB 3.x SuperSpeed";
-        if (parentId?.Contains("ROOT_HUB30", StringComparison.OrdinalIgnoreCase) == true || joined.Contains("USB30", StringComparison.OrdinalIgnoreCase))
-            return "USB 3.x Root Hub";
-        if (parentId?.Contains("ROOT_HUB20", StringComparison.OrdinalIgnoreCase) == true)
-            return "USB 2.0 Root Hub";
-        return null;
+        return !string.IsNullOrWhiteSpace(protoSupported)
+            ? ($"ProtocolSupported({protoSupported})", "ControllerDescriptor (not negotiated port speed)")
+            : (null, null);
     }
 
     private static string? GetStr(IReadOnlyDictionary<string, object?> r, string k) =>
@@ -251,4 +359,6 @@ public sealed partial class UsbTopologyCollector : IDiagnosticCollectorModule
     private static partial Regex VidRegex();
     [GeneratedRegex(@"PID_([0-9A-Fa-f]{4})", RegexOptions.IgnoreCase)]
     private static partial Regex PidRegex();
+    [GeneratedRegex(@"^(?:Port_#\d+|Hub_#\d+|ROOT_HUB.*)$", RegexOptions.IgnoreCase)]
+    private static partial Regex PositionTokenRegex();
 }

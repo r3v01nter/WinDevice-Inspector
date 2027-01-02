@@ -62,7 +62,8 @@ public sealed class TxtAndPortableStoreTests
         var gen = new BilingualTxtReportGenerator();
 
         var zhName = gen.BuildFileName(snap, ReportLanguage.ZhCn);
-        Assert.StartsWith("WDI_全面扫描_TEST-HOST_20261204_123045_123_", zhName);
+        Assert.StartsWith("WDI_全面扫描_20261204_123045_123_", zhName);
+        Assert.DoesNotContain(snap.ComputerName, zhName, StringComparison.OrdinalIgnoreCase);
         Assert.EndsWith(".txt", zhName);
 
         var bytes = gen.GenerateUtf8BomCrlfBytes(snap, ReportLanguage.ZhCn);
@@ -98,7 +99,8 @@ public sealed class TxtAndPortableStoreTests
         var gen = new BilingualTxtReportGenerator();
 
         var enName = gen.BuildFileName(snap, ReportLanguage.EnUs);
-        Assert.StartsWith("WDI_FullScan_TEST-HOST_20261204_123045_123_", enName);
+        Assert.StartsWith("WDI_FullScan_20261204_123045_123_", enName);
+        Assert.DoesNotContain(snap.ComputerName, enName, StringComparison.OrdinalIgnoreCase);
         Assert.EndsWith(".txt", enName);
 
         var bytes = gen.GenerateUtf8BomCrlfBytes(snap, ReportLanguage.EnUs);

@@ -1,10 +1,11 @@
 # 任务中心
 
-这里是 WinDevice Inspector 的中文项目管理入口。当前发布基线为 v1.3.2，当前活动评测任务为 TASK-0010。
+这里是 WinDevice Inspector 的中文项目管理入口。当前发布基线为 v1.3.2（`main` @ `e8df05f`），当前活动任务为 `AUDIT-20270102-B1`（2027-01-02 严审第一批 P1，分支 `fix/audit-20270102-batch1-p1`），详见[当前任务](当前任务.md)。
 
-## 当前项目状态（2026-12-27）
+## 当前项目状态（2027-01-02）
 
-- **当前正式发布基线**：v1.3.2（旗舰版 .NET 10 WPF + 原生 Win32 C11 兼容版；新二进制发版待负责人授权）。
+- **当前活动任务**：`AUDIT-20270102-B1`（12 条 P1：`B1–B10`、`A1`、`A2`），负责人已于 2027-01-02 批准在专属分支启动整改。
+- **当前正式发布基线**：v1.3.2（tag `082a89a`；`main` @ `e8df05f` 领先未发版；新版本发布仍待第一批至第五批验收与负责人授权）。
 - **主线与 PR 收敛**：`fix/deep-audit-hardening`（PR #24）已整合 `review/TASK-0010-deep-evaluation`（`5fdd909`）、`origin/main`（`bec9613`，完整保留 `sync-from-gdrive.yml`）、深度审计修复、TASK-0010-S1 扫描门禁、CPM（`Directory.Packages.props`）、`.gitattributes`、Dependabot、PR 模板与 `CODEOWNERS`。
 - **历史 TRX 例外**：详见 [docs/PII_EXCEPTIONS.md](../PII_EXCEPTIONS.md)。仅 TASK-0007 与 TASK-0008 各一份 `full-tests.trx`，原样未脱敏、不计为“无隐私残留”，精确绑定路径 + Git blob SHA。
 - **用户核心原则**：软件实时界面与默认保存的**原始报告 100% 保留真实公网 IPv4 / IPv6 与全部硬件信息**；脱敏仅在主动导出分享副本时触发。IPv6 自动脱敏继续锁定关闭。

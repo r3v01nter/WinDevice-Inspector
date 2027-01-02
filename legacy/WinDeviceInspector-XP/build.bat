@@ -29,6 +29,8 @@ echo [1/4] Compiling Win32 resources...
 "%WINDRES%" -I "%SCRIPT_DIR%res" "%SCRIPT_DIR%res\app.rc" -O coff -o "%SCRIPT_DIR%build\app.res"
 if errorlevel 1 exit /b 1
 
+REM Note (C13): w64devkit-x86-2.12.1 runtime libraries are prebuilt with SSE2; passing -mno-sse2
+REM here does not eliminate SSE2 from CRT/libgcc, so Pentium III (non-SSE2) remains unsupported.
 set "CFLAGS=-std=c11 -O2 -Wall -Wextra -Wno-unused-parameter -march=i686 -mtune=generic -ffunction-sections -fdata-sections -D_WIN32_WINNT=0x0501 -DWINVER=0x0501 -DUNICODE -D_UNICODE -DWIN32_LEAN_AND_MEAN"
 set "LDFLAGS=-mwindows -s -Wl,--gc-sections -Wl,--subsystem,windows:5.01 -Wl,--major-os-version,5 -Wl,--minor-os-version,1 -Wl,--large-address-aware"
 set "LIBS=-lcomctl32 -lcomdlg32 -lsetupapi -ladvapi32 -lshell32 -lshlwapi -lole32 -loleaut32 -luuid -luser32 -lgdi32 -lwinmm -liphlpapi -lws2_32 -lpsapi"

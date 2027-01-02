@@ -58,4 +58,15 @@ public interface INativeSystemQueryClient
                 single.ElapsedMs);
         }, cancellationToken);
     }
+
+    Task<CimMultiRowQueryOutcome> QueryWhereRowsAsync(
+        string wmiNamespace,
+        string wmiClassName,
+        string[] propertyNames,
+        string? whereClause,
+        TimeSpan timeout,
+        CancellationToken cancellationToken)
+    {
+        return QueryClassRowsAsync(wmiNamespace, wmiClassName, propertyNames, timeout, cancellationToken);
+    }
 }

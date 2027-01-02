@@ -3,6 +3,7 @@ using System.Globalization;
 using System.Management;
 using System.Runtime.InteropServices;
 using Microsoft.Win32;
+using WinDeviceInspector.Collectors.SystemInfo;
 using WinDeviceInspector.Core.Classification;
 using WinDeviceInspector.Core.Interfaces;
 using WinDeviceInspector.Core.Models;
@@ -29,21 +30,40 @@ public sealed class NativeWindowsSystemQueryClient : IWindowsSystemQueryClient
     private const uint ServiceQueryConfig = 0x0001;
     private const uint ServiceQueryStatus = 0x0004;
 
-    public Task<WindowsSystemQueryOutcome> QueryWindowsSystemAsync(ExecutionPrivilegeLevel privilege, CancellationToken cancellationToken)
+    private readonly INativeSystemQueryClient _cimClient;
+    private TimeSpan _defaultTimeout;
+    private readonly bool _hasExplicitTimeout;
+
+    public NativeWindowsSystemQueryClient(INativeSystemQueryClient? cimClient = null, TimeSpan? defaultTimeout = null)
     {
-        return Task.Run(() => QueryCore(cancellationToken), cancellationToken);
+        _cimClient = cimClient ?? new WindowsCimSystemQueryClient();
+        _hasExplicitTimeout = defaultTimeout is { TotalMilliseconds: > 0 };
+        _defaultTimeout = _hasExplicitTimeout ? defaultTimeout!.Value : TimeSpan.FromSeconds(12);
     }
 
-    private static WindowsSystemQueryOutcome QueryCore(CancellationToken ct)
+    internal void SetModuleTimeoutIfNotOverridden(TimeSpan timeout)
     {
+        if (!_hasExplicitTimeout && timeout > TimeSpan.Zero)
+            _defaultTimeout = timeout;
+    }
+
+    public Task<WindowsSystemQueryOutcome> QueryWindowsSystemAsync(ExecutionPrivilegeLevel privilege, CancellationToken cancellationToken)
+        => QueryCoreAsync(cancellationToken);
+
+    private async Task<WindowsSystemQueryOutcome> QueryCoreAsync(CancellationToken ct)
+    {
+        var deadlineUtc = DateTimeOffset.UtcNow + _defaultTimeout;
         var errors = new List<CollectionErrorDetail>();
         var hotfixes = new List<InstalledHotfixInfo>();
         var services = new List<KeyServiceStatusInfo>();
         var policies = new List<DiagnosticPolicyItem>();
+        bool anyTimedOut = false;
+        bool anyDetached = false;
 
         string? displayVer = null, prodName = null, buildNum = null, ubr = null;
         try
         {
+            ct.ThrowIfCancellationRequested();
             using var cv = Registry.LocalMachine.OpenSubKey(@"SOFTWARE\Microsoft\Windows NT\CurrentVersion", writable: false);
             if (cv is not null)
             {
@@ -55,27 +75,50 @@ public sealed class NativeWindowsSystemQueryClient : IWindowsSystemQueryClient
         }
         catch (Exception ex) { errors.Add(MakeErr("WindowsSystem:RegistryCurrentVersion", ex)); }
 
-        // Recent Hotfixes (capped at 30)
-        try
+        // Recent Hotfixes (capped at 30) via timeout-isolated CIM client
+        ct.ThrowIfCancellationRequested();
+        var hfTimeout = WindowsCimSystemQueryClient.AllocateSubqueryTimeout(deadlineUtc, remainingSubqueries: 4);
+        if (hfTimeout > TimeSpan.Zero)
         {
-            ct.ThrowIfCancellationRequested();
-            using var searcher = new ManagementObjectSearcher("SELECT HotFixID, Description, InstalledOn FROM Win32_QuickFixEngineering");
-            int cnt = 0;
-            foreach (ManagementBaseObject obj in searcher.Get())
+            var hfRes = await _cimClient.QueryClassRowsAsync(
+                @"\\.\root\cimv2",
+                "Win32_QuickFixEngineering",
+                ["HotFixID", "Description", "InstalledOn"],
+                hfTimeout,
+                ct).ConfigureAwait(false);
+            if (hfRes.Succeeded)
             {
-                if (cnt++ >= 30) break;
-                hotfixes.Add(new InstalledHotfixInfo
+                int cnt = 0;
+                foreach (var obj in hfRes.Rows)
                 {
-                    HotFixId = obj["HotFixID"]?.ToString()?.Trim(),
-                    Description = obj["Description"]?.ToString()?.Trim(),
-                    InstalledOnRaw = obj["InstalledOn"]?.ToString()?.Trim()
-                });
+                    if (cnt++ >= 30) break;
+                    hotfixes.Add(new InstalledHotfixInfo
+                    {
+                        HotFixId = obj.TryGetValue("HotFixID", out var id) ? id?.ToString()?.Trim() : null,
+                        Description = obj.TryGetValue("Description", out var desc) ? desc?.ToString()?.Trim() : null,
+                        InstalledOnRaw = obj.TryGetValue("InstalledOn", out var io) ? io?.ToString()?.Trim() : null
+                    });
+                }
+            }
+            else if (hfRes.TimedOut)
+            {
+                anyTimedOut = true;
+                if (hfRes.BackgroundWorkerStillRunning) anyDetached = true;
+                errors.Add(MakeTimeoutErr("WindowsSystem:Win32_QuickFixEngineering", hfRes.Error, hfRes.BackgroundWorkerStillRunning));
+            }
+            else if (hfRes.Error is { } hfEx)
+            {
+                errors.Add(MakeErr("WindowsSystem:Win32_QuickFixEngineering", hfEx));
             }
         }
-        catch (OperationCanceledException) { throw; }
-        catch (Exception ex) { errors.Add(MakeErr("WindowsSystem:Win32_QuickFixEngineering", ex)); }
+        else
+        {
+            anyTimedOut = true;
+            errors.Add(MakeTimeoutErr("WindowsSystem:Win32_QuickFixEngineering", null, detached: false));
+        }
 
         // Key Services via pure Win32 SCM (read-only)
+        ct.ThrowIfCancellationRequested();
         var scm = OpenSCManagerW(null, null, ScManagerConnect);
         if (scm != IntPtr.Zero)
         {
@@ -106,12 +149,57 @@ public sealed class NativeWindowsSystemQueryClient : IWindowsSystemQueryClient
         policies.Add(ReadPolicy("CrashDumpEnabled", @"SYSTEM\CurrentControlSet\Control\CrashControl", "CrashDumpEnabled"));
         policies.Add(ReadPolicy("HiberbootEnabled (FastStartup)", @"SYSTEM\CurrentControlSet\Control\Session Manager\Power", "HiberbootEnabled"));
 
-        var runtimeOutcome = RuntimeEnvironmentScanner.Scan(ct);
-        errors.AddRange(runtimeOutcome.Errors);
-        var runtimes = runtimeOutcome.Items;
+        var activeTier = ScanTierContext.CurrentTier.Value;
+        bool runDeepProbes = activeTier is null or ScanMode.Deep;
 
-        var infra = SystemHealthAndStartupProbe.QueryInfrastructureHealthWithStatus(errors);
-        var schedOutcome = SystemHealthAndStartupProbe.QueryScheduledTasksWithStatus(errors, ct);
+        // T3: Run independent heavy sub-probes in parallel (and skip heavy probes on Fast/Full tiers unless Deep).
+        ImmutableArray<RuntimeEnvironmentItem> runtimes = ImmutableArray<RuntimeEnvironmentItem>.Empty;
+        (string? Pagefile, CollectionItemStatus PagefileStatus, string? Hiberfil, CollectionItemStatus HiberfilStatus, string? EfiPartition, CollectionItemStatus EfiPartitionStatus, string? LastWake, CollectionItemStatus LastWakeStatus) infra =
+            (null, CollectionItemStatus.NotRun, null, CollectionItemStatus.NotRun, null, CollectionItemStatus.NotRun, null, CollectionItemStatus.NotRun);
+        var schedOutcome = new SystemHealthAndStartupProbe.ScheduledTasksQueryOutcome(ImmutableArray<ScheduledTaskItem>.Empty, CollectionItemStatus.NotRun, 0);
+        ImmutableArray<NonMicrosoftServiceItem> nonMsServices = ImmutableArray<NonMicrosoftServiceItem>.Empty;
+
+        if (runDeepProbes)
+        {
+            var rtErrors = new List<CollectionErrorDetail>();
+            var infraErrors = new List<CollectionErrorDetail>();
+            var schedErrors = new List<CollectionErrorDetail>();
+            var svcErrors = new List<CollectionErrorDetail>();
+
+            var rtTask = Task.Run(() =>
+            {
+                ct.ThrowIfCancellationRequested();
+                return RuntimeEnvironmentScanner.Scan(ct);
+            }, ct);
+            var infraTask = SystemHealthAndStartupProbe.QueryInfrastructureHealthWithStatusAsync(infraErrors, _cimClient, deadlineUtc, ct);
+            var schedTask = SystemHealthAndStartupProbe.QueryScheduledTasksWithStatusAsync(schedErrors, deadlineUtc, ct);
+            var svcTask = SystemHealthAndStartupProbe.QueryNonMicrosoftAutoServicesAsync(svcErrors, _cimClient, deadlineUtc, ct);
+
+            await Task.WhenAll(rtTask, infraTask, schedTask, svcTask).ConfigureAwait(false);
+
+            var runtimeOutcome = rtTask.Result;
+            runtimes = runtimeOutcome.Items;
+            errors.AddRange(runtimeOutcome.Errors);
+            errors.AddRange(rtErrors);
+
+            var (infraVal, infraTimedOut, infraDetached) = infraTask.Result;
+            infra = (infraVal.Pagefile, infraVal.PagefileStatus, infraVal.Hiberfil, infraVal.HiberfilStatus, infraVal.EfiPartition, infraVal.EfiPartitionStatus, infraVal.LastWake, infraVal.LastWakeStatus);
+            errors.AddRange(infraErrors);
+            if (infraTimedOut) anyTimedOut = true;
+            if (infraDetached) anyDetached = true;
+
+            var (schedVal, schedTimedOut, schedDetached) = schedTask.Result;
+            schedOutcome = schedVal;
+            errors.AddRange(schedErrors);
+            if (schedTimedOut) anyTimedOut = true;
+            if (schedDetached) anyDetached = true;
+
+            var (svcVal, svcTimedOut, svcDetached) = svcTask.Result;
+            nonMsServices = svcVal;
+            errors.AddRange(svcErrors);
+            if (svcTimedOut) anyTimedOut = true;
+            if (svcDetached) anyDetached = true;
+        }
 
         var dto = new WindowsSystemSnapshotDto
         {
@@ -127,15 +215,15 @@ public sealed class NativeWindowsSystemQueryClient : IWindowsSystemQueryClient
             KeyServices = services.ToImmutableArray(),
             Policies = policies.ToImmutableArray(),
             RuntimesAndEnvironments = runtimes,
-            StartupItems = SystemHealthAndStartupProbe.QueryStartupItems(errors, ct),
-            NonMicrosoftAutoServices = SystemHealthAndStartupProbe.QueryNonMicrosoftAutoServices(errors, ct),
+            StartupItems = runDeepProbes ? SystemHealthAndStartupProbe.QueryStartupItems(errors, ct) : ImmutableArray<StartupEntryItem>.Empty,
+            NonMicrosoftAutoServices = nonMsServices,
             PendingReboot = SystemHealthAndStartupProbe.QueryPendingReboot(errors),
-            PathConflicts = SystemHealthAndStartupProbe.QueryPathConflicts(Environment.GetEnvironmentVariable("PATH"), errors, ct),
+            PathConflicts = runDeepProbes ? SystemHealthAndStartupProbe.QueryPathConflicts(Environment.GetEnvironmentVariable("PATH"), errors, ct) : ImmutableArray<PathConflictItem>.Empty,
             EnvFlags = SystemHealthAndStartupProbe.QueryEnvFlags(),
             ScheduledTasks = schedOutcome.Items,
             ScheduledTasksStatus = schedOutcome.Status,
             ScheduledTasksFailedCount = schedOutcome.FailedCount,
-            HijackAuditItems = SystemHealthAndStartupProbe.QueryHijackAudits(errors),
+            HijackAuditItems = runDeepProbes ? SystemHealthAndStartupProbe.QueryHijackAudits(errors) : ImmutableArray<HijackAuditItem>.Empty,
             RecentUpdateTimeline = SystemHealthAndStartupProbe.QueryUpdateAndDriverTimeline(errors, ct),
             PagefileSummary = infra.Pagefile,
             PagefileStatus = infra.PagefileStatus,
@@ -147,9 +235,23 @@ public sealed class NativeWindowsSystemQueryClient : IWindowsSystemQueryClient
             LastWakeSourceStatus = infra.LastWakeStatus
         };
 
-        var overall = errors.Count == 0 ? CollectionItemStatus.Success : CollectionItemStatus.Partial;
-        return new WindowsSystemQueryOutcome(overall, dto, errors.ToImmutableArray());
+        bool hasAnyCoreData = !string.IsNullOrWhiteSpace(prodName) || services.Count > 0 || policies.Count > 0 || hotfixes.Count > 0;
+        var overall = !hasAnyCoreData && (errors.Count > 0 || anyTimedOut)
+            ? CollectionItemStatus.Failed
+            : (errors.Count == 0 && !anyTimedOut ? CollectionItemStatus.Success : CollectionItemStatus.Partial);
+        var execState = anyDetached
+            ? "DetachedBackgroundWorkerStillRunning"
+            : (anyTimedOut ? "SubqueryTimedOut" : "Completed");
+        return new WindowsSystemQueryOutcome(overall, dto, errors.ToImmutableArray(), execState);
     }
+
+    private static CollectionErrorDetail MakeTimeoutErr(string src, Exception? ex, bool detached) => new()
+    {
+        DataSource = src,
+        ErrorCode = detached ? "MODULE_TIMEOUT_DETACHED" : "SUBQUERY_TIMEOUT",
+        RawErrorMessage = ex?.Message ?? $"Module deadline expired before executing {src}.",
+        ExceptionType = ex?.GetType().FullName ?? nameof(TimeoutException)
+    };
 
     internal static KeyServiceStatusInfo QuerySingleService(IntPtr scm, string svcName)
     {
@@ -264,7 +366,12 @@ public sealed class NativeWindowsSystemQueryClient : IWindowsSystemQueryClient
 public sealed class WindowsSystemCollector : IDiagnosticCollectorModule
 {
     private readonly IWindowsSystemQueryClient _client;
-    public WindowsSystemCollector(IWindowsSystemQueryClient client) => _client = client;
+    public WindowsSystemCollector(IWindowsSystemQueryClient client)
+    {
+        _client = client;
+        if (client is NativeWindowsSystemQueryClient native)
+            native.SetModuleTimeoutIfNotOverridden(DefaultTimeout);
+    }
 
     public string ModuleId => "windows_settings";
     public int ChapterNumber => 11;

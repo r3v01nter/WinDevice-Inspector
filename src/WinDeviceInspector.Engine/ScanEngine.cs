@@ -14,6 +14,25 @@ public sealed class ScanEngine : IScanEngine
     /// 若某次定制构造未注册全部采集器，用于按官方 15 章编号诚实标记 NotRun (NotImplementedInCurrentVersion)。
     /// 注：Ch01 采集器同时产出 Ch02/04/05，Ch15 由报告生成器自动汇总。
     /// </summary>
+    public static readonly IReadOnlySet<string> FastTierModuleIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+    {
+        "basic_system_hardware",
+        "gpu_info",
+        "pnp_devices_drivers",
+        "usb_topology",
+        "storage_disks",
+        "display_info",
+        "network_diag"
+    };
+
+    public static int GetRecommendedConcurrency(ScanMode mode) => mode switch
+    {
+        ScanMode.Fast => 4,
+        ScanMode.Full => 3,
+        ScanMode.Deep => 2,
+        _ => 2
+    };
+
     private static readonly (string ModuleId, int Chapter, string Zh, string En)[] ExpectedChapterRegistry =
     [
         ("basic_system_hardware", 1, "计算机概述与核心硬件", "Computer Overview & Core Hardware"),
@@ -32,6 +51,7 @@ public sealed class ScanEngine : IScanEngine
     private readonly IScanConfirmationGate _confirmationGate;
     private readonly IReadOnlyList<IDiagnosticCollectorModule> _collectors;
     private readonly int _maxConcurrency;
+    private readonly bool _useTierConcurrency;
     private readonly ISafeLogger? _logger;
 
     public ScanEngine(
@@ -42,7 +62,8 @@ public sealed class ScanEngine : IScanEngine
     {
         _confirmationGate = confirmationGate;
         _collectors = DeduplicateCollectors(collectors);
-        _maxConcurrency = Math.Clamp(maxConcurrency, 1, 4);
+        _useTierConcurrency = maxConcurrency <= 0;
+        _maxConcurrency = _useTierConcurrency ? 0 : Math.Clamp(maxConcurrency, 1, 4);
         _logger = logger;
     }
 
@@ -76,49 +97,65 @@ public sealed class ScanEngine : IScanEngine
             return new ScanRunOutcome(CancelledByUser: true, Snapshot: null);
 
         var effElevation = elevationSummary ?? ElevationAttemptSummary.Unknown(privilege);
-        _logger?.Log("INFO", "ScanEngine", $"Starting {mode} scan with privilege={privilege}, elevation={effElevation.StatusName}, concurrency={_maxConcurrency}.");
+        IReadOnlySet<string>? effSelected = mode switch
+        {
+            ScanMode.Targeted => selectedModuleIds,
+            ScanMode.Fast => FastTierModuleIds,
+            _ => selectedModuleIds
+        };
+        int effConcurrency = _useTierConcurrency ? GetRecommendedConcurrency(mode) : _maxConcurrency;
+        var prevTier = ScanTierContext.CurrentTier.Value;
+        ScanTierContext.CurrentTier.Value = mode;
+        _logger?.Log("INFO", "ScanEngine", $"Starting {mode} scan with privilege={privilege}, elevation={effElevation.StatusName}, concurrency={effConcurrency}.");
 
         var startedLocal = DateTimeOffset.Now;
         var startedUtc = startedLocal.ToUniversalTime();
         var orderedResults = new ModuleExecutionResult[_collectors.Count];
         int completed = 0;
-        int total = mode == ScanMode.Targeted && selectedModuleIds is not null
-            ? _collectors.Count(c => selectedModuleIds.Contains(c.ModuleId))
+        int total = effSelected is not null
+            ? _collectors.Count(c => effSelected.Contains(c.ModuleId))
             : _collectors.Count;
 
-        if (_maxConcurrency <= 1)
+        try
         {
-            for (int idx = 0; idx < _collectors.Count; idx++)
+            if (effConcurrency <= 1)
             {
-                orderedResults[idx] = await RunSingleCollectorAsync(
-                    _collectors[idx], mode, selectedModuleIds, privilege, effElevation,
-                    () => Interlocked.Increment(ref completed), total, progress, cancellationToken).ConfigureAwait(false);
+                for (int idx = 0; idx < _collectors.Count; idx++)
+                {
+                    orderedResults[idx] = await RunSingleCollectorAsync(
+                        _collectors[idx], mode, effSelected, privilege, effElevation,
+                        () => Interlocked.Increment(ref completed), total, progress, cancellationToken).ConfigureAwait(false);
+                }
+            }
+            else
+            {
+                using var sem = new SemaphoreSlim(effConcurrency, effConcurrency);
+                var tasks = new Task[_collectors.Count];
+                for (int idx = 0; idx < _collectors.Count; idx++)
+                {
+                    var localIdx = idx;
+                    var collector = _collectors[localIdx];
+                    tasks[localIdx] = Task.Run(async () =>
+                    {
+                        await sem.WaitAsync(cancellationToken).ConfigureAwait(false);
+                        try
+                        {
+                            orderedResults[localIdx] = await RunSingleCollectorAsync(
+                                collector, mode, effSelected, privilege, effElevation,
+                                () => Interlocked.Increment(ref completed), total, progress, cancellationToken).ConfigureAwait(false);
+                        }
+                        finally
+                        {
+                            sem.Release();
+                        }
+                    }, cancellationToken);
+                }
+                await Task.WhenAll(tasks).ConfigureAwait(false);
             }
         }
-        else
+        finally
         {
-            using var sem = new SemaphoreSlim(_maxConcurrency, _maxConcurrency);
-            var tasks = new Task[_collectors.Count];
-            for (int idx = 0; idx < _collectors.Count; idx++)
-            {
-                var localIdx = idx;
-                var collector = _collectors[localIdx];
-                tasks[localIdx] = Task.Run(async () =>
-                {
-                    await sem.WaitAsync(cancellationToken).ConfigureAwait(false);
-                    try
-                    {
-                        orderedResults[localIdx] = await RunSingleCollectorAsync(
-                            collector, mode, selectedModuleIds, privilege, effElevation,
-                            () => Interlocked.Increment(ref completed), total, progress, cancellationToken).ConfigureAwait(false);
-                    }
-                    finally
-                    {
-                        sem.Release();
-                    }
-                }, cancellationToken);
-            }
-            await Task.WhenAll(tasks).ConfigureAwait(false);
+            ScanTierContext.CurrentTier.Value = prevTier;
         }
 
         var results = orderedResults.Where(r => r is not null).ToList();
@@ -156,6 +193,12 @@ public sealed class ScanEngine : IScanEngine
 
         var registry = BuildObjectIdRegistry(hostName, results);
 
+        var criticalModule = results
+            .Where(static r => r.Status != CollectionItemStatus.NotRun)
+            .OrderByDescending(static r => r.DurationMs)
+            .FirstOrDefault();
+        long collectionMs = Math.Max(0L, (long)(endedLocal - startedLocal).TotalMilliseconds);
+
         var snapshot = new DiagnosticScanSnapshot
         {
             ScanId = Guid.NewGuid(),
@@ -172,7 +215,11 @@ public sealed class ScanEngine : IScanEngine
             ElevationSummary = effElevation,
             PortableRoot = portableRoot,
             ModuleResults = results.ToImmutableArray(),
-            ObjectIds = registry
+            ObjectIds = registry,
+            StageTimings = new ScanStageTimings(null, null, collectionMs, null),
+            CriticalPathModuleId = criticalModule?.ModuleId,
+            CriticalPathDurationMs = criticalModule?.DurationMs,
+            TierName = mode.ToString()
         };
 
         _logger?.Log("INFO", "ScanEngine", $"Completed {mode} scan in {snapshot.DurationMs} ms with {results.Count} module results.");
@@ -310,9 +357,10 @@ public sealed class ScanEngine : IScanEngine
         IProgress<ScanProgressUpdate>? progress,
         CancellationToken cancellationToken)
     {
-        if (mode == ScanMode.Targeted && selectedModuleIds is not null && !selectedModuleIds.Contains(collector.ModuleId))
+        if ((mode == ScanMode.Targeted || mode == ScanMode.Fast) && selectedModuleIds is not null && !selectedModuleIds.Contains(collector.ModuleId))
         {
             var nowUtc = DateTimeOffset.UtcNow;
+            bool isTierSkip = mode == ScanMode.Fast;
             return new ModuleExecutionResult
             {
                 ModuleId = collector.ModuleId,
@@ -320,14 +368,14 @@ public sealed class ScanEngine : IScanEngine
                 DisplayNameZh = collector.DisplayNameZh,
                 DisplayNameEn = collector.DisplayNameEn,
                 Status = CollectionItemStatus.NotRun,
-                NotRunReason = NotRunReason.SkippedByTargetedFilter,
+                NotRunReason = isTierSkip ? NotRunReason.SkippedByScanTier : NotRunReason.SkippedByTargetedFilter,
                 DataSource = "ScanEngine",
                 StartedAtUtc = nowUtc,
                 EndedAtUtc = nowUtc,
                 Privilege = privilege,
                 ElevationSummary = elevation,
-                ExecutionState = "SkippedByTargetedFilter",
-                Notes = ImmutableArray.Create("NOTE:TARGETED_NOT_SELECTED")
+                ExecutionState = isTierSkip ? "SkippedByFastTier" : "SkippedByTargetedFilter",
+                Notes = ImmutableArray.Create(isTierSkip ? "NOTE:FAST_TIER_SKIPPED" : "NOTE:TARGETED_NOT_SELECTED")
             };
         }
 
@@ -336,7 +384,11 @@ public sealed class ScanEngine : IScanEngine
 
         var modStart = DateTimeOffset.UtcNow;
         var sw = Stopwatch.StartNew();
-        using var timeoutCts = new CancellationTokenSource(collector.DefaultTimeout);
+        // Give the collector a small outer grace margin past DefaultTimeout so internal deadline-bounded
+        // clients can finish returning Partial results with honest Detached metadata before the engine aborts.
+        var outerGraceMs = Math.Clamp(collector.DefaultTimeout.TotalMilliseconds * 0.25, 500.0, 2000.0);
+        var outerTimeout = collector.DefaultTimeout + TimeSpan.FromMilliseconds(outerGraceMs);
+        using var timeoutCts = new CancellationTokenSource(outerTimeout);
         using var linkedCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, timeoutCts.Token);
 
         var moduleTask = Task.Factory.StartNew(

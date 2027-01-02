@@ -49,6 +49,144 @@ public sealed class LocalScanHistoryStore : ILocalScanHistoryStore
         }, cancellationToken);
     }
 
+    private static readonly string[] ReservedInternalDirs = [".wdi_config", ".wdi_history"];
+
+    public static bool IsSafeCustomReportsRelativeDir(string? relativeDir)
+    {
+        if (string.IsNullOrWhiteSpace(relativeDir) || Path.IsPathRooted(relativeDir))
+            return false;
+        var normalized = relativeDir.Replace('/', '\\').Trim();
+        if (normalized.StartsWith('\\') || normalized.Contains(':'))
+            return false;
+        var parts = normalized.Split('\\', StringSplitOptions.RemoveEmptyEntries);
+        if (parts.Length == 0)
+            return false;
+        foreach (var rawPart in parts)
+        {
+            var trimmedPart = rawPart.TrimEnd('.', ' ');
+            if (string.IsNullOrEmpty(trimmedPart) || trimmedPart is "." or "..")
+                return false;
+        }
+        var first = parts[0].TrimEnd('.', ' ');
+        if (ReservedInternalDirs.Any(r => string.Equals(first, r, StringComparison.OrdinalIgnoreCase)))
+            return false;
+        // Block Windows 8.3 short-name aliases targeting reserved internal directories (.wdi_config / .wdi_history).
+        if (first.Contains('~') &&
+            (first.StartsWith("WDI_CO", StringComparison.OrdinalIgnoreCase) ||
+             first.StartsWith("WDI_HI", StringComparison.OrdinalIgnoreCase) ||
+             first.StartsWith(".WDI_", StringComparison.OrdinalIgnoreCase)))
+        {
+            return false;
+        }
+        return true;
+    }
+
+    public static bool IsAllowedHistoryReportRelativePath(string? relativePath)
+        => IsAllowedHistoryReportRelativePath(relativePath, allowedReportsRelativeDir: "Reports");
+
+    public static bool IsAllowedHistoryReportRelativePath(string? relativePath, PortablePathInfo paths)
+    {
+        if (paths is null)
+            return false;
+        try
+        {
+            var fullRoot = Path.GetFullPath(paths.PortableRoot).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+            var fullReports = Path.GetFullPath(paths.ReportsDirectory).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+            if (!fullReports.StartsWith(fullRoot + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase))
+                return false;
+            var relReports = Path.GetRelativePath(fullRoot, fullReports);
+            return IsAllowedHistoryReportRelativePath(relativePath, relReports);
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    private static bool IsAllowedHistoryReportRelativePath(string? relativePath, string allowedReportsRelativeDir)
+    {
+        if (!IsSafeCustomReportsRelativeDir(allowedReportsRelativeDir))
+            return false;
+        if (string.IsNullOrWhiteSpace(relativePath) || Path.IsPathRooted(relativePath))
+            return false;
+        var normalized = relativePath.Replace('/', '\\');
+        if (normalized != normalized.Trim() || normalized.StartsWith('\\') || normalized.Contains(':'))
+            return false;
+        var parts = normalized.Split('\\', StringSplitOptions.RemoveEmptyEntries);
+        if (parts.Any(p =>
+            {
+                var trimmed = p.TrimEnd('.', ' ');
+                return string.IsNullOrEmpty(trimmed) ||
+                       !string.Equals(p, trimmed, StringComparison.Ordinal) ||
+                       trimmed is "." or "..";
+            }))
+            return false;
+
+        var baseParts = allowedReportsRelativeDir.Replace('/', '\\').Trim()
+            .Split('\\', StringSplitOptions.RemoveEmptyEntries);
+        if (parts.Length != baseParts.Length + 1 && parts.Length != baseParts.Length + 2)
+            return false;
+        for (int i = 0; i < baseParts.Length; i++)
+        {
+            if (!string.Equals(parts[i].TrimEnd('.', ' '), baseParts[i].TrimEnd('.', ' '), StringComparison.OrdinalIgnoreCase))
+                return false;
+        }
+        if (parts.Length == baseParts.Length + 2 &&
+            !string.Equals(parts[baseParts.Length].TrimEnd('.', ' '), "Shareable", StringComparison.OrdinalIgnoreCase))
+        {
+            return false;
+        }
+        var fileName = parts[^1];
+        var trimmedFile = fileName.TrimEnd('.', ' ');
+        return string.Equals(fileName, trimmedFile, StringComparison.Ordinal) &&
+               trimmedFile.EndsWith(".txt", StringComparison.OrdinalIgnoreCase) &&
+               trimmedFile.Length > 4;
+    }
+
+    public static bool IsSafeTextFileToOpen(string? fullPath, out string? failureReason)
+    {
+        failureReason = null;
+        if (string.IsNullOrWhiteSpace(fullPath))
+        {
+            failureReason = "Empty report path.";
+            return false;
+        }
+        try
+        {
+            var resolved = Path.GetFullPath(fullPath);
+            if (!string.Equals(Path.GetExtension(resolved), ".txt", StringComparison.OrdinalIgnoreCase))
+            {
+                failureReason = "Blocked: only .txt report files may be opened.";
+                return false;
+            }
+            if (!PathExistsIncludingReparsePoint(resolved))
+            {
+                failureReason = "Report file does not exist.";
+                return false;
+            }
+            using var handle = OpenReadHandleNoFollow(resolved, isDirectory: false);
+            if (handle is null || handle.IsInvalid)
+            {
+                failureReason = "Unable to safely open report handle (may be a directory or inaccessible).";
+                return false;
+            }
+            if (IsHandleReparsePoint(handle))
+            {
+                failureReason = "Blocked: target file is a ReparsePoint / Symbolic Link.";
+                return false;
+            }
+            return true;
+        }
+        catch (Exception ex)
+        {
+            failureReason = ex.Message;
+            return false;
+        }
+    }
+
+    private static string NormalizeRelForMatch(string path) =>
+        path.Replace('/', '\\').Trim();
+
     public Task<bool> DeleteHistoryEntryAsync(PortablePathInfo paths, string relativeReportPath, bool deleteTxtFile, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(paths);
@@ -58,6 +196,9 @@ public sealed class LocalScanHistoryStore : ILocalScanHistoryStore
         return Task.Run(() =>
         {
             cancellationToken.ThrowIfCancellationRequested();
+            if (!IsAllowedHistoryReportRelativePath(relativeReportPath, paths))
+                return false; // 仅允许删除受配置报告目录下的 .txt（含 Shareable 子目录）
+
             var fullTarget = ResolveSafePathInsideRoot(paths.PortableRoot, relativeReportPath);
             if (fullTarget is null)
                 return false; // 拒绝路径穿越 / ReparsePoint
@@ -66,23 +207,26 @@ public sealed class LocalScanHistoryStore : ILocalScanHistoryStore
             if (loaded.Status is not (HistoryLoadStatus.Success or HistoryLoadStatus.NotFound) || loaded.SecurityRejected)
                 return false; // 历史加载失败或存在越界链接，拒绝操作
 
+            var normTarget = NormalizeRelForMatch(relativeReportPath);
+            var matched = loaded.Entries.Any(e =>
+                string.Equals(NormalizeRelForMatch(e.RelativeReportPath), normTarget, StringComparison.OrdinalIgnoreCase));
+            if (!matched)
+                return false; // 必须精确匹配已加载索引中的条目
+
             var remaining = loaded.Entries
-                .Where(e => !string.Equals(e.RelativeReportPath, relativeReportPath, StringComparison.OrdinalIgnoreCase))
+                .Where(e => !string.Equals(NormalizeRelForMatch(e.RelativeReportPath), normTarget, StringComparison.OrdinalIgnoreCase))
                 .ToList();
-            bool removed = remaining.Count != loaded.Entries.Length;
 
             if (deleteTxtFile)
             {
-                if (TryDeleteFileInsideRoot(paths.PortableRoot, relativeReportPath))
-                    removed = true;
-                else if (File.Exists(fullTarget))
+                if (!TryDeleteFileInsideRoot(paths.PortableRoot, relativeReportPath) && File.Exists(fullTarget))
                     return false; // 安全策略拒绝删除
             }
 
             if (!WriteIndexAtomic(paths, remaining, out _))
                 return false;
 
-            return removed;
+            return true;
         }, cancellationToken);
     }
 
@@ -118,7 +262,9 @@ public sealed class LocalScanHistoryStore : ILocalScanHistoryStore
                         if (parsed is not null)
                         {
                             var valid = parsed
-                                .Where(e => ResolveSafePathInsideRoot(paths.PortableRoot, e.RelativeReportPath) is { } fp && File.Exists(fp))
+                                .Where(e => IsAllowedHistoryReportRelativePath(e.RelativeReportPath, paths) &&
+                                            ResolveSafePathInsideRoot(paths.PortableRoot, e.RelativeReportPath) is { } fp &&
+                                            File.Exists(fp))
                                 .OrderByDescending(e => e.CreatedAtUtc)
                                 .ToImmutableArray();
                             return new ScanHistoryLoadResult
@@ -288,6 +434,7 @@ public sealed class LocalScanHistoryStore : ILocalScanHistoryStore
             chain,
             chain.TargetHandle,
             relReports,
+            relReports,
             list,
             ct,
             duringEnumBarrier,
@@ -307,6 +454,7 @@ public sealed class LocalScanHistoryStore : ILocalScanHistoryStore
         SafeDirectoryChainHandle chain,
         SafeFileHandle currentDirHandle,
         string currentRelDir,
+        string allowedReportsRelDir,
         List<ScanHistoryEntry> results,
         CancellationToken ct,
         Action? duringEnumBarrier,
@@ -390,6 +538,7 @@ public sealed class LocalScanHistoryStore : ILocalScanHistoryStore
                     chain,
                     subHandle,
                     relEntry,
+                    allowedReportsRelDir,
                     results,
                     ct,
                     duringEnumBarrier: null,
@@ -402,6 +551,8 @@ public sealed class LocalScanHistoryStore : ILocalScanHistoryStore
             }
             else if (entry.Name.EndsWith(".txt", StringComparison.OrdinalIgnoreCase))
             {
+                if (!IsAllowedHistoryReportRelativePath(relEntry, allowedReportsRelDir))
+                    continue;
                 beforeFileOpenBarrier?.Invoke(relEntry);
 
                 int? injected = injectedOpenFailureNtStatus?.Invoke(relEntry);
@@ -1503,13 +1654,16 @@ public sealed class LocalScanHistoryStore : ILocalScanHistoryStore
     public static bool TryReadAllBytesInsideRoot(string rootDir, string relativePath, out byte[] bytes, out string? failureReason) =>
         TryReadAllBytesInsideRootCore(rootDir, relativePath, out bytes, out _, out failureReason);
 
+    public static bool TryReadAllBytesInsideRoot(string rootDir, string relativePath, long maxBytes, out byte[] bytes, out string? failureReason) =>
+        TryReadAllBytesInsideRootCore(rootDir, relativePath, out bytes, out _, out failureReason, duringReadBarrier: null, maxBytes: maxBytes);
+
     internal static bool TryReadAllBytesInsideRootCore(
         string rootDir,
         string relativePath,
         out byte[] bytes,
         out string? failureReason,
         Action? duringReadBarrier = null) =>
-        TryReadAllBytesInsideRootCore(rootDir, relativePath, out bytes, out _, out failureReason, duringReadBarrier);
+        TryReadAllBytesInsideRootCore(rootDir, relativePath, out bytes, out _, out failureReason, duringReadBarrier, maxBytes: -1);
 
     internal static bool TryReadAllBytesInsideRootCore(
         string rootDir,
@@ -1517,7 +1671,8 @@ public sealed class LocalScanHistoryStore : ILocalScanHistoryStore
         out byte[] bytes,
         out HistoryLoadStatus status,
         out string? failureReason,
-        Action? duringReadBarrier = null)
+        Action? duringReadBarrier = null,
+        long maxBytes = -1)
     {
         bytes = Array.Empty<byte>();
         status = HistoryLoadStatus.Success;
@@ -1530,13 +1685,42 @@ public sealed class LocalScanHistoryStore : ILocalScanHistoryStore
             return false;
         }
 
+        if (relativePath.Contains(':'))
+        {
+            status = HistoryLoadStatus.SecurityRejected;
+            failureReason = "Alternate data streams / drive designators (':') are rejected.";
+            return false;
+        }
+
+        var rawSegs = relativePath.Replace('/', '\\').Split('\\', StringSplitOptions.RemoveEmptyEntries);
+        if (rawSegs.Length > 0 && rawSegs.Any(static s =>
+            {
+                var tr = s.TrimEnd('.', ' ');
+                return string.IsNullOrEmpty(tr) || !string.Equals(s, tr, StringComparison.Ordinal) || tr is "." or "..";
+            }))
+        {
+            status = HistoryLoadStatus.SecurityRejected;
+            failureReason = "Invalid trailing dot/space or traversal segment in relative path.";
+            return false;
+        }
+
+        if (rawSegs.Length > 0 && rawSegs[0].Contains('~') &&
+            (rawSegs[0].StartsWith("WDI_CO", StringComparison.OrdinalIgnoreCase) ||
+             rawSegs[0].StartsWith("WDI_HI", StringComparison.OrdinalIgnoreCase) ||
+             rawSegs[0].StartsWith(".WDI_", StringComparison.OrdinalIgnoreCase)))
+        {
+            status = HistoryLoadStatus.SecurityRejected;
+            failureReason = "Windows 8.3 short-name alias targeting reserved directory is rejected.";
+            return false;
+        }
+
         try
         {
             var parentRel = Path.GetDirectoryName(relativePath);
             var fileName = Path.GetFileName(relativePath);
-            if (string.IsNullOrWhiteSpace(fileName))
+            if (string.IsNullOrWhiteSpace(fileName) || fileName.Contains(':'))
             {
-                status = HistoryLoadStatus.IoFailure;
+                status = HistoryLoadStatus.SecurityRejected;
                 failureReason = "Invalid file name.";
                 return false;
             }
@@ -1576,9 +1760,35 @@ public sealed class LocalScanHistoryStore : ILocalScanHistoryStore
             }
 
             using var fs = new FileStream(handle, FileAccess.Read, bufferSize: 4096, isAsync: false);
+            if (maxBytes >= 0 && fs.Length > maxBytes)
+            {
+                status = HistoryLoadStatus.SecurityRejected;
+                failureReason = $"File size ({fs.Length} bytes) exceeds maximum allowed limit ({maxBytes} bytes).";
+                return false;
+            }
             using var ms = new MemoryStream();
             duringReadBarrier?.Invoke();
-            fs.CopyTo(ms);
+            if (maxBytes >= 0)
+            {
+                var buffer = new byte[4096];
+                long total = 0;
+                int read;
+                while ((read = fs.Read(buffer, 0, buffer.Length)) > 0)
+                {
+                    total += read;
+                    if (total > maxBytes)
+                    {
+                        status = HistoryLoadStatus.SecurityRejected;
+                        failureReason = $"File read exceeded maximum allowed limit ({maxBytes} bytes).";
+                        return false;
+                    }
+                    ms.Write(buffer, 0, read);
+                }
+            }
+            else
+            {
+                fs.CopyTo(ms);
+            }
 
             if (!chain.VerifyChainUnchanged(out failureReason))
             {

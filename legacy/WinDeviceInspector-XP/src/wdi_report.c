@@ -28,6 +28,7 @@ static void append_padded_display(WdiStrBuf *out, const wchar_t *s, int target_c
 void wdi_generate_txt_report(const WdiSnapshot *s, int lang, WdiStrBuf *out) {
     wdi_sb_clear(out);
     int is_en = (lang == 1);
+    wdi_sb_append(out, L"[RAW UNREDACTED REPORT | \x539F\x59CB\x672A\x8131\x654F\x62A5\x544A] Contains real hostname, paths, serials, and network addresses. Do not share directly.\r\n");
     wdi_sb_append(out, L"================================================================================\r\n");
     wdi_sb_appendf(out, L"WinDevice-Inspector Legacy | %s\r\n",
                    pick(lang, L"Windows \x8BBE\x5907\x8BCA\x65AD\x4E0E\x62A5\x544A\x5BFC\x51FA (XP SP3 - Win11)",
@@ -338,6 +339,7 @@ void wdi_generate_txt_report(const WdiSnapshot *s, int lang, WdiStrBuf *out) {
     wdi_sb_free(&gaps);
     wdi_sb_append(out, L"\r\n================================================================================\r\n");
     wdi_sb_appendf(out, L"%s\r\n", pick(lang, L"\x62A5\x544A\x7ED3\x675F", L"End of Report"));
+    wdi_sb_append(out, L"[RAW UNREDACTED REPORT | \x539F\x59CB\x672A\x8131\x654F\x62A5\x544A] Contains real hostname, paths, serials, and network addresses. Do not share directly.\r\n");
     wdi_sb_append(out, L"================================================================================\r\n");
 }
 
@@ -725,15 +727,15 @@ int wdi_save_raw_report(WdiSnapshot *s, const WdiSettings *cfg, wchar_t err_buf[
     if (!s || !cfg) return 0;
     wchar_t rep_dir[MAX_PATH];
     _snwprintf(rep_dir, MAX_PATH, L"%s\\Reports", cfg->portable_root);
+    rep_dir[MAX_PATH - 1] = L'\0';
     CreateDirectoryW(cfg->portable_root, NULL);
     CreateDirectoryW(rep_dir, NULL);
 
-    wchar_t host_tok[64], mode_tok[32];
-    wdi_sanitize_filename_token(s->basic.computer_name, host_tok, 64);
+    wchar_t mode_tok[32];
     wdi_sanitize_filename_token(s->mode_name, mode_tok, 32);
 
     wchar_t full_path[MAX_PATH];
-    _snwprintf(full_path, MAX_PATH, L"%s\\%s %s %s.txt", rep_dir, host_tok, mode_tok, s->started_local);
+    _snwprintf(full_path, MAX_PATH, L"%s\\WDI %s %s.txt", rep_dir, mode_tok, s->started_local);
     full_path[MAX_PATH - 1] = L'\0';
 
     if (!wdi_path_is_inside_root(cfg->portable_root, full_path) || wdi_path_has_reparse_in_chain(cfg->portable_root, full_path)) {
@@ -747,7 +749,7 @@ int wdi_save_raw_report(WdiSnapshot *s, const WdiSettings *cfg, wchar_t err_buf[
     int ok = wdi_write_utf8_bom_file_atomic_in_root(cfg->portable_root, full_path, wdi_sb_cstr(&txt), sha, err_buf, 256);
     wdi_sb_free(&txt);
     if (!ok) {
-        if (!err_buf[0]) _snwprintf(err_buf, 256, L"Write raw report failed (Win32=%lu)", GetLastError());
+        if (!err_buf[0]) { _snwprintf(err_buf, 256, L"Write raw report failed (Win32=%lu)", GetLastError()); err_buf[255] = L'\0'; }
         return 0;
     }
     wdi_wcopy(s->last_report_path, MAX_PATH, full_path);
@@ -778,8 +780,10 @@ int wdi_save_shareable_report(WdiSnapshot *s, const WdiSettings *cfg, wchar_t er
 
     wchar_t share_dir[MAX_PATH];
     _snwprintf(share_dir, MAX_PATH, L"%s\\Reports\\Shareable", cfg->portable_root);
+    share_dir[MAX_PATH - 1] = L'\0';
     wchar_t rep_dir[MAX_PATH];
     _snwprintf(rep_dir, MAX_PATH, L"%s\\Reports", cfg->portable_root);
+    rep_dir[MAX_PATH - 1] = L'\0';
 
     if (!wdi_path_is_inside_root(cfg->portable_root, share_dir) ||
         wdi_path_has_reparse_in_chain(cfg->portable_root, rep_dir) ||
@@ -793,17 +797,28 @@ int wdi_save_shareable_report(WdiSnapshot *s, const WdiSettings *cfg, wchar_t er
     CreateDirectoryW(rep_dir, NULL);
     CreateDirectoryW(share_dir, NULL);
 
-    wchar_t host_tok[64], mode_tok[32];
-    wdi_sanitize_filename_token(cfg->redact_hostname ? L"HOST" : s->basic.computer_name, host_tok, 64);
+    wchar_t mode_tok[32];
     wdi_sanitize_filename_token(s->mode_name[0] ? s->mode_name : L"Share", mode_tok, 32);
     SYSTEMTIME st; GetLocalTime(&st);
     wchar_t ts[48]; wdi_fmt_sys_time_iso(&st, ts, 48);
     wchar_t full_path[MAX_PATH];
-    _snwprintf(full_path, MAX_PATH, L"%s\\%s %s %s_Shareable.txt", share_dir, host_tok, mode_tok, ts);
+    _snwprintf(full_path, MAX_PATH, L"%s\\WDI %s %s_Shareable.txt", share_dir, mode_tok, ts);
     full_path[MAX_PATH - 1] = L'\0';
 
+    /* Strip raw report's leading unredacted warning line and its trailing separator bar so shareable copy has one unambiguous notice banner. */
+    const wchar_t *clean_source = source_text;
+    if (clean_source && wcsncmp(clean_source, L"[RAW UNREDACTED REPORT", 22) == 0) {
+        const wchar_t *nl = wcschr(clean_source, L'\n');
+        if (nl) {
+            clean_source = nl + 1;
+            if (wcsncmp(clean_source, L"====", 4) == 0) {
+                const wchar_t *nl2 = wcschr(clean_source, L'\n');
+                if (nl2) clean_source = nl2 + 1;
+            }
+        }
+    }
     WdiStrBuf red; wdi_sb_init(&red);
-    wdi_redact_text(source_text, cfg, s, &red);
+    wdi_redact_text(clean_source, cfg, s, &red);
     static const wchar_t *const NOTICE =
         L"================================================================================\r\n"
         L"[SHAREABLE COPY NOTICE | \x8131\x654F\x5206\x4EAB\x526F\x672C\x58F0\x660E]\r\n"
@@ -819,7 +834,7 @@ int wdi_save_shareable_report(WdiSnapshot *s, const WdiSettings *cfg, wchar_t er
     wdi_sb_free(&final_out); wdi_sb_free(&red); wdi_sb_free(&gen_raw);
     if (raw) free(raw);
     if (!ok) {
-        if (!err_buf[0]) _snwprintf(err_buf, 256, L"Write shareable report failed (Win32=%lu)", GetLastError());
+        if (!err_buf[0]) { _snwprintf(err_buf, 256, L"Write shareable report failed (Win32=%lu)", GetLastError()); err_buf[255] = L'\0'; }
         return 0;
     }
     wdi_wcopy(s->last_share_path, MAX_PATH, full_path);
@@ -839,8 +854,10 @@ int wdi_scan_history(const wchar_t *portable_root, WdiHistoryEntry **out_list, s
     *out_list = NULL; *out_count = 0;
     wchar_t rep_dir[MAX_PATH], pat[MAX_PATH];
     _snwprintf(rep_dir, MAX_PATH, L"%s\\Reports", portable_root);
+    rep_dir[MAX_PATH - 1] = L'\0';
     if (wdi_path_has_reparse_in_chain(portable_root, rep_dir)) return 0;
     _snwprintf(pat, MAX_PATH, L"%s\\*.txt", rep_dir);
+    pat[MAX_PATH - 1] = L'\0';
     WIN32_FIND_DATAW fd;
     HANDLE hf = FindFirstFileW(pat, &fd);
     if (hf == INVALID_HANDLE_VALUE) return 1;
@@ -852,6 +869,7 @@ int wdi_scan_history(const wchar_t *portable_root, WdiHistoryEntry **out_list, s
         if (!e) break;
         wdi_wcopy(e->filename, MAX_PATH, fd.cFileName);
         _snwprintf(e->full_path, MAX_PATH, L"%s\\%s", rep_dir, fd.cFileName);
+        e->full_path[MAX_PATH - 1] = L'\0';
         wdi_wcopy(e->mode, 32, wdi_wcontains_ci(fd.cFileName, L"Targeted") ? L"Targeted" : L"FullScan");
         wdi_wcopy(e->privilege, 32, L"Report");
         e->size_bytes = ((unsigned long long)fd.nFileSizeHigh << 32) | fd.nFileSizeLow;

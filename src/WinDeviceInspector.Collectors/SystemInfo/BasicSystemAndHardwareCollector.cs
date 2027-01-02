@@ -193,9 +193,35 @@ public sealed class BasicSystemAndHardwareCollector : IDiagnosticCollectorModule
         }
 
         var dimms = ImmutableArray.CreateBuilder<MemoryDimmInfo>();
+        var emptyDimms = ImmutableArray.CreateBuilder<MemoryDimmInfo>();
+        var smbiosAllSlots = Native.NativeSmbiosMemoryReader.TryReadAllMemorySlots();
+        var smbiosPopulated = smbiosAllSlots.Where(static s => !s.IsEmptySlot).ToList();
+        foreach (var es in smbiosAllSlots.Where(static s => s.IsEmptySlot))
+        {
+            emptyDimms.Add(new MemoryDimmInfo
+            {
+                DeviceLocator = es.DeviceLocator,
+                BankLabel = es.BankLabel,
+                CapacityBytes = 0,
+                MemoryTypeLabel = es.MemoryTypeLabel,
+                IsEmptySlot = true
+            });
+        }
+        var expansionSlots = Native.NativeSmbiosMemoryReader.TryReadSystemSlots()
+            .Select(static sl => new PcieSlotInfo
+            {
+                SlotDesignation = sl.SlotDesignation,
+                SlotType = sl.SlotType,
+                DataBusWidth = sl.DataBusWidth,
+                CurrentUsage = sl.CurrentUsage,
+                SlotLength = sl.SlotLength,
+                BusAddress = sl.BusAddress,
+                ReliabilityNote = sl.ReliabilityNote
+            })
+            .ToImmutableArray();
+
         if (dimmMultiRes.Succeeded)
         {
-            var smbiosDimms = Native.NativeSmbiosMemoryReader.TryReadMemoryDevices();
             foreach (var row in dimmMultiRes.Rows)
             {
                 var memTypeCode = RowUInt(row, "SMBIOSMemoryType");
@@ -205,12 +231,17 @@ public sealed class BasicSystemAndHardwareCollector : IDiagnosticCollectorModule
                     21 => "DDR2",
                     24 => "DDR3",
                     26 => "DDR4",
+                    27 => "LPDDR",
+                    28 => "LPDDR2",
+                    29 => "LPDDR3",
+                    30 => "LPDDR4",
                     34 => "DDR5",
+                    35 => "LPDDR5",
                     { } other => $"SMBIOS:{other}",
                     _ => null
                 };
                 var devLoc = RowStr(row, "DeviceLocator");
-                var sm = smbiosDimms.FirstOrDefault(s => !string.IsNullOrWhiteSpace(devLoc) && string.Equals(s.DeviceLocator, devLoc, StringComparison.OrdinalIgnoreCase));
+                var sm = smbiosPopulated.FirstOrDefault(s => !string.IsNullOrWhiteSpace(devLoc) && string.Equals(s.DeviceLocator, devLoc, StringComparison.OrdinalIgnoreCase));
                 var ffCode = RowUInt(row, "FormFactor");
                 var ffLabel = ffCode switch
                 {
@@ -272,6 +303,10 @@ public sealed class BasicSystemAndHardwareCollector : IDiagnosticCollectorModule
             AvailablePhysicalMemoryBytes = availBytes,
             MemorySlotCount = Int(memArrayRes, "MemoryDevices"),
             MemoryModules = dimms.ToImmutable(),
+            EmptyMemorySlots = emptyDimms.ToImmutable(),
+            ExpansionSlots = expansionSlots,
+            SystemManufacturer = Str(csRes, "Manufacturer"),
+            SystemModel = Str(csRes, "Model"),
             BaseboardManufacturer = Str(bbRes, "Manufacturer"),
             BaseboardProduct = Str(bbRes, "Product"),
             BaseboardVersion = Str(bbRes, "Version"),

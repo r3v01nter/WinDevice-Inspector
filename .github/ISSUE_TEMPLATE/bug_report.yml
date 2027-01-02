@@ -11,8 +11,9 @@ body:
     attributes:
       label: 使用的版本
       options:
-        - "经典兼容版 (WinDeviceInspector-XP.exe v1.2.0-legacy-xp-rc3)"
-        - "旗舰版 (WinDeviceInspector.exe v1.2.0-rc6 .NET 10)"
+        - "旗舰版 (WinDeviceInspector.exe v1.3.2 .NET 10)"
+        - "旗舰版开发线 (WinDeviceInspector.exe v1.3.3-dev .NET 10)"
+        - "经典兼容版 (WinDeviceInspector-XP.exe v1.2.0-legacy-rc8)"
         - "其他版本（请在下方注明）"
     validations:
       required: true

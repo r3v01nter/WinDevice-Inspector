@@ -1,6 +1,7 @@
 using System.Text;
 using WinDeviceInspector.Core.Interfaces;
 using WinDeviceInspector.Core.Models;
+using WinDeviceInspector.Core.Security;
 
 namespace WinDeviceInspector.Reporting.Txt;
 
@@ -30,21 +31,20 @@ public sealed class BilingualTxtReportGenerator : ITxtReportGenerator
     public string BuildFileName(DiagnosticScanSnapshot snapshot, ReportLanguage language)
     {
         ArgumentNullException.ThrowIfNull(snapshot);
-        var safeHost = SanitizeFileToken(snapshot.ComputerName);
         var ts = snapshot.StartedAtLocal.ToString("yyyyMMdd_HHmmss_fff");
         var uniqueToken = (snapshot.ScanId == Guid.Empty ? Guid.NewGuid() : snapshot.ScanId).ToString("N")[..8];
 
         return language switch
         {
             ReportLanguage.ZhCn => snapshot.ScanMode == ScanMode.Full
-                ? $"WDI_全面扫描_{safeHost}_{ts}_{uniqueToken}.txt"
-                : $"WDI_专项扫描_{safeHost}_{ts}_{uniqueToken}.txt",
+                ? $"WDI_全面扫描_{ts}_{uniqueToken}.txt"
+                : $"WDI_专项扫描_{ts}_{uniqueToken}.txt",
             ReportLanguage.EnUs => snapshot.ScanMode == ScanMode.Full
-                ? $"WDI_FullScan_{safeHost}_{ts}_{uniqueToken}.txt"
-                : $"WDI_TargetedScan_{safeHost}_{ts}_{uniqueToken}.txt",
+                ? $"WDI_FullScan_{ts}_{uniqueToken}.txt"
+                : $"WDI_TargetedScan_{ts}_{uniqueToken}.txt",
             _ => snapshot.ScanMode == ScanMode.Full
-                ? $"WDI_FullScan_全面扫描_{safeHost}_{ts}_{uniqueToken}.txt"
-                : $"WDI_TargetedScan_专项扫描_{safeHost}_{ts}_{uniqueToken}.txt"
+                ? $"WDI_FullScan_全面扫描_{ts}_{uniqueToken}.txt"
+                : $"WDI_TargetedScan_专项扫描_{ts}_{uniqueToken}.txt"
         };
     }
 
@@ -52,13 +52,57 @@ public sealed class BilingualTxtReportGenerator : ITxtReportGenerator
     {
         ArgumentNullException.ThrowIfNull(snapshot);
         var sb = new StringBuilder(32768);
-        void Line(string text = "") => sb.Append(text).Append("\r\n");
-
         bool isBilingual = language == ReportLanguage.BilingualZhEn;
         bool isZh = language == ReportLanguage.ZhCn;
         string L(string zh, string en) => isBilingual ? $"{zh} | {en}" : (isZh ? zh : en);
-        string Val(string? s) => string.IsNullOrWhiteSpace(s) ? (isBilingual ? "[未获取到 | NotAvailable]" : (isZh ? "[未获取到]" : "[NotAvailable]")) : s;
+        string Val(string? s) => string.IsNullOrWhiteSpace(s)
+            ? (isBilingual ? "[未获取到 | NotAvailable]" : (isZh ? "[未获取到]" : "[NotAvailable]"))
+            : SanitizeSingleLine(s);
         string BoolText(bool? b) => b switch { true => L("是", "Yes"), false => L("否", "No"), null => Val(null) };
+
+        static string SanitizeSingleLine(string raw) =>
+            raw.Contains('\r') || raw.Contains('\n')
+                ? raw.Replace("\r\n", " ").Replace('\r', ' ').Replace('\n', ' ')
+                : raw;
+
+        int currentChapter = 0;
+        var chapterMissingTokens = new int[16];
+        var chapterMissingLines = new int[16];
+        var chapterNaTokens = new int[16];
+        var chapterUnknownTokens = new int[16];
+        var chapterEmptyListTokens = new int[16];
+        string missingMarker = isZh || isBilingual ? "[未获取到" : "[NotAvailable]";
+
+        static int CountToken(string source, string token)
+        {
+            int count = 0, pos = 0;
+            while ((pos = source.IndexOf(token, pos, StringComparison.Ordinal)) >= 0)
+            {
+                count++;
+                pos += token.Length;
+            }
+            return count;
+        }
+
+        void Line(string text = "")
+        {
+            if (currentChapter is >= 1 and <= 14 && !string.IsNullOrEmpty(text))
+            {
+                int phHits = CountToken(text, missingMarker);
+                int naHits = CountToken(text, "=N/A") + CountToken(text, " N/A");
+                int unkHits = text.Contains("=Unknown", StringComparison.Ordinal) || text.Contains(" Unknown", StringComparison.Ordinal)
+                    ? System.Text.RegularExpressions.Regex.Matches(text, @"(?<![A-Za-z])Unknown(?![A-Za-z])").Count
+                    : 0;
+                int emptyListHits = CountToken(text, "=[]");
+                if (phHits > 0) chapterMissingTokens[currentChapter] += phHits;
+                if (naHits > 0) chapterNaTokens[currentChapter] += naHits;
+                if (unkHits > 0) chapterUnknownTokens[currentChapter] += unkHits;
+                if (emptyListHits > 0) chapterEmptyListTokens[currentChapter] += emptyListHits;
+                if (phHits + naHits + unkHits + emptyListHits > 0)
+                    chapterMissingLines[currentChapter]++;
+            }
+            sb.Append(text).Append("\r\n");
+        }
 
         string FormatStatus(CollectionItemStatus st) => st switch
         {
@@ -99,17 +143,21 @@ public sealed class BilingualTxtReportGenerator : ITxtReportGenerator
 
         var elev = snapshot.ElevationSummary ?? ElevationAttemptSummary.Unknown(snapshot.Privilege);
         var reg = snapshot.ObjectIds;
+        var inspSummary = InspectionSummaryBuilder.Build(snapshot);
 
         // ===================== Header & TOC / Ctrl+F Index =====================
+        Line($"{L("隐私提醒", "Privacy Warning")}: {L("本文件为原始未脱敏报告，含真实设备标识/网络地址/路径，请勿直接对外分享。", "Raw unredacted report containing real device identifiers, network addresses, and paths. Do NOT share directly.")}");
         Line("================================================================================");
         Line($"WinDevice-Inspector | {L("Windows 设备诊断与报告导出", "Windows Device Diagnostic Report")}");
         Line($"FormatVersion: WDI-TXT-15CH-v2 | Encoding: UTF-8 BOM | LineEnding: CRLF");
         Line($"{L("扫描会话 ID", "ScanId")}: {snapshot.ScanId:D}");
-        Line($"{L("扫描模式", "ScanMode")}: {snapshot.ScanMode}");
+        Line($"{L("扫描模式", "ScanMode")}: {snapshot.ScanMode}{(string.IsNullOrWhiteSpace(snapshot.TierName) ? "" : $" (Tier={snapshot.TierName})")}");
         Line($"{L("软件版本", "SoftwareVersion")}: {snapshot.SoftwareVersion}");
         Line($"{L("计算机名称", "Computer Name")}: {snapshot.ComputerName}");
         Line($"{L("开始时间 (本地)", "Started (Local)")}: {snapshot.StartedAtLocal:yyyy-MM-dd HH:mm:ss.fff zzz} ({snapshot.TimeZoneId})");
         Line($"{L("结束时间 (本地)", "Ended (Local)")}: {snapshot.EndedAtLocal:yyyy-MM-dd HH:mm:ss.fff zzz} | {L("总耗时", "DurationMs")}: {snapshot.DurationMs} ms");
+        var stageTimings = snapshot.StageTimings;
+        Line($"TimingsMs: Startup={(stageTimings?.StartupMs?.ToString() ?? "N/A")} | Elevation={(stageTimings?.ElevationMs?.ToString() ?? "N/A")} | Collection={(stageTimings?.CollectionMs?.ToString() ?? snapshot.DurationMs.ToString())} | Save={(stageTimings?.SaveMs?.ToString() ?? "N/A")}");
         Line($"{L("执行权限", "Privilege")}: {snapshot.Privilege}");
         Line($"{L("UAC 提权状态", "UAC Elevation")}: {elev.StatusName} (UacDeclined={elev.UacDeclined})");
         Line($"{L("便携根目录", "PortableRoot")}: {snapshot.PortableRoot}");
@@ -122,6 +170,7 @@ public sealed class BilingualTxtReportGenerator : ITxtReportGenerator
         Line();
 
         // ===================== [01] Overview =====================
+        currentChapter = 1;
         WriteChapterHeader(Line, 1, L);
         var sysId = reg?.FindByIdentity("SYS", $"host:{snapshot.ComputerName}") ?? "SYS-01";
         Line($"  ObjectId: {sysId}");
@@ -133,6 +182,8 @@ public sealed class BilingualTxtReportGenerator : ITxtReportGenerator
         Line($"  {L("主板/BIOS 摘要", "Motherboard/BIOS Summary")}: {Val(basic?.BaseboardManufacturer)} {Val(basic?.BaseboardProduct)} | Firmware={Val(basic?.FirmwareType)} -> [04]");
         Line($"  {L("内存摘要", "Memory Summary")}: TotalBytes={basic?.TotalPhysicalMemoryBytes?.ToString() ?? Val(null)} | DIMMs={basic?.MemoryModules.Length ?? 0} -> [05]");
         Line($"  {L("PnP/驱动摘要", "PnP/Drivers Summary")}: PnP={pnp?.TotalCount ?? 0} -> [06] | Drivers={drv?.Drivers.Length ?? 0} -> [07]");
+        if (usb is not null)
+            Line($"  {L("USB 摘要", "USB Summary")}: Controllers={usb.HostControllers.Length}, Hubs={usb.Hubs.Length}, Devices={usb.Devices.Length}, Ports={usb.Ports.Length} -> [06]");
         Line($"  {L("存储摘要", "Storage Summary")}: Disks={storage?.PhysicalDisks.Length ?? 0}, Volumes={storage?.Volumes.Length ?? 0} -> [08]");
         Line($"  {L("显示/音频摘要", "Display/Audio Summary")}: Displays={disp?.Displays.Length ?? 0}, AudioEndpoints={aud?.Endpoints.Length ?? 0} -> [09]");
         Line($"  {L("网络/VPN 摘要", "Network/VPN Summary")}: Adapters={net?.Adapters.Length ?? 0}, ActiveVPN={net?.VpnConnections.Length ?? 0} -> [10]");
@@ -142,16 +193,18 @@ public sealed class BilingualTxtReportGenerator : ITxtReportGenerator
         Line();
 
         // ===================== [02] CPU =====================
+        currentChapter = 2;
         WriteChapterHeader(Line, 2, L);
         Line($"  ObjectId: {(basic?.CpuName is not null ? reg?.FindByIdentity("CPU", $"cpu:{basic.CpuName}") ?? "CPU-01" : "CPU-01")}");
         Line($"  {L("处理器型号", "CPU Name")}: {Val(basic?.CpuName)}");
         Line($"  {L("制造商/架构/插槽", "Manufacturer/Arch/Socket")}: {Val(basic?.CpuManufacturer)} | {Val(basic?.CpuArchitecture)} | {Val(basic?.CpuSocket)}");
         Line($"  {L("物理核心/逻辑处理器", "Cores/Logical")}: {basic?.CpuCores?.ToString() ?? Val(null)} / {basic?.CpuLogicalProcessors?.ToString() ?? Val(null)}");
         Line($"  {L("标称最大时钟 (MHz)", "Nominal Max Clock (MHz)")}: {basic?.CpuMaxClockMhz?.ToString() ?? Val(null)}");
-        Line($"  {L("范围限制", "Scope Note")}: {L("首版不做实时温度/功耗/频率/电压/风扇监控。", "No live temperature/power/frequency/voltage/fan monitoring in v1.")}");
+        Line($"  {L("范围限制", "Scope Note")}: {L(inspSummary.SensorLimitationNoteZh, inspSummary.SensorLimitationNoteEn)} (Status={inspSummary.SensorFeasibilityStatus})");
         Line();
 
         // ===================== [03] GPU =====================
+        currentChapter = 3;
         WriteChapterHeader(Line, 3, L);
         if (gpu is null || gpu.Adapters.IsEmpty)
             Line($"  {L("无已采集显卡数据（详见第 [15] 章状态）。", "No GPU data collected (see Chapter [15]).")}");
@@ -171,15 +224,30 @@ public sealed class BilingualTxtReportGenerator : ITxtReportGenerator
         Line();
 
         // ===================== [04] Motherboard & BIOS =====================
+        currentChapter = 4;
         WriteChapterHeader(Line, 4, L);
         Line($"  ObjectId: MB-01");
+        Line($"  {L("整机厂商/型号", "System")}: {Val(basic?.SystemManufacturer)} | {Val(basic?.SystemModel)}");
         Line($"  {L("主板厂商/型号/版本", "Baseboard")}: {Val(basic?.BaseboardManufacturer)} | {Val(basic?.BaseboardProduct)} | Ver={Val(basic?.BaseboardVersion)}");
         Line($"  {L("主板序列号", "Baseboard Serial")}: {Val(basic?.BaseboardSerialNumber)}");
         Line($"  {L("BIOS/UEFI 厂商/版本/日期", "BIOS/UEFI")}: {Val(basic?.BiosManufacturer)} | {Val(basic?.BiosVersion)} | Date={Val(FormatDmtfDate(basic?.BiosReleaseDateRaw))} | FirmwareMode={Val(basic?.FirmwareType)}");
         Line($"  {L("BIOS 序列号", "BIOS Serial")}: {Val(basic?.BiosSerialNumber)}");
+        if (basic is not null && !basic.ExpansionSlots.IsDefaultOrEmpty)
+        {
+            Line($"  --- {L("PCIe/扩展插槽 (SMBIOS Type 9 — 固件表可能不完整或不准确)", "Expansion Slots (SMBIOS Type 9 — firmware table may be incomplete or inaccurate)")} ---");
+            foreach (var sl in basic.ExpansionSlots)
+                Line($"  [SLOT] {Val(sl.SlotDesignation)} | Type={Val(sl.SlotType)} Width={Val(sl.DataBusWidth)} Usage={Val(sl.CurrentUsage)} Length={Val(sl.SlotLength)} Addr={Val(sl.BusAddress)} | Note={sl.ReliabilityNote}");
+        }
+        if (!inspSummary.FirmwareItems.IsDefaultOrEmpty)
+        {
+            Line($"  --- {L("固件与关键驱动版本一览", "Firmware & Key Driver Summary")} ---");
+            foreach (var fw in inspSummary.FirmwareItems)
+                Line($"  [FW:{fw.Category}] {fw.Component} = {fw.Version} (Source={fw.Source})");
+        }
         Line();
 
         // ===================== [05] Memory =====================
+        currentChapter = 5;
         WriteChapterHeader(Line, 5, L);
         Line($"  {L("总物理内存 (Bytes)", "Total Physical Memory (Bytes)")}: {basic?.TotalPhysicalMemoryBytes?.ToString() ?? Val(null)} | {L("可用内存 (Bytes)", "Available (Bytes)")}: {basic?.AvailablePhysicalMemoryBytes?.ToString() ?? Val(null)} | {L("插槽数", "Slots")}: {basic?.MemorySlotCount?.ToString() ?? Val(null)}");
         if (basic is null || basic.MemoryModules.IsEmpty)
@@ -192,9 +260,15 @@ public sealed class BilingualTxtReportGenerator : ITxtReportGenerator
                 Line($"  [RAM-{i + 1:D2}] Slot={Val(d.DeviceLocator)} Bank={Val(d.BankLabel)} | CapacityBytes={d.CapacityBytes?.ToString() ?? Val(null)} | SpeedMHz={d.ConfiguredClockSpeedMhz?.ToString() ?? d.SpeedMhz?.ToString() ?? Val(null)} | Type={Val(d.MemoryTypeLabel)} Form={Val(d.FormFactorLabel)} VoltageMv={d.ConfiguredVoltageMv?.ToString() ?? Val(null)} | Mfg={Val(d.Manufacturer)} | Part={Val(d.PartNumber)} | Serial={Val(d.SerialNumber)}");
             }
         }
+        if (basic is not null && !basic.EmptyMemorySlots.IsDefaultOrEmpty)
+        {
+            foreach (var es in basic.EmptyMemorySlots)
+                Line($"  [RAM-EMPTY] Slot={Val(es.DeviceLocator)} Bank={Val(es.BankLabel)} | Status=Empty | Type={Val(es.MemoryTypeLabel)}");
+        }
         Line();
 
         // ===================== [06] Devices & PnP (+ USB) =====================
+        currentChapter = 6;
         WriteChapterHeader(Line, 6, L);
         if (pnp is not null)
         {
@@ -208,22 +282,45 @@ public sealed class BilingualTxtReportGenerator : ITxtReportGenerator
         }
         if (usb is not null)
         {
-            Line($"  --- {L("USB 拓扑", "USB Topology")} (HostControllers={usb.HostControllers.Length}, Hubs={usb.Hubs.Length}, Devices={usb.Devices.Length}, KnownParent={usb.NodesWithKnownParent}, UnknownParent={usb.NodesWithUnknownParent}) ---");
+            Line($"  --- {L("USB 拓扑", "USB Topology")} (HostControllers={usb.HostControllers.Length}, Hubs={usb.Hubs.Length}, Devices={usb.Devices.Length}, Ports={usb.Ports.Length}, KnownParent={usb.NodesWithKnownParent}, UnknownParent={usb.NodesWithUnknownParent}) ---");
+            Line($"  [USB4] Status={usb.Usb4SupportNote}");
             foreach (var u in usb.HostControllers.Concat(usb.Hubs).Concat(usb.Devices))
             {
                 var uid = reg?.FindByIdentity("DEV", u.DeviceInstanceId ?? u.Name ?? "", "USB") ?? "DEV-USB-????";
-                Line($"  [{uid}] [{u.NodeRole}] {Val(u.Name)} | VID={Val(u.VendorId)} PID={Val(u.ProductId)} | InstanceId={Val(u.DeviceInstanceId)} | Parent={Val(u.ParentDeviceInstanceId)} | ProblemCode={u.ProblemCode?.ToString() ?? "None"}");
+                var indent = u.NodeRole switch { "HostController" => "  ", "RootHub" => "    ", "Hub" => "      ", _ => "        " };
+                var locText = u.LocationPaths.IsDefaultOrEmpty ? "" : $" | Loc=[{string.Join("; ", u.LocationPaths)}]";
+                var protoText = string.IsNullOrWhiteSpace(u.ProtocolOrSpeedInfo) ? "" : $" | Desc={u.ProtocolOrSpeedInfo}";
+                Line($"{indent}[{uid}] [{u.NodeRole}] {Val(u.Name)} | VID={Val(u.VendorId)} PID={Val(u.ProductId)} | Serial={Val(u.SerialNumber)}({u.SerialSource ?? "None"}) | State={u.ConnectionState} | InstanceId={Val(u.DeviceInstanceId)} | Parent={Val(u.ParentDeviceInstanceId)}{locText}{protoText} | ProblemCode={u.ProblemCode?.ToString() ?? "None"}");
             }
+            if (!usb.Ports.IsDefaultOrEmpty)
+            {
+                Line($"  --- {L("USB 静态端口清单（稳定排序；空口不判定好坏；物理位置不自动识别）", "USB Static Port Table (stable order; empty ports carry no health verdict; physical location not inferred)")} ---");
+                foreach (var p in usb.Ports.OrderBy(static x => x.HubInstanceId, StringComparer.OrdinalIgnoreCase).ThenBy(static x => x.PortIndex))
+                {
+                    var loc = p.LocationPaths.IsDefaultOrEmpty ? "-" : string.Join("; ", p.LocationPaths);
+                    var comp = string.IsNullOrWhiteSpace(p.CompanionPortNote) ? "" : $" | {p.CompanionPortNote}";
+                    var down = string.IsNullOrWhiteSpace(p.LinkDowngradeNote) ? "" : $" | DOWNGRADE={p.LinkDowngradeNote}";
+                    var err = string.IsNullOrWhiteSpace(p.ErrorDetail) ? "" : $" | Err={p.ErrorDetail}";
+                    Line($"    [USB-PORT] Hub={p.HubInstanceId} Port={p.PortIndex:D2} | Status={p.ConnectionStatus} | Speed={p.NegotiatedSpeedTier} ({p.SpeedSource}) | VID={Val(p.VendorId)} PID={Val(p.ProductId)} | Dev={Val(p.DeviceName)} | Serial={Val(p.SerialNumber)} | Loc={loc} | ProblemCode={p.ProblemCode?.ToString() ?? "None"}{comp}{down}{err}");
+                }
+            }
+            foreach (var w in usb.HubEnumerationWarnings)
+                Line($"    [USB-WARN] {w}");
         }
         Line();
 
         // ===================== [07] Drivers =====================
+        currentChapter = 7;
         WriteChapterHeader(Line, 7, L);
         if (drv is null || drv.Drivers.IsEmpty)
             Line($"  {L("无独立驱动清单数据（详见第 [15] 章状态）。", "No driver inventory data (see Chapter [15]).")}");
         else
         {
             Line($"  {L("驱动签名统计", "Signature Summary")}: Total={drv.Drivers.Length} Signed={drv.SignedCount} Unsigned={drv.UnsignedCount} Unknown={drv.UnknownSignatureCount}");
+            var ageSum = inspSummary.DriverAges;
+            Line($"  {L("驱动账龄分桶", "Driver Age Buckets")}: <1y={ageSum.Under1Year} | 1-3y={ageSum.OneToThreeYears} | 3-5y={ageSum.ThreeToFiveYears} | >5y={ageSum.OverFiveYears} | UnknownDate={ageSum.UnknownDate}");
+            foreach (var oldDrv in ageSum.OldestDrivers)
+                Line($"    [DRV-OLD] {oldDrv.DriverDateUtc:yyyy-MM-dd} ({oldDrv.AgeYears:F1}y) | {oldDrv.DeviceName} | {oldDrv.Provider} | Ver={oldDrv.Version}");
             for (int i = 0; i < drv.Drivers.Length; i++)
             {
                 var d = drv.Drivers[i];
@@ -235,6 +332,7 @@ public sealed class BilingualTxtReportGenerator : ITxtReportGenerator
         Line();
 
         // ===================== [08] Storage & Disk Management =====================
+        currentChapter = 8;
         WriteChapterHeader(Line, 8, L);
         if (storage is null)
             Line($"  {L("无存储数据（详见第 [15] 章状态）。", "No storage data (see Chapter [15]).")}");
@@ -268,10 +366,12 @@ public sealed class BilingualTxtReportGenerator : ITxtReportGenerator
                 Line($"  [BitLocker] Drive={Val(b.DriveLetterOrPath)} | QueryStatus={FormatStatus(b.QueryStatus)} | Protection={Val(b.ProtectionStatus)} Conversion={Val(b.ConversionStatus)} Lock={Val(b.LockStatus)} | {Val(b.Note)}");
             foreach (var note in storage.UnallocatedSpaceNotes)
                 Line($"  [Unallocated] {note}");
+            Line($"  [EmptySlotsNote] {L(inspSummary.EmptyStoragePortNoteZh, inspSummary.EmptyStoragePortNoteEn)}");
         }
         Line();
 
         // ===================== [09] Display & Audio =====================
+        currentChapter = 9;
         WriteChapterHeader(Line, 9, L);
         if (disp is not null)
         {
@@ -305,6 +405,7 @@ public sealed class BilingualTxtReportGenerator : ITxtReportGenerator
         Line();
 
         // ===================== [10] Network & Current Connections =====================
+        currentChapter = 10;
         WriteChapterHeader(Line, 10, L);
         if (net is null)
             Line($"  {L("无网络数据（详见第 [15] 章状态）。", "No network data (see Chapter [15]).")}");
@@ -348,6 +449,7 @@ public sealed class BilingualTxtReportGenerator : ITxtReportGenerator
         Line();
 
         // ===================== [11] Windows System Configuration =====================
+        currentChapter = 11;
         WriteChapterHeader(Line, 11, L);
         if (winSys is null)
             Line($"  {L("无 Windows 系统设置数据。", "No Windows system configuration data.")}");
@@ -364,6 +466,7 @@ public sealed class BilingualTxtReportGenerator : ITxtReportGenerator
                 Line($"      [Runtime] [{rt.Category}] {rt.Name} | Ver={Val(rt.Version)} | Arch={Val(rt.Architecture)} | Date(Install/Ref)={rt.InstallOrUpdateDate ?? "Unknown"} ({Val(rt.DateSource)}) | Path={Val(rt.InstallLocation)} | Source={rt.DataSource}");
             if (winSys.PendingReboot is not null)
                 Line($"  [Pending Reboot] Status={FormatStatus(winSys.PendingReboot.Status)} | RebootPending={BoolText(winSys.PendingReboot.IsRebootPending)} | Signals={(winSys.PendingReboot.Signals.IsEmpty ? "None" : string.Join(", ", winSys.PendingReboot.Signals))} | PendingFileRenames={winSys.PendingReboot.PendingFileRenameCount}");
+            Line($"  [WindowsUpdate Summary] LastInstall={Val(inspSummary.WindowsUpdateAndReboot.LastUpdateInstallTimeText)} | RebootPending={BoolText(inspSummary.WindowsUpdateAndReboot.IsRebootPending)}");
             Line($"  [Startup Items] Count={winSys.StartupItems.Length}");
             foreach (var st in winSys.StartupItems)
                 Line($"      [Startup] [{st.Scope}] {st.Name} | Cmd={st.Command} | Loc={st.Location}");
@@ -390,6 +493,7 @@ public sealed class BilingualTxtReportGenerator : ITxtReportGenerator
         Line();
 
         // ===================== [12] Power Management =====================
+        currentChapter = 12;
         WriteChapterHeader(Line, 12, L);
         if (pwr is null)
             Line($"  {L("无电源管理数据。", "No power management data.")}");
@@ -397,13 +501,18 @@ public sealed class BilingualTxtReportGenerator : ITxtReportGenerator
         {
             Line($"  [PWR-01] Plan={Val(pwr.ActivePowerPlanName)} ({Val(pwr.ActivePowerPlanGuid)}) | Status={pwr.PowerPlanStatus} | AC/DC={pwr.AcDcLineStatus} | BatteryPresence={pwr.BatteryPresence}");
             foreach (var b in pwr.Batteries)
-                Line($"      [Battery] {Val(b.Name)} | Charge={b.EstimatedChargePercent?.ToString() ?? "N/A"}% | DesignMWh={b.DesignCapacityMwh?.ToString() ?? "N/A"} FullMWh={b.FullChargedCapacityMwh?.ToString() ?? "N/A"} Cycles={b.CycleCount?.ToString() ?? "N/A"}");
+            {
+                var bh = inspSummary.Batteries.FirstOrDefault(x => string.Equals(x.Name, string.IsNullOrWhiteSpace(b.Name) ? "Battery" : b.Name.Trim(), StringComparison.OrdinalIgnoreCase));
+                var healthText = bh?.HealthPercent.HasValue == true ? $"{bh.HealthPercent.Value:F1}% ({bh.StatusNote})" : "N/A (CapacityUnavailable)";
+                Line($"      [Battery] {Val(b.Name)} | Charge={b.EstimatedChargePercent?.ToString() ?? "N/A"}% | DesignMWh={b.DesignCapacityMwh?.ToString() ?? "N/A"} FullMWh={b.FullChargedCapacityMwh?.ToString() ?? "N/A"} | Health={healthText} | Cycles={b.CycleCount?.ToString() ?? "N/A"}");
+            }
             foreach (var ps in pwr.PowerSettings)
                 Line($"      [Setting] {L(ps.SettingNameZh, ps.SettingNameEn)} | AC={Val(ps.AcValueText)} | DC={Val(ps.DcValueText)} | Query={FormatStatus(ps.QueryStatus)}");
         }
         Line();
 
         // ===================== [13] Windows Security =====================
+        currentChapter = 13;
         WriteChapterHeader(Line, 13, L);
         if (sec is null)
             Line($"  {L("无 Windows 安全状态数据。", "No Windows security data.")}");
@@ -420,6 +529,7 @@ public sealed class BilingualTxtReportGenerator : ITxtReportGenerator
         Line();
 
         // ===================== [14] Relevant Errors & Event Records =====================
+        currentChapter = 14;
         WriteChapterHeader(Line, 14, L);
         if (evts is null)
             Line($"  {L("无定向事件数据。", "No targeted event data.")}");
@@ -446,20 +556,85 @@ public sealed class BilingualTxtReportGenerator : ITxtReportGenerator
         Line();
 
         // ===================== [15] Collection Coverage & Data Sources =====================
+        currentChapter = 0;
         WriteChapterHeader(Line, 15, L);
+        long moduleDurationSumMs = snapshot.ModuleResults.Sum(x => x.DurationMs);
         Line($"  {L("权限与 UAC 汇总", "Privilege & UAC Summary")}: Privilege={snapshot.Privilege} | ElevationStatus={elev.StatusName} | UacDeclined={elev.UacDeclined}");
-        foreach (var m in snapshot.ModuleResults.OrderBy(x => x.ChapterNumber).ThenBy(x => x.ModuleId, StringComparer.Ordinal))
+        Line($"  {L("耗时口径", "Duration Semantics")}: WallClockDurationMs={snapshot.DurationMs} | ModuleDurationSumMs={moduleDurationSumMs} | CriticalPath={(snapshot.CriticalPathModuleId is null ? "N/A" : $"{snapshot.CriticalPathModuleId}({snapshot.CriticalPathDurationMs ?? 0}ms)")} | {L("模块可能并行采集，因此各模块 Duration 之和可能大于报告头总耗时。", "Collectors may execute in parallel; sum of module durations may exceed wall-clock DurationMs.")}");
+
+        var basicResult = snapshot.ModuleResults.FirstOrDefault(x => x.ChapterNumber == 1);
+        var existingChapters = snapshot.ModuleResults.Select(x => x.ChapterNumber).ToHashSet();
+        var emittedChapters = new HashSet<int>();
+
+        void WriteModuleCoverageRow(ModuleExecutionResult m, int displayChapter, string displayId, string zh, string en, bool isDerivedSubChapter)
         {
+            emittedChapters.Add(displayChapter);
+            int phTokens = displayChapter is >= 1 and <= 14 ? chapterMissingTokens[displayChapter] : 0;
+            int naTokens = displayChapter is >= 1 and <= 14 ? chapterNaTokens[displayChapter] : 0;
+            int unkTokens = displayChapter is >= 1 and <= 14 ? chapterUnknownTokens[displayChapter] : 0;
+            int emptyTokens = displayChapter is >= 1 and <= 14 ? chapterEmptyListTokens[displayChapter] : 0;
+            int totalGapTokens = phTokens + naTokens + unkTokens + emptyTokens;
+            int missingLines = displayChapter is >= 1 and <= 14 ? chapterMissingLines[displayChapter] : 0;
+            var effectiveStatus = m.Status;
+            var statusNote = string.Empty;
+            if (m.Status == CollectionItemStatus.Success && (totalGapTokens > 0 || m.Errors.Length > 0))
+            {
+                effectiveStatus = CollectionItemStatus.Partial;
+                statusNote = $" ({L("采集器原报", "Raw")}=Success)";
+            }
+            var derivedNote = isDerivedSubChapter ? $" | DerivedFrom=Ch01:{m.ModuleId}" : string.Empty;
             var reasonText = m.NotRunReason != NotRunReason.None ? $" | NotRunReason={m.NotRunReason}" : string.Empty;
-            var zeroEventsNote = (m.ChapterNumber == 14 || m.ModuleId is "targeted_events" or "system_events")
+            var zeroEventsNote = (displayChapter == 14 || m.ModuleId is "targeted_events" or "system_events")
                 && m.Status == CollectionItemStatus.Success && m.MatchedCount == 0
                 ? $" | {L("MatchedCount=0（查询成功，未检索到匹配事件，不代表事件未发生）", "MatchedCount=0 (Query succeeded with 0 matching events; does not imply no event occurred)")}"
                 : string.Empty;
-            Line($"  [Ch{m.ChapterNumber:D2}] {m.ModuleId} ({L(m.DisplayNameZh, m.DisplayNameEn)}) | Status={FormatStatus(m.Status)}{reasonText}{zeroEventsNote} | ExecState={Val(m.ExecutionState)} | Source={m.DataSource} | Duration={m.DurationMs}ms | Errors={m.Errors.Length}");
-            foreach (var err in m.Errors)
-                WriteMultiline($"      ERROR [{err.ErrorCode}] ({err.DataSource}): ", err.RawErrorMessage);
+            var durText = isDerivedSubChapter ? "IncludedInCh01" : $"{m.DurationMs}ms";
+            var timeoutNote = !isDerivedSubChapter && (m.ExecutionState?.Contains("Detached", StringComparison.OrdinalIgnoreCase) == true ||
+                                                       m.ExecutionState?.Contains("TimedOut", StringComparison.OrdinalIgnoreCase) == true)
+                ? $" | DeadlineDisclosure=ActualWallElapsed({m.DurationMs}ms)"
+                : string.Empty;
+            Line($"  [Ch{displayChapter:D2}] {displayId} ({L(zh, en)}) | Status={FormatStatus(effectiveStatus)}{statusNote}{derivedNote}{reasonText}{zeroEventsNote}{timeoutNote} | MissingPlaceholders={phTokens}(NA={naTokens},Unk={unkTokens},Empty={emptyTokens},{missingLines} lines) | ExecState={Val(m.ExecutionState)} | Source={m.DataSource} | Duration={durText} | Errors={m.Errors.Length}");
+            if (!isDerivedSubChapter)
+            {
+                foreach (var err in m.Errors)
+                    WriteMultiline($"      ERROR [{err.ErrorCode}] ({err.DataSource}): ", err.RawErrorMessage);
+            }
         }
+
+        foreach (var m in snapshot.ModuleResults.OrderBy(x => x.ChapterNumber).ThenBy(x => x.ModuleId, StringComparer.Ordinal))
+        {
+            WriteModuleCoverageRow(m, m.ChapterNumber, m.ModuleId, m.DisplayNameZh, m.DisplayNameEn, isDerivedSubChapter: false);
+            if (m.ChapterNumber == 1 && ReferenceEquals(m, basicResult))
+            {
+                foreach (var (subCh, subId, subZh, subEn) in new[]
+                {
+                    (2, $"{m.ModuleId}#cpu", "CPU 信息", "CPU Information"),
+                    (4, $"{m.ModuleId}#mb_bios", "主板与 BIOS", "Motherboard & BIOS"),
+                    (5, $"{m.ModuleId}#memory", "内存信息", "Memory Information")
+                })
+                {
+                    if (!existingChapters.Contains(subCh))
+                        WriteModuleCoverageRow(m, subCh, subId, subZh, subEn, isDerivedSubChapter: true);
+                }
+            }
+        }
+
+        for (int ch = 1; ch <= 14; ch++)
+        {
+            if (emittedChapters.Contains(ch)) continue;
+            var chMeta = FixedChapters.First(c => c.Num == ch);
+            Line($"  [Ch{ch:D2}] absent ({L(chMeta.Zh, chMeta.En)}) | Status={FormatStatus(CollectionItemStatus.NotRun)} | NotRunReason=AbsentInSnapshot | MissingPlaceholders={chapterMissingTokens[ch]}(NA={chapterNaTokens[ch]},Unk={chapterUnknownTokens[ch]},Empty={chapterEmptyListTokens[ch]},{chapterMissingLines[ch]} lines) | ExecState=NotRun | Source=None | Duration=0ms | Errors=0");
+        }
+
         var gaps = new List<string>();
+        for (int ch = 1; ch <= 14; ch++)
+        {
+            int tot = chapterMissingTokens[ch] + chapterNaTokens[ch] + chapterUnknownTokens[ch] + chapterEmptyListTokens[ch];
+            if (tot > 0)
+                gaps.Add($"Ch{ch:D2}:MissingPlaceholders={chapterMissingTokens[ch]}(NA={chapterNaTokens[ch]},Unk={chapterUnknownTokens[ch]},Empty={chapterEmptyListTokens[ch]},{chapterMissingLines[ch]} lines)");
+            else if (!emittedChapters.Contains(ch))
+                gaps.Add($"Ch{ch:D2}:AbsentInSnapshot");
+        }
         if (storage?.PhysicalDisks.Any(d => d.Smart.HealthPercent is null && d.Smart.PowerOnHours is null) == true)
             gaps.Add("Ch08:SMART(partial fields missing under RAID/VMD/SCSI bridge)");
         if (storage?.Volumes.Any(v => v.IsDirty is null) == true)
@@ -479,7 +654,8 @@ public sealed class BilingualTxtReportGenerator : ITxtReportGenerator
         Line(L("报告结束", "End of Report"));
         Line("================================================================================");
 
-        var text = sb.ToString();
+        var envMeta = ReportEvidenceEnvelope.BuildMetadata(snapshot);
+        var text = ReportEvidenceEnvelope.AppendEnvelope(sb.ToString(), envMeta);
         var bodyBytes = Encoding.UTF8.GetBytes(text);
         var bom = Utf8WithBom.GetPreamble();
         var finalBytes = new byte[bom.Length + bodyBytes.Length];

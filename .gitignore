@@ -12,6 +12,11 @@ TestResults/
 coverage/
 *.coverage
 *.coveragexml
+*.trx
+
+# Compiled binaries (Release artifacts belong on GitHub Releases, not Git)
+*.exe
+legacy/**/build/
 
 # Local application data and scan exports
 .local/

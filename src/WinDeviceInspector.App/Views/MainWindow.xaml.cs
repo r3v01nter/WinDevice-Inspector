@@ -31,6 +31,7 @@ namespace WinDeviceInspector.App.Views;
 public partial class MainWindow : Window, IScanConfirmationGate
 {
     private readonly MainViewModel _vm;
+    private UsbHotPlugTestSession? _lastHotPlugSession;
 
     internal static IDiagnosticCollectorModule[] CreateDefaultCollectors(Func<bool>? skipUsbSmartPassThrough = null)
     {
@@ -41,15 +42,15 @@ public partial class MainWindow : Window, IScanConfirmationGate
             new BasicSystemAndHardwareCollector(cim),
             new GpuInfoCollector(cim, cfgMgr),
             new PnpDevicesAndDriversCollector(cim, cfgMgr),
-            new UsbTopologyCollector(cim, cfgMgr),
+            new UsbTopologyCollector(cim, cfgMgr, new NativeUsbHubClient()),
             new DriverInventoryCollector(cim),
-            new StorageAndDiskCollector(new NativeStorageQueryClient(skipUsbSmartPassThrough)),
+            new StorageAndDiskCollector(new NativeStorageQueryClient(skipUsbSmartPassThrough, cim)),
             new DisplayInfoCollector(new NativeDisplayClient(cim)),
             new AudioDevicesAndEndpointsCollector(cim, new NativeCoreAudioClient()),
-            new NetworkAndConnectionsCollector(new NativeNetworkQueryClient()),
-            new WindowsSystemCollector(new NativeWindowsSystemQueryClient()),
+            new NetworkAndConnectionsCollector(new NativeNetworkQueryClient(cim)),
+            new WindowsSystemCollector(new NativeWindowsSystemQueryClient(cim)),
             new PowerAndBatteryCollector(new NativePowerClient(cim)),
-            new WindowsSecurityCollector(new NativeSecurityQueryClient()),
+            new WindowsSecurityCollector(new NativeSecurityQueryClient(cim)),
             new TargetedEventsCollector(new NativeEventLogQueryClient())
         ];
     }
@@ -66,7 +67,7 @@ public partial class MainWindow : Window, IScanConfirmationGate
         var collectors = CreateDefaultCollectors(() => _vm?.SkipUsbSmartPassThrough == true);
 
         var logger = new InMemorySafeLogger();
-        var engine = new ScanEngine(this, collectors, maxConcurrency: 2, logger: logger);
+        var engine = new ScanEngine(this, collectors, maxConcurrency: 0, logger: logger);
         var generator = new BilingualTxtReportGenerator();
         var redactor = new ReportRedactionService();
         var historyStore = new LocalScanHistoryStore();
@@ -82,10 +83,21 @@ public partial class MainWindow : Window, IScanConfirmationGate
         Loaded += async (_, _) => await _vm.InitializeOnStartupAsync();
     }
 
-    private void OnShareableExportCompleted(string savedPath, int redactedCount)
+    private void OnShareableExportCompleted(string savedPath, int redactedCount, bool isUnredactedCopy, int disabledToggleCount)
     {
-        var dlg = new ShareableSavedWindow(savedPath, redactedCount, _vm.IsEnglishUi) { Owner = this };
-        dlg.ShowDialog();
+        if (Dispatcher.HasShutdownStarted || Dispatcher.HasShutdownFinished)
+            return;
+        void ShowDialogCore()
+        {
+            if (Dispatcher.HasShutdownStarted || Dispatcher.HasShutdownFinished)
+                return;
+            var dlg = new ShareableSavedWindow(savedPath, redactedCount, _vm.IsEnglishUi, isUnredactedCopy, disabledToggleCount) { Owner = this };
+            dlg.ShowDialog();
+        }
+        if (Dispatcher.CheckAccess())
+            ShowDialogCore();
+        else
+            _ = Dispatcher.InvokeAsync(ShowDialogCore, System.Windows.Threading.DispatcherPriority.Normal);
     }
 
     private bool _syncingTreeSelection;
@@ -209,43 +221,133 @@ public partial class MainWindow : Window, IScanConfirmationGate
         }
     }
 
+    private Task<T> RunOnUiThreadAsync<T>(Func<T> action, T shutdownFallback, CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        if (Dispatcher.HasShutdownStarted || Dispatcher.HasShutdownFinished)
+            return Task.FromResult(shutdownFallback);
+        if (Dispatcher.CheckAccess())
+            return Task.FromResult(action());
+        return Dispatcher.InvokeAsync(() =>
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            if (Dispatcher.HasShutdownStarted || Dispatcher.HasShutdownFinished)
+                return shutdownFallback;
+            return action();
+        }, System.Windows.Threading.DispatcherPriority.Normal, cancellationToken).Task;
+    }
+
+    private bool ShowCancelableConfirmDialog(string title, string message, CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        bool confirmed = false;
+        var dlg = new Window
+        {
+            Title = title,
+            Width = 440,
+            SizeToContent = SizeToContent.Height,
+            ResizeMode = ResizeMode.NoResize,
+            WindowStartupLocation = WindowStartupLocation.CenterOwner,
+            Owner = IsVisible ? this : null,
+            ShowInTaskbar = false
+        };
+        dlg.SetResourceReference(BackgroundProperty, "AppCanvasBrush");
+        dlg.SetResourceReference(ForegroundProperty, "PrimaryTextBrush");
+
+        var root = new System.Windows.Controls.StackPanel { Margin = new Thickness(16) };
+        root.Children.Add(new System.Windows.Controls.TextBlock
+        {
+            Text = message,
+            TextWrapping = TextWrapping.Wrap,
+            Margin = new Thickness(0, 0, 0, 14)
+        });
+        var btns = new System.Windows.Controls.StackPanel
+        {
+            Orientation = System.Windows.Controls.Orientation.Horizontal,
+            HorizontalAlignment = HorizontalAlignment.Right
+        };
+        var yesBtn = new System.Windows.Controls.Button
+        {
+            Content = _vm.IsEnglishUi ? "Yes" : "是",
+            MinWidth = 76,
+            Padding = new Thickness(12, 4, 12, 4),
+            Margin = new Thickness(0, 0, 8, 0),
+            IsDefault = true
+        };
+        yesBtn.Click += (_, _) => { confirmed = true; dlg.DialogResult = true; };
+        var noBtn = new System.Windows.Controls.Button
+        {
+            Content = _vm.IsEnglishUi ? "No" : "否",
+            MinWidth = 76,
+            Padding = new Thickness(12, 4, 12, 4),
+            IsCancel = true
+        };
+        noBtn.Click += (_, _) => { dlg.DialogResult = false; };
+        btns.Children.Add(yesBtn);
+        btns.Children.Add(noBtn);
+        root.Children.Add(btns);
+        dlg.Content = root;
+
+        using var reg = cancellationToken.Register(() =>
+        {
+            if (!Dispatcher.HasShutdownStarted && !Dispatcher.HasShutdownFinished)
+            {
+                _ = Dispatcher.BeginInvoke(() =>
+                {
+                    try { if (dlg.IsVisible) dlg.Close(); } catch { }
+                });
+            }
+        });
+        _ = dlg.ShowDialog();
+        cancellationToken.ThrowIfCancellationRequested();
+        return confirmed;
+    }
+
     public Task<bool> ConfirmScanAsync(ScanMode mode, ExecutionPrivilegeLevel privilege, CancellationToken cancellationToken)
     {
-        string title;
-        string msg;
-        if (_vm.IsEnglishUi)
+        return RunOnUiThreadAsync(() =>
         {
-            title = "Confirm Read-Only Scan";
-            msg = $"Start read-only {mode} scan? (Privilege: {privilege})\n" +
-                  "This tool never modifies system settings, drivers, power plans, or the Registry, and never uploads data.";
-        }
-        else
-        {
-            title = "扫描确认";
-            msg = $"确认启动只读 {mode} 扫描？（当前权限：{privilege}）\n" +
-                  "本工具不会修改任何系统设置、驱动、电源计划或注册表，也不会联网上传数据。";
-        }
-        var res = MessageBox.Show(this, msg, title, MessageBoxButton.YesNo, MessageBoxImage.Question);
-        return Task.FromResult(res == MessageBoxResult.Yes);
+            string title;
+            string msg;
+            if (_vm.IsEnglishUi)
+            {
+                title = "Confirm Read-Only Scan";
+                msg = $"Start read-only {mode} scan? (Privilege: {privilege})\n" +
+                      "This tool never modifies system settings, drivers, power plans, or the Registry, and never uploads data.";
+            }
+            else
+            {
+                title = "扫描确认";
+                msg = $"确认启动只读 {mode} 扫描？（当前权限：{privilege}）\n" +
+                      "本工具不会修改任何系统设置、驱动、电源计划或注册表，也不会联网上传数据。";
+            }
+            return ShowCancelableConfirmDialog(title, msg, cancellationToken);
+        }, shutdownFallback: false, cancellationToken);
     }
 
     private Task<bool> ConfirmDialogAsync(string title, string message)
     {
-        var res = MessageBox.Show(this, message, title, MessageBoxButton.YesNo, MessageBoxImage.Warning);
-        return Task.FromResult(res == MessageBoxResult.Yes);
+        return RunOnUiThreadAsync(() =>
+        {
+            var res = MessageBox.Show(this, message, title, MessageBoxButton.YesNo, MessageBoxImage.Warning);
+            return res == MessageBoxResult.Yes;
+        }, shutdownFallback: false);
     }
 
     private Task<string?> PromptFallbackPathAsync(string failureReason, string defaultFileName)
     {
-        var dlg = new SaveFileDialog
+        return RunOnUiThreadAsync<string?>(() =>
         {
-            Title = _vm.IsEnglishUi
-                ? $"Primary path write failed; choose fallback path ({failureReason})"
-                : $"主目录写入失败，请另选保存路径 ({failureReason})",
-            FileName = defaultFileName,
-            Filter = "Text Report (*.txt)|*.txt"
-        };
-        return Task.FromResult(dlg.ShowDialog(this) == true ? dlg.FileName : null);
+            var dlg = new SaveFileDialog
+            {
+                Title = _vm.IsEnglishUi
+                    ? $"Primary path write failed; choose fallback path ({failureReason})"
+                    : $"主目录写入失败，请另选保存路径 ({failureReason})",
+                FileName = defaultFileName,
+                Filter = "Text Report (*.txt)|*.txt"
+            };
+            return dlg.ShowDialog(this) == true ? dlg.FileName : null;
+        }, shutdownFallback: null);
     }
 
     private static void SafeCopyText(string? text)
@@ -348,7 +450,9 @@ public partial class MainWindow : Window, IScanConfirmationGate
         }
     }
 
+    private async void OnFastScanClick(object sender, RoutedEventArgs e) => await _vm.RunScanAsync(ScanMode.Fast);
     private async void OnFullScanClick(object sender, RoutedEventArgs e) => await _vm.RunScanAsync(ScanMode.Full);
+    private async void OnDeepScanClick(object sender, RoutedEventArgs e) => await _vm.RunScanAsync(ScanMode.Deep);
     private async void OnTargetedScanClick(object sender, RoutedEventArgs e)
     {
         if (_vm.SelectedNavIndex != 3)
@@ -357,6 +461,31 @@ public partial class MainWindow : Window, IScanConfirmationGate
             return;
         }
         await _vm.RunScanAsync(ScanMode.Targeted);
+    }
+    private void OnOpenUsbHotPlugClick(object sender, RoutedEventArgs e)
+    {
+        var dlg = new UsbHotPlugTestWindow(new NativeUsbHubClient(), _vm.SoftwareVersionDisplay, _vm.IsEnglishUi)
+        {
+            Owner = this
+        };
+        dlg.ShowDialog();
+        if (dlg.LastSession is not null)
+            _lastHotPlugSession = dlg.LastSession;
+    }
+    private void OnOpenHardwareAcceptanceClick(object sender, RoutedEventArgs e)
+    {
+        var dlg = new HardwareAcceptanceWindow(
+            _vm.CurrentSnapshot,
+            _lastHotPlugSession,
+            new NativeUsbHubClient(),
+            _vm.SoftwareVersionDisplay,
+            _vm.IsEnglishUi)
+        {
+            Owner = this
+        };
+        dlg.ShowDialog();
+        if (dlg.HotPlugSession is not null)
+            _lastHotPlugSession = dlg.HotPlugSession;
     }
     private void OnCancelClick(object sender, RoutedEventArgs e) => _vm.CancelScan();
     private async void OnExportShareableClick(object sender, RoutedEventArgs e) => await _vm.ExportShareableCopyAsync();
@@ -475,8 +604,28 @@ public partial class MainWindow : Window, IScanConfirmationGate
     }
 
     private void OnOpenWindowsNetworkSettingsClick(object sender, RoutedEventArgs e) => OpenSystemUriOrTool("ms-settings:network");
-    private void OnOpenNcpaCplClick(object sender, RoutedEventArgs e) => OpenSystemUriOrTool("ncpa.cpl");
-    private void OnEnableUnredactedAgentModeClick(object sender, RoutedEventArgs e) => _vm.EnableUnredactedAgentMode();
+    private void OnOpenNcpaCplClick(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            var sysDir = Environment.GetFolderPath(Environment.SpecialFolder.System);
+            if (string.IsNullOrWhiteSpace(sysDir) || !System.IO.Path.IsPathRooted(sysDir))
+                return;
+            var controlExe = System.IO.Path.Combine(sysDir, "control.exe");
+            var ncpaCpl = System.IO.Path.Combine(sysDir, "ncpa.cpl");
+            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo
+            {
+                FileName = controlExe,
+                Arguments = $"\"{ncpaCpl}\"",
+                UseShellExecute = false
+            });
+        }
+        catch
+        {
+            // Ignore if blocked by policy
+        }
+    }
+    private async void OnEnableUnredactedAgentModeClick(object sender, RoutedEventArgs e) => await _vm.EnableUnredactedAgentModeAsync();
     private void OnRestoreDefaultRedactionClick(object sender, RoutedEventArgs e) => _vm.RestoreDefaultRedaction();
 
     private void OnImportTxtReportClick(object sender, RoutedEventArgs e)
@@ -838,11 +987,19 @@ public partial class MainWindow : Window, IScanConfirmationGate
         {
             var exe = Environment.ProcessPath;
             if (string.IsNullOrWhiteSpace(exe)) return;
-            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(exe)
+            var psi = new System.Diagnostics.ProcessStartInfo(exe)
             {
                 UseShellExecute = true,
                 Verb = "runas"
-            });
+            };
+            if (ElevationBootstrapper.TryValidatePortableRootDir(_vm.PortableRootDisplay, out var validRoot) && validRoot is not null)
+            {
+                psi.WorkingDirectory = validRoot;
+                psi.ArgumentList.Add("--portable-root");
+                psi.ArgumentList.Add(validRoot);
+            }
+            psi.ArgumentList.Add("--no-auto-elevate");
+            System.Diagnostics.Process.Start(psi);
             Close();
         }
         catch (System.ComponentModel.Win32Exception ex) when (ex.NativeErrorCode == 1223)

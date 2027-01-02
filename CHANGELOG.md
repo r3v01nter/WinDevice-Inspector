@@ -6,6 +6,30 @@
 
 ## 统一正式版（`main` 主分支）
 
+### `[Unreleased]` — 开发中（旗舰版 `1.3.3-dev` / 兼容版 `1.2.0-legacy-rc9`）
+- **CI / 供应链与仓库治理（Wave 1B）**：
+  - 新增 `.github/workflows/release.yml`（Tag `v*` 触发双端构建、`SHA256SUMS.txt` 与 SLSA 构建溯源 `attest-build-provenance`；商业代码签名保持待仓库所有者决策）。
+  - 全部 GitHub Actions 锁定至已核验 commit SHA，补齐 `timeout-minutes` 与 `concurrency`，NuGet 漏洞门禁收紧至 `Low|Moderate|High|Critical`。
+  - 旗舰版 `WinDeviceInspector.App.csproj` 开发版本号推进至 `1.3.3-dev`（Assembly/FileVersion `1.3.3`）；同步 `.gitignore`、Issue 模板与 `SECURITY.md`。
+- **XP 兼容版安全与构建卫生（Wave 1B）**：
+  - `check_xp_imports.py` 升级为 XP 系统 DLL 白名单 + 延迟加载导入表审计 + `--self-test` 自测，并将通过文案降级为静态审计措辞。
+  - 移除 `strnlen` 调用、补齐 `WdiStrBuf.truncated` 标志与 `_snwprintf` 显式 NUL 终止、`wdi_settings_save` 仅在 `exe_dir` 写入最小引导路径、`main.c` 探针摘要改用原子写入、`res/app.rc` 同步至 `v1.2.0-legacy-rc8`（File/ProductVersion `1,2,0,8`）。
+  - `wdi_report.c` 增加原始未脱敏报告首行警示横幅，并移除原始/分享副本文件名中的主机名。
+- **二手机验收字段采集（`T7` 模型与采集层）**：
+  - SMBIOS Type 17 保留空插槽并新增 Type 9 PCIe 扩展槽解析（注明固件表可靠性风险）；补齐 `Win32_ComputerSystem.Manufacturer/Model`、LPDDR 类型码以及电池健康度、固件汇总、驱动账龄、Windows Update/待重启与只读传感器/空 M.2·SATA 槽不可判定声明辅助模型。
+- **Wave 2（`T1` / `T3` / `T4` / `T7` 渲染）**：
+  - 新增只读 6-IOCTL 白名单 `NativeUsbHubClient` 与 `UsbHubPortInfo`、`KnownDtoTypes` 13/13 登记（含未知类型告警）、修复 `ProtocolSupported` 数组解码与位置型序列号误报。
+  - 新增 `ScanMode.Fast` / `Deep` 三档扫描、`windows_settings` 并发化、报告头四段耗时与 `[15]` 关键路径。
+  - 新增 `[EVIDENCE_ENVELOPE_v1]` 证据封套、`MachineFingerprint`、时钟可信度交叉校验、`ReportDiffEngine` 语义判定表与 15 章内 `T7` 字段渲染。
+- **Wave 3（`T2` / `T5` / `T8`）**：
+  - 新增纯会话内 `UsbHotPlugDiffEngine` / `UsbHotPlugTestWindow`；修复 `PowerReadFriendlyName` `234` bug、`Win32_PnPSignedDriver` 共享快照缓存（`4→1`）、有界 `InMemorySafeLogger`（`2000`）。
+  - 新增 `JsonReportExporter`（`wdi-json-v1`）、`CreateRedactedJsonCopy`、`CliOptionsParser` 与 `0/2/3/1` 分级退出码。
+- **Wave 4 & Wave 5（`T6` / `T9` / `T11` 及终审必修闭环）**：
+  - 接通 `T2` USB 插拔会话（含可选会话内轮询与结果汇入 `T9`）、`T9` 验收模式窗口（含人工目检勾选与一页纸封套导出）、`ReportDiffWindow` 语义判定表与 GUI `Fast`/`Deep` 入口。
+  - 收紧 `T9` 判定（未测不 `Pass`、电池 `Unknown` 不洗 `N/A`、全盘可读 SMART、`PCIe` 降宽标 `Fail`）；`T1` 端口多候选标 `AmbiguousMatch`、IOCTL 失败降 `Partial`。
+  - 证据封套新增 `EnvelopeIntegritySha256` 保护全部元数据并修正 CRLF 边界；重封套披露 `ResealedFromModified`；JSON 与 TXT 共用全部凭据脱敏规则集并补齐 `B7` 变体。
+  - XP 导入审计升级为核心运行库符号级白名单（`CancelIoEx` 自测必拦），兼容版版本号推进至 `1.2.0-legacy-rc9` 并去除分享副本中的矛盾首行警示；修复 NuGet 漏洞门禁正则并附合成自测；加固 `CfgMgr32` `CONFIGRET`、事件渲染失败计数、TCP 缓冲扩容重试、`diff` 根内 `32 MiB` 上限与伴随快照绑定校验。
+
 ### `v1.3.2` — 2026-12-22（`Latest` · 安全、隐私脱敏、`SoftDark` 全主题审计与 CI/文档收尾）
 - **便携报告写入句柄相对安全加固（`P1-01`）**：
   - `LocalScanHistoryStore` 新增 `TryWriteNewFileAtomicallyWithCollisionRetryInsideRoot`（`FILE_OPEN_IF` 仅限新建目标 `PortableRoot`、`FILE_SHARE_DELETE` 全链禁用、拒绝 `ReparsePoint`/Junction/Symlink、`FlushFileBuffers`、`FileRenameInformation(ReplaceIfExists=0)` 原子防覆盖与写后 `FileId` 核验）。

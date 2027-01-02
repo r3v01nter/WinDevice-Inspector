@@ -1,8 +1,16 @@
 using System.Collections.Immutable;
 using System.Text;
 using System.Text.RegularExpressions;
+using WinDeviceInspector.Core.Security;
 
 namespace WinDeviceInspector.Persistence;
+
+public enum ReportRedactionTier
+{
+    RawOrUnredacted = 0,
+    PartiallyRedacted = 1,
+    ShareableRedacted = 2
+}
 
 public sealed record LoadedTxtChapter(
     int ChapterNumber,
@@ -32,7 +40,9 @@ public sealed record LoadedTxtReport(
     string NetworkSummary,
     string PowerSecuritySummary,
     ImmutableArray<LoadedTxtChapter> Chapters,
-    string FullText);
+    string FullText,
+    EnvelopeVerificationResult? EnvelopeVerification = null,
+    ReportRedactionTier RedactionTier = ReportRedactionTier.RawOrUnredacted);
 
 /// <summary>
 /// 读取并解析 WinDevice-Inspector 生成的 15 章双语 TXT 报告（支持本机最新报告及外部导入报告）。
@@ -40,6 +50,8 @@ public sealed record LoadedTxtReport(
 /// </summary>
 public static partial class TxtReportReader
 {
+    public const long MaxReportFileBytes = 32L * 1024 * 1024;
+
     [GeneratedRegex(@"^\[(\d{2})\]\s+(.+)$", RegexOptions.Compiled)]
     private static partial Regex ChapterHeadingRegex();
 
@@ -56,7 +68,18 @@ public static partial class TxtReportReader
                 return false;
             }
 
+            if ((File.GetAttributes(filePath) & FileAttributes.ReparsePoint) != 0)
+            {
+                errorMessage = "安全策略拒绝读取符号链接/连接点报告 / ReparsePoint/symlink reports are blocked.";
+                return false;
+            }
+
             var fi = new FileInfo(filePath);
+            if (fi.Length > MaxReportFileBytes)
+            {
+                errorMessage = $"报告文件超过 {MaxReportFileBytes / (1024 * 1024)} MiB 安全上限 / Report exceeds safe size cap.";
+                return false;
+            }
             var text = File.ReadAllText(filePath, Encoding.UTF8);
             if (string.IsNullOrWhiteSpace(text))
             {
@@ -65,14 +88,29 @@ public static partial class TxtReportReader
             }
 
             var lines = text.Replace("\r\n", "\n").Split('\n');
+            bool hasFormatHeader = lines.Take(35).Any(static l => l.Contains("FormatVersion: WDI-TXT-15CH-v2", StringComparison.OrdinalIgnoreCase));
             string computerName = ExtractHeaderValue(lines, "计算机名称", "Computer Name", "计算机名", "ComputerName") ?? "Unknown";
             string scanMode = ExtractHeaderValue(lines, "扫描模式", "ScanMode") ?? "Unknown";
             string startedLocal = ExtractHeaderValue(lines, "开始时间 (本地)", "Started (Local)") ?? fi.LastWriteTime.ToString("yyyy-MM-dd HH:mm:ss");
             string endedLocal = ExtractHeaderValue(lines, "结束时间 (本地)", "Ended (Local)") ?? startedLocal;
             string privilege = ExtractHeaderValue(lines, "执行权限", "Privilege") ?? "Unknown";
             string softwareVersion = ExtractHeaderValue(lines, "软件版本", "SoftwareVersion") ?? "Unknown";
-            bool isShareable = text.Contains("[SHAREABLE REDACTED COPY]", StringComparison.OrdinalIgnoreCase)
-                || fi.Name.Contains(".Shareable.", StringComparison.OrdinalIgnoreCase);
+            // Anchor redaction-tier classification strictly to exact banner line 2 (never filename or body text).
+            var bannerLine2 = lines.Length > 1 ? lines[1].Trim() : string.Empty;
+            var redactionTier = bannerLine2 switch
+            {
+                "[UNREDACTED COPY NOTICE | 未脱敏副本声明]" => ReportRedactionTier.RawOrUnredacted,
+                "[SHAREABLE COPY NOTICE | 脱敏分享副本声明]" => ReportRedactionTier.ShareableRedacted,
+                _ when Regex.IsMatch(bannerLine2, @"^\[UNREDACTED COPY NOTICE \| [^\r\n\]]+\]$", RegexOptions.IgnoreCase)
+                    => ReportRedactionTier.RawOrUnredacted,
+                _ when Regex.IsMatch(bannerLine2, @"^\[PARTIALLY REDACTED COPY NOTICE \| [^\r\n\]]+\]$", RegexOptions.IgnoreCase)
+                    => ReportRedactionTier.PartiallyRedacted,
+                _ when Regex.IsMatch(bannerLine2, @"^\[SHAREABLE COPY NOTICE \| [^\r\n\]]+\]$", RegexOptions.IgnoreCase)
+                    => ReportRedactionTier.ShareableRedacted,
+                _ => ReportRedactionTier.RawOrUnredacted
+            };
+            bool isShareable = redactionTier == ReportRedactionTier.ShareableRedacted;
+            var envelope = ReportEvidenceEnvelope.VerifyEnvelope(text);
 
             // Parse chapters [01] .. [15]
             var chapters = ImmutableArray.CreateBuilder<LoadedTxtChapter>();
@@ -105,6 +143,12 @@ public static partial class TxtReportReader
             if (currentNum.HasValue && currentTitle is not null)
             {
                 chapters.Add(new LoadedTxtChapter(currentNum.Value, currentTitle, sb.ToString().TrimEnd()));
+            }
+
+            if (!hasFormatHeader && chapters.Count == 0)
+            {
+                errorMessage = "不是有效的 WDI 15 章诊断报告格式 / Invalid WDI report format.";
+                return false;
             }
 
             var ch01Lines = chapters.FirstOrDefault(c => c.ChapterNumber == 1)?.Content.Split('\n') ?? Array.Empty<string>();
@@ -142,7 +186,9 @@ public static partial class TxtReportReader
                 NetworkSummary: networkSummary,
                 PowerSecuritySummary: powerSecSummary,
                 Chapters: chapters.ToImmutable(),
-                FullText: text);
+                FullText: text,
+                EnvelopeVerification: envelope,
+                RedactionTier: redactionTier);
 
             return true;
         }

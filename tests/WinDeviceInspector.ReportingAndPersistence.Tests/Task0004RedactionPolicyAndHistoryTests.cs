@@ -130,8 +130,10 @@ public sealed class Task0004RedactionPolicyAndHistoryTests
 
         var zhName = gen.BuildFileName(snap, ReportLanguage.ZhCn);
         var enName = gen.BuildFileName(snap, ReportLanguage.EnUs);
-        Assert.StartsWith("WDI_全面扫描_OPT-WORKSTATION_", zhName);
-        Assert.StartsWith("WDI_FullScan_OPT-WORKSTATION_", enName);
+        Assert.StartsWith("WDI_全面扫描_", zhName);
+        Assert.StartsWith("WDI_FullScan_", enName);
+        Assert.DoesNotContain(snap.ComputerName, zhName, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain(snap.ComputerName, enName, StringComparison.OrdinalIgnoreCase);
 
         var enText = DecodeUtf8Bom(gen.GenerateUtf8BomCrlfBytes(snap, ReportLanguage.EnUs));
         Assert.Contains("[12] Power Management", enText);
@@ -271,7 +273,8 @@ public sealed class Task0004RedactionPolicyAndHistoryTests
         var txt = DecodeUtf8Bom(res.RedactedUtf8BomCrlfBytes);
 
         Assert.False(res.Ipv6AutoRedactionEnabled);
-        Assert.Contains("[SHAREABLE COPY NOTICE", txt);
+        Assert.Contains("[UNREDACTED COPY NOTICE | 未脱敏副本声明]", txt);
+        Assert.Contains("IPv6 Auto-Redaction: DISABLED (NOT VERIFIED - Pending TASK-0003-AUDIT-R7).", txt);
         Assert.Contains("OPT-WORKSTATION", txt);
         Assert.Contains("198.51.100.42", txt);
     }

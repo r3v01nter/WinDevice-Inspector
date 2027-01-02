@@ -1,0 +1,74 @@
+<Window x:Class="WinDeviceInspector.App.Views.UsbHotPlugTestWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="USB Hot-Plug Test Session"
+        Width="820"
+        Height="540"
+        MinWidth="640"
+        MinHeight="420"
+        WindowStartupLocation="CenterOwner"
+        Background="{DynamicResource AppCanvasBrush}"
+        Foreground="{DynamicResource PrimaryTextBrush}"
+        FontFamily="{StaticResource AppFontFamily}"
+        FontSize="12">
+    <Grid Margin="12">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+
+        <Border Grid.Row="0" Padding="10,8" Margin="0,0,0,8"
+                Background="{DynamicResource CardSubtleBrush}"
+                BorderBrush="{DynamicResource HairlineBorderBrush}"
+                BorderThickness="1"
+                CornerRadius="2">
+            <StackPanel>
+                <TextBlock x:Name="HeaderTitleText" FontWeight="SemiBold" FontSize="14" />
+                <TextBlock x:Name="HeaderNoteText" FontSize="11.5" Margin="0,3,0,0" TextWrapping="Wrap"
+                           Foreground="{DynamicResource SecondaryTextBrush}" />
+            </StackPanel>
+        </Border>
+
+        <WrapPanel Grid.Row="1" Margin="0,0,0,8" VerticalAlignment="Center">
+            <TextBlock x:Name="PortLabelCaption" VerticalAlignment="Center" Margin="0,0,6,0" />
+            <TextBox x:Name="PortLabelBox" Width="180" Margin="0,0,8,0"
+                     Style="{StaticResource ClassicTextBoxStyle}" />
+            <Button x:Name="CaptureBaselineBtn" Margin="0,0,6,0" Padding="10,4"
+                    Style="{StaticResource ClassicActionButtonStyle}" Click="OnCaptureBaselineClick" />
+            <Button x:Name="SampleNowBtn" Margin="0,0,6,0" Padding="10,4"
+                    Style="{StaticResource ClassicPrimaryActionButtonStyle}" Click="OnSampleNowClick" />
+            <CheckBox x:Name="AutoPollCheckBox" Margin="2,0,8,0" VerticalAlignment="Center"
+                      Checked="OnAutoPollChanged" Unchecked="OnAutoPollChanged" />
+            <Button x:Name="ExportSessionBtn" Padding="10,4"
+                    Style="{StaticResource ClassicActionButtonStyle}" Click="OnExportSessionClick" />
+        </WrapPanel>
+
+        <DataGrid Grid.Row="2" x:Name="ResultsGrid" Style="{StaticResource ClassicDataGridStyle}"
+                  AutoGenerateColumns="False" IsReadOnly="True"
+                  CanUserAddRows="False" SelectionMode="Single" HeadersVisibility="Column">
+            <DataGrid.Columns>
+                <DataGridTextColumn x:Name="ColLabel" Binding="{Binding PhysicalPortLabel}" Width="140"
+                                    ElementStyle="{StaticResource DataGridTextCellLeftStyle}" />
+                <DataGridTextColumn x:Name="ColStatus" Binding="{Binding Status}" Width="110"
+                                    ElementStyle="{StaticResource DataGridTextCellLeftStyle}" />
+                <DataGridTextColumn x:Name="ColPort" Binding="{Binding PortIndex}" Width="55"
+                                    ElementStyle="{StaticResource DataGridTextCellLeftStyle}" />
+                <DataGridTextColumn x:Name="ColVidPid" Binding="{Binding VidPid}" Width="100"
+                                    ElementStyle="{StaticResource DataGridTextCellLeftStyle}" />
+                <DataGridTextColumn x:Name="ColSpeed" Binding="{Binding NegotiatedSpeedTier}" Width="155"
+                                    ElementStyle="{StaticResource DataGridTextCellLeftStyle}" />
+                <DataGridTextColumn x:Name="ColNote" Binding="{Binding Note}" Width="*"
+                                    ElementStyle="{StaticResource DataGridTextCellLeftStyle}" />
+            </DataGrid.Columns>
+        </DataGrid>
+
+        <DockPanel Grid.Row="3" Margin="0,8,0,0">
+            <Button x:Name="CloseBtn" DockPanel.Dock="Right" Padding="14,4" IsCancel="True"
+                    Style="{StaticResource ClassicActionButtonStyle}" Click="OnCloseClick" />
+            <TextBlock x:Name="StatusText" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
+                       Foreground="{DynamicResource SecondaryTextBrush}" />
+        </DockPanel>
+    </Grid>
+</Window>

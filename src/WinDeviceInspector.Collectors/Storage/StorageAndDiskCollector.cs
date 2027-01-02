@@ -8,7 +8,12 @@ public sealed class StorageAndDiskCollector : IDiagnosticCollectorModule
 {
     private readonly IStorageQueryClient _client;
 
-    public StorageAndDiskCollector(IStorageQueryClient client) => _client = client;
+    public StorageAndDiskCollector(IStorageQueryClient client)
+    {
+        _client = client;
+        if (client is NativeStorageQueryClient native)
+            native.SetModuleTimeoutIfNotOverridden(DefaultTimeout);
+    }
 
     public string ModuleId => "storage_disks";
     public int ChapterNumber => 8;

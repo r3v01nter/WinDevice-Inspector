@@ -24,6 +24,8 @@
 **WinDevice-Inspector** is an offline-first, portable Windows hardware and system diagnostic utility designed for everyday users, PC builders, and troubleshooting workflows.
 
 - **Everything in one place**: Collect CPU, GPU, RAM, motherboard/BIOS, storage SMART, display EDID, audio endpoints, network adapters/WLAN/ports, runtimes, startup items, security posture, and crash evidence in one read-only scan.
+- **Tiered scan targets (honest performance)**: Offers `Fast` (target `<= 800 ms`), `Full` (target `<= 3 s`), and `Deep` presets with 4-stage timing (`Startup / Elevation / Collection / Save`). Physical-host median timings are `NOT VERIFIED` until benchmarked on the target machine.
+- **No auto-update by design**: Strictly offline and portable — download new builds manually from GitHub Releases and verify `SHA256SUMS.txt`.
 - **Human- & AI-friendly output**: Generates a deterministic 15-chapter UTF-8 BOM CRLF `.txt` report for fast `Ctrl+F`, in-app import viewing, order/duplicate-sensitive LCS Diff, and one-click AI brief copy.
 - **Unaltered real data for owner inspection**: **Live UI views and raw `.txt` reports preserve 100% real public IPv4/IPv6 addresses and hardware identifiers** with zero automatic redaction. Redaction runs only when you explicitly click "Export Shareable Copy" with those toggles enabled.
 - **Truly portable**: Zero installer, zero telemetry/upload, zero Windows system setting modifications. Copy it to a folder or USB stick; delete the folder to remove it completely.
