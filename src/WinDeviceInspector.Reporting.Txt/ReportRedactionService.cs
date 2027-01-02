@@ -26,7 +26,8 @@ public sealed class ReportRedactionService : IReportRedactionService
     private static readonly Regex BareUserInfoRe = new(@"(?<![A-Za-z0-9._%+-:/])([A-Za-z0-9._%+-]{1,64}:[^@\s/|]{1,128}@)(?=[A-Za-z0-9.-]+(?::\d+)?(?:[/?#\s|]|$))", RegexOptions.Compiled, RegexTimeout);
     private static readonly Regex CookieLineRe = new(@"([""']?\b(?:Set-)?Cookie[""']?\s*[:=：]\s*)([^\r\n|]+)", RegexOptions.IgnoreCase | RegexOptions.Compiled, RegexTimeout);
     private static readonly Regex DigestRespRe = new(@"(\bDigest\b[^\r\n|]*?\bresponse\s*=\s*)(""[^""]*""|[^\s|,;]+)", RegexOptions.IgnoreCase | RegexOptions.Compiled, RegexTimeout);
-    private static readonly Regex ProxySecretKvRe = new(@"([""']?(?:[A-Za-z0-9_.-]*(?:proxy[-_ ]?password|proxy[-_ ]?pass|proxy[-_ ]?secret|proxy[-_ ]?auth|proxy[-_ ]?cred(?:ential)?s?|secret[-_ ]?access[-_ ]?key|access[-_ ]?key(?:[-_ ]?id)?|secret[-_ ]?key|private[-_ ]?key|auth[-_ ]?key|passphrase|passcode|password|passwd|pwd|client[-_ ]?secret|x[-_ ]?api[-_ ]?key|api[-_ ]?key|apikey|access[-_ ]?token|refresh[-_ ]?token|id[-_ ]?token|auth[-_ ]?token|auth[-_ ]?code|session[-_ ]?token|session[-_ ]?id|csrf[-_ ]?token|credentials?|secret|token)|密码|口令|令牌|密钥|代理密码|访问令牌|会话密钥|授权码)[""']?\s*[:=：]\s*|[""']?\bAuthorization[""']?\s*[:=：]\s*(?:[""']?(?:Basic|Bearer|Digest|Token)\s+)?|\b(?:Bearer|Token)(?:\s+|=))(""(?:[^""\\]|\\.)*""|'(?:[^'\\]|\\.)*'|(?:(?!\s+[""']?[A-Za-z_][A-Za-z0-9_ -]*[""']?\s*[:=：])[^\r\n|])+)", RegexOptions.IgnoreCase | RegexOptions.Compiled, RegexTimeout);
+    private static readonly Regex ProxySecretKvRe = new(@"([""']?(?:[A-Za-z0-9_.-]*(?:proxy[-_ ]?password|proxy[-_ ]?pass|proxy[-_ ]?secret|proxy[-_ ]?auth|proxy[-_ ]?cred(?:ential)?s?|secret[-_ ]?access[-_ ]?key|access[-_ ]?key(?:[-_ ]?id)?|secret[-_ ]?key|private[-_ ]?key|auth[-_ ]?key|passphrase|passcode|password|passwd|pwd|client[-_ ]?secret|x[-_ ]?api[-_ ]?key|api[-_ ]?key|apikey|access[-_ ]?token|refresh[-_ ]?token|id[-_ ]?token|auth[-_ ]?token|auth[-_ ]?code|session[-_ ]?token|session[-_ ]?id|csrf[-_ ]?token|credentials?|secret|token)(?:[-_][A-Za-z0-9]+){0,2}|密码|口令|令牌|密钥|代理密码|访问令牌|会话密钥|授权码)[""']?\s*[:=：]\s*|[""']?\bAuthorization[""']?\s*[:=：]\s*(?:[""']?(?:Basic|Bearer|Digest|Token)\s+)?|\b(?:Bearer|Token)(?:\s+|=))(""(?:[^""\\]|\\.)*""|'(?:[^'\\]|\\.)*'|(?:(?!\s+[""']?[A-Za-z_][A-Za-z0-9_ -]*[""']?\s*[:=：])[^\r\n|])+)", RegexOptions.IgnoreCase | RegexOptions.Compiled, RegexTimeout);
+    private static readonly Regex PemPrivateKeyRe = new(@"-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----[\s\S]*?-----END [A-Z0-9 ]*PRIVATE KEY-----", RegexOptions.Compiled, RegexTimeout);
     private static readonly Regex CliSecretFlagRe = new(@"((?:--password|--passwd|--passphrase|--passcode|--token|--api[-_]?key|--secret|--client[-_]?secret|--access[-_]?token|--refresh[-_ ]?token|--id[-_]?token|--auth[-_]?token|--csrf[-_]?token|-password|/password)(?:\s+|[:=：]))(""[^""]*""|'[^']*'|[^\s|]+)", RegexOptions.IgnoreCase | RegexOptions.Compiled, RegexTimeout);
     private static readonly Regex UrlQuerySecretRe = new(@"([#?&](?:token|access[-_]?token|refresh[-_]?token|id[-_]?token|client[-_]?secret|api[-_]?key|apikey|key|sig|signature|password|passwd|pwd|passphrase|passcode|credentials?|creds|session(?:[-_]?id)?|code|secret|auth|authorization)=)([^&#\s|""'<>]+)", RegexOptions.IgnoreCase | RegexOptions.Compiled, RegexTimeout);
     private static readonly Regex SsidKvRe = new(@"([""']?\b(?:WLAN\s+|Wi-?Fi\s+)?SSID[""']?\s*[:=：]\s*)(""(?:[^""\\]|\\.)*""|'(?:[^'\\]|\\.)*'|(?:(?!\s+[A-Za-z_][A-Za-z0-9_/-]*\s*[:=：])[^\r\n|])+)", RegexOptions.IgnoreCase | RegexOptions.Compiled, RegexTimeout);
@@ -143,10 +144,11 @@ public sealed class ReportRedactionService : IReportRedactionService
             if (nl >= 0) text = text[(nl + 2)..];
         }
 
-        // B7: Best-effort scrubbing of known credential/token/cookie/proxy/URL/SSID patterns
+        // B7: Best-effort scrubbing of known credential/token/cookie/proxy/URL/PEM/SSID patterns
         // regardless of the 6 privacy toggles.
         {
             int c = 0;
+            text = PemPrivateKeyRe.Replace(text, _ => { c++; return "<REDACTED_PRIVATE_KEY>"; });
             text = ProxyCredRe.Replace(text, m => { c++; return $"{m.Groups[1].Value}<REDACTED_CRED>@"; });
             text = BareUserInfoRe.Replace(text, m =>
             {
@@ -399,9 +401,12 @@ public sealed class ReportRedactionService : IReportRedactionService
             ? "Disabled Privacy Toggles: None (all 6 enabled; known credential/SSID patterns scrubbed best-effort)."
             : $"Disabled Privacy Toggles: {string.Join(", ", disabledToggles)} (known credential/SSID patterns still scrubbed best-effort).";
         bool wasModified = existingEnvelope.Status == EnvelopeVerificationStatus.Modified;
-        var resealLine = wasModified
-            ? "Reseal Warning: Original raw report envelope failed integrity check (MODIFIED before redaction)!\r\n"
-            : string.Empty;
+        var resealLine = existingEnvelope.Status switch
+        {
+            EnvelopeVerificationStatus.Modified => "Reseal Warning: Original raw report envelope failed integrity check (MODIFIED before redaction)!\r\n",
+            EnvelopeVerificationStatus.NoEnvelope => "SourceEnvelope: MISSING (integrity cannot be verified; original report had no [EVIDENCE_ENVELOPE_v1] seal).\r\n",
+            _ => string.Empty
+        };
         var warningBanner =
             "================================================================================\r\n" +
             $"{bannerTitle}\r\n" +
@@ -460,46 +465,96 @@ public sealed class ReportRedactionService : IReportRedactionService
         "wlanSsid", "ssid"
     };
 
+    private static readonly Regex SensitiveJsonKeyRe = new(
+        @"(?:proxy[-_ ]?password|proxy[-_ ]?pass|proxy[-_ ]?secret|proxy[-_ ]?auth|proxy[-_ ]?cred(?:ential)?s?|secret[-_ ]?access[-_ ]?key|access[-_ ]?key(?:[-_ ]?id)?|secret[-_ ]?key|private[-_ ]?key|auth[-_ ]?key|passphrase|passcode|password|passwd|pwd|client[-_ ]?secret|x[-_ ]?api[-_ ]?key|api[-_ ]?key|apikey|access[-_ ]?token|refresh[-_ ]?token|id[-_ ]?token|auth[-_ ]?token|auth[-_ ]?code|session[-_ ]?token|session[-_ ]?id|csrf[-_ ]?token|authorization|cookie|credentials?|secret|token)",
+        RegexOptions.IgnoreCase | RegexOptions.Compiled, RegexTimeout);
+
+    private static bool IsSensitiveJsonKey(string? keyName) =>
+        !string.IsNullOrWhiteSpace(keyName) &&
+        !JsonPreserveKeys.Contains(keyName) &&
+        !string.Equals(keyName, "redactionNotice", StringComparison.OrdinalIgnoreCase) &&
+        !string.Equals(keyName, "redactionTier", StringComparison.OrdinalIgnoreCase) &&
+        !string.Equals(keyName, "isRedactedHeader", StringComparison.OrdinalIgnoreCase) &&
+        !string.Equals(keyName, "ipv6AutoRedactionEnabled", StringComparison.OrdinalIgnoreCase) &&
+        SensitiveJsonKeyRe.IsMatch(keyName);
+
     /// <summary>
-    /// Redacts sensitive string values inside a wdi-json-v1 document while keeping valid JSON
-    /// and preserving machineFingerprint/exeSha256/status metadata. IPv6 auto-redaction remains OFF.
+    /// Redacts sensitive string values, numeric/scalar values under sensitive keys, and sensitive key names
+    /// inside a wdi-json-v1 document while keeping valid JSON and preserving metadata. IPv6 auto-redaction remains OFF.
     /// </summary>
     public byte[] CreateRedactedJsonCopy(byte[] rawUtf8JsonBytes, DiagnosticScanSnapshot snapshot, RedactionPolicy policy)
     {
         var node = System.Text.Json.Nodes.JsonNode.Parse(rawUtf8JsonBytes) as System.Text.Json.Nodes.JsonObject
             ?? throw new InvalidDataException("Invalid JSON payload for redaction.");
 
+        string RedactKeyName(string rawKey)
+        {
+            if (JsonPreserveKeys.Contains(rawKey)) return rawKey;
+            var red = RedactSingleStringValue(rawKey, snapshot, policy);
+            if (!string.Equals(red, rawKey, StringComparison.Ordinal))
+                return red;
+            // Also scrub path-like JSON property keys even when path redaction toggle is off? No, respect policy!
+            return rawKey;
+        }
+
         void Walk(System.Text.Json.Nodes.JsonNode? cur, string? keyName)
         {
             if (cur is System.Text.Json.Nodes.JsonObject obj)
             {
-                foreach (var k in obj.Select(static kv => kv.Key).ToList())
+                var keys = obj.Select(static kv => kv.Key).ToList();
+                var renames = new List<(string OldKey, string NewKey)>();
+                foreach (var k in keys)
+                {
                     Walk(obj[k], k);
+                    var rk = RedactKeyName(k);
+                    if (!string.Equals(rk, k, StringComparison.Ordinal))
+                        renames.Add((k, rk));
+                }
+                foreach (var (oldKey, newKey) in renames)
+                {
+                    var val = obj[oldKey];
+                    obj.Remove(oldKey);
+                    var finalKey = newKey;
+                    int suffix = 1;
+                    while (obj.ContainsKey(finalKey))
+                        finalKey = $"{newKey}_{suffix++}";
+                    obj[finalKey] = val;
+                }
             }
             else if (cur is System.Text.Json.Nodes.JsonArray arr)
             {
                 for (int i = 0; i < arr.Count; i++)
                 {
-                    if (arr[i] is System.Text.Json.Nodes.JsonValue val && val.TryGetValue<string>(out var sv) && !string.IsNullOrEmpty(sv))
-                        arr[i] = RedactSingleStringValue(sv, snapshot, policy);
+                    if (arr[i] is System.Text.Json.Nodes.JsonValue val)
+                    {
+                        if (IsSensitiveJsonKey(keyName))
+                            arr[i] = "<REDACTED_CRED>";
+                        else if (policy.RedactSerialNumbers && keyName is not null && JsonSerialKeys.Contains(keyName))
+                            arr[i] = "<REDACTED_SERIAL>";
+                        else if (keyName is not null && JsonSsidKeys.Contains(keyName))
+                            arr[i] = "<REDACTED_SSID>";
+                        else if (val.TryGetValue<string>(out var sv) && !string.IsNullOrEmpty(sv))
+                            arr[i] = RedactSingleStringValue(sv, snapshot, policy);
+                    }
                     else
+                    {
                         Walk(arr[i], keyName);
+                    }
                 }
             }
             else if (cur is System.Text.Json.Nodes.JsonValue jv &&
-                     jv.TryGetValue<string>(out var strVal) &&
-                     !string.IsNullOrEmpty(strVal) &&
-                     (keyName is null || !JsonPreserveKeys.Contains(keyName)))
+                     cur.Parent is System.Text.Json.Nodes.JsonObject parentObj &&
+                     keyName is not null &&
+                     !JsonPreserveKeys.Contains(keyName))
             {
-                if (cur.Parent is System.Text.Json.Nodes.JsonObject parentObj && keyName is not null)
-                {
-                    if (policy.RedactSerialNumbers && JsonSerialKeys.Contains(keyName))
-                        parentObj[keyName] = "<REDACTED_SERIAL>";
-                    else if (JsonSsidKeys.Contains(keyName))
-                        parentObj[keyName] = "<REDACTED_SSID>";
-                    else
-                        parentObj[keyName] = RedactSingleStringValue(strVal, snapshot, policy);
-                }
+                if (IsSensitiveJsonKey(keyName))
+                    parentObj[keyName] = "<REDACTED_CRED>";
+                else if (policy.RedactSerialNumbers && JsonSerialKeys.Contains(keyName))
+                    parentObj[keyName] = "<REDACTED_SERIAL>";
+                else if (JsonSsidKeys.Contains(keyName))
+                    parentObj[keyName] = "<REDACTED_SSID>";
+                else if (jv.TryGetValue<string>(out var strVal) && !string.IsNullOrEmpty(strVal))
+                    parentObj[keyName] = RedactSingleStringValue(strVal, snapshot, policy);
             }
         }
 
@@ -511,10 +566,19 @@ public sealed class ReportRedactionService : IReportRedactionService
         if (!policy.RedactMacAddresses) disabledCount++;
         if (!policy.RedactIpv4Addresses) disabledCount++;
         if (!policy.RedactPnpUniqueInstances) disabledCount++;
-        node["isRedactedHeader"] = true;
+        // Honest header flag: true ONLY when all 6 privacy redaction toggles are enabled.
+        node["isRedactedHeader"] = disabledCount == 0;
         node["redactionTier"] = disabledCount == 6 ? "unredacted" : (disabledCount > 0 ? $"partiallyRedacted({disabledCount}/6_disabled)" : "shareable");
         node["ipv6AutoRedactionEnabled"] = false;
-        node["redactionNotice"] = "Known PII/credential patterns scrubbed best-effort (shared rule set with TXT exporter); IPv6 auto-redaction remains DISABLED (TASK-0003-AUDIT-R7). Review manually before sharing.";
+        node["redactionNotice"] = "Known PII/credential/PEM patterns scrubbed best-effort (shared rule set with TXT exporter); IPv6 auto-redaction remains DISABLED (TASK-0003-AUDIT-R7). Review manually before sharing.";
+        var payloadForHash = Encoding.UTF8.GetBytes(node.ToJsonString(new System.Text.Json.JsonSerializerOptions { WriteIndented = false }));
+        if (node["evidenceEnvelope"] is not System.Text.Json.Nodes.JsonObject envObj)
+        {
+            envObj = new System.Text.Json.Nodes.JsonObject();
+            node["evidenceEnvelope"] = envObj;
+        }
+        envObj["payloadSha256"] = ReportEvidenceEnvelope.ComputeSha256Hex(payloadForHash);
+        envObj["integrityNote"] = "SHA-256 of JSON document before payloadSha256 stamp (integrity check only, not external signature).";
         return Encoding.UTF8.GetBytes(node.ToJsonString(new System.Text.Json.JsonSerializerOptions { WriteIndented = true }) + "\n");
     }
 
@@ -542,7 +606,8 @@ public sealed class ReportRedactionService : IReportRedactionService
             s = GuidRe.Replace(s, m => WellKnownGptTypeGuids.Contains(m.Value) ? m.Value : "<REDACTED_GUID>");
             s = HyphenlessGuidRe.Replace(s, "<REDACTED_GUID>");
         }
-        // Shared mandatory credential/secret/SSID scrub rules (identical regex suite to TXT exporter)
+        // Shared mandatory credential/secret/PEM/SSID scrub rules (identical regex suite to TXT exporter)
+        s = PemPrivateKeyRe.Replace(s, "<REDACTED_PRIVATE_KEY>");
         s = ProxyCredRe.Replace(s, "$1<REDACTED_CRED>@");
         s = BareUserInfoRe.Replace(s, "<REDACTED_CRED>@");
         s = CookieLineRe.Replace(s, "$1<REDACTED_COOKIE>");

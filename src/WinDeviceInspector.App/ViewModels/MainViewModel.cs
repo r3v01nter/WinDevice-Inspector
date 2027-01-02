@@ -3432,12 +3432,17 @@ public sealed class MainViewModel : INotifyPropertyChanged
                 var vidPid = (!string.IsNullOrWhiteSpace(u.VendorId) || !string.IsNullOrWhiteSpace(u.ProductId))
                     ? $"VID_{u.VendorId ?? "?"} & PID_{u.ProductId ?? "?"} ({u.DeviceInstanceId ?? "-"})"
                     : u.DeviceInstanceId ?? "-";
+                var speedDisplay = string.IsNullOrWhiteSpace(u.ProtocolOrSpeedInfo)
+                    ? "-"
+                    : (string.IsNullOrWhiteSpace(u.ProtocolHintIsInferredNote)
+                        ? u.ProtocolOrSpeedInfo
+                        : $"{u.ProtocolOrSpeedInfo} [{u.ProtocolHintIsInferredNote}]");
                 FilteredAudioPeripheralRows.Add(new AudioPeripheralRow(
                     Bucket: "USB",
                     Kind: "USB",
                     Name: u.Name ?? "-",
                     Status: u.ConnectionState ?? "-",
-                    SpecOrSpeed: u.ProtocolOrSpeedInfo ?? "-",
+                    SpecOrSpeed: speedDisplay,
                     ManufacturerOrFormat: u.Manufacturer ?? "-",
                     DeviceId: vidPid));
             }

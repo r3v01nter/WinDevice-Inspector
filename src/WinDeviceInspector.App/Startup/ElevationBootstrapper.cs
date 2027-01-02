@@ -85,8 +85,31 @@ public static class ElevationBootstrapper
         for (int i = 0; i < args.Length - 1; i++)
         {
             if (string.Equals(args[i], "--portable-root", StringComparison.OrdinalIgnoreCase) && !string.IsNullOrWhiteSpace(args[i + 1]))
-                return args[i + 1];
+            {
+                if (TryValidatePortableRootDir(args[i + 1], out var validRoot))
+                    return validRoot;
+                break;
+            }
         }
         return !string.IsNullOrWhiteSpace(processPath) ? Path.GetDirectoryName(processPath) : AppContext.BaseDirectory;
+    }
+
+    internal static bool TryValidatePortableRootDir(string? candidate, out string? fullPath)
+    {
+        fullPath = null;
+        if (string.IsNullOrWhiteSpace(candidate)) return false;
+        try
+        {
+            if (!Path.IsPathRooted(candidate)) return false;
+            var fp = Path.GetFullPath(candidate);
+            if (!Directory.Exists(fp)) return false;
+            if ((File.GetAttributes(fp) & FileAttributes.ReparsePoint) != 0) return false;
+            fullPath = fp;
+            return true;
+        }
+        catch
+        {
+            return false;
+        }
     }
 }

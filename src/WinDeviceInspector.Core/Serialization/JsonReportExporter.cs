@@ -54,6 +54,30 @@ public static class JsonReportExporter
             })
             .ToArray();
 
+        var statusCounts = ComputeStatusCounts(snapshot);
+        var corePayload = new
+        {
+            schemaVersion = SchemaVersion,
+            scanId = snapshot.ScanId,
+            scanMode = snapshot.ScanMode,
+            tierName = snapshot.TierName ?? snapshot.ScanMode.ToString(),
+            computerName = redactedMarkerOnly ? "<REDACTED_HOST>" : snapshot.ComputerName,
+            softwareVersion = snapshot.SoftwareVersion,
+            startedAtLocal = snapshot.StartedAtLocal,
+            endedAtLocal = snapshot.EndedAtLocal,
+            durationMs = snapshot.DurationMs,
+            stageTimings = snapshot.StageTimings,
+            criticalPathModuleId = snapshot.CriticalPathModuleId,
+            criticalPathDurationMs = snapshot.CriticalPathDurationMs,
+            privilege = snapshot.Privilege,
+            isRedactedHeader = redactedMarkerOnly,
+            statusCounts,
+            inspectionSummary = inspection,
+            chapters
+        };
+        var payloadSha256 = ReportEvidenceEnvelope.ComputeSha256Hex(
+            Encoding.UTF8.GetBytes(JsonSerializer.Serialize(corePayload, CompactJsonOpts)));
+
         var doc = new
         {
             schemaVersion = SchemaVersion,
@@ -77,9 +101,11 @@ public static class JsonReportExporter
                 buildCommit = env.BuildCommit,
                 machineFingerprint = env.MachineFingerprint,
                 clockCredibility = env.ClockCredibility,
-                clockNotes = env.ClockNotes
+                clockNotes = env.ClockNotes,
+                payloadSha256,
+                integrityNote = "SHA-256 of core JSON payload (integrity check only, not external signature)."
             },
-            statusCounts = ComputeStatusCounts(snapshot),
+            statusCounts,
             inspectionSummary = inspection,
             chapters
         };

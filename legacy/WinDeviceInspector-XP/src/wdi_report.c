@@ -805,11 +805,17 @@ int wdi_save_shareable_report(WdiSnapshot *s, const WdiSettings *cfg, wchar_t er
     _snwprintf(full_path, MAX_PATH, L"%s\\WDI %s %s_Shareable.txt", share_dir, mode_tok, ts);
     full_path[MAX_PATH - 1] = L'\0';
 
-    /* Strip raw report's leading unredacted warning line so shareable copy carries one unambiguous notice banner. */
+    /* Strip raw report's leading unredacted warning line and its trailing separator bar so shareable copy has one unambiguous notice banner. */
     const wchar_t *clean_source = source_text;
     if (clean_source && wcsncmp(clean_source, L"[RAW UNREDACTED REPORT", 22) == 0) {
         const wchar_t *nl = wcschr(clean_source, L'\n');
-        if (nl) clean_source = nl + 1;
+        if (nl) {
+            clean_source = nl + 1;
+            if (wcsncmp(clean_source, L"====", 4) == 0) {
+                const wchar_t *nl2 = wcschr(clean_source, L'\n');
+                if (nl2) clean_source = nl2 + 1;
+            }
+        }
     }
     WdiStrBuf red; wdi_sb_init(&red);
     wdi_redact_text(clean_source, cfg, s, &red);

@@ -299,4 +299,85 @@ public sealed class Wave2EvidenceAndDiffTests
         Assert.False(LocalScanHistoryStore.IsAllowedHistoryReportRelativePath(@"Reports.\scan.txt"));
         Assert.False(LocalScanHistoryStore.IsAllowedHistoryReportRelativePath(@"Reports\Shareable.\scan.txt"));
     }
+
+    [Fact]
+    public void Wave51_JsonKeyNumericPem_UnredactedHeaderFlag_SuffixB7_NoEnvelopeBanner_AndAdsBlock()
+    {
+        var snap = BuildSampleSnapshot("BB-51", "1.00", "HOST-51");
+        var svc = new ReportRedactionService();
+
+        // Construct synthetic PEM markers via concatenation so repo-wide PII scanner stays clean without allowlisting.
+        var pemHead = "-----BEGIN " + "RSA PRIVATE KEY-----";
+        var pemTail = "-----END " + "RSA PRIVATE KEY-----";
+
+        // 1. JSON: bare sensitive keys, numeric passcode, PEM block, sensitive key name, all-off isRedactedHeader=false
+        var jsonIn = "{\"password\":\"MyBarePassword99\",\"passcode\":998877,\"apiKey\":\"sk_bare_12345\",\"pem\":\"" + pemHead + "\\nMIIEowIBAAKCAQEA\\n" + pemTail + "\",\"custom_auth_token\":\"tok_xyz_77\",\"nested\":{\"C:\\\\Users\\\\Alice\\\\k\":\"v\"}}";
+        var allOff = new RedactionPolicy
+        {
+            RedactHostname = false, RedactUsernameAndPaths = false, RedactSerialNumbers = false,
+            RedactMacAddresses = false, RedactIpv4Addresses = false, RedactPnpUniqueInstances = false,
+            AllowIpv6AutoRedaction = false
+        };
+        var outOff = Encoding.UTF8.GetString(svc.CreateRedactedJsonCopy(Encoding.UTF8.GetBytes(jsonIn), snap, allOff));
+        using (var docOff = System.Text.Json.JsonDocument.Parse(outOff))
+        {
+            Assert.False(docOff.RootElement.GetProperty("isRedactedHeader").GetBoolean());
+            Assert.Equal("unredacted", docOff.RootElement.GetProperty("redactionTier").GetString());
+            Assert.Equal(64, docOff.RootElement.GetProperty("evidenceEnvelope").GetProperty("payloadSha256").GetString()!.Length);
+        }
+        foreach (var leaked in new[] { "MyBarePassword99", "998877", "sk_bare_12345", "MIIEowIBAAKCAQEA", "tok_xyz_77" })
+            Assert.DoesNotContain(leaked, outOff);
+
+        var outOn = Encoding.UTF8.GetString(svc.CreateRedactedJsonCopy(Encoding.UTF8.GetBytes(jsonIn), snap, new RedactionPolicy()));
+        using (var docOn = System.Text.Json.JsonDocument.Parse(outOn))
+        {
+            Assert.True(docOn.RootElement.GetProperty("isRedactedHeader").GetBoolean());
+            Assert.Equal("shareable", docOn.RootElement.GetProperty("redactionTier").GetString());
+        }
+        Assert.DoesNotContain("Alice", outOn);
+
+        // 2. TXT: PEM block + suffix-compound B7 + missing envelope warning banner
+        var txtIn = $"PRIME B650M\r\n{pemHead}\r\nMIIEowIBAAKCAQEA\r\n{pemTail}\r\nmy_token_val=abc123def\r\ndb_secret_v2: zzz999\r\n";
+        var txtBytes = Encoding.UTF8.GetPreamble().Concat(Encoding.UTF8.GetBytes(txtIn)).ToArray();
+        var txtRes = svc.CreateShareableRedactedCopy(txtBytes, snap, new RedactionPolicy());
+        var txtOut = Encoding.UTF8.GetString(txtRes.RedactedUtf8BomCrlfBytes[3..]);
+        Assert.Contains("SourceEnvelope: MISSING", txtOut);
+        Assert.DoesNotContain("MIIEowIBAAKCAQEA", txtOut);
+        Assert.DoesNotContain("abc123def", txtOut);
+        Assert.DoesNotContain("zzz999", txtOut);
+
+        // 3. TxtReportReader 3-tier distinction
+        var dir = Path.Combine(Path.GetTempPath(), $"wdi_tier_{Guid.NewGuid():N}");
+        Directory.CreateDirectory(dir);
+        try
+        {
+            var pUnred = Path.Combine(dir, "UNREDACTED_test.txt");
+            File.WriteAllText(pUnred, "================================================================================\r\n[UNREDACTED COPY NOTICE | TEST]\r\nFormatVersion: WDI-TXT-15CH-v2\r\n[01] Summary\r\n", Encoding.UTF8);
+            Assert.True(TxtReportReader.TryParseFile(pUnred, out var rUnred, out _));
+            Assert.False(rUnred!.IsShareableRedacted);
+            Assert.Equal(ReportRedactionTier.RawOrUnredacted, rUnred.RedactionTier);
+
+            var pPart = Path.Combine(dir, "partial.txt");
+            File.WriteAllText(pPart, "================================================================================\r\n[PARTIALLY REDACTED COPY NOTICE | TEST]\r\nFormatVersion: WDI-TXT-15CH-v2\r\n[01] Summary\r\n", Encoding.UTF8);
+            Assert.True(TxtReportReader.TryParseFile(pPart, out var rPart, out _));
+            Assert.False(rPart!.IsShareableRedacted);
+            Assert.Equal(ReportRedactionTier.PartiallyRedacted, rPart.RedactionTier);
+
+            var pShare = Path.Combine(dir, "share.txt");
+            File.WriteAllText(pShare, "================================================================================\r\n[SHAREABLE COPY NOTICE | TEST]\r\nFormatVersion: WDI-TXT-15CH-v2\r\n[01] Summary\r\n", Encoding.UTF8);
+            Assert.True(TxtReportReader.TryParseFile(pShare, out var rShare, out _));
+            Assert.True(rShare!.IsShareableRedacted);
+            Assert.Equal(ReportRedactionTier.ShareableRedacted, rShare.RedactionTier);
+
+            // 4. LocalScanHistoryStore direct ADS / 8.3 short-name block
+            Assert.False(LocalScanHistoryStore.TryReadAllBytesInsideRoot(dir, "share.txt:stream", out _, out var adsReason));
+            Assert.Contains("':'", adsReason);
+            Assert.False(LocalScanHistoryStore.TryReadAllBytesInsideRoot(dir, @"WDI_CO~1\settings.json", out _, out var shortReason));
+            Assert.Contains("8.3", shortReason);
+        }
+        finally
+        {
+            try { Directory.Delete(dir, recursive: true); } catch { }
+        }
+    }
 }

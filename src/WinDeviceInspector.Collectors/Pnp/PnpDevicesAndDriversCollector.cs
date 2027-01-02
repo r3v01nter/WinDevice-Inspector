@@ -103,6 +103,8 @@ public sealed class PnpDevicesAndDriversCollector : IDiagnosticCollectorModule
         var devices = ImmutableArray.CreateBuilder<PnpDeviceRecord>();
         var catCounts = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
         int presentCount = 0, nonPresentCount = 0, disabledCount = 0, notStartedCount = 0, problemCount = 0, unknownStatusCount = 0;
+        int cfgNonZeroCount = 0;
+        uint firstCfgErrorCode = 0;
 
         foreach (var row in pnpOutcome.Rows)
         {
@@ -110,6 +112,11 @@ public sealed class PnpDevicesAndDriversCollector : IDiagnosticCollectorModule
             var devId = GetStr(row, "DeviceID");
             drvMap.TryGetValue(devId ?? string.Empty, out var drvRow);
             var cfg = !string.IsNullOrWhiteSpace(devId) ? _cfgMgr.TryQueryNode(devId) : null;
+            if (cfg is not null && cfg.ConfigRetCode != 0)
+            {
+                if (cfgNonZeroCount == 0) firstCfgErrorCode = cfg.ConfigRetCode;
+                cfgNonZeroCount++;
+            }
 
             bool? isPresent = GetBool(row, "Present") ?? (cfg is { Found: true } ? cfg.IsPresent : null);
             int? prob = GetInt(row, "ConfigManagerErrorCode") ?? (cfg is { Found: true } ? (int)cfg.ProblemCode : null);
@@ -200,7 +207,10 @@ public sealed class PnpDevicesAndDriversCollector : IDiagnosticCollectorModule
                     ? "CompletedWithTimeout"
                     : "Completed",
             ParsedData = dto,
-            Errors = errors.ToImmutable()
+            Errors = errors.ToImmutable(),
+            Notes = cfgNonZeroCount > 0
+                ? ImmutableArray.Create($"NOTE:CFGMGR32_NONZERO_CR(count={cfgNonZeroCount}, sample=0x{firstCfgErrorCode:X8})")
+                : ImmutableArray<string>.Empty
         };
     }
 

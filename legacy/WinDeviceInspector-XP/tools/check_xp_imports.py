@@ -313,15 +313,17 @@ def main():
     print(f"  SubsystemVersion: {maj_sub}.{min_sub}")
     print(f"  Imported DLLs ({len(dlls)}): {', '.join(dlls)}")
     print(f"  Imported Symbols checked: {len(syms)} (delay-load: {len(delay_syms)})")
+    symbol_allowlisted = sum(1 for d in dll_syms if d.lower() in ALLOWED_XP_SYMBOLS)
+    print(f"  Symbol-allowlisted DLLs: {symbol_allowlisted}/{len(dlls)} (core runtime); remaining {len(dlls) - symbol_allowlisted}/{len(dlls)}: DLL-allowlist + forbidden-API blacklist")
     for d in sorted(dll_syms):
-        if d.lower() in ("msvcrt.dll", "kernel32.dll", "advapi32.dll", "psapi.dll", "shell32.dll"):
-            print(f"    [{d}] ({len(dll_syms[d])}): {', '.join(sorted(dll_syms[d]))}")
+        tag = "allowlist" if d.lower() in ALLOWED_XP_SYMBOLS else "blacklist"
+        print(f"    [{d}] ({len(dll_syms[d])}, {tag}): {', '.join(sorted(dll_syms[d]))}")
     if errors:
         print("  STATUS: FAIL")
         for e in errors:
             print(f"    [ERR] {e}")
         return 1
-    print("  STATUS: PASS (static PE32 i386 / 5.01 allowlist & import check only; runtime XP SP3 compatibility NOT VERIFIED)")
+    print(f"  STATUS: PASS (static PE32 i386 / 5.01 audit: {symbol_allowlisted}/{len(dlls)} DLLs symbol-allowlisted; runtime XP SP3 compatibility NOT VERIFIED)")
     return 0
 
 

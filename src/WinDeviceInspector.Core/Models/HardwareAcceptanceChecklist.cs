@@ -49,29 +49,36 @@ public static class HardwareAcceptanceChecklist
         var disp = Find<DisplaySnapshotDto>(snapshot);
         var pwr = Find<PowerAndBatterySnapshotDto>(snapshot);
 
-        // 1. Motherboard identity
+        // 1. Motherboard identity (enumeration only)
         bool hasMb = basic is not null && (!string.IsNullOrWhiteSpace(basic.BaseboardProduct) || !string.IsNullOrWhiteSpace(basic.BaseboardSerialNumber));
         items.Add(new("MotherboardIdentity", "主板标识", "Motherboard Identity", false,
             hasMb ? AcceptanceVerdict.Pass : AcceptanceVerdict.NotTested,
-            hasMb ? $"{basic!.BaseboardManufacturer} {basic.BaseboardProduct} (SN={(string.IsNullOrWhiteSpace(basic.BaseboardSerialNumber) ? "N/A" : "Present")})" : "Missing Ch04 baseboard data"));
+            hasMb ? $"{basic!.BaseboardManufacturer} {basic.BaseboardProduct} (SN={(string.IsNullOrWhiteSpace(basic.BaseboardSerialNumber) ? "N/A" : "Present")}; enumeration only)" : "Missing Ch04 baseboard data"));
 
-        // 2. Memory slots
+        // 2. Memory slots (enumeration only)
         bool hasRam = basic is not null && !basic.MemoryModules.IsDefaultOrEmpty;
         items.Add(new("MemorySlots", "内存槽位", "Memory Slots", false,
             hasRam ? AcceptanceVerdict.Pass : AcceptanceVerdict.NotTested,
-            hasRam ? $"Populated={basic!.MemoryModules.Length}, Empty={basic.EmptyMemorySlots.Length}" : "No DIMM records"));
+            hasRam ? $"Populated={basic!.MemoryModules.Length}, Empty={basic.EmptyMemorySlots.Length} (enumeration only)" : "No DIMM records"));
 
-        // 3. PCIe link (downgraded speed/width MUST NOT Pass)
+        // 3. PCIe link (PermissionDenied/QueryFailed/Type9-only MUST NOT Pass; [Downgraded] -> Fail)
         bool hasPcieDowngrade = gpu is not null && gpu.Adapters.Any(static a =>
             !string.IsNullOrWhiteSpace(a.PcieLinkSummary) && a.PcieLinkSummary.Contains("[Downgraded]", StringComparison.OrdinalIgnoreCase));
-        bool hasPcie = (gpu is not null && gpu.Adapters.Any(static a => !string.IsNullOrWhiteSpace(a.PcieLinkSummary)))
-                       || (basic is not null && !basic.ExpansionSlots.IsDefaultOrEmpty);
+        int validGpuLinks = gpu?.Adapters.Count(static a =>
+            !string.IsNullOrWhiteSpace(a.PcieLinkSummary) &&
+            !a.PcieLinkSummary.Contains("PermissionDenied", StringComparison.OrdinalIgnoreCase) &&
+            !a.PcieLinkSummary.Contains("QueryFailed", StringComparison.OrdinalIgnoreCase)) ?? 0;
+        int failedOrDeniedGpuLinks = gpu?.Adapters.Count(static a =>
+            !string.IsNullOrWhiteSpace(a.PcieLinkSummary) &&
+            (a.PcieLinkSummary.Contains("PermissionDenied", StringComparison.OrdinalIgnoreCase) ||
+             a.PcieLinkSummary.Contains("QueryFailed", StringComparison.OrdinalIgnoreCase))) ?? 0;
+        int type9Count = basic is not null && !basic.ExpansionSlots.IsDefaultOrEmpty ? basic.ExpansionSlots.Length : 0;
         var pcieVerdict = hasPcieDowngrade
             ? AcceptanceVerdict.Fail
-            : (hasPcie ? AcceptanceVerdict.Pass : AcceptanceVerdict.NotTested);
+            : (validGpuLinks > 0 ? AcceptanceVerdict.Pass : AcceptanceVerdict.NotTested);
         items.Add(new("PcieLinks", "PCIe 链路与插槽", "PCIe Links & Slots", false, pcieVerdict,
-            hasPcie
-                ? $"GpuLinks={gpu?.Adapters.Count(static a => !string.IsNullOrWhiteSpace(a.PcieLinkSummary)) ?? 0}, Downgraded={hasPcieDowngrade}, Type9Slots={basic?.ExpansionSlots.Length ?? 0}"
+            (validGpuLinks > 0 || failedOrDeniedGpuLinks > 0 || type9Count > 0)
+                ? $"ValidGpuLinks={validGpuLinks}, FailedOrDenied={failedOrDeniedGpuLinks}, Downgraded={hasPcieDowngrade}, Type9Slots={type9Count}{(validGpuLinks == 0 ? " (static slot table or denied query cannot prove link health)" : string.Empty)}"
                 : "No PCIe link or Type 9 slot info"));
 
         // 4. Storage SMART (ALL enumerated disks must have readable SMART for Pass; partial readability -> NotTested)
@@ -91,36 +98,49 @@ public static class HardwareAcceptanceChecklist
                 $"Disks={diskCount}, SmartRead={smartRead}/{diskCount}"));
         }
 
-        // 5. USB hot-plug verification (MUST come from session test; NotTested never becomes Pass!)
+        // 5. USB hot-plug verification (MUST cover all BaselinePorts; NotTested never becomes Pass!)
         if (hotPlugSession is null || hotPlugSession.Results.IsDefaultOrEmpty)
         {
             items.Add(new("UsbHotPlug", "USB 逐口插拔", "USB Hot-Plug", false, AcceptanceVerdict.NotTested, "Run USB hot-plug session first"));
         }
         else
         {
-            int detected = hotPlugSession.Results.Count(static r => r.Status == UsbHotPlugStatus.Detected);
+            int baselineCount = hotPlugSession.BaselinePorts.IsDefaultOrEmpty ? 0 : hotPlugSession.BaselinePorts.Length;
             int notEnum = hotPlugSession.Results.Count(static r => r.Status == UsbHotPlugStatus.NotEnumerated);
-            var uv = notEnum > 0 ? AcceptanceVerdict.Fail : (detected > 0 ? AcceptanceVerdict.Pass : AcceptanceVerdict.NotTested);
-            items.Add(new("UsbHotPlug", "USB 逐口插拔", "USB Hot-Plug", false, uv, $"Detected={detected}, NotEnumerated={notEnum}"));
+            int detectedPorts = hotPlugSession.Results
+                .Where(static r => r.Status == UsbHotPlugStatus.Detected)
+                .Select(static r => (Hub: r.HubInstanceId ?? string.Empty, Port: r.PortIndex ?? -1))
+                .Distinct()
+                .Count();
+            bool allBaselineCovered = baselineCount == 0
+                ? detectedPorts > 0
+                : detectedPorts >= baselineCount;
+            var uv = notEnum > 0
+                ? AcceptanceVerdict.Fail
+                : (allBaselineCovered ? AcceptanceVerdict.Pass : AcceptanceVerdict.NotTested);
+            var usbEvidence = baselineCount > 0
+                ? $"DetectedPorts={detectedPorts}/{baselineCount} baseline ports, NotEnumerated={notEnum}{(allBaselineCovered ? string.Empty : " (incomplete coverage)")}"
+                : $"DetectedPorts={detectedPorts}, NotEnumerated={notEnum} (baseline count unavailable)";
+            items.Add(new("UsbHotPlug", "USB 逐口插拔", "USB Hot-Plug", false, uv, usbEvidence));
         }
 
-        // 6. Network adapter
+        // 6. Network adapter (enumeration only)
         bool hasNic = net is not null && net.Adapters.Any(static a => !a.IsFilterOrVirtualSubInterface);
         items.Add(new("NetworkAdapter", "物理网卡", "Physical Network Adapter", false,
             hasNic ? AcceptanceVerdict.Pass : AcceptanceVerdict.NotTested,
-            hasNic ? $"PhysicalNICs={net!.Adapters.Count(static a => !a.IsFilterOrVirtualSubInterface)}" : "No physical NIC collected"));
+            hasNic ? $"PhysicalNICs={net!.Adapters.Count(static a => !a.IsFilterOrVirtualSubInterface)} (enumeration only; link/throughput not stress-tested)" : "No physical NIC collected"));
 
-        // 7. Audio endpoints
+        // 7. Audio endpoints (enumeration only)
         bool hasAud = aud is not null && !aud.Endpoints.IsDefaultOrEmpty;
         items.Add(new("AudioEndpoints", "音频端点", "Audio Endpoints", false,
             hasAud ? AcceptanceVerdict.Pass : AcceptanceVerdict.NotTested,
-            hasAud ? $"Endpoints={aud!.Endpoints.Length}" : "No audio endpoints collected"));
+            hasAud ? $"Endpoints={aud!.Endpoints.Length} (enumeration only; acoustic playback/mic not tested)" : "No audio endpoints collected"));
 
-        // 8. Displays
+        // 8. Displays (enumeration only)
         bool hasDisp = disp is not null && disp.ConnectedCount > 0;
         items.Add(new("DisplayEdid", "显示器连接", "Display Connection", false,
             hasDisp ? AcceptanceVerdict.Pass : AcceptanceVerdict.NotTested,
-            hasDisp ? $"Connected={disp!.ConnectedCount}" : "No connected monitor reported"));
+            hasDisp ? $"Connected={disp!.ConnectedCount} (enumeration only; panel pixels/backlight not tested)" : "No connected monitor reported"));
 
         // 9. Battery health (ONLY explicit NotPresent is NotApplicable; Unknown stays NotTested!)
         if (pwr is null)

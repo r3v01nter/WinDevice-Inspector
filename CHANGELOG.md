@@ -6,7 +6,7 @@
 
 ## 统一正式版（`main` 主分支）
 
-### `[Unreleased]` — 开发中（旗舰版 `1.3.3-dev` / 兼容版 `1.2.0-legacy-rc8` 源码锚点 `5c79810`）
+### `[Unreleased]` — 开发中（旗舰版 `1.3.3-dev` / 兼容版 `1.2.0-legacy-rc9`）
 - **CI / 供应链与仓库治理（Wave 1B）**：
   - 新增 `.github/workflows/release.yml`（Tag `v*` 触发双端构建、`SHA256SUMS.txt` 与 SLSA 构建溯源 `attest-build-provenance`；商业代码签名保持待仓库所有者决策）。
   - 全部 GitHub Actions 锁定至已核验 commit SHA，补齐 `timeout-minutes` 与 `concurrency`，NuGet 漏洞门禁收紧至 `Low|Moderate|High|Critical`。

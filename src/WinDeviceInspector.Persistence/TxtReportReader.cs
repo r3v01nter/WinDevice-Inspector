@@ -5,6 +5,13 @@ using WinDeviceInspector.Core.Security;
 
 namespace WinDeviceInspector.Persistence;
 
+public enum ReportRedactionTier
+{
+    RawOrUnredacted = 0,
+    PartiallyRedacted = 1,
+    ShareableRedacted = 2
+}
+
 public sealed record LoadedTxtChapter(
     int ChapterNumber,
     string Title,
@@ -34,7 +41,8 @@ public sealed record LoadedTxtReport(
     string PowerSecuritySummary,
     ImmutableArray<LoadedTxtChapter> Chapters,
     string FullText,
-    EnvelopeVerificationResult? EnvelopeVerification = null);
+    EnvelopeVerificationResult? EnvelopeVerification = null,
+    ReportRedactionTier RedactionTier = ReportRedactionTier.RawOrUnredacted);
 
 /// <summary>
 /// 读取并解析 WinDevice-Inspector 生成的 15 章双语 TXT 报告（支持本机最新报告及外部导入报告）。
@@ -89,11 +97,19 @@ public static partial class TxtReportReader
             string softwareVersion = ExtractHeaderValue(lines, "软件版本", "SoftwareVersion") ?? "Unknown";
             // Only inspect the leading notice header (first 25 lines) so embedded body text cannot spoof a shareable copy banner.
             var headText = string.Join("\n", lines.Take(25));
-            bool isShareable = headText.Contains("[SHAREABLE COPY NOTICE", StringComparison.OrdinalIgnoreCase)
-                || headText.Contains("[PARTIALLY REDACTED COPY NOTICE", StringComparison.OrdinalIgnoreCase)
-                || headText.Contains("[UNREDACTED COPY NOTICE", StringComparison.OrdinalIgnoreCase)
-                || headText.Contains("[SHAREABLE REDACTED COPY]", StringComparison.OrdinalIgnoreCase)
-                || fi.Name.Contains(".Shareable.", StringComparison.OrdinalIgnoreCase);
+            bool hasUnredactedBanner = headText.Contains("[UNREDACTED COPY NOTICE", StringComparison.OrdinalIgnoreCase)
+                || fi.Name.StartsWith("UNREDACTED_", StringComparison.OrdinalIgnoreCase);
+            bool hasPartialBanner = headText.Contains("[PARTIALLY REDACTED COPY NOTICE", StringComparison.OrdinalIgnoreCase);
+            bool hasShareableBanner = headText.Contains("[SHAREABLE COPY NOTICE", StringComparison.OrdinalIgnoreCase)
+                || headText.Contains("[SHAREABLE REDACTED COPY]", StringComparison.OrdinalIgnoreCase);
+            var redactionTier = hasUnredactedBanner
+                ? ReportRedactionTier.RawOrUnredacted
+                : (hasPartialBanner
+                    ? ReportRedactionTier.PartiallyRedacted
+                    : ((hasShareableBanner || fi.Name.Contains(".Shareable.", StringComparison.OrdinalIgnoreCase))
+                        ? ReportRedactionTier.ShareableRedacted
+                        : ReportRedactionTier.RawOrUnredacted));
+            bool isShareable = redactionTier == ReportRedactionTier.ShareableRedacted;
             var envelope = ReportEvidenceEnvelope.VerifyEnvelope(text);
 
             // Parse chapters [01] .. [15]
@@ -171,7 +187,8 @@ public static partial class TxtReportReader
                 PowerSecuritySummary: powerSecSummary,
                 Chapters: chapters.ToImmutable(),
                 FullText: text,
-                EnvelopeVerification: envelope);
+                EnvelopeVerification: envelope,
+                RedactionTier: redactionTier);
 
             return true;
         }

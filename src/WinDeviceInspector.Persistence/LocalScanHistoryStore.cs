@@ -1685,13 +1685,42 @@ public sealed class LocalScanHistoryStore : ILocalScanHistoryStore
             return false;
         }
 
+        if (relativePath.Contains(':'))
+        {
+            status = HistoryLoadStatus.SecurityRejected;
+            failureReason = "Alternate data streams / drive designators (':') are rejected.";
+            return false;
+        }
+
+        var rawSegs = relativePath.Replace('/', '\\').Split('\\', StringSplitOptions.RemoveEmptyEntries);
+        if (rawSegs.Length > 0 && rawSegs.Any(static s =>
+            {
+                var tr = s.TrimEnd('.', ' ');
+                return string.IsNullOrEmpty(tr) || !string.Equals(s, tr, StringComparison.Ordinal) || tr is "." or "..";
+            }))
+        {
+            status = HistoryLoadStatus.SecurityRejected;
+            failureReason = "Invalid trailing dot/space or traversal segment in relative path.";
+            return false;
+        }
+
+        if (rawSegs.Length > 0 && rawSegs[0].Contains('~') &&
+            (rawSegs[0].StartsWith("WDI_CO", StringComparison.OrdinalIgnoreCase) ||
+             rawSegs[0].StartsWith("WDI_HI", StringComparison.OrdinalIgnoreCase) ||
+             rawSegs[0].StartsWith(".WDI_", StringComparison.OrdinalIgnoreCase)))
+        {
+            status = HistoryLoadStatus.SecurityRejected;
+            failureReason = "Windows 8.3 short-name alias targeting reserved directory is rejected.";
+            return false;
+        }
+
         try
         {
             var parentRel = Path.GetDirectoryName(relativePath);
             var fileName = Path.GetFileName(relativePath);
-            if (string.IsNullOrWhiteSpace(fileName))
+            if (string.IsNullOrWhiteSpace(fileName) || fileName.Contains(':'))
             {
-                status = HistoryLoadStatus.IoFailure;
+                status = HistoryLoadStatus.SecurityRejected;
                 failureReason = "Invalid file name.";
                 return false;
             }

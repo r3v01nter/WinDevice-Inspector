@@ -987,11 +987,19 @@ public partial class MainWindow : Window, IScanConfirmationGate
         {
             var exe = Environment.ProcessPath;
             if (string.IsNullOrWhiteSpace(exe)) return;
-            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(exe)
+            var psi = new System.Diagnostics.ProcessStartInfo(exe)
             {
                 UseShellExecute = true,
                 Verb = "runas"
-            });
+            };
+            if (ElevationBootstrapper.TryValidatePortableRootDir(_vm.PortableRootDisplay, out var validRoot) && validRoot is not null)
+            {
+                psi.WorkingDirectory = validRoot;
+                psi.ArgumentList.Add("--portable-root");
+                psi.ArgumentList.Add(validRoot);
+            }
+            psi.ArgumentList.Add("--no-auto-elevate");
+            System.Diagnostics.Process.Start(psi);
             Close();
         }
         catch (System.ComponentModel.Win32Exception ex) when (ex.NativeErrorCode == 1223)

@@ -48,7 +48,7 @@ public sealed class NativeUsbHubClient : IUsbHubClient
 
         try
         {
-            var rootHubs = EnumerateHubInterfacePaths();
+            var rootHubs = EnumerateHubInterfacePaths(warnings);
             foreach (var hubPath in rootHubs)
             {
                 cancellationToken.ThrowIfCancellationRequested();
@@ -105,9 +105,12 @@ public sealed class NativeUsbHubClient : IUsbHubClient
             return;
         }
 
-        int numPorts = QueryHubPortCount(hHub);
+        int numPorts = QueryHubPortCount(hHub, out var nodeInfoErr);
         if (numPorts <= 0 || numPorts > 255)
+        {
+            warnings.Add($"USB_HUB_NODE_INFO_FAILED({ExtractHubDisplayId(normalized)}): {nodeInfoErr ?? $"invalid port count {numPorts}"}");
             return;
+        }
 
         var hubLabel = ExtractHubDisplayId(normalized);
         var childHubPaths = new List<string>();
@@ -125,15 +128,28 @@ public sealed class NativeUsbHubClient : IUsbHubClient
             WalkHubRecursive(child, depth + 1, visited, outPorts, warnings, ct);
     }
 
-    private static int QueryHubPortCount(SafeFileHandle hHub)
+    private static int QueryHubPortCount(SafeFileHandle hHub, out string? errorNote)
     {
+        errorNote = null;
         // USB_NODE_INFORMATION is 76 bytes on x86/x64 (NodeType(4) + USB_HUB_INFORMATION(72)).
         var buf = new byte[76];
-        if (!DeviceIoControl(hHub, IoctlUsbGetNodeInformation, buf, (uint)buf.Length, buf, (uint)buf.Length, out uint ret, IntPtr.Zero) || ret < 12)
+        if (!DeviceIoControl(hHub, IoctlUsbGetNodeInformation, buf, (uint)buf.Length, buf, (uint)buf.Length, out uint ret, IntPtr.Zero))
+        {
+            errorNote = $"Win32={Marshal.GetLastWin32Error()}";
             return 0;
+        }
+        if (ret < 12)
+        {
+            errorNote = $"short buffer ({ret} bytes)";
+            return 0;
+        }
         // NodeType == 0 (UsbHub); NumberOfPorts is at offset 4 + 2 = 6 (USB_HUB_DESCRIPTOR: bDescLength(1), bDescriptorType(1), bNumberOfPorts(1))
         uint nodeType = BitConverter.ToUInt32(buf, 0);
-        if (nodeType != 0) return 0;
+        if (nodeType != 0)
+        {
+            errorNote = $"unexpected NodeType={nodeType}";
+            return 0;
+        }
         return buf[6];
     }
 
@@ -314,13 +330,16 @@ public sealed class NativeUsbHubClient : IUsbHubClient
         _ => $"Unknown({status})"
     };
 
-    private static List<string> EnumerateHubInterfacePaths()
+    private static List<string> EnumerateHubInterfacePaths(List<string> warnings)
     {
         var list = new List<string>();
         var guid = GuidDevInterfaceUsbHub;
         var hDevInfo = SetupDiGetClassDevsW(ref guid, null, IntPtr.Zero, DigcfPresent | DigcfDeviceInterface);
         if (hDevInfo == IntPtr.Zero || hDevInfo == new IntPtr(-1))
+        {
+            warnings.Add($"USB_HUB_SETUPDI_FAILED(Win32={Marshal.GetLastWin32Error()})");
             return list;
+        }
 
         try
         {

@@ -174,4 +174,67 @@ public sealed class Wave4AcceptanceAndHygieneTests
         var tamperedClock = sealedTxt.Replace("LocalSystemClock_Unverified", "NtpVerified", StringComparison.Ordinal);
         Assert.Equal(EnvelopeVerificationStatus.Modified, ReportEvidenceEnvelope.VerifyEnvelope(tamperedClock).Status);
     }
+
+    [Fact]
+    public void HardwareAcceptanceChecklist_UsbPartialBaseline_AndPcieDeniedOrType9Only_StayNotTested()
+    {
+        var now = DateTimeOffset.UtcNow;
+        var basePorts = ImmutableArray.Create(
+            new UsbHubPortInfo { HubInstanceId = "H1", PortIndex = 1, IsOccupied = false, ConnectionStatus = "NoDeviceConnected" },
+            new UsbHubPortInfo { HubInstanceId = "H1", PortIndex = 2, IsOccupied = false, ConnectionStatus = "NoDeviceConnected" });
+        var oneHit = ImmutableArray.Create(
+            new UsbHotPlugResultItem("Rear#1", UsbHotPlugStatus.Detected, "H1", 1, "046D", "C52B", "HighSpeed_480Mbps", "IOCTL", null, now, "ok"));
+        var twoHits = oneHit.Add(
+            new UsbHotPlugResultItem("Rear#2", UsbHotPlugStatus.Detected, "H1", 2, "046D", "C52B", "HighSpeed_480Mbps", "IOCTL", null, now, "ok"));
+
+        var snap = new DiagnosticScanSnapshot
+        {
+            ScanId = Guid.NewGuid(), ScanMode = ScanMode.Full, ComputerName = "SYNTH-PC", SoftwareVersion = "v1.3.3-dev",
+            StartedAtLocal = now, EndedAtLocal = now, TimeZoneId = "UTC", UtcOffset = TimeSpan.Zero,
+            StartedAtUtc = now, EndedAtUtc = now, Privilege = ExecutionPrivilegeLevel.StandardUser, PortableRoot = @"C:\WDI",
+            ModuleResults =
+            [
+                new ModuleExecutionResult
+                {
+                    ModuleId = "basic", ChapterNumber = 1, DisplayNameZh = "基础", DisplayNameEn = "Basic",
+                    Status = CollectionItemStatus.Success, DataSource = "Test", StartedAtUtc = now, EndedAtUtc = now,
+                    Privilege = ExecutionPrivilegeLevel.StandardUser,
+                    ParsedData = new BasicSystemSnapshotDto { ExpansionSlots = [new PcieSlotInfo { SlotDesignation = "PCIEX16_1" }] }
+                },
+                new ModuleExecutionResult
+                {
+                    ModuleId = "gpu", ChapterNumber = 2, DisplayNameZh = "显卡", DisplayNameEn = "GPU",
+                    Status = CollectionItemStatus.Partial, DataSource = "Test", StartedAtUtc = now, EndedAtUtc = now,
+                    Privilege = ExecutionPrivilegeLevel.StandardUser,
+                    ParsedData = new GpuSnapshotDto { Adapters = [new GpuAdapterInfo { Name = "GPU0", PcieLinkSummary = "PCIe Link: PermissionDenied" }] }
+                }
+            ]
+        };
+
+        var partialSheet = HardwareAcceptanceChecklist.Evaluate(snap, new UsbHotPlugTestSession(basePorts, oneHit, now));
+        Assert.Equal(AcceptanceVerdict.NotTested, partialSheet.Items.First(x => x.ItemKey == "UsbHotPlug").Verdict);
+        Assert.Contains("1/2 baseline", partialSheet.Items.First(x => x.ItemKey == "UsbHotPlug").EvidenceSummary);
+        Assert.Equal(AcceptanceVerdict.NotTested, partialSheet.Items.First(x => x.ItemKey == "PcieLinks").Verdict);
+
+        var fullSheet = HardwareAcceptanceChecklist.Evaluate(snap, new UsbHotPlugTestSession(basePorts, twoHits, now));
+        Assert.Equal(AcceptanceVerdict.Pass, fullSheet.Items.First(x => x.ItemKey == "UsbHotPlug").Verdict);
+    }
+
+    [Fact]
+    public void JsonReportExporter_EmitsPayloadSha256IntegrityMetadata()
+    {
+        var now = DateTimeOffset.UtcNow;
+        var snap = new DiagnosticScanSnapshot
+        {
+            ScanId = Guid.NewGuid(), ScanMode = ScanMode.Full, ComputerName = "SYNTH-PC", SoftwareVersion = "v1.3.3-dev",
+            StartedAtLocal = now, EndedAtLocal = now, TimeZoneId = "UTC", UtcOffset = TimeSpan.Zero,
+            StartedAtUtc = now, EndedAtUtc = now, Privilege = ExecutionPrivilegeLevel.StandardUser, PortableRoot = @"C:\WDI",
+            ModuleResults = ImmutableArray<ModuleExecutionResult>.Empty
+        };
+        var json = System.Text.Encoding.UTF8.GetString(WinDeviceInspector.Core.Serialization.JsonReportExporter.ExportUtf8Bytes(snap));
+        using var doc = System.Text.Json.JsonDocument.Parse(json);
+        var sha = doc.RootElement.GetProperty("evidenceEnvelope").GetProperty("payloadSha256").GetString();
+        Assert.NotNull(sha);
+        Assert.Equal(64, sha!.Length);
+    }
 }
