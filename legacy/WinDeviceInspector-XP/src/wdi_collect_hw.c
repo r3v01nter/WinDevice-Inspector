@@ -85,7 +85,9 @@ static const char *smbios_get_str(const uint8_t *struct_start, size_t struct_len
     while (pos < total_avail) {
         if (struct_start[pos] == 0) break;
         const char *s = (const char *)(struct_start + pos);
-        size_t slen = strnlen(s, total_avail - pos);
+        size_t max_len = total_avail - pos;
+        size_t slen = 0;
+        while (slen < max_len && s[slen] != '\0') slen++;
         if (cur == idx) return s;
         pos += slen + 1;
         cur++;

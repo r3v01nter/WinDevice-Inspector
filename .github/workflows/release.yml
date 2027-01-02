@@ -1,0 +1,176 @@
+name: Release Build & Attestation
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "Build and attest only (do not create/upload a GitHub Release)"
+        required: false
+        default: true
+        type: boolean
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build-flagship:
+    runs-on: windows-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6
+        with:
+          dotnet-version: "10.0.x"
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
+        with:
+          python-version: "3.12"
+
+      - name: Restore, build, and test Release
+        run: |
+          dotnet restore WinDeviceInspector.sln
+          dotnet build WinDeviceInspector.sln -c Release --no-restore
+          dotnet test WinDeviceInspector.sln -c Release --no-build --verbosity normal
+
+      - name: Audit docs, links, SVG & repo-wide generic PII hygiene
+        run: |
+          python scripts/test_validate_docs.py
+          python scripts/validate_docs.py
+
+      - name: Audit NuGet package vulnerabilities (Low/Moderate/High/Critical)
+        shell: pwsh
+        run: |
+          $out = dotnet list WinDeviceInspector.sln package --vulnerable --include-transitive | Out-String
+          Write-Host $out
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          if ($out -match '>\s*(Low|Moderate|High|Critical)\b') {
+            throw "NuGet vulnerability detected (Low/Moderate/High/Critical)."
+          }
+
+      - name: Publish self-contained single-file Flagship executable
+        shell: pwsh
+        run: |
+          $pub = Join-Path $env:RUNNER_TEMP "wdi_release_flagship"
+          dotnet publish src/WinDeviceInspector.App/WinDeviceInspector.App.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=true -p:DebugType=None -p:DebugSymbols=false -o $pub
+          $exe = Join-Path $pub "WinDeviceInspector.exe"
+          if (-not (Test-Path -LiteralPath $exe)) { throw "Published WinDeviceInspector.exe missing." }
+          $len = (Get-Item -LiteralPath $exe).Length
+          Write-Host "Flagship EXE size: $len bytes"
+          if ($len -lt 10MB -or $len -gt 120MB) { throw "Unexpected Flagship EXE size: $len bytes" }
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: flagship-release-bin
+          path: ${{ runner.temp }}/wdi_release_flagship/WinDeviceInspector.exe
+          if-no-files-found: error
+
+  build-legacy-xp:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
+        with:
+          python-version: "3.12"
+
+      - name: Self-test PE32 XP import auditor
+        run: python legacy/WinDeviceInspector-XP/tools/check_xp_imports.py --self-test
+
+      - name: Install portable w64devkit x86 (i686-w64-mingw32)
+        shell: pwsh
+        run: |
+          $url = "https://github.com/skeeto/w64devkit/releases/download/v2.12.1/w64devkit-x86-2.12.1.7z.exe"
+          $expected = "58deaaa79fea67fea6ee87e3af4bd10bf82d185980acb9ec2477d3bb3a81df9e"
+          $dl = Join-Path $env:RUNNER_TEMP "w64devkit.7z.exe"
+          Invoke-WebRequest -Uri $url -OutFile $dl
+          $actual = (Get-FileHash -LiteralPath $dl -Algorithm SHA256).Hash.ToLower()
+          if ($actual -ne $expected) {
+            throw "SHA-256 mismatch for w64devkit: expected $expected, got $actual"
+          }
+          & $dl -o"$env:RUNNER_TEMP" -y | Out-Null
+          $bin = Join-Path $env:RUNNER_TEMP "w64devkit\bin"
+          if (-not (Test-Path -LiteralPath "$bin\gcc.exe")) { throw "gcc.exe not extracted to $bin" }
+          "W64DEVKIT_BIN=$bin" | Out-File -FilePath $env:GITHUB_ENV -Append
+
+      - name: Build WinDeviceInspector-XP.exe and audit PE32 5.01 imports
+        shell: cmd
+        run: |
+          cd /d legacy\WinDeviceInspector-XP
+          call build.bat
+
+      - name: Verify Legacy XP EXE size & run unit tests
+        shell: pwsh
+        run: |
+          $exe = "legacy\WinDeviceInspector-XP\build\WinDeviceInspector-XP.exe"
+          $len = (Get-Item -LiteralPath $exe).Length
+          Write-Host "Legacy XP EXE size: $len bytes"
+          if ($len -lt 100KB -or $len -gt 2MB) { throw "Unexpected Legacy XP EXE size: $len bytes" }
+          & "legacy\WinDeviceInspector-XP\build\wdi_legacy_tests.exe"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: legacy-xp-release-bin
+          path: legacy/WinDeviceInspector-XP/build/WinDeviceInspector-XP.exe
+          if-no-files-found: error
+
+  attest-and-stage-release:
+    needs: [build-flagship, build-legacy-xp]
+    runs-on: windows-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    steps:
+      - name: Download release binaries
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
+        with:
+          path: release_assets
+          merge-multiple: true
+
+      - name: Generate SHA256SUMS.txt (code signing deferred pending owner decision)
+        shell: pwsh
+        run: |
+          $dir = "release_assets"
+          $lines = @()
+          foreach ($name in @("WinDeviceInspector.exe", "WinDeviceInspector-XP.exe")) {
+            $p = Join-Path $dir $name
+            $h = (Get-FileHash -LiteralPath $p -Algorithm SHA256).Hash.ToLower()
+            $lines += "$h  $name"
+          }
+          $sums = Join-Path $dir "SHA256SUMS.txt"
+          [System.IO.File]::WriteAllText($sums, ($lines -join "`n") + "`n", [System.Text.UTF8Encoding]::new($false))
+          Get-Content -LiteralPath $sums
+
+      - name: Attest build provenance (SLSA / GitHub Attestations)
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: |
+            release_assets/WinDeviceInspector.exe
+            release_assets/WinDeviceInspector-XP.exe
+            release_assets/SHA256SUMS.txt
+
+      - name: Upload assets to Draft GitHub Release on tag push
+        if: startsWith(github.ref, 'refs/tags/v') && (github.event_name == 'push' || inputs.dry_run == false)
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $tag = "${{ github.ref_name }}"
+          gh release view $tag --repo "${{ github.repository }}" *> $null
+          if ($LASTEXITCODE -ne 0) {
+            gh release create $tag --draft --generate-notes --title "$tag" --notes "Unsigned build (code signing certificate pending owner decision). Verify SHA256SUMS.txt and GitHub Build Provenance attestation before running." --repo "${{ github.repository }}"
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          }
+          gh release upload $tag "release_assets/WinDeviceInspector.exe" "release_assets/WinDeviceInspector-XP.exe" "release_assets/SHA256SUMS.txt" --clobber --repo "${{ github.repository }}"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }

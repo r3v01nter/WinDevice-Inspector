@@ -124,34 +124,44 @@ static void settings_ini_path(const wchar_t *root, wchar_t out[MAX_PATH]) {
     out[MAX_PATH - 1] = L'\0';
 }
 
+static void load_settings_fields_from_ini(WdiSettings *cfg, const wchar_t *ini) {
+    cfg->ui_lang_en = GetPrivateProfileIntW(L"UI", L"LangEn", cfg->ui_lang_en, ini) ? 1 : 0;
+    cfg->report_lang = GetPrivateProfileIntW(L"Report", L"Lang", cfg->report_lang, ini);
+    if (cfg->report_lang < 0 || cfg->report_lang > 2) cfg->report_lang = 0;
+    cfg->auto_elevate = GetPrivateProfileIntW(L"App", L"AutoElevate", cfg->auto_elevate, ini) ? 1 : 0;
+    cfg->redact_hostname = GetPrivateProfileIntW(L"Redaction", L"Hostname", cfg->redact_hostname, ini) ? 1 : 0;
+    cfg->redact_paths = GetPrivateProfileIntW(L"Redaction", L"Paths", cfg->redact_paths, ini) ? 1 : 0;
+    cfg->redact_serials = GetPrivateProfileIntW(L"Redaction", L"Serials", cfg->redact_serials, ini) ? 1 : 0;
+    cfg->redact_mac = GetPrivateProfileIntW(L"Redaction", L"Mac", cfg->redact_mac, ini) ? 1 : 0;
+    cfg->redact_ipv4 = GetPrivateProfileIntW(L"Redaction", L"Ipv4", cfg->redact_ipv4, ini) ? 1 : 0;
+    cfg->redact_pnp = GetPrivateProfileIntW(L"Redaction", L"Pnp", cfg->redact_pnp, ini) ? 1 : 0;
+}
+
 int wdi_settings_load(WdiSettings *cfg, const wchar_t *exe_dir) {
     wdi_settings_default(cfg, exe_dir);
-    wchar_t ini[MAX_PATH];
-    settings_ini_path(exe_dir, ini);
-    if (GetFileAttributesW(ini) == INVALID_FILE_ATTRIBUTES) return 0;
+    wchar_t exe_ini[MAX_PATH];
+    settings_ini_path(exe_dir, exe_ini);
+    if (GetFileAttributesW(exe_ini) == INVALID_FILE_ATTRIBUTES) return 0;
 
-    cfg->ui_lang_en = GetPrivateProfileIntW(L"UI", L"LangEn", 0, ini) ? 1 : 0;
-    cfg->report_lang = GetPrivateProfileIntW(L"Report", L"Lang", 0, ini);
-    if (cfg->report_lang < 0 || cfg->report_lang > 2) cfg->report_lang = 0;
-    cfg->auto_elevate = GetPrivateProfileIntW(L"App", L"AutoElevate", 0, ini) ? 1 : 0;
-    cfg->redact_hostname = GetPrivateProfileIntW(L"Redaction", L"Hostname", 1, ini) ? 1 : 0;
-    cfg->redact_paths = GetPrivateProfileIntW(L"Redaction", L"Paths", 1, ini) ? 1 : 0;
-    cfg->redact_serials = GetPrivateProfileIntW(L"Redaction", L"Serials", 1, ini) ? 1 : 0;
-    cfg->redact_mac = GetPrivateProfileIntW(L"Redaction", L"Mac", 1, ini) ? 1 : 0;
-    cfg->redact_ipv4 = GetPrivateProfileIntW(L"Redaction", L"Ipv4", 1, ini) ? 1 : 0;
-    cfg->redact_pnp = GetPrivateProfileIntW(L"Redaction", L"Pnp", 1, ini) ? 1 : 0;
     wchar_t custom_root[MAX_PATH];
-    if (GetPrivateProfileStringW(L"App", L"PortableRoot", L"", custom_root, MAX_PATH, ini) > 0) {
+    if (GetPrivateProfileStringW(L"App", L"PortableRoot", L"", custom_root, MAX_PATH, exe_ini) > 0) {
         wdi_wtrim(custom_root);
         if (custom_root[0]) wdi_wcopy(cfg->portable_root, MAX_PATH, custom_root);
     }
+
+    if (exe_dir && exe_dir[0] && _wcsicmp(exe_dir, cfg->portable_root) != 0) {
+        wchar_t root_ini[MAX_PATH];
+        settings_ini_path(cfg->portable_root, root_ini);
+        if (GetFileAttributesW(root_ini) != INVALID_FILE_ATTRIBUTES) {
+            load_settings_fields_from_ini(cfg, root_ini);
+            return 1;
+        }
+    }
+    load_settings_fields_from_ini(cfg, exe_ini);
     return 1;
 }
 
-static int write_settings_ini_safe(const wchar_t *root_dir, const WdiSettings *cfg) {
-    if (!root_dir || !root_dir[0] || !cfg) return 0;
-    wchar_t ini[MAX_PATH];
-    settings_ini_path(root_dir, ini);
+static int ensure_dir_safe_for_ini(const wchar_t *root_dir, const wchar_t *ini) {
     if (!wdi_path_is_inside_root(root_dir, ini) || wdi_path_has_reparse_in_chain(root_dir, ini)) return 0;
     if (GetFileAttributesW(root_dir) == INVALID_FILE_ATTRIBUTES) {
         if (!CreateDirectoryW(root_dir, NULL)) {
@@ -159,18 +169,39 @@ static int write_settings_ini_safe(const wchar_t *root_dir, const WdiSettings *c
             if (e != ERROR_ALREADY_EXISTS) return 0;
         }
     }
-    if (wdi_path_has_reparse_in_chain(root_dir, ini)) return 0;
+    return !wdi_path_has_reparse_in_chain(root_dir, ini);
+}
+
+static int write_bootstrap_root_ini_safe(const wchar_t *exe_dir, const wchar_t *portable_root) {
+    if (!exe_dir || !exe_dir[0] || !portable_root || !portable_root[0]) return 0;
+    wchar_t ini[MAX_PATH];
+    settings_ini_path(exe_dir, ini);
+    if (!ensure_dir_safe_for_ini(exe_dir, ini)) return 0;
+    /* Keep only minimal [App] PortableRoot pointer in exe_dir; never duplicate full preferences/privacy flags (C11). */
+    WritePrivateProfileSectionW(L"UI", NULL, ini);
+    WritePrivateProfileSectionW(L"Report", NULL, ini);
+    WritePrivateProfileSectionW(L"Redaction", NULL, ini);
+    WritePrivateProfileSectionW(L"App", NULL, ini);
+    if (wdi_path_has_reparse_in_chain(exe_dir, ini)) return 0;
+    return WritePrivateProfileStringW(L"App", L"PortableRoot", portable_root, ini) ? 1 : 0;
+}
+
+static int write_settings_ini_safe(const wchar_t *root_dir, const WdiSettings *cfg) {
+    if (!root_dir || !root_dir[0] || !cfg) return 0;
+    wchar_t ini[MAX_PATH];
+    settings_ini_path(root_dir, ini);
+    if (!ensure_dir_safe_for_ini(root_dir, ini)) return 0;
     wchar_t buf[32];
     int ok = 1;
-    _snwprintf(buf, 32, L"%d", cfg->ui_lang_en); ok &= WritePrivateProfileStringW(L"UI", L"LangEn", buf, ini);
-    _snwprintf(buf, 32, L"%d", cfg->report_lang); ok &= WritePrivateProfileStringW(L"Report", L"Lang", buf, ini);
-    _snwprintf(buf, 32, L"%d", cfg->auto_elevate); ok &= WritePrivateProfileStringW(L"App", L"AutoElevate", buf, ini);
-    _snwprintf(buf, 32, L"%d", cfg->redact_hostname); ok &= WritePrivateProfileStringW(L"Redaction", L"Hostname", buf, ini);
-    _snwprintf(buf, 32, L"%d", cfg->redact_paths); ok &= WritePrivateProfileStringW(L"Redaction", L"Paths", buf, ini);
-    _snwprintf(buf, 32, L"%d", cfg->redact_serials); ok &= WritePrivateProfileStringW(L"Redaction", L"Serials", buf, ini);
-    _snwprintf(buf, 32, L"%d", cfg->redact_mac); ok &= WritePrivateProfileStringW(L"Redaction", L"Mac", buf, ini);
-    _snwprintf(buf, 32, L"%d", cfg->redact_ipv4); ok &= WritePrivateProfileStringW(L"Redaction", L"Ipv4", buf, ini);
-    _snwprintf(buf, 32, L"%d", cfg->redact_pnp); ok &= WritePrivateProfileStringW(L"Redaction", L"Pnp", buf, ini);
+    _snwprintf(buf, 32, L"%d", cfg->ui_lang_en); buf[31] = L'\0'; ok &= WritePrivateProfileStringW(L"UI", L"LangEn", buf, ini);
+    _snwprintf(buf, 32, L"%d", cfg->report_lang); buf[31] = L'\0'; ok &= WritePrivateProfileStringW(L"Report", L"Lang", buf, ini);
+    _snwprintf(buf, 32, L"%d", cfg->auto_elevate); buf[31] = L'\0'; ok &= WritePrivateProfileStringW(L"App", L"AutoElevate", buf, ini);
+    _snwprintf(buf, 32, L"%d", cfg->redact_hostname); buf[31] = L'\0'; ok &= WritePrivateProfileStringW(L"Redaction", L"Hostname", buf, ini);
+    _snwprintf(buf, 32, L"%d", cfg->redact_paths); buf[31] = L'\0'; ok &= WritePrivateProfileStringW(L"Redaction", L"Paths", buf, ini);
+    _snwprintf(buf, 32, L"%d", cfg->redact_serials); buf[31] = L'\0'; ok &= WritePrivateProfileStringW(L"Redaction", L"Serials", buf, ini);
+    _snwprintf(buf, 32, L"%d", cfg->redact_mac); buf[31] = L'\0'; ok &= WritePrivateProfileStringW(L"Redaction", L"Mac", buf, ini);
+    _snwprintf(buf, 32, L"%d", cfg->redact_ipv4); buf[31] = L'\0'; ok &= WritePrivateProfileStringW(L"Redaction", L"Ipv4", buf, ini);
+    _snwprintf(buf, 32, L"%d", cfg->redact_pnp); buf[31] = L'\0'; ok &= WritePrivateProfileStringW(L"Redaction", L"Pnp", buf, ini);
     ok &= WritePrivateProfileStringW(L"App", L"PortableRoot", cfg->portable_root, ini);
     return ok ? 1 : 0;
 }
@@ -179,8 +210,7 @@ int wdi_settings_save(const WdiSettings *cfg, const wchar_t *exe_dir) {
     if (!cfg || !cfg->portable_root[0]) return 0;
     int ok = write_settings_ini_safe(cfg->portable_root, cfg);
     if (exe_dir && exe_dir[0] && _wcsicmp(exe_dir, cfg->portable_root) != 0) {
-        /* Persist bootstrap PortableRoot & preferences next to EXE so restarts remember custom root! */
-        ok &= write_settings_ini_safe(exe_dir, cfg);
+        ok &= write_bootstrap_root_ini_safe(exe_dir, cfg->portable_root);
     }
     return ok ? 1 : 0;
 }

@@ -75,6 +75,18 @@ public sealed record MemoryDimmInfo
     public uint? MinVoltageMv { get; init; }
     public uint? MaxVoltageMv { get; init; }
     public string? FormFactorLabel { get; init; }
+    public bool IsEmptySlot { get; init; }
+}
+
+public sealed record PcieSlotInfo
+{
+    public string? SlotDesignation { get; init; }
+    public string? SlotType { get; init; }
+    public string? DataBusWidth { get; init; }
+    public string? CurrentUsage { get; init; }
+    public string? SlotLength { get; init; }
+    public string? BusAddress { get; init; }
+    public string ReliabilityNote { get; init; } = "Firmware SMBIOS Type 9 (vendor tables may be incomplete or inaccurate)";
 }
 
 public sealed record BasicSystemSnapshotDto
@@ -97,6 +109,10 @@ public sealed record BasicSystemSnapshotDto
     public ulong? AvailablePhysicalMemoryBytes { get; init; }
     public int? MemorySlotCount { get; init; }
     public ImmutableArray<MemoryDimmInfo> MemoryModules { get; init; } = ImmutableArray<MemoryDimmInfo>.Empty;
+    public ImmutableArray<MemoryDimmInfo> EmptyMemorySlots { get; init; } = ImmutableArray<MemoryDimmInfo>.Empty;
+    public ImmutableArray<PcieSlotInfo> ExpansionSlots { get; init; } = ImmutableArray<PcieSlotInfo>.Empty;
+    public string? SystemManufacturer { get; init; }
+    public string? SystemModel { get; init; }
     public string? BaseboardManufacturer { get; init; }
     public string? BaseboardProduct { get; init; }
     public string? BaseboardVersion { get; init; }

@@ -10,6 +10,7 @@ typedef struct {
     wchar_t *data;
     size_t len;
     size_t cap;
+    int truncated;
 } WdiStrBuf;
 
 void wdi_sb_init(WdiStrBuf *b);
