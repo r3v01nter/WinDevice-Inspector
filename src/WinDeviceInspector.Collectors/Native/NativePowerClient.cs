@@ -643,7 +643,8 @@ public sealed class NativePowerClient : IPowerQueryClient
     {
         uint bufSize = 0;
         var rc = PowerReadFriendlyName(IntPtr.Zero, ref schemeGuid, IntPtr.Zero, IntPtr.Zero, null, ref bufSize);
-        if (rc != 0 || bufSize == 0 || bufSize > 8192) return null;
+        // Win32 PowerReadFriendlyName returns ERROR_MORE_DATA (234) on the buffer-size probe call when buf is null.
+        if ((rc != 0 && rc != 234) || bufSize == 0 || bufSize > 8192) return null;
         var buf = new byte[bufSize];
         rc = PowerReadFriendlyName(IntPtr.Zero, ref schemeGuid, IntPtr.Zero, IntPtr.Zero, buf, ref bufSize);
         if (rc != 0) return null;

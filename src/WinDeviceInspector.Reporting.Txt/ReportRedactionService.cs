@@ -436,4 +436,99 @@ public sealed class ReportRedactionService : IReportRedactionService
             RedactedCounts = counts.ToImmutableDictionary()
         };
     }
+
+    private static readonly HashSet<string> JsonPreserveKeys = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "schemaVersion", "scanId", "scanMode", "tierName", "softwareVersion", "buildCommit",
+        "exeSha256", "machineFingerprint", "clockCredibility", "moduleId", "status",
+        "notRunReason", "executionState", "dataSource", "privilege", "errorCode", "exceptionType"
+    };
+
+    private static readonly HashSet<string> JsonSerialKeys = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "serialNumber", "baseboardSerialNumber", "biosSerialNumber", "edidSerialNumber", "serial"
+    };
+
+    private static readonly HashSet<string> JsonSsidKeys = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "wlanSsid", "ssid"
+    };
+
+    /// <summary>
+    /// Redacts sensitive string values inside a wdi-json-v1 document while keeping valid JSON
+    /// and preserving machineFingerprint/exeSha256/status metadata. IPv6 auto-redaction remains OFF.
+    /// </summary>
+    public byte[] CreateRedactedJsonCopy(byte[] rawUtf8JsonBytes, DiagnosticScanSnapshot snapshot, RedactionPolicy policy)
+    {
+        var node = System.Text.Json.Nodes.JsonNode.Parse(rawUtf8JsonBytes) as System.Text.Json.Nodes.JsonObject
+            ?? throw new InvalidDataException("Invalid JSON payload for redaction.");
+
+        void Walk(System.Text.Json.Nodes.JsonNode? cur, string? keyName)
+        {
+            if (cur is System.Text.Json.Nodes.JsonObject obj)
+            {
+                foreach (var k in obj.Select(static kv => kv.Key).ToList())
+                    Walk(obj[k], k);
+            }
+            else if (cur is System.Text.Json.Nodes.JsonArray arr)
+            {
+                for (int i = 0; i < arr.Count; i++)
+                {
+                    if (arr[i] is System.Text.Json.Nodes.JsonValue val && val.TryGetValue<string>(out var sv) && !string.IsNullOrEmpty(sv))
+                        arr[i] = RedactSingleStringValue(sv, snapshot, policy);
+                    else
+                        Walk(arr[i], keyName);
+                }
+            }
+            else if (cur is System.Text.Json.Nodes.JsonValue jv &&
+                     jv.TryGetValue<string>(out var strVal) &&
+                     !string.IsNullOrEmpty(strVal) &&
+                     (keyName is null || !JsonPreserveKeys.Contains(keyName)))
+            {
+                if (cur.Parent is System.Text.Json.Nodes.JsonObject parentObj && keyName is not null)
+                {
+                    if (policy.RedactSerialNumbers && JsonSerialKeys.Contains(keyName))
+                        parentObj[keyName] = "<REDACTED_SERIAL>";
+                    else if (JsonSsidKeys.Contains(keyName))
+                        parentObj[keyName] = "<REDACTED_SSID>";
+                    else
+                        parentObj[keyName] = RedactSingleStringValue(strVal, snapshot, policy);
+                }
+            }
+        }
+
+        Walk(node, null);
+        node["isRedactedHeader"] = true;
+        node["ipv6AutoRedactionEnabled"] = false;
+        node["redactionNotice"] = "Known PII/credential patterns scrubbed best-effort; IPv6 auto-redaction remains DISABLED (TASK-0003-AUDIT-R7). Review manually before sharing.";
+        return Encoding.UTF8.GetBytes(node.ToJsonString(new System.Text.Json.JsonSerializerOptions { WriteIndented = true }) + "\n");
+    }
+
+    private static string RedactSingleStringValue(string text, DiagnosticScanSnapshot snapshot, RedactionPolicy policy)
+    {
+        var s = text;
+        if (policy.RedactHostname && !string.IsNullOrWhiteSpace(snapshot.ComputerName))
+            s = Regex.Replace(s, Regex.Escape(snapshot.ComputerName), "<REDACTED_HOST>", RegexOptions.IgnoreCase, RegexTimeout);
+        if (policy.RedactUsernameAndPaths)
+        {
+            s = WinAbsPathRe.Replace(s, "<REDACTED_PATH>");
+            s = UncPathRe.Replace(s, "<REDACTED_UNC>");
+            s = SidRe.Replace(s, "<REDACTED_SID>");
+            if (!string.IsNullOrWhiteSpace(snapshot.PortableRoot))
+                s = Regex.Replace(s, Regex.Escape(snapshot.PortableRoot), "<REDACTED_PORTABLE_ROOT>", RegexOptions.IgnoreCase, RegexTimeout);
+        }
+        if (policy.RedactMacAddresses)
+            s = MacRe.Replace(s, "<REDACTED_MAC>");
+        if (policy.RedactIpv4Addresses)
+            s = Ipv4Re.Replace(s, m => m.Value is "127.0.0.1" or "0.0.0.0" ? m.Value : "<REDACTED_IPV4>");
+        if (policy.RedactPnpUniqueInstances)
+        {
+            s = PnpInstRe.Replace(s, "$1<REDACTED_INSTANCE>");
+            s = PnpHashInstRe.Replace(s, "$1<REDACTED_INSTANCE>");
+            s = GuidRe.Replace(s, m => WellKnownGptTypeGuids.Contains(m.Value) ? m.Value : "<REDACTED_GUID>");
+        }
+        s = ProxyCredRe.Replace(s, "$1<REDACTED_CRED>@");
+        s = SsidKvRe.Replace(s, "$1<REDACTED_SSID>");
+        return s;
+    }
 }

@@ -619,8 +619,15 @@ public sealed class InMemorySafeLogger : WinDeviceInspector.Core.Interfaces.ISaf
     private static readonly Regex Ipv6LikeRe = new(@"\b[0-9A-Fa-f]{0,4}:[0-9A-Fa-f:]{1,38}\b", RegexOptions.Compiled);
     private static readonly Regex SerialKvRe = new(@"(Serial(?:Number)?\s*[:=]\s*)([^\s|,;]+)", RegexOptions.IgnoreCase | RegexOptions.Compiled);
 
+    public const int MaxEntries = 2000;
     private readonly object _gate = new();
-    private readonly List<SafeLogEntry> _entries = [];
+    private readonly Queue<SafeLogEntry> _entries = new();
+    private int _droppedCount;
+
+    public int DroppedCount
+    {
+        get { lock (_gate) return _droppedCount; }
+    }
 
     public IReadOnlyList<SafeLogEntry> Entries
     {
@@ -632,7 +639,12 @@ public sealed class InMemorySafeLogger : WinDeviceInspector.Core.Interfaces.ISaf
         var safe = ScrubPii(message);
         lock (_gate)
         {
-            _entries.Add(new SafeLogEntry(DateTimeOffset.UtcNow, level, category, safe));
+            while (_entries.Count >= MaxEntries)
+            {
+                _entries.Dequeue();
+                _droppedCount++;
+            }
+            _entries.Enqueue(new SafeLogEntry(DateTimeOffset.UtcNow, level, category, safe));
         }
     }
 

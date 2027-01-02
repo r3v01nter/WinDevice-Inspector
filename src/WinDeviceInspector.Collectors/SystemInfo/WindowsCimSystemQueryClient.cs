@@ -22,6 +22,20 @@ public sealed class WindowsCimSystemQueryClient : INativeSystemQueryClient
 {
     private static readonly TimeSpan CancelGracePeriod = TimeSpan.FromMilliseconds(50);
 
+    private static readonly string[] SharedSignedDriverProperties =
+    [
+        "DeviceName", "DeviceID", "DeviceClass", "DriverProviderName", "DriverVersion",
+        "DriverDate", "InfName", "IsSigned", "Signer", "HardwareID", "CompatID"
+    ];
+
+    private readonly SemaphoreSlim _signedDriverCacheLock = new(1, 1);
+    private CimMultiRowQueryOutcome? _cachedSignedDrivers;
+
+    public void ResetSharedSnapshots()
+    {
+        _cachedSignedDrivers = null;
+    }
+
     public static bool TryGetRemainingTimeout(DateTimeOffset deadlineUtc, out TimeSpan remaining)
     {
         remaining = deadlineUtc - DateTimeOffset.UtcNow;
@@ -149,7 +163,43 @@ public sealed class WindowsCimSystemQueryClient : INativeSystemQueryClient
         TimeSpan timeout,
         CancellationToken cancellationToken)
     {
+        if (string.Equals(wmiClassName, "Win32_PnPSignedDriver", StringComparison.OrdinalIgnoreCase) &&
+            string.Equals(wmiNamespace, @"\\.\root\cimv2", StringComparison.OrdinalIgnoreCase))
+        {
+            return QuerySharedSignedDriversAsync(propertyNames, timeout, cancellationToken);
+        }
         return QueryClassRowsAsync(wmiNamespace, wmiClassName, propertyNames, whereClause: null, timeout, cancellationToken, maxRows: int.MaxValue);
+    }
+
+    private async Task<CimMultiRowQueryOutcome> QuerySharedSignedDriversAsync(
+        string[] requestedProperties,
+        TimeSpan timeout,
+        CancellationToken cancellationToken)
+    {
+        var hit = _cachedSignedDrivers;
+        if (hit is { Succeeded: true })
+            return hit;
+
+        await _signedDriverCacheLock.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            hit = _cachedSignedDrivers;
+            if (hit is { Succeeded: true })
+                return hit;
+
+            var unionProps = SharedSignedDriverProperties
+                .Union(requestedProperties, StringComparer.OrdinalIgnoreCase)
+                .ToArray();
+            var fresh = await QueryClassRowsAsync(@"\\.\root\cimv2", "Win32_PnPSignedDriver", unionProps, whereClause: null, timeout, cancellationToken, maxRows: int.MaxValue)
+                .ConfigureAwait(false);
+            if (fresh.Succeeded)
+                _cachedSignedDrivers = fresh;
+            return fresh;
+        }
+        finally
+        {
+            _signedDriverCacheLock.Release();
+        }
     }
 
     public Task<CimMultiRowQueryOutcome> QueryWhereRowsAsync(

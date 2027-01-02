@@ -254,8 +254,14 @@ public sealed class NativeSecurityQueryClient : ISecurityQueryClient
             HvciEnabled = hvciEnabled
         };
 
+        bool anyFailed = errors.Count > 0 || anyTimedOut ||
+                         defStatus == CollectionItemStatus.Failed ||
+                         tpmStatus == CollectionItemStatus.Failed ||
+                         sbStatus == CollectionItemStatus.Failed ||
+                         uacStatus == CollectionItemStatus.Failed ||
+                         hvciStatus == CollectionItemStatus.Failed;
         var overall = anySuccess
-            ? (errors.Count == 0 && !anyTimedOut ? CollectionItemStatus.Success : CollectionItemStatus.Partial)
+            ? (anyFailed ? CollectionItemStatus.Partial : CollectionItemStatus.Success)
             : CollectionItemStatus.Failed;
         var execState = anyDetached
             ? "DetachedBackgroundWorkerStillRunning"
@@ -333,7 +339,9 @@ public sealed class WindowsSecurityCollector : IDiagnosticCollectorModule
             ParsedData = res.Snapshot,
             MatchedCount = res.Snapshot.FirewallProfiles.Length,
             Errors = res.Errors,
-            Notes = ImmutableArray.Create("NOTE:SECURITY_STATUS_ONLY_NO_KEYS_OR_CREDENTIALS")
+            Notes = ImmutableArray.Create(
+                "NOTE:SECURITY_STATUS_ONLY_NO_KEYS_OR_CREDENTIALS",
+                "NOTE:TPM_ENABLED_SOURCE=Win32_Tpm.IsEnabled_InitialValue(boot-time initial value, not guaranteed live runtime state)")
         };
     }
 }

@@ -235,7 +235,10 @@ public sealed class NativeWindowsSystemQueryClient : IWindowsSystemQueryClient
             LastWakeSourceStatus = infra.LastWakeStatus
         };
 
-        var overall = errors.Count == 0 && !anyTimedOut ? CollectionItemStatus.Success : CollectionItemStatus.Partial;
+        bool hasAnyCoreData = !string.IsNullOrWhiteSpace(prodName) || services.Count > 0 || policies.Count > 0 || hotfixes.Count > 0;
+        var overall = !hasAnyCoreData && (errors.Count > 0 || anyTimedOut)
+            ? CollectionItemStatus.Failed
+            : (errors.Count == 0 && !anyTimedOut ? CollectionItemStatus.Success : CollectionItemStatus.Partial);
         var execState = anyDetached
             ? "DetachedBackgroundWorkerStillRunning"
             : (anyTimedOut ? "SubqueryTimedOut" : "Completed");

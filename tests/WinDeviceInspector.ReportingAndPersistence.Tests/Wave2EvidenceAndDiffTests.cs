@@ -190,4 +190,19 @@ public sealed class Wave2EvidenceAndDiffTests
             try { Directory.Delete(tempRoot, recursive: true); } catch { }
         }
     }
+
+    [Fact]
+    public void ReportRedactionService_CreateRedactedJsonCopy_KeepsValidJsonAndScrubsSensitiveValues()
+    {
+        var snap = BuildSampleSnapshot("BB-SECRET-99", "1.00", "HOST-PRIV-1");
+        var rawJson = WinDeviceInspector.Core.Serialization.JsonReportExporter.ExportUtf8Bytes(snap);
+        var redBytes = new ReportRedactionService().CreateRedactedJsonCopy(rawJson, snap, new RedactionPolicy());
+        var redStr = Encoding.UTF8.GetString(redBytes);
+        using var doc = System.Text.Json.JsonDocument.Parse(redStr);
+        Assert.True(doc.RootElement.GetProperty("isRedactedHeader").GetBoolean());
+        Assert.False(doc.RootElement.GetProperty("ipv6AutoRedactionEnabled").GetBoolean());
+        Assert.DoesNotContain("HOST-PRIV-1", redStr);
+        Assert.DoesNotContain("BB-SECRET-99", redStr);
+        Assert.Contains("machineFingerprint", redStr);
+    }
 }
