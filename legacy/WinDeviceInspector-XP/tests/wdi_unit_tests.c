@@ -333,6 +333,39 @@ static void test_settings_persistence_and_symlink(void) {
     WdiSettings s2;
     EXPECT(wdi_settings_load(&s2, exe_dir) == 1 && _wcsicmp(s2.portable_root, custom_root) == 0 && s2.redact_pnp == 0 && s2.report_lang == 2,
            "Settings reload remembers custom PortableRoot via exe_dir bootstrap INI");
+    wchar_t bootstrap_ini[MAX_PATH];
+    _snwprintf(bootstrap_ini, MAX_PATH, L"%s\\wdi_legacy_settings.ini", exe_dir);
+    bootstrap_ini[MAX_PATH - 1] = L'\0';
+    wchar_t *btxt = NULL; size_t blen = 0; DWORD berr = 0;
+    int bread = wdi_read_text_file_auto(bootstrap_ini, &btxt, &blen, &berr);
+    EXPECT(bread == 1 && btxt && wcsstr(btxt, L"PortableRoot=") != NULL &&
+           wcsstr(btxt, L"[Redaction]") == NULL && wcsstr(btxt, L"[Report]") == NULL && wcsstr(btxt, L"[UI]") == NULL,
+           "Bootstrap exe_dir INI stores PortableRoot only (C11 no full duplicate)");
+    if (btxt) free(btxt);
+
+    /* XP-B8 & C10: Raw report warning banner, no hostname in filenames, WdiStrBuf.truncated default 0 */
+    WdiStrBuf rpt; wdi_sb_init(&rpt);
+    EXPECT(rpt.truncated == 0, "WdiStrBuf.truncated initializes to 0 (C10)");
+    WdiSnapshot rsnap; wdi_snapshot_init(&rsnap, custom_root);
+    wdi_wcopy(rsnap.basic.computer_name, 64, L"HOST-SECRET-99");
+    wdi_wcopy(rsnap.mode_name, 32, L"FullScan");
+    wdi_wcopy(rsnap.started_local, 48, L"2027.01.02-12.00.00");
+    wdi_generate_txt_report(&rsnap, 0, &rpt);
+    EXPECT(wcsncmp(wdi_sb_cstr(&rpt), L"[RAW UNREDACTED REPORT", 22) == 0, "Raw report line-1 warning banner present (XP-B8)");
+    wchar_t rerr[256] = L"";
+    int rs_ok = wdi_save_raw_report(&rsnap, &s1, rerr);
+    EXPECT(rs_ok == 1 && wcsstr(rsnap.last_report_path, L"HOST-SECRET-99") == NULL, "Raw report filename omits hostname (XP-B8)");
+    int sh_ok = wdi_save_shareable_report(&rsnap, &s1, rerr);
+    EXPECT(sh_ok == 1 && wcsstr(rsnap.last_share_path, L"HOST-SECRET-99") == NULL, "Shareable report filename omits hostname (XP-B8)");
+    if (rsnap.last_report_path[0]) DeleteFileW(rsnap.last_report_path);
+    if (rsnap.last_share_path[0]) DeleteFileW(rsnap.last_share_path);
+    wdi_sb_free(&rpt);
+    wdi_snapshot_free(&rsnap);
+    wchar_t rep_dir[MAX_PATH], share_dir[MAX_PATH];
+    _snwprintf(rep_dir, MAX_PATH, L"%s\\Reports", custom_root); rep_dir[MAX_PATH - 1] = L'\0';
+    _snwprintf(share_dir, MAX_PATH, L"%s\\Reports\\Shareable", custom_root); share_dir[MAX_PATH - 1] = L'\0';
+    RemoveDirectoryW(share_dir);
+    RemoveDirectoryW(rep_dir);
 
     /* Attempt real Symbolic Link escape test (file & directory) */
     wchar_t sentinel[MAX_PATH], sym_file[MAX_PATH], sym_dir[MAX_PATH], cmd[MAX_PATH * 2];

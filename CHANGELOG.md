@@ -6,6 +6,18 @@
 
 ## 统一正式版（`main` 主分支）
 
+### `[Unreleased]` — 开发中（旗舰版 `1.3.3-dev` / 兼容版 `1.2.0-legacy-rc8` 源码锚点 `5c79810`）
+- **CI / 供应链与仓库治理（Wave 1B）**：
+  - 新增 `.github/workflows/release.yml`（Tag `v*` 触发双端构建、`SHA256SUMS.txt` 与 SLSA 构建溯源 `attest-build-provenance`；商业代码签名保持待仓库所有者决策）。
+  - 全部 GitHub Actions 锁定至已核验 commit SHA，补齐 `timeout-minutes` 与 `concurrency`，NuGet 漏洞门禁收紧至 `Low|Moderate|High|Critical`。
+  - 旗舰版 `WinDeviceInspector.App.csproj` 开发版本号推进至 `1.3.3-dev`（Assembly/FileVersion `1.3.3`）；同步 `.gitignore`、Issue 模板与 `SECURITY.md`。
+- **XP 兼容版安全与构建卫生（Wave 1B）**：
+  - `check_xp_imports.py` 升级为 XP 系统 DLL 白名单 + 延迟加载导入表审计 + `--self-test` 自测，并将通过文案降级为静态审计措辞。
+  - 移除 `strnlen` 调用、补齐 `WdiStrBuf.truncated` 标志与 `_snwprintf` 显式 NUL 终止、`wdi_settings_save` 仅在 `exe_dir` 写入最小引导路径、`main.c` 探针摘要改用原子写入、`res/app.rc` 同步至 `v1.2.0-legacy-rc8`（File/ProductVersion `1,2,0,8`）。
+  - `wdi_report.c` 增加原始未脱敏报告首行警示横幅，并移除原始/分享副本文件名中的主机名。
+- **二手机验收字段采集（`T7` 模型与采集层，报告渲染在 Wave 2 接入）**：
+  - SMBIOS Type 17 保留空插槽并新增 Type 9 PCIe 扩展槽解析（注明固件表可靠性风险）；补齐 `Win32_ComputerSystem.Manufacturer/Model`、LPDDR 类型码以及电池健康度、固件汇总、驱动账龄、Windows Update/待重启与只读传感器/空 M.2·SATA 槽不可判定声明辅助模型。
+
 ### `v1.3.2` — 2026-12-22（`Latest` · 安全、隐私脱敏、`SoftDark` 全主题审计与 CI/文档收尾）
 - **便携报告写入句柄相对安全加固（`P1-01`）**：
   - `LocalScanHistoryStore` 新增 `TryWriteNewFileAtomicallyWithCollisionRetryInsideRoot`（`FILE_OPEN_IF` 仅限新建目标 `PortableRoot`、`FILE_SHARE_DELETE` 全链禁用、拒绝 `ReparsePoint`/Junction/Symlink、`FlushFileBuffers`、`FileRenameInformation(ReplaceIfExists=0)` 原子防覆盖与写后 `FileId` 核验）。

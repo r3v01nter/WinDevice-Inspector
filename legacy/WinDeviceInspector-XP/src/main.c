@@ -30,6 +30,7 @@ static int run_headless_scan_and_exit(const wchar_t *out_dir) {
     if (ok) {
         wchar_t meta[MAX_PATH];
         _snwprintf(meta, MAX_PATH, L"%s\\wdi_legacy_probe_summary.txt", out_dir);
+        meta[MAX_PATH - 1] = L'\0';
         WdiStrBuf b; wdi_sb_init(&b);
         wdi_sb_appendf(&b, L"OS_BUILD=%lu\r\nOS_PRODUCT=%s\r\n", (unsigned long)snap.basic.os_build, snap.basic.os_product);
         wdi_sb_appendf(&b, L"CPU_CORES=%lu\r\nDIMMS=%u\r\nGPUS=%u\r\nPNP=%u\r\nDISKS=%u\r\nVOLS=%u\r\nDISPLAYS=%u\r\nAUDIO=%u\r\nADAPTERS=%u\r\nCONNS=%u\r\nRUNTIMES=%u\r\nHEALTH=%u\r\nEVENTS=%u\r\nMINIDUMPS=%d\r\nWER=%d\r\nDURATION_MS=%lu\r\n",
@@ -48,7 +49,10 @@ static int run_headless_scan_and_exit(const wchar_t *out_dir) {
                            snap.displays[0].has_edid, snap.displays[0].scale_pct, snap.displays[0].timing_summary);
         }
         wdi_sb_appendf(&b, L"REPORT_SHA256=%s\r\n", snap.last_report_sha256);
-        wdi_write_utf8_bom_file(meta, wdi_sb_cstr(&b), NULL);
+        wchar_t meta_err[256] = L"";
+        if (!wdi_write_utf8_bom_file_atomic_in_root(out_dir, meta, wdi_sb_cstr(&b), NULL, meta_err, 256)) {
+            ok = 0;
+        }
         wdi_sb_free(&b);
     }
     wdi_snapshot_free(&snap);

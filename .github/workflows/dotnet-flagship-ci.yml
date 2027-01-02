@@ -20,6 +20,7 @@ on:
       - ".gitattributes"
       - "WinDeviceInspector.sln"
       - ".github/workflows/dotnet-flagship-ci.yml"
+      - ".github/workflows/release.yml"
       - ".github/dependabot.yml"
       - ".github/PULL_REQUEST_TEMPLATE.md"
   pull_request:
@@ -39,23 +40,29 @@ on:
       - ".gitattributes"
       - "WinDeviceInspector.sln"
       - ".github/workflows/dotnet-flagship-ci.yml"
+      - ".github/workflows/release.yml"
       - ".github/dependabot.yml"
       - ".github/PULL_REQUEST_TEMPLATE.md"
 
 permissions:
   contents: read
 
+concurrency:
+  group: flagship-ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   build-and-test:
     runs-on: windows-latest
+    timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
-      - uses: actions/setup-dotnet@v6
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6
         with:
           dotnet-version: "10.0.x"
 
-      - uses: actions/setup-python@v7
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
         with:
           python-version: "3.12"
 
@@ -73,7 +80,7 @@ jobs:
 
       - name: Upload test TRX artifacts (ephemeral; never committed to Git)
         if: always()
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: flagship-test-results-trx
           path: ${{ runner.temp }}/wdi_trx/*.trx
@@ -85,21 +92,38 @@ jobs:
           python scripts/test_validate_docs.py
           python scripts/validate_docs.py
 
-      - name: Audit NuGet package vulnerabilities
+      - name: Audit NuGet package vulnerabilities (Low/Moderate/High/Critical)
         shell: pwsh
         run: |
           $out = dotnet list WinDeviceInspector.sln package --vulnerable --include-transitive | Out-String
           Write-Host $out
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          if ($out -match '>\s*(High|Critical)\b') {
-            throw "High/Critical NuGet vulnerability detected."
+          if ($out -match '>\s*(Low|Moderate|High|Critical)\b') {
+            throw "NuGet vulnerability detected (Low/Moderate/High/Critical)."
           }
 
-      - name: Verify self-contained single-file publish
+      - name: Verify self-contained single-file publish & size sanity
         shell: pwsh
         run: |
           $pub = Join-Path $env:RUNNER_TEMP "wdi_pub_verify"
           dotnet publish src/WinDeviceInspector.App/WinDeviceInspector.App.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=true -p:DebugType=None -p:DebugSymbols=false -o $pub
-          if (-not (Test-Path (Join-Path $pub "WinDeviceInspector.exe"))) {
+          $exe = Join-Path $pub "WinDeviceInspector.exe"
+          if (-not (Test-Path -LiteralPath $exe)) {
             throw "Published WinDeviceInspector.exe missing."
           }
+          $len = (Get-Item -LiteralPath $exe).Length
+          Write-Host "Published WinDeviceInspector.exe size: $len bytes"
+          if ($len -lt 10MB -or $len -gt 120MB) {
+            throw "Unexpected published EXE size: $len bytes"
+          }
+          $smokeDir = Join-Path $env:RUNNER_TEMP "wdi_flagship_smoke"
+          New-Item -ItemType Directory -Path $smokeDir -Force | Out-Null
+          $proc = Start-Process -FilePath $exe -ArgumentList @("--scan-and-exit", "`"$smokeDir`"", "--skip-usb-smart") -Wait -PassThru
+          if ($proc.ExitCode -ne 0) {
+            throw "Flagship smoke --scan-and-exit exited with code $($proc.ExitCode)"
+          }
+          $reports = Get-ChildItem -LiteralPath (Join-Path $smokeDir "Reports") -Filter "*.txt" -ErrorAction SilentlyContinue
+          if (-not $reports -or $reports.Count -eq 0) {
+            throw "Flagship smoke run produced no report TXT."
+          }
+          Write-Host "Smoke report generated: $($reports[0].Name) ($($reports[0].Length) bytes)"

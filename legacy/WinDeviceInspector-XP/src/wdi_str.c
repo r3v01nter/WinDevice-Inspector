@@ -9,6 +9,7 @@ void wdi_sb_init(WdiStrBuf *b) {
     b->data = NULL;
     b->len = 0;
     b->cap = 0;
+    b->truncated = 0;
 }
 
 void wdi_sb_free(WdiStrBuf *b) {
@@ -16,10 +17,12 @@ void wdi_sb_free(WdiStrBuf *b) {
     b->data = NULL;
     b->len = 0;
     b->cap = 0;
+    b->truncated = 0;
 }
 
 void wdi_sb_clear(WdiStrBuf *b) {
     b->len = 0;
+    b->truncated = 0;
     if (b->data) b->data[0] = L'\0';
 }
 
@@ -27,11 +30,17 @@ int wdi_sb_reserve(WdiStrBuf *b, size_t need) {
     if (need + 1 <= b->cap) return 1;
     size_t new_cap = b->cap ? b->cap : 256;
     while (new_cap < need + 1) {
-        if (new_cap > (size_t)128 * 1024 * 1024) return 0;
+        if (new_cap > (size_t)128 * 1024 * 1024) {
+            b->truncated = 1;
+            return 0;
+        }
         new_cap *= 2;
     }
     wchar_t *p = (wchar_t *)realloc(b->data, new_cap * sizeof(wchar_t));
-    if (!p) return 0;
+    if (!p) {
+        b->truncated = 1;
+        return 0;
+    }
     b->data = p;
     b->cap = new_cap;
     return 1;
@@ -91,6 +100,7 @@ int wdi_sb_appendf(WdiStrBuf *b, const wchar_t *fmt, ...) {
         cap *= 2;
     }
     va_end(ap2);
+    b->truncated = 1;
     return 0;
 }
 
