@@ -374,10 +374,74 @@ public sealed class Wave2EvidenceAndDiffTests
             Assert.Contains("':'", adsReason);
             Assert.False(LocalScanHistoryStore.TryReadAllBytesInsideRoot(dir, @"WDI_CO~1\settings.json", out _, out var shortReason));
             Assert.Contains("8.3", shortReason);
+
+            // 5. Wave 5.2: filename-only spoof (.Shareable. without line-2 banner) MUST stay RawOrUnredacted!
+            var pSpoofName = Path.Combine(dir, "fake.Shareable.txt");
+            File.WriteAllText(pSpoofName, "================================================================================\r\nFormatVersion: WDI-TXT-15CH-v2\r\n[SHAREABLE COPY NOTICE | SPOOFED ON LINE 3]\r\n[01] Summary\r\n", Encoding.UTF8);
+            Assert.True(TxtReportReader.TryParseFile(pSpoofName, out var rSpoofName, out _));
+            Assert.False(rSpoofName!.IsShareableRedacted);
+            Assert.Equal(ReportRedactionTier.RawOrUnredacted, rSpoofName.RedactionTier);
         }
         finally
         {
             try { Directory.Delete(dir, recursive: true); } catch { }
         }
+    }
+
+    [Fact]
+    public void Wave52_NestedSubtrees_ExpandedKeywords_CamelDotPluralB7_TruncatedPemPgp_FalsePositives_AndJsonVerify()
+    {
+        var snap = BuildSampleSnapshot("BB-52", "1.00", "HOST-52");
+        var svc = new ReportRedactionService();
+        var pemLowerTrunc = "-----begin " + "ec private key-----\nMHcCAQEEIAbc123TruncatedKeyMaterial\n";
+        var pgpHead = "-----BEGIN " + "PGP PRIVATE KEY BLOCK-----";
+        var pgpTail = "-----END " + "PGP PRIVATE KEY BLOCK-----";
+
+        // 1. JSON: nested sensitive subtrees, new keywords (auth/bearer/session/private/pin/otp/jwt/中文), separators [-_ .], FirewallPrivateEnabled preserved, tokenizer/secretary preserved!
+        var jsonIn = "{" +
+            "\"auth\":{\"nested\":\"AuthSubSecret1\"}," +
+            "\"tokens\":[{\"raw\":\"ArrSubSecret2\"}]," +
+            "\"bearer\":\"BearerSubSecret3\"," +
+            "\"session\":{\"sid\":\"SessSubSecret4\"}," +
+            "\"private\":{\"blob\":\"PrivSubSecret5\"}," +
+            "\"pin\":4829," +
+            "\"otpCode\":993812," +
+            "\"jwt.token\":\"eyJhbGciOiJSUzI1NiJ9.Payload\"," +
+            "\"代理密码\":\"CnPwdSecret6\"," +
+            "\"firewallPrivateEnabled\":true," +
+            "\"tokenizer\":\"KeepTokenizerVal\"," +
+            "\"secretary\":\"KeepSecretaryVal\"" +
+            "}";
+        var redJsonBytes = svc.CreateRedactedJsonCopy(Encoding.UTF8.GetBytes(jsonIn), snap, new RedactionPolicy());
+        var redJson = Encoding.UTF8.GetString(redJsonBytes);
+        foreach (var secret in new[] { "AuthSubSecret1", "ArrSubSecret2", "BearerSubSecret3", "SessSubSecret4", "PrivSubSecret5", "4829", "993812", "eyJhbGciOiJSUzI1NiJ9", "CnPwdSecret6" })
+            Assert.DoesNotContain(secret, redJson);
+        Assert.Contains("KeepTokenizerVal", redJson);
+        Assert.Contains("KeepSecretaryVal", redJson);
+        using (var doc = System.Text.Json.JsonDocument.Parse(redJson))
+            Assert.True(doc.RootElement.GetProperty("firewallPrivateEnabled").GetBoolean());
+
+        // payloadSha256 reproducible verify & tamper detection on redacted JSON!
+        Assert.True(WinDeviceInspector.Core.Serialization.JsonReportExporter.VerifyPayloadSha256(redJsonBytes, out _, out _));
+        var tamperedJson = Encoding.UTF8.GetBytes(redJson.Replace("KeepTokenizerVal", "TamperedVal", StringComparison.Ordinal));
+        Assert.False(WinDeviceInspector.Core.Serialization.JsonReportExporter.VerifyPayloadSha256(tamperedJson, out _, out _));
+
+        // 2. TXT: camelCase/dot/multi-segment/plural suffixes, truncated lowercase PEM, PGP block, false positives preserved
+        var txtIn =
+            "tokenValue=CamelTokSecret1\r\n" +
+            "api.secret.key=DotSecSecret2\r\n" +
+            "my_auth_tokens_v2=PluralMultiSecret3\r\n" +
+            "userPin=7744\r\n" +
+            "tokenizer=SafeTokenizer\r\n" +
+            "secretary=SafeSecretary\r\n" +
+            pemLowerTrunc +
+            "================================================================================\r\n" +
+            $"{pgpHead}\r\nVersion: GnuPG\r\nPgpKeyBodyMaterialXYZ\r\n{pgpTail}\r\n";
+        var txtRes = svc.CreateShareableRedactedCopy(Encoding.UTF8.GetPreamble().Concat(Encoding.UTF8.GetBytes(txtIn)).ToArray(), snap, new RedactionPolicy());
+        var txtOut = Encoding.UTF8.GetString(txtRes.RedactedUtf8BomCrlfBytes[3..]);
+        foreach (var secret in new[] { "CamelTokSecret1", "DotSecSecret2", "PluralMultiSecret3", "7744", "MHcCAQEEIAbc123TruncatedKeyMaterial", "PgpKeyBodyMaterialXYZ" })
+            Assert.DoesNotContain(secret, txtOut);
+        Assert.Contains("SafeTokenizer", txtOut);
+        Assert.Contains("SafeSecretary", txtOut);
     }
 }

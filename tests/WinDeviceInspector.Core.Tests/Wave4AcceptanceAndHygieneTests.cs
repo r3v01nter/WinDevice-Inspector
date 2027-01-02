@@ -213,15 +213,44 @@ public sealed class Wave4AcceptanceAndHygieneTests
 
         var partialSheet = HardwareAcceptanceChecklist.Evaluate(snap, new UsbHotPlugTestSession(basePorts, oneHit, now));
         Assert.Equal(AcceptanceVerdict.NotTested, partialSheet.Items.First(x => x.ItemKey == "UsbHotPlug").Verdict);
-        Assert.Contains("1/2 baseline", partialSheet.Items.First(x => x.ItemKey == "UsbHotPlug").EvidenceSummary);
+        Assert.Contains("CoveredBaselinePorts=1/2", partialSheet.Items.First(x => x.ItemKey == "UsbHotPlug").EvidenceSummary);
         Assert.Equal(AcceptanceVerdict.NotTested, partialSheet.Items.First(x => x.ItemKey == "PcieLinks").Verdict);
 
         var fullSheet = HardwareAcceptanceChecklist.Evaluate(snap, new UsbHotPlugTestSession(basePorts, twoHits, now));
         Assert.Equal(AcceptanceVerdict.Pass, fullSheet.Items.First(x => x.ItemKey == "UsbHotPlug").Verdict);
+
+        // Wave 5.2: empty baseline MUST stay NotTested; non-baseline / unidentified Detected MUST NOT count; case-insensitive match!
+        var emptyBaseSheet = HardwareAcceptanceChecklist.Evaluate(snap, new UsbHotPlugTestSession(ImmutableArray<UsbHubPortInfo>.Empty, twoHits, now));
+        Assert.Equal(AcceptanceVerdict.NotTested, emptyBaseSheet.Items.First(x => x.ItemKey == "UsbHotPlug").Verdict);
+
+        var mixedHits = ImmutableArray.Create(
+            new UsbHotPlugResultItem("Rear#1", UsbHotPlugStatus.Detected, "h1", 1, "046D", "C52B", "HighSpeed_480Mbps", "IOCTL", null, now, "ok"),
+            new UsbHotPlugResultItem("Fake#99", UsbHotPlugStatus.Detected, "OTHER_HUB", 99, "046D", "C52B", "HighSpeed_480Mbps", "IOCTL", null, now, "ok"),
+            new UsbHotPlugResultItem("NoId", UsbHotPlugStatus.Detected, null, null, "046D", "C52B", "HighSpeed_480Mbps", "IOCTL", null, now, "ok"));
+        var nonBaseSheet = HardwareAcceptanceChecklist.Evaluate(snap, new UsbHotPlugTestSession(basePorts, mixedHits, now));
+        Assert.Equal(AcceptanceVerdict.NotTested, nonBaseSheet.Items.First(x => x.ItemKey == "UsbHotPlug").Verdict);
+        Assert.Contains("CoveredBaselinePorts=1/2", nonBaseSheet.Items.First(x => x.ItemKey == "UsbHotPlug").EvidenceSummary);
+        Assert.Contains("IgnoredNonBaselineOrUnidentified=2", nonBaseSheet.Items.First(x => x.ItemKey == "UsbHotPlug").EvidenceSummary);
+
+        // PCIe link with '?' MUST stay NotTested
+        var questionSnap = snap with
+        {
+            ModuleResults =
+            [
+                new ModuleExecutionResult
+                {
+                    ModuleId = "gpu", ChapterNumber = 2, DisplayNameZh = "显卡", DisplayNameEn = "GPU",
+                    Status = CollectionItemStatus.Partial, DataSource = "Test", StartedAtUtc = now, EndedAtUtc = now,
+                    Privilege = ExecutionPrivilegeLevel.StandardUser,
+                    ParsedData = new GpuSnapshotDto { Adapters = [new GpuAdapterInfo { Name = "GPU0", PcieLinkSummary = "PCIe Gen? x16" }] }
+                }
+            ]
+        };
+        Assert.Equal(AcceptanceVerdict.NotTested, HardwareAcceptanceChecklist.Evaluate(questionSnap).Items.First(x => x.ItemKey == "PcieLinks").Verdict);
     }
 
     [Fact]
-    public void JsonReportExporter_EmitsPayloadSha256IntegrityMetadata()
+    public void JsonReportExporter_EmitsVerifiablePayloadSha256_AndDetectsTamper()
     {
         var now = DateTimeOffset.UtcNow;
         var snap = new DiagnosticScanSnapshot
@@ -231,10 +260,11 @@ public sealed class Wave4AcceptanceAndHygieneTests
             StartedAtUtc = now, EndedAtUtc = now, Privilege = ExecutionPrivilegeLevel.StandardUser, PortableRoot = @"C:\WDI",
             ModuleResults = ImmutableArray<ModuleExecutionResult>.Empty
         };
-        var json = System.Text.Encoding.UTF8.GetString(WinDeviceInspector.Core.Serialization.JsonReportExporter.ExportUtf8Bytes(snap));
-        using var doc = System.Text.Json.JsonDocument.Parse(json);
-        var sha = doc.RootElement.GetProperty("evidenceEnvelope").GetProperty("payloadSha256").GetString();
-        Assert.NotNull(sha);
-        Assert.Equal(64, sha!.Length);
+        var rawBytes = WinDeviceInspector.Core.Serialization.JsonReportExporter.ExportUtf8Bytes(snap);
+        Assert.True(WinDeviceInspector.Core.Serialization.JsonReportExporter.VerifyPayloadSha256(rawBytes, out var exp, out var act));
+        Assert.Equal(exp, act);
+
+        var tampered = System.Text.Encoding.UTF8.GetBytes(System.Text.Encoding.UTF8.GetString(rawBytes).Replace("SYNTH-PC", "FORGED-PC", StringComparison.Ordinal));
+        Assert.False(WinDeviceInspector.Core.Serialization.JsonReportExporter.VerifyPayloadSha256(tampered, out _, out _));
     }
 }

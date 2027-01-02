@@ -343,17 +343,27 @@ public sealed class NativeUsbHubClient : IUsbHubClient
 
         try
         {
+            const uint ErrorNoMoreItems = 259;
             uint idx = 0;
             while (idx < 256)
             {
                 var iface = new SpDeviceInterfaceData { cbSize = Marshal.SizeOf<SpDeviceInterfaceData>() };
-                if (!SetupDiEnumDeviceInterfaces(hDevInfo, IntPtr.Zero, ref guid, idx++, ref iface))
+                if (!SetupDiEnumDeviceInterfaces(hDevInfo, IntPtr.Zero, ref guid, idx, ref iface))
+                {
+                    int enumErr = Marshal.GetLastWin32Error();
+                    if (enumErr != ErrorNoMoreItems)
+                        warnings.Add($"USB_HUB_ENUM_INTERFACES_FAILED(idx={idx}, Win32={enumErr})");
                     break;
+                }
 
                 uint required = 0;
                 SetupDiGetDeviceInterfaceDetailW(hDevInfo, ref iface, IntPtr.Zero, 0, out required, IntPtr.Zero);
                 if (required < 8 || required > 4096)
+                {
+                    warnings.Add($"USB_HUB_DETAIL_PROBE_FAILED(idx={idx}, required={required}, Win32={Marshal.GetLastWin32Error()})");
+                    idx++;
                     continue;
+                }
 
                 var detailBuf = Marshal.AllocHGlobal((int)required);
                 try
@@ -364,13 +374,22 @@ public sealed class NativeUsbHubClient : IUsbHubClient
                         var path = Marshal.PtrToStringUni(detailBuf + 4);
                         if (!string.IsNullOrWhiteSpace(path))
                             list.Add(path);
+                        else
+                            warnings.Add($"USB_HUB_DETAIL_EMPTY_PATH(idx={idx})");
+                    }
+                    else
+                    {
+                        warnings.Add($"USB_HUB_DETAIL_FAILED(idx={idx}, Win32={Marshal.GetLastWin32Error()})");
                     }
                 }
                 finally
                 {
                     Marshal.FreeHGlobal(detailBuf);
                 }
+                idx++;
             }
+            if (idx >= 256)
+                warnings.Add("USB_HUB_ENUM_TRUNCATED(max=256)");
         }
         finally
         {

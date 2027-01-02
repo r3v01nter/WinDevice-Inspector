@@ -61,24 +61,28 @@ public static class HardwareAcceptanceChecklist
             hasRam ? AcceptanceVerdict.Pass : AcceptanceVerdict.NotTested,
             hasRam ? $"Populated={basic!.MemoryModules.Length}, Empty={basic.EmptyMemorySlots.Length} (enumeration only)" : "No DIMM records"));
 
-        // 3. PCIe link (PermissionDenied/QueryFailed/Type9-only MUST NOT Pass; [Downgraded] -> Fail)
+        // 3. PCIe link (PermissionDenied/QueryFailed/Type9-only/missing '?' current Gen or width MUST NOT Pass; [Downgraded] -> Fail)
         bool hasPcieDowngrade = gpu is not null && gpu.Adapters.Any(static a =>
             !string.IsNullOrWhiteSpace(a.PcieLinkSummary) && a.PcieLinkSummary.Contains("[Downgraded]", StringComparison.OrdinalIgnoreCase));
-        int validGpuLinks = gpu?.Adapters.Count(static a =>
-            !string.IsNullOrWhiteSpace(a.PcieLinkSummary) &&
-            !a.PcieLinkSummary.Contains("PermissionDenied", StringComparison.OrdinalIgnoreCase) &&
-            !a.PcieLinkSummary.Contains("QueryFailed", StringComparison.OrdinalIgnoreCase)) ?? 0;
-        int failedOrDeniedGpuLinks = gpu?.Adapters.Count(static a =>
-            !string.IsNullOrWhiteSpace(a.PcieLinkSummary) &&
-            (a.PcieLinkSummary.Contains("PermissionDenied", StringComparison.OrdinalIgnoreCase) ||
-             a.PcieLinkSummary.Contains("QueryFailed", StringComparison.OrdinalIgnoreCase))) ?? 0;
+        static bool IsValidConcretePcieLink(string? summary)
+        {
+            if (string.IsNullOrWhiteSpace(summary)) return false;
+            if (summary.Contains("PermissionDenied", StringComparison.OrdinalIgnoreCase) ||
+                summary.Contains("QueryFailed", StringComparison.OrdinalIgnoreCase))
+                return false;
+            var m = System.Text.RegularExpressions.Regex.Match(summary, @"PCIe\s+Gen(\d+)\s+x(\d+)", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+            return m.Success;
+        }
+        int validGpuLinks = gpu?.Adapters.Count(static a => IsValidConcretePcieLink(a.PcieLinkSummary)) ?? 0;
+        int failedOrIncompleteGpuLinks = gpu?.Adapters.Count(static a =>
+            !string.IsNullOrWhiteSpace(a.PcieLinkSummary) && !IsValidConcretePcieLink(a.PcieLinkSummary)) ?? 0;
         int type9Count = basic is not null && !basic.ExpansionSlots.IsDefaultOrEmpty ? basic.ExpansionSlots.Length : 0;
         var pcieVerdict = hasPcieDowngrade
             ? AcceptanceVerdict.Fail
             : (validGpuLinks > 0 ? AcceptanceVerdict.Pass : AcceptanceVerdict.NotTested);
         items.Add(new("PcieLinks", "PCIe 链路与插槽", "PCIe Links & Slots", false, pcieVerdict,
-            (validGpuLinks > 0 || failedOrDeniedGpuLinks > 0 || type9Count > 0)
-                ? $"ValidGpuLinks={validGpuLinks}, FailedOrDenied={failedOrDeniedGpuLinks}, Downgraded={hasPcieDowngrade}, Type9Slots={type9Count}{(validGpuLinks == 0 ? " (static slot table or denied query cannot prove link health)" : string.Empty)}"
+            (validGpuLinks > 0 || failedOrIncompleteGpuLinks > 0 || type9Count > 0)
+                ? $"ValidGpuLinks={validGpuLinks}, FailedOrIncomplete={failedOrIncompleteGpuLinks}, Downgraded={hasPcieDowngrade}, Type9Slots={type9Count}{(validGpuLinks == 0 ? " (static slot table, denied query, or '?' link cannot prove link health)" : string.Empty)}"
                 : "No PCIe link or Type 9 slot info"));
 
         // 4. Storage SMART (ALL enumerated disks must have readable SMART for Pass; partial readability -> NotTested)
@@ -98,30 +102,55 @@ public static class HardwareAcceptanceChecklist
                 $"Disks={diskCount}, SmartRead={smartRead}/{diskCount}"));
         }
 
-        // 5. USB hot-plug verification (MUST cover all BaselinePorts; NotTested never becomes Pass!)
+        // 5. USB hot-plug verification (empty baseline -> NotTested; intersect OrdinalIgnoreCase with baseline; unidentified Detected ignored!)
         if (hotPlugSession is null || hotPlugSession.Results.IsDefaultOrEmpty)
         {
             items.Add(new("UsbHotPlug", "USB 逐口插拔", "USB Hot-Plug", false, AcceptanceVerdict.NotTested, "Run USB hot-plug session first"));
         }
+        else if (hotPlugSession.BaselinePorts.IsDefaultOrEmpty)
+        {
+            items.Add(new("UsbHotPlug", "USB 逐口插拔", "USB Hot-Plug", false, AcceptanceVerdict.NotTested, "Baseline port list is empty; cannot verify coverage"));
+        }
         else
         {
-            int baselineCount = hotPlugSession.BaselinePorts.IsDefaultOrEmpty ? 0 : hotPlugSession.BaselinePorts.Length;
-            int notEnum = hotPlugSession.Results.Count(static r => r.Status == UsbHotPlugStatus.NotEnumerated);
-            int detectedPorts = hotPlugSession.Results
-                .Where(static r => r.Status == UsbHotPlugStatus.Detected)
-                .Select(static r => (Hub: r.HubInstanceId ?? string.Empty, Port: r.PortIndex ?? -1))
-                .Distinct()
-                .Count();
-            bool allBaselineCovered = baselineCount == 0
-                ? detectedPorts > 0
-                : detectedPorts >= baselineCount;
-            var uv = notEnum > 0
-                ? AcceptanceVerdict.Fail
-                : (allBaselineCovered ? AcceptanceVerdict.Pass : AcceptanceVerdict.NotTested);
-            var usbEvidence = baselineCount > 0
-                ? $"DetectedPorts={detectedPorts}/{baselineCount} baseline ports, NotEnumerated={notEnum}{(allBaselineCovered ? string.Empty : " (incomplete coverage)")}"
-                : $"DetectedPorts={detectedPorts}, NotEnumerated={notEnum} (baseline count unavailable)";
-            items.Add(new("UsbHotPlug", "USB 逐口插拔", "USB Hot-Plug", false, uv, usbEvidence));
+            var baselineSet = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var bp in hotPlugSession.BaselinePorts)
+            {
+                if (!string.IsNullOrWhiteSpace(bp.HubInstanceId) && bp.PortIndex > 0)
+                    baselineSet.Add($"{bp.HubInstanceId.Trim()}#{bp.PortIndex}");
+            }
+
+            if (baselineSet.Count == 0)
+            {
+                items.Add(new("UsbHotPlug", "USB 逐口插拔", "USB Hot-Plug", false, AcceptanceVerdict.NotTested, "Baseline contains no valid (HubInstanceId, PortIndex) entries"));
+            }
+            else
+            {
+                int notEnum = hotPlugSession.Results.Count(static r => r.Status == UsbHotPlugStatus.NotEnumerated);
+                var coveredBaseline = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                int ignoredCount = 0;
+                foreach (var r in hotPlugSession.Results)
+                {
+                    if (r.Status != UsbHotPlugStatus.Detected) continue;
+                    if (string.IsNullOrWhiteSpace(r.HubInstanceId) || !r.PortIndex.HasValue || r.PortIndex.Value <= 0)
+                    {
+                        ignoredCount++;
+                        continue;
+                    }
+                    var key = $"{r.HubInstanceId.Trim()}#{r.PortIndex.Value}";
+                    if (baselineSet.Contains(key))
+                        coveredBaseline.Add(key);
+                    else
+                        ignoredCount++;
+                }
+
+                bool allBaselineCovered = coveredBaseline.Count == baselineSet.Count;
+                var uv = notEnum > 0
+                    ? AcceptanceVerdict.Fail
+                    : (allBaselineCovered ? AcceptanceVerdict.Pass : AcceptanceVerdict.NotTested);
+                var usbEvidence = $"CoveredBaselinePorts={coveredBaseline.Count}/{baselineSet.Count}, IgnoredNonBaselineOrUnidentified={ignoredCount}, NotEnumerated={notEnum}{(allBaselineCovered ? string.Empty : " (incomplete coverage)")}";
+                items.Add(new("UsbHotPlug", "USB 逐口插拔", "USB Hot-Plug", false, uv, usbEvidence));
+            }
         }
 
         // 6. Network adapter (enumeration only)

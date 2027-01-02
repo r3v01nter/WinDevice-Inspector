@@ -95,20 +95,20 @@ public static partial class TxtReportReader
             string endedLocal = ExtractHeaderValue(lines, "结束时间 (本地)", "Ended (Local)") ?? startedLocal;
             string privilege = ExtractHeaderValue(lines, "执行权限", "Privilege") ?? "Unknown";
             string softwareVersion = ExtractHeaderValue(lines, "软件版本", "SoftwareVersion") ?? "Unknown";
-            // Only inspect the leading notice header (first 25 lines) so embedded body text cannot spoof a shareable copy banner.
-            var headText = string.Join("\n", lines.Take(25));
-            bool hasUnredactedBanner = headText.Contains("[UNREDACTED COPY NOTICE", StringComparison.OrdinalIgnoreCase)
-                || fi.Name.StartsWith("UNREDACTED_", StringComparison.OrdinalIgnoreCase);
-            bool hasPartialBanner = headText.Contains("[PARTIALLY REDACTED COPY NOTICE", StringComparison.OrdinalIgnoreCase);
-            bool hasShareableBanner = headText.Contains("[SHAREABLE COPY NOTICE", StringComparison.OrdinalIgnoreCase)
-                || headText.Contains("[SHAREABLE REDACTED COPY]", StringComparison.OrdinalIgnoreCase);
-            var redactionTier = hasUnredactedBanner
-                ? ReportRedactionTier.RawOrUnredacted
-                : (hasPartialBanner
-                    ? ReportRedactionTier.PartiallyRedacted
-                    : ((hasShareableBanner || fi.Name.Contains(".Shareable.", StringComparison.OrdinalIgnoreCase))
-                        ? ReportRedactionTier.ShareableRedacted
-                        : ReportRedactionTier.RawOrUnredacted));
+            // Anchor redaction-tier classification strictly to exact banner line 2 (never filename or body text).
+            var bannerLine2 = lines.Length > 1 ? lines[1].Trim() : string.Empty;
+            var redactionTier = bannerLine2 switch
+            {
+                "[UNREDACTED COPY NOTICE | 未脱敏副本声明]" => ReportRedactionTier.RawOrUnredacted,
+                "[SHAREABLE COPY NOTICE | 脱敏分享副本声明]" => ReportRedactionTier.ShareableRedacted,
+                _ when Regex.IsMatch(bannerLine2, @"^\[UNREDACTED COPY NOTICE \| [^\r\n\]]+\]$", RegexOptions.IgnoreCase)
+                    => ReportRedactionTier.RawOrUnredacted,
+                _ when Regex.IsMatch(bannerLine2, @"^\[PARTIALLY REDACTED COPY NOTICE \| [^\r\n\]]+\]$", RegexOptions.IgnoreCase)
+                    => ReportRedactionTier.PartiallyRedacted,
+                _ when Regex.IsMatch(bannerLine2, @"^\[SHAREABLE COPY NOTICE \| [^\r\n\]]+\]$", RegexOptions.IgnoreCase)
+                    => ReportRedactionTier.ShareableRedacted,
+                _ => ReportRedactionTier.RawOrUnredacted
+            };
             bool isShareable = redactionTier == ReportRedactionTier.ShareableRedacted;
             var envelope = ReportEvidenceEnvelope.VerifyEnvelope(text);
 
