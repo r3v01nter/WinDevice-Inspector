@@ -26,8 +26,8 @@ public sealed class ReportRedactionService : IReportRedactionService
     private static readonly Regex BareUserInfoRe = new(@"(?<![A-Za-z0-9._%+-:/])([A-Za-z0-9._%+-]{1,64}:[^@\s/|]{1,128}@)(?=[A-Za-z0-9.-]+(?::\d+)?(?:[/?#\s|]|$))", RegexOptions.Compiled, RegexTimeout);
     private static readonly Regex CookieLineRe = new(@"([""']?\b(?:Set-)?Cookie[""']?\s*[:=：]\s*)([^\r\n|]+)", RegexOptions.IgnoreCase | RegexOptions.Compiled, RegexTimeout);
     private static readonly Regex DigestRespRe = new(@"(\bDigest\b[^\r\n|]*?\bresponse\s*=\s*)(""[^""]*""|[^\s|,;]+)", RegexOptions.IgnoreCase | RegexOptions.Compiled, RegexTimeout);
-    private static readonly Regex ProxySecretKvRe = new(@"([""']?(?:(?:[A-Za-z0-9]+[-_ .]){0,3}|[a-z0-9]*)(?<![A-Za-z0-9])(?:password|passwd|pwd|passphrase|passcode|bearer|token|secret|credential|cred|cookie|session|private|pin|otp|totp|jwt|auth|api[-_ .]?key|apikey|access[-_ .]?key|secret[-_ .]?key|private[-_ .]?key|auth[-_ .]?key|client[-_ .]?secret|密码|口令|令牌|密钥|代理密码|访问令牌|会话密钥|授权码)s?(?:[-_ .][A-Za-z0-9]+|[A-Z][a-z0-9]*){0,3}[""']?\s*[:=：]\s*|[""']?\bAuthorization[""']?\s*[:=：]\s*(?:[""']?(?:Basic|Bearer|Digest|Token)\s+)?|\b(?:Bearer|Token)(?:\s+|=))(""(?:[^""\\]|\\.)*""|'(?:[^'\\]|\\.)*'|(?:(?!\s+[""']?[A-Za-z_][A-Za-z0-9_ -]*[""']?\s*[:=：])[^\r\n|])+)", RegexOptions.Compiled, RegexTimeout);
-    private static readonly Regex ProxySecretKvCiFullRe = new(@"([""']?(?:[A-Za-z0-9]+[-_ .]){0,3}(?:password|passwd|pwd|passphrase|passcode|bearer|token|secret|credential|cred|cookie|session|private|pin|otp|totp|jwt|auth|api[-_ .]?key|apikey|access[-_ .]?key|secret[-_ .]?key|private[-_ .]?key|auth[-_ .]?key|client[-_ .]?secret)s?(?:[-_ .][A-Za-z0-9]+){0,3}[""']?\s*[:=：]\s*|[""']?\bAuthorization[""']?\s*[:=：]\s*(?:[""']?(?:Basic|Bearer|Digest|Token)\s+)?)(""(?:[^""\\]|\\.)*""|'(?:[^'\\]|\\.)*'|(?:(?!\s+[""']?[A-Za-z_][A-Za-z0-9_ -]*[""']?\s*[:=：])[^\r\n|])+)", RegexOptions.IgnoreCase | RegexOptions.Compiled, RegexTimeout);
+    private static readonly Regex ProxySecretKvRe = new(@"([""']?(?:(?:[A-Za-z0-9]+[-_ .]){1,3}|[A-Za-z0-9]*(?<=[a-z0-9])(?=[A-Z])|(?<![A-Za-z0-9]))(?:[Pp]assword|[Pp]asswd|[Pp]wd|[Pp]assphrase|[Pp]asscode|[Bb]earer|[Tt]oken|[Ss]ecret|[Cc]redential|[Cc]red|[Cc]ookie|[Ss]ession|[Pp]rivate|[Pp]in|[Oo]tp|[Tt]otp|[Jj]wt|[Aa]uth|[Aa]pi[-_ .]?[Kk]ey|[Aa]pikey|[Aa]ccess[-_ .]?[Kk]ey|[Ss]ecret[-_ .]?[Kk]ey|[Pp]rivate[-_ .]?[Kk]ey|[Aa]uth[-_ .]?[Kk]ey|[Cc]lient[-_ .]?[Ss]ecret|密码|口令|令牌|密钥|代理密码|访问令牌|会话密钥|授权码)s?(?:[-_ .][A-Za-z0-9]+|[A-Z][a-z0-9]*){0,3}[""']?\s*[:=：]\s*|[""']?\bAuthorization[""']?\s*[:=：]\s*(?:[""']?(?:Basic|Bearer|Digest|Token)\s+)?|\b(?:Bearer|Token)(?:\s+|=))(""(?:[^""\\]|\\.)*""|'(?:[^'\\]|\\.)*'|(?:(?!\s+[""']?[A-Za-z_][A-Za-z0-9_ -]*[""']?\s*[:=：])[^\r\n|])+)", RegexOptions.Compiled, RegexTimeout);
+    private static readonly Regex ProxySecretKvCiFullRe = new(@"([""']?(?:(?:[A-Za-z0-9]+[-_ .]){1,3}|(?<![A-Za-z0-9]))(?:password|passwd|pwd|passphrase|passcode|bearer|token|secret|credential|cred|cookie|session|private|pin|otp|totp|jwt|auth|api[-_ .]?key|apikey|access[-_ .]?key|secret[-_ .]?key|private[-_ .]?key|auth[-_ .]?key|client[-_ .]?secret)s?(?:[-_ .][A-Za-z0-9]+){0,3}[""']?\s*[:=：]\s*|[""']?\bAuthorization[""']?\s*[:=：]\s*(?:[""']?(?:Basic|Bearer|Digest|Token)\s+)?)(""(?:[^""\\]|\\.)*""|'(?:[^'\\]|\\.)*'|(?:(?!\s+[""']?[A-Za-z_][A-Za-z0-9_ -]*[""']?\s*[:=：])[^\r\n|])+)", RegexOptions.IgnoreCase | RegexOptions.Compiled, RegexTimeout);
     private static readonly Regex PemPrivateKeyRe = new(@"-----BEGIN (?:[A-Z0-9 ]*PRIVATE KEY|PGP PRIVATE KEY BLOCK)-----(?:[\s\S]*?-----END (?:[A-Z0-9 ]*PRIVATE KEY|PGP PRIVATE KEY BLOCK)-----|(?:[ \t]*\r?\n(?!\[\d{2}\]\s|={20,})[^\r\n]*)*)", RegexOptions.IgnoreCase | RegexOptions.Compiled, RegexTimeout);
     private static readonly Regex CliSecretFlagRe = new(@"((?:--password|--passwd|--passphrase|--passcode|--token|--api[-_]?key|--secret|--client[-_]?secret|--access[-_]?token|--refresh[-_ ]?token|--id[-_]?token|--auth[-_]?token|--csrf[-_]?token|-password|/password)(?:\s+|[:=：]))(""[^""]*""|'[^']*'|[^\s|]+)", RegexOptions.IgnoreCase | RegexOptions.Compiled, RegexTimeout);
     private static readonly Regex UrlQuerySecretRe = new(@"([#?&](?:token|access[-_]?token|refresh[-_]?token|id[-_]?token|client[-_]?secret|api[-_]?key|apikey|key|sig|signature|password|passwd|pwd|passphrase|passcode|credentials?|creds|session(?:[-_]?id)?|code|secret|auth|authorization)=)([^&#\s|""'<>]+)", RegexOptions.IgnoreCase | RegexOptions.Compiled, RegexTimeout);
@@ -171,6 +171,31 @@ public sealed class ReportRedactionService : IReportRedactionService
                 c++;
                 return $"{m.Groups[1].Value}<REDACTED_CRED>";
             });
+            static bool IsSafeDiagnosticKeyOrBool(string keyRaw, string valUnquoted)
+            {
+                var k = keyRaw.Trim().TrimEnd(':', '=', '：', ' ', '"', '\'').TrimStart('"', '\'');
+                var lastTok = k.Split([' ', '\t', '-', '_', '.'], StringSplitOptions.RemoveEmptyEntries).LastOrDefault() ?? k;
+                if (lastTok.Equals("FirewallPrivateEnabled", StringComparison.OrdinalIgnoreCase) ||
+                    lastTok.Equals("SystemProxyBypass", StringComparison.OrdinalIgnoreCase) ||
+                    lastTok.Equals("WinHttpProxyBypass", StringComparison.OrdinalIgnoreCase))
+                    return true;
+                if (lastTok.Equals("Private", StringComparison.OrdinalIgnoreCase) &&
+                    (valUnquoted.Equals("True", StringComparison.OrdinalIgnoreCase) ||
+                     valUnquoted.Equals("False", StringComparison.OrdinalIgnoreCase) ||
+                     valUnquoted.Equals("Yes", StringComparison.OrdinalIgnoreCase) ||
+                     valUnquoted.Equals("No", StringComparison.OrdinalIgnoreCase) ||
+                     valUnquoted.Equals("On", StringComparison.OrdinalIgnoreCase) ||
+                     valUnquoted.Equals("Off", StringComparison.OrdinalIgnoreCase) ||
+                     valUnquoted.Equals("Enabled", StringComparison.OrdinalIgnoreCase) ||
+                     valUnquoted.Equals("Disabled", StringComparison.OrdinalIgnoreCase) ||
+                     valUnquoted.StartsWith("是", StringComparison.Ordinal) ||
+                     valUnquoted.StartsWith("否", StringComparison.Ordinal) ||
+                     valUnquoted.StartsWith("已启用", StringComparison.Ordinal) ||
+                     valUnquoted.StartsWith("已禁用", StringComparison.Ordinal)))
+                    return true;
+                return false;
+            }
+
             text = ProxySecretKvRe.Replace(text, m =>
             {
                 var rawVal = m.Groups[2].Value;
@@ -179,7 +204,7 @@ public sealed class ReportRedactionService : IReportRedactionService
                                ((trimmed[0] == '"' && trimmed[^1] == '"') || (trimmed[0] == '\'' && trimmed[^1] == '\''))
                     ? trimmed[1..^1]
                     : trimmed;
-                if (IsRedactionPlaceholderOrNa(unquoted))
+                if (IsRedactionPlaceholderOrNa(unquoted) || IsSafeDiagnosticKeyOrBool(m.Groups[1].Value, unquoted))
                     return m.Value;
                 c++;
                 if (trimmed.Length >= 2 && trimmed[0] == '"' && trimmed[^1] == '"')
@@ -197,7 +222,7 @@ public sealed class ReportRedactionService : IReportRedactionService
                                ((trimmed[0] == '"' && trimmed[^1] == '"') || (trimmed[0] == '\'' && trimmed[^1] == '\''))
                     ? trimmed[1..^1]
                     : trimmed;
-                if (IsRedactionPlaceholderOrNa(unquoted))
+                if (IsRedactionPlaceholderOrNa(unquoted) || IsSafeDiagnosticKeyOrBool(m.Groups[1].Value, unquoted))
                     return m.Value;
                 c++;
                 if (trimmed.Length >= 2 && trimmed[0] == '"' && trimmed[^1] == '"')

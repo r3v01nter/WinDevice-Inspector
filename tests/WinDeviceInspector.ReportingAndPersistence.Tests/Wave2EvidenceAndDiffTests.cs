@@ -426,22 +426,32 @@ public sealed class Wave2EvidenceAndDiffTests
         var tamperedJson = Encoding.UTF8.GetBytes(redJson.Replace("KeepTokenizerVal", "TamperedVal", StringComparison.Ordinal));
         Assert.False(WinDeviceInspector.Core.Serialization.JsonReportExporter.VerifyPayloadSha256(tamperedJson, out _, out _));
 
-        // 2. TXT: camelCase/dot/multi-segment/plural suffixes, truncated lowercase PEM, PGP block, false positives preserved
+        // 2. TXT: PascalCase/camelCase/dot/multi-segment/plural suffixes, truncated lowercase PEM, PGP block, false positives preserved
         var txtIn =
+            "TokenValue=PascalTokSecret1\r\n" +
+            "PasswordValue=PascalPwdSecret2\r\n" +
+            "AuthCode=PascalAuthSecret3\r\n" +
+            "MyAuthTokenValue=PascalMultiSecret4\r\n" +
             "tokenValue=CamelTokSecret1\r\n" +
             "api.secret.key=DotSecSecret2\r\n" +
             "my_auth_tokens_v2=PluralMultiSecret3\r\n" +
             "userPin=7744\r\n" +
             "tokenizer=SafeTokenizer\r\n" +
+            "Tokenizer=SafePascalTokenizer\r\n" +
             "secretary=SafeSecretary\r\n" +
+            "Secretary=SafePascalSecretary\r\n" +
+            "Author=SafeAuthor\r\n" +
+            "spin=SafeSpin\r\n" +
+            "Opinion=SafeOpinion\r\n" +
+            "[Firewall] Domain=True Private=True Public=True\r\n" +
             pemLowerTrunc +
             "================================================================================\r\n" +
             $"{pgpHead}\r\nVersion: GnuPG\r\nPgpKeyBodyMaterialXYZ\r\n{pgpTail}\r\n";
         var txtRes = svc.CreateShareableRedactedCopy(Encoding.UTF8.GetPreamble().Concat(Encoding.UTF8.GetBytes(txtIn)).ToArray(), snap, new RedactionPolicy());
         var txtOut = Encoding.UTF8.GetString(txtRes.RedactedUtf8BomCrlfBytes[3..]);
-        foreach (var secret in new[] { "CamelTokSecret1", "DotSecSecret2", "PluralMultiSecret3", "7744", "MHcCAQEEIAbc123TruncatedKeyMaterial", "PgpKeyBodyMaterialXYZ" })
+        foreach (var secret in new[] { "PascalTokSecret1", "PascalPwdSecret2", "PascalAuthSecret3", "PascalMultiSecret4", "CamelTokSecret1", "DotSecSecret2", "PluralMultiSecret3", "7744", "MHcCAQEEIAbc123TruncatedKeyMaterial", "PgpKeyBodyMaterialXYZ" })
             Assert.DoesNotContain(secret, txtOut);
-        Assert.Contains("SafeTokenizer", txtOut);
-        Assert.Contains("SafeSecretary", txtOut);
+        foreach (var safe in new[] { "SafeTokenizer", "SafePascalTokenizer", "SafeSecretary", "SafePascalSecretary", "SafeAuthor", "SafeSpin", "SafeOpinion", "[Firewall] Domain=True Private=True Public=True" })
+            Assert.Contains(safe, txtOut);
     }
 }
