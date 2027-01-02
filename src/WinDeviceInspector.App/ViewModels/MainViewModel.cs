@@ -2523,10 +2523,10 @@ public sealed class MainViewModel : INotifyPropertyChanged
             T(
                 "此操作将关闭全部 6 项隐私脱敏开关（计算机名、本地/UNC 路径与用户名、序列号、MAC、IPv4、PnP 实例后缀）：\n" +
                 "• 仅当前会话生效，不会自动写入便携配置（重启后恢复已保存策略）。\n" +
-                "• 导出副本仍会强制脱敏凭据/令牌/SSID，且将标记为 UNREDACTED_ 未脱敏副本。\n\n是否继续？",
+                "• 导出副本会尽力脱敏已知凭据/令牌/代理密码/SSID 模式，且将标记为 UNREDACTED_ 未脱敏副本。\n\n是否继续？",
                 "This turns OFF all 6 privacy redaction toggles (Hostname, Paths/User, Serials, MAC, IPv4, PnP suffixes):\n" +
                 "• Active for the current session only (NOT silently saved to disk; restarting restores saved policy).\n" +
-                "• Exported copies still scrub credentials/tokens/SSID and will be labeled UNREDACTED_.\n\nContinue?"));
+                "• Exported copies scrub known credential/token/proxy password/SSID patterns best-effort and will be labeled UNREDACTED_.\n\nContinue?"));
         if (!ok) return;
 
         RedactHostname = false;
@@ -2776,7 +2776,13 @@ public sealed class MainViewModel : INotifyPropertyChanged
     {
         HasScanSnapshot = true;
 
-        var modeText = snap.ScanMode == ScanMode.Full ? T("全面扫描", "Full Scan") : T("专项扫描", "Targeted Scan");
+        var modeText = snap.ScanMode switch
+        {
+            ScanMode.Full => T("全面扫描", "Full Scan"),
+            ScanMode.Fast => T("快速扫描", "Fast Scan"),
+            ScanMode.Deep => T("深度扫描", "Deep Scan"),
+            _ => T("专项扫描", "Targeted Scan")
+        };
         var privText = _privilege == ExecutionPrivilegeLevel.Administrator ? T("管理员", "Admin") : T("标准用户", "Standard");
         IsImportedExternalReport = false;
         ActiveContextBadgeText = T(
@@ -4068,9 +4074,9 @@ public sealed class MainViewModel : INotifyPropertyChanged
                 : T("导出脱敏分享副本确认", "Confirm Shareable Redacted Export"),
             T(
                 $"原始报告将保持原样不被覆盖。\n{disabledLine}\n" +
-                "凭据/密钥/代理密码/SSID 仍会强制脱敏；当前版本暂不自动脱敏 IPv6 地址，外发前请人工复核。\n\n是否继续？",
+                "已知凭据/密钥/代理密码/SSID 模式会尽力脱敏；当前版本暂不自动脱敏 IPv6 地址，外发前请人工复核。\n\n是否继续？",
                 $"The raw report will remain unmodified.\n{disabledLine}\n" +
-                "Credentials/secrets/proxy passwords/SSID are always scrubbed. IPv6 auto-redaction is disabled; review manually before sharing.\n\nContinue?"));
+                "Known credential/secret/proxy password/SSID patterns are scrubbed best-effort. IPv6 auto-redaction is disabled; review manually before sharing.\n\nContinue?"));
         if (!ok) return;
 
         if (isUnredactedCopy)
@@ -4185,7 +4191,11 @@ public sealed class MainViewModel : INotifyPropertyChanged
         var redactionLabel = isRedacted ? T("已脱敏", "Redacted") : T("未脱敏原件", "Raw");
         var modeLabel = report.ScanMode.Contains("Full", StringComparison.OrdinalIgnoreCase)
             ? T("全面扫描", "Full Scan")
-            : (report.ScanMode.Contains("Targeted", StringComparison.OrdinalIgnoreCase) ? T("专项扫描", "Targeted Scan") : report.ScanMode);
+            : (report.ScanMode.Contains("Fast", StringComparison.OrdinalIgnoreCase)
+                ? T("快速扫描", "Fast Scan")
+                : (report.ScanMode.Contains("Deep", StringComparison.OrdinalIgnoreCase)
+                    ? T("深度扫描", "Deep Scan")
+                    : (report.ScanMode.Contains("Targeted", StringComparison.OrdinalIgnoreCase) ? T("专项扫描", "Targeted Scan") : report.ScanMode)));
         var shortTime = DateTimeOffset.TryParse(report.StartedLocal, out var dto)
             ? dto.LocalDateTime.ToString("yyyy-MM-dd HH:mm:ss")
             : (report.StartedLocal.Length > 19 ? report.StartedLocal[..19] : report.StartedLocal);
@@ -4548,6 +4558,14 @@ public sealed class MainViewModel : INotifyPropertyChanged
         if (snap.ScanMode == ScanMode.Full)
         {
             scopeLabel = "FullScan";
+        }
+        else if (snap.ScanMode == ScanMode.Fast)
+        {
+            scopeLabel = "FastScan";
+        }
+        else if (snap.ScanMode == ScanMode.Deep)
+        {
+            scopeLabel = "DeepScan";
         }
         else
         {

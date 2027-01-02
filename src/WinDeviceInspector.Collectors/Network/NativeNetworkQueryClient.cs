@@ -755,17 +755,21 @@ public sealed class NativeNetworkQueryClient : INetworkQueryClient
             return resolved;
         }
 
+        int initialErrors = errors.Count;
         try
         {
             // TCPv4
-            QueryTcpTableV4(conns, GetProc, ct);
+            QueryTcpTableV4(conns, GetProc, errors, ct);
             // TCPv6
-            QueryTcpTableV6(conns, GetProc, ct);
+            QueryTcpTableV6(conns, GetProc, errors, ct);
             // UDPv4
-            QueryUdpTableV4(conns, GetProc, ct);
+            QueryUdpTableV4(conns, GetProc, errors, ct);
             // UDPv6
-            QueryUdpTableV6(conns, GetProc, ct);
+            QueryUdpTableV6(conns, GetProc, errors, ct);
 
+            bool hadErrors = errors.Count > initialErrors;
+            if (hadErrors)
+                return conns.Count > 0 ? CollectionItemStatus.Partial : CollectionItemStatus.Failed;
             return conns.Count > 0 ? CollectionItemStatus.Success : CollectionItemStatus.NotFound;
         }
         catch (OperationCanceledException) { throw; }
@@ -776,23 +780,97 @@ public sealed class NativeNetworkQueryClient : INetworkQueryClient
         }
     }
 
+    private const uint ErrorInsufficientBuffer = 122;
+    private const int MaxTableRetries = 3;
+    private const int MaxTcpRowsPerFamily = 1024;
+    private const int MaxUdpRowsPerFamily = 256;
+
+    private static IntPtr FetchIpHelperTableBuffer(
+        string sourceName,
+        Func<IntPtr, int, (uint Ret, int RequiredSize)> invoke,
+        List<CollectionErrorDetail> errors,
+        out int finalSize)
+    {
+        finalSize = 0;
+        var (probeRet, size) = invoke(IntPtr.Zero, 0);
+        if (probeRet != ErrorInsufficientBuffer && probeRet != 0)
+        {
+            errors.Add(new CollectionErrorDetail
+            {
+                DataSource = sourceName,
+                ErrorCode = $"WIN32_{probeRet}",
+                RawErrorMessage = $"{sourceName} size probe returned Win32={probeRet}.",
+                NativeErrorCode = (int)probeRet
+            });
+            return IntPtr.Zero;
+        }
+        if (size <= 0) return IntPtr.Zero;
+
+        for (int attempt = 0; attempt < MaxTableRetries; attempt++)
+        {
+            int allocSize = size;
+            var buf = Marshal.AllocHGlobal(allocSize);
+            var (ret, neededSize) = invoke(buf, allocSize);
+            if (ret == 0)
+            {
+                finalSize = allocSize;
+                return buf;
+            }
+            Marshal.FreeHGlobal(buf);
+            if (ret == ErrorInsufficientBuffer && neededSize > allocSize && attempt < MaxTableRetries - 1)
+            {
+                size = neededSize;
+                continue;
+            }
+            errors.Add(new CollectionErrorDetail
+            {
+                DataSource = sourceName,
+                ErrorCode = $"WIN32_{ret}",
+                RawErrorMessage = $"{sourceName} failed after {attempt + 1} attempt(s) (Win32={ret}).",
+                NativeErrorCode = (int)ret
+            });
+            return IntPtr.Zero;
+        }
+        return IntPtr.Zero;
+    }
+
+    private static void RecordTruncationIfNeeded(string sourceName, int totalCount, int cap, List<CollectionErrorDetail> errors)
+    {
+        if (totalCount > cap)
+        {
+            errors.Add(new CollectionErrorDetail
+            {
+                DataSource = sourceName,
+                ErrorCode = "TABLE_TRUNCATED",
+                RawErrorMessage = $"{sourceName} reported {totalCount} entries; capped at {cap}."
+            });
+        }
+    }
+
     private static void QueryTcpTableV4(
         List<ActiveConnectionInfo> conns,
         Func<int, (string? Name, string? Path, CollectionItemStatus Status)> getProc,
+        List<CollectionErrorDetail> errors,
         CancellationToken ct)
     {
-        int size = 0;
-        _ = GetExtendedTcpTable(IntPtr.Zero, ref size, false, AfInet, TcpTableOwnerPidAll, 0);
-        if (size <= 0) return;
-
-        var buf = Marshal.AllocHGlobal(size);
+        const string src = "Network:GetExtendedTcpTable(IPv4)";
+        var buf = FetchIpHelperTableBuffer(src, (ptr, sz) =>
+        {
+            int s = sz;
+            var r = GetExtendedTcpTable(ptr, ref s, false, AfInet, TcpTableOwnerPidAll, 0);
+            return (r, s);
+        }, errors, out int allocSize);
+        if (buf == IntPtr.Zero) return;
         try
         {
-            if (GetExtendedTcpTable(buf, ref size, false, AfInet, TcpTableOwnerPidAll, 0) != 0) return;
+            if (allocSize < 4) return;
             int count = Marshal.ReadInt32(buf);
             var rowSize = Marshal.SizeOf<MIB_TCPROW_OWNER_PID>();
+            int maxFit = Math.Max(0, (allocSize - 4) / rowSize);
+            int take = Math.Min(Math.Min(count, maxFit), MaxTcpRowsPerFamily);
+            RecordTruncationIfNeeded(src, count, MaxTcpRowsPerFamily, errors);
             var ptr = IntPtr.Add(buf, 4);
-            for (int i = 0; i < Math.Min(count, 1024); i++)
+            for (int i = 0; i < take; i++)
             {
                 ct.ThrowIfCancellationRequested();
                 var row = Marshal.PtrToStructure<MIB_TCPROW_OWNER_PID>(IntPtr.Add(ptr, i * rowSize));
@@ -816,20 +894,27 @@ public sealed class NativeNetworkQueryClient : INetworkQueryClient
     private static void QueryTcpTableV6(
         List<ActiveConnectionInfo> conns,
         Func<int, (string? Name, string? Path, CollectionItemStatus Status)> getProc,
+        List<CollectionErrorDetail> errors,
         CancellationToken ct)
     {
-        int size = 0;
-        _ = GetExtendedTcpTable(IntPtr.Zero, ref size, false, AfInet6, TcpTableOwnerPidAll, 0);
-        if (size <= 0) return;
-
-        var buf = Marshal.AllocHGlobal(size);
+        const string src = "Network:GetExtendedTcpTable(IPv6)";
+        var buf = FetchIpHelperTableBuffer(src, (ptr, sz) =>
+        {
+            int s = sz;
+            var r = GetExtendedTcpTable(ptr, ref s, false, AfInet6, TcpTableOwnerPidAll, 0);
+            return (r, s);
+        }, errors, out int allocSize);
+        if (buf == IntPtr.Zero) return;
         try
         {
-            if (GetExtendedTcpTable(buf, ref size, false, AfInet6, TcpTableOwnerPidAll, 0) != 0) return;
+            if (allocSize < 4) return;
             int count = Marshal.ReadInt32(buf);
             var rowSize = Marshal.SizeOf<MIB_TCP6ROW_OWNER_PID>();
+            int maxFit = Math.Max(0, (allocSize - 4) / rowSize);
+            int take = Math.Min(Math.Min(count, maxFit), MaxTcpRowsPerFamily);
+            RecordTruncationIfNeeded(src, count, MaxTcpRowsPerFamily, errors);
             var ptr = IntPtr.Add(buf, 4);
-            for (int i = 0; i < Math.Min(count, 1024); i++)
+            for (int i = 0; i < take; i++)
             {
                 ct.ThrowIfCancellationRequested();
                 var row = Marshal.PtrToStructure<MIB_TCP6ROW_OWNER_PID>(IntPtr.Add(ptr, i * rowSize));
@@ -855,20 +940,27 @@ public sealed class NativeNetworkQueryClient : INetworkQueryClient
     private static void QueryUdpTableV4(
         List<ActiveConnectionInfo> conns,
         Func<int, (string? Name, string? Path, CollectionItemStatus Status)> getProc,
+        List<CollectionErrorDetail> errors,
         CancellationToken ct)
     {
-        int uSize = 0;
-        _ = GetExtendedUdpTable(IntPtr.Zero, ref uSize, false, AfInet, UdpTableOwnerPid, 0);
-        if (uSize <= 0) return;
-
-        var buf = Marshal.AllocHGlobal(uSize);
+        const string src = "Network:GetExtendedUdpTable(IPv4)";
+        var buf = FetchIpHelperTableBuffer(src, (ptr, sz) =>
+        {
+            int s = sz;
+            var r = GetExtendedUdpTable(ptr, ref s, false, AfInet, UdpTableOwnerPid, 0);
+            return (r, s);
+        }, errors, out int allocSize);
+        if (buf == IntPtr.Zero) return;
         try
         {
-            if (GetExtendedUdpTable(buf, ref uSize, false, AfInet, UdpTableOwnerPid, 0) != 0) return;
+            if (allocSize < 4) return;
             int count = Marshal.ReadInt32(buf);
             var rowSize = Marshal.SizeOf<MIB_UDPROW_OWNER_PID>();
+            int maxFit = Math.Max(0, (allocSize - 4) / rowSize);
+            int take = Math.Min(Math.Min(count, maxFit), MaxUdpRowsPerFamily);
+            RecordTruncationIfNeeded(src, count, MaxUdpRowsPerFamily, errors);
             var ptr = IntPtr.Add(buf, 4);
-            for (int i = 0; i < Math.Min(count, 256); i++)
+            for (int i = 0; i < take; i++)
             {
                 ct.ThrowIfCancellationRequested();
                 var row = Marshal.PtrToStructure<MIB_UDPROW_OWNER_PID>(IntPtr.Add(ptr, i * rowSize));
@@ -892,20 +984,27 @@ public sealed class NativeNetworkQueryClient : INetworkQueryClient
     private static void QueryUdpTableV6(
         List<ActiveConnectionInfo> conns,
         Func<int, (string? Name, string? Path, CollectionItemStatus Status)> getProc,
+        List<CollectionErrorDetail> errors,
         CancellationToken ct)
     {
-        int uSize = 0;
-        _ = GetExtendedUdpTable(IntPtr.Zero, ref uSize, false, AfInet6, UdpTableOwnerPid, 0);
-        if (uSize <= 0) return;
-
-        var buf = Marshal.AllocHGlobal(uSize);
+        const string src = "Network:GetExtendedUdpTable(IPv6)";
+        var buf = FetchIpHelperTableBuffer(src, (ptr, sz) =>
+        {
+            int s = sz;
+            var r = GetExtendedUdpTable(ptr, ref s, false, AfInet6, UdpTableOwnerPid, 0);
+            return (r, s);
+        }, errors, out int allocSize);
+        if (buf == IntPtr.Zero) return;
         try
         {
-            if (GetExtendedUdpTable(buf, ref uSize, false, AfInet6, UdpTableOwnerPid, 0) != 0) return;
+            if (allocSize < 4) return;
             int count = Marshal.ReadInt32(buf);
             var rowSize = Marshal.SizeOf<MIB_UDP6ROW_OWNER_PID>();
+            int maxFit = Math.Max(0, (allocSize - 4) / rowSize);
+            int take = Math.Min(Math.Min(count, maxFit), MaxUdpRowsPerFamily);
+            RecordTruncationIfNeeded(src, count, MaxUdpRowsPerFamily, errors);
             var ptr = IntPtr.Add(buf, 4);
-            for (int i = 0; i < Math.Min(count, 256); i++)
+            for (int i = 0; i < take; i++)
             {
                 ct.ThrowIfCancellationRequested();
                 var row = Marshal.PtrToStructure<MIB_UDP6ROW_OWNER_PID>(IntPtr.Add(ptr, i * rowSize));

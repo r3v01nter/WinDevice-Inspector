@@ -31,6 +31,7 @@ namespace WinDeviceInspector.App.Views;
 public partial class MainWindow : Window, IScanConfirmationGate
 {
     private readonly MainViewModel _vm;
+    private UsbHotPlugTestSession? _lastHotPlugSession;
 
     internal static IDiagnosticCollectorModule[] CreateDefaultCollectors(Func<bool>? skipUsbSmartPassThrough = null)
     {
@@ -449,7 +450,9 @@ public partial class MainWindow : Window, IScanConfirmationGate
         }
     }
 
+    private async void OnFastScanClick(object sender, RoutedEventArgs e) => await _vm.RunScanAsync(ScanMode.Fast);
     private async void OnFullScanClick(object sender, RoutedEventArgs e) => await _vm.RunScanAsync(ScanMode.Full);
+    private async void OnDeepScanClick(object sender, RoutedEventArgs e) => await _vm.RunScanAsync(ScanMode.Deep);
     private async void OnTargetedScanClick(object sender, RoutedEventArgs e)
     {
         if (_vm.SelectedNavIndex != 3)
@@ -458,6 +461,31 @@ public partial class MainWindow : Window, IScanConfirmationGate
             return;
         }
         await _vm.RunScanAsync(ScanMode.Targeted);
+    }
+    private void OnOpenUsbHotPlugClick(object sender, RoutedEventArgs e)
+    {
+        var dlg = new UsbHotPlugTestWindow(new NativeUsbHubClient(), _vm.SoftwareVersionDisplay, _vm.IsEnglishUi)
+        {
+            Owner = this
+        };
+        dlg.ShowDialog();
+        if (dlg.LastSession is not null)
+            _lastHotPlugSession = dlg.LastSession;
+    }
+    private void OnOpenHardwareAcceptanceClick(object sender, RoutedEventArgs e)
+    {
+        var dlg = new HardwareAcceptanceWindow(
+            _vm.CurrentSnapshot,
+            _lastHotPlugSession,
+            new NativeUsbHubClient(),
+            _vm.SoftwareVersionDisplay,
+            _vm.IsEnglishUi)
+        {
+            Owner = this
+        };
+        dlg.ShowDialog();
+        if (dlg.HotPlugSession is not null)
+            _lastHotPlugSession = dlg.HotPlugSession;
     }
     private void OnCancelClick(object sender, RoutedEventArgs e) => _vm.CancelScan();
     private async void OnExportShareableClick(object sender, RoutedEventArgs e) => await _vm.ExportShareableCopyAsync();

@@ -166,14 +166,20 @@ public sealed partial class UsbTopologyCollector : IDiagnosticCollectorModule
         if (_hubClient is not null)
         {
             var hubEnum = _hubClient.EnumerateHubPorts(cancellationToken);
-            hubWarnings = hubEnum.Warnings;
+            var warnList = new List<string>(hubEnum.Warnings);
             var devList = devices.ToList();
 
             ports = hubEnum.Ports
-                .Select(p => EnrichPortFromDevices(p, devList, _cfgMgr))
+                .Select(p =>
+                {
+                    if (!string.IsNullOrWhiteSpace(p.ErrorDetail))
+                        warnList.Add($"USB_PORT_IOCTL_ERROR({p.HubInstanceId}#{p.PortIndex}): {p.ErrorDetail}");
+                    return EnrichPortFromDevices(p, devList, _cfgMgr);
+                })
                 .OrderBy(static p => p.HubInstanceId, StringComparer.OrdinalIgnoreCase)
                 .ThenBy(static p => p.PortIndex)
                 .ToImmutableArray();
+            hubWarnings = warnList.ToImmutableArray();
         }
 
         var dto = new UsbTopologySnapshotDto
@@ -226,16 +232,33 @@ public sealed partial class UsbTopologyCollector : IDiagnosticCollectorModule
         if (!port.IsOccupied || string.IsNullOrWhiteSpace(port.VendorId) || string.IsNullOrWhiteSpace(port.ProductId))
             return port;
 
-        var match = devices.FirstOrDefault(d =>
+        var candidates = devices.Where(d =>
             string.Equals(d.VendorId, port.VendorId, StringComparison.OrdinalIgnoreCase) &&
             string.Equals(d.ProductId, port.ProductId, StringComparison.OrdinalIgnoreCase) &&
-            (string.IsNullOrWhiteSpace(d.ParentDeviceInstanceId) ||
-             port.HubInstanceId.Contains(d.ParentDeviceInstanceId, StringComparison.OrdinalIgnoreCase) ||
-             d.ParentDeviceInstanceId.Contains(port.HubInstanceId, StringComparison.OrdinalIgnoreCase)));
+            !string.IsNullOrWhiteSpace(d.ParentDeviceInstanceId) &&
+            (port.HubInstanceId.Contains(d.ParentDeviceInstanceId, StringComparison.OrdinalIgnoreCase) ||
+             d.ParentDeviceInstanceId.Contains(port.HubInstanceId, StringComparison.OrdinalIgnoreCase))).ToList();
 
-        if (match is null)
+        if (candidates.Count == 0)
+        {
+            candidates = devices.Where(d =>
+                string.Equals(d.VendorId, port.VendorId, StringComparison.OrdinalIgnoreCase) &&
+                string.Equals(d.ProductId, port.ProductId, StringComparison.OrdinalIgnoreCase)).ToList();
+        }
+
+        if (candidates.Count == 0)
             return port;
 
+        if (candidates.Count > 1)
+        {
+            // Multiple devices share VID:PID without exact driver-key/port-number binding — never pick arbitrarily.
+            return port with
+            {
+                DeviceName = $"AmbiguousMatch({candidates.Count} devices with {port.VendorId}:{port.ProductId})"
+            };
+        }
+
+        var match = candidates[0];
         var loc = match.LocationPaths;
         if (loc.IsEmpty && !string.IsNullOrWhiteSpace(match.DeviceInstanceId))
         {

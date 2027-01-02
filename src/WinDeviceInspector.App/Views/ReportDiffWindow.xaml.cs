@@ -20,6 +20,13 @@ public partial class ReportDiffWindow : Window
         OnlyDiffCheckBox.Content = isEnglish ? "Show Differences Only" : "仅显示差异行";
         CopyBtn.Content = isEnglish ? "Copy Diff" : "复制差异内容";
         CloseBtn.Content = isEnglish ? "Close" : "关闭";
+        SemanticHeaderText.Text = isEnglish
+            ? "Hardware / Evidence Semantic Verdicts (board swap, fingerprint, RAM, disk, SMART, USB)"
+            : "硬件与证据语义对比结论（主板替换 / 机器指纹 / 内存 / 磁盘 / SMART / USB）";
+        ColSemField.Header = isEnglish ? "Field" : "关键字段";
+        ColSemVerdict.Header = isEnglish ? "Verdict" : "结论";
+        ColSemOld.Header = isEnglish ? "Old Value" : "旧值";
+        ColSemNew.Header = isEnglish ? "New Value" : "新值";
 
         var oldName = Path.GetFileName(olderPath);
         var newName = Path.GetFileName(newerPath);
@@ -39,9 +46,13 @@ public partial class ReportDiffWindow : Window
         foreach (var r in diff.Rows)
             _allRows.Add(new ReportDiffLine(r.Marker, r.Kind, r.LineText));
 
+        var verdicts = diff.SemanticVerdicts ?? Array.Empty<SemanticDiffItem>();
+        SemanticGrid.ItemsSource = verdicts;
+        int changedSem = verdicts.Count(static v => v.Verdict is "Changed" or "Added" or "Removed");
+
         DiffSummaryText.Text = isEnglish
-            ? $"Added: +{diff.AddedCount} lines  |  Removed: -{diff.RemovedCount} lines  |  Unchanged: {diff.UnchangedCount}"
-            : $"新增：+{diff.AddedCount} 行  |  移除：-{diff.RemovedCount} 行  |  未变：{diff.UnchangedCount} 行";
+            ? $"Semantic changes: {changedSem}/{verdicts.Count}  |  Added: +{diff.AddedCount} lines  |  Removed: -{diff.RemovedCount} lines  |  Unchanged: {diff.UnchangedCount}"
+            : $"语义变动：{changedSem}/{verdicts.Count}  |  新增：+{diff.AddedCount} 行  |  移除：-{diff.RemovedCount} 行  |  未变：{diff.UnchangedCount} 行";
 
         ApplyFilter();
     }

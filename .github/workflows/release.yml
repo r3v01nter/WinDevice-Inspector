@@ -45,13 +45,17 @@ jobs:
           python scripts/test_validate_docs.py
           python scripts/validate_docs.py
 
-      - name: Audit NuGet package vulnerabilities (Low/Moderate/High/Critical)
+      - name: Audit NuGet package vulnerabilities (Low/Moderate/High/Critical + regex self-test)
         shell: pwsh
         run: |
+          $pattern = '(?i)\s(Low|Moderate|High|Critical)\s+https?://'
+          $sample = '   > FakeVulnPkg   1.0.0   1.0.0   Moderate   https://github.com/advisories/GHSA-0000-0000-0000'
+          if ($sample -notmatch $pattern) { throw "NuGet vulnerability regex self-test FAILED!" }
+          Write-Host "NuGet regex self-test: PASS"
           $out = dotnet list WinDeviceInspector.sln package --vulnerable --include-transitive | Out-String
           Write-Host $out
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          if ($out -match '>\s*(Low|Moderate|High|Critical)\b') {
+          if ($out -match $pattern) {
             throw "NuGet vulnerability detected (Low/Moderate/High/Critical)."
           }
 

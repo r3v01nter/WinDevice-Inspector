@@ -148,6 +148,14 @@ public partial class App : Application
             // NT handle-relative chain create/validate it safely (rejecting ReparsePoints/Junctions).
 
             var totalSw = System.Diagnostics.Stopwatch.StartNew();
+            long? startupMs = null;
+            try
+            {
+                var elapsed = (DateTime.UtcNow - System.Diagnostics.Process.GetCurrentProcess().StartTime.ToUniversalTime()).TotalMilliseconds;
+                if (elapsed >= 0 && elapsed < 600_000)
+                    startupMs = (long)Math.Round(elapsed);
+            }
+            catch { startupMs = null; }
             var privilege = ElevationBootstrapper.IsCurrentProcessAdministrator()
                 ? ExecutionPrivilegeLevel.Administrator
                 : ExecutionPrivilegeLevel.StandardUser;
@@ -190,7 +198,7 @@ public partial class App : Application
 
             var timedSnapshot = outcome.Snapshot with
             {
-                StageTimings = new ScanStageTimings(0, elevMs, collectSw.ElapsedMilliseconds, null)
+                StageTimings = new ScanStageTimings(startupMs, elevMs, collectSw.ElapsedMilliseconds, null)
             };
 
             var savedPaths = new List<string>();
@@ -235,12 +243,16 @@ public partial class App : Application
                 shaMap[save.SavedFilePath] = ReportEvidenceEnvelope.ComputeSha256Hex(jsonBytes);
             }
             saveSw.Stop();
+            var finalSnapshot = timedSnapshot with
+            {
+                StageTimings = new ScanStageTimings(startupMs, elevMs, collectSw.ElapsedMilliseconds, saveSw.ElapsedMilliseconds)
+            };
 
-            int exitCode = CliOptionsParser.ComputeExitCode(timedSnapshot);
+            int exitCode = CliOptionsParser.ComputeExitCode(finalSnapshot);
             if (opts.Quiet)
-                Console.WriteLine(JsonReportExporter.BuildQuietSummaryLine(exitCode, savedPaths, shaMap, timedSnapshot));
+                Console.WriteLine(JsonReportExporter.BuildQuietSummaryLine(exitCode, savedPaths, shaMap, finalSnapshot));
             else
-                Console.WriteLine($"[WinDeviceInspector] ExitCode={exitCode} TimingsMs: Startup=0 Elevation={elevMs} Collection={collectSw.ElapsedMilliseconds} Save={saveSw.ElapsedMilliseconds} Files={savedPaths.Count}");
+                Console.WriteLine($"[WinDeviceInspector] ExitCode={exitCode} TimingsMs: Startup={(startupMs?.ToString() ?? "N/A")} Elevation={elevMs} Collection={collectSw.ElapsedMilliseconds} Save={saveSw.ElapsedMilliseconds} Files={savedPaths.Count}");
             return exitCode;
         }
         catch (Exception ex)

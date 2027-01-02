@@ -95,11 +95,12 @@ public sealed class NativeEventLogQueryClient : IEventLogQueryClient
             try
             {
                 var records = new List<DiagnosticEventRecord>();
+                int renderFailures = 0;
                 var batch = new IntPtr[Math.Min(limit, 16)];
-                while (records.Count < limit)
+                while (records.Count + renderFailures < limit)
                 {
                     ct.ThrowIfCancellationRequested();
-                    int toFetch = Math.Min(batch.Length, limit - records.Count);
+                    int toFetch = Math.Min(batch.Length, limit - (records.Count + renderFailures));
                     if (!EvtNext(qHandle, toFetch, batch, 2000, 0, out int returned))
                     {
                         var err = Marshal.GetLastWin32Error();
@@ -124,6 +125,8 @@ public sealed class NativeEventLogQueryClient : IEventLogQueryClient
                             var xml = RenderEventXml(batch[i]);
                             if (!string.IsNullOrWhiteSpace(xml))
                                 records.Add(ParseXmlRecord(key, channel, xml));
+                            else
+                                renderFailures++;
                         }
                         finally
                         {
@@ -132,13 +135,35 @@ public sealed class NativeEventLogQueryClient : IEventLogQueryClient
                     }
                 }
 
+                if (renderFailures > 0)
+                {
+                    errors.Add(new CollectionErrorDetail
+                    {
+                        DataSource = $"EventLog:{channel}",
+                        ErrorCode = "WIN32_EVT_RENDER_FAILED",
+                        RawErrorMessage = $"Failed to render XML for {renderFailures} event(s) on '{channel}' (topic={key})."
+                    });
+                }
+
                 okTopics++;
-                var tStatus = records.Count == 0 ? CollectionItemStatus.NotFound : CollectionItemStatus.Success;
+                var tStatus = renderFailures > 0
+                    ? CollectionItemStatus.Partial
+                    : (records.Count == 0 ? CollectionItemStatus.NotFound : CollectionItemStatus.Success);
+                var noteParts = new List<string>
+                {
+                    records.Count == 0
+                        ? "Zero matching events rendered in lookback window."
+                        : $"Returned {records.Count} recent events (cap={limit})."
+                };
+                if (renderFailures > 0)
+                    noteParts.Add($"RenderFailures={renderFailures} (incomplete event XML).");
+                if (string.Equals(key, "defender_firewall", StringComparison.Ordinal))
+                    noteParts.Add("Scope: Windows Defender Operational channel only; Windows Firewall channel is not queried separately.");
                 topics.Add(new EventTopicQueryResult
                 {
                     TopicKey = key, TopicNameZh = zh, TopicNameEn = en,
                     Channel = channel, XPathQuery = xpath, QueryStatus = tStatus,
-                    StatusNote = records.Count == 0 ? "Zero matching events in lookback window." : $"Returned {records.Count} recent events (cap={limit}).",
+                    StatusNote = string.Join(" ", noteParts),
                     ReturnedCount = records.Count, MaxLimit = limit,
                     Events = records.ToImmutableArray()
                 });

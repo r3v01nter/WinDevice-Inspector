@@ -61,25 +61,34 @@ public static class HardwareAcceptanceChecklist
             hasRam ? AcceptanceVerdict.Pass : AcceptanceVerdict.NotTested,
             hasRam ? $"Populated={basic!.MemoryModules.Length}, Empty={basic.EmptyMemorySlots.Length}" : "No DIMM records"));
 
-        // 3. PCIe link
+        // 3. PCIe link (downgraded speed/width MUST NOT Pass)
+        bool hasPcieDowngrade = gpu is not null && gpu.Adapters.Any(static a =>
+            !string.IsNullOrWhiteSpace(a.PcieLinkSummary) && a.PcieLinkSummary.Contains("[Downgraded]", StringComparison.OrdinalIgnoreCase));
         bool hasPcie = (gpu is not null && gpu.Adapters.Any(static a => !string.IsNullOrWhiteSpace(a.PcieLinkSummary)))
                        || (basic is not null && !basic.ExpansionSlots.IsDefaultOrEmpty);
-        items.Add(new("PcieLinks", "PCIe 链路与插槽", "PCIe Links & Slots", false,
-            hasPcie ? AcceptanceVerdict.Pass : AcceptanceVerdict.NotTested,
-            hasPcie ? $"GpuLinks={gpu?.Adapters.Count(static a => !string.IsNullOrWhiteSpace(a.PcieLinkSummary)) ?? 0}, Type9Slots={basic?.ExpansionSlots.Length ?? 0}" : "No PCIe link or Type 9 slot info"));
+        var pcieVerdict = hasPcieDowngrade
+            ? AcceptanceVerdict.Fail
+            : (hasPcie ? AcceptanceVerdict.Pass : AcceptanceVerdict.NotTested);
+        items.Add(new("PcieLinks", "PCIe 链路与插槽", "PCIe Links & Slots", false, pcieVerdict,
+            hasPcie
+                ? $"GpuLinks={gpu?.Adapters.Count(static a => !string.IsNullOrWhiteSpace(a.PcieLinkSummary)) ?? 0}, Downgraded={hasPcieDowngrade}, Type9Slots={basic?.ExpansionSlots.Length ?? 0}"
+                : "No PCIe link or Type 9 slot info"));
 
-        // 4. Storage SMART
+        // 4. Storage SMART (ALL enumerated disks must have readable SMART for Pass; partial readability -> NotTested)
         if (storage is null || storage.PhysicalDisks.IsDefaultOrEmpty)
         {
             items.Add(new("StorageSmart", "存储 SMART 健康", "Storage SMART Health", false, AcceptanceVerdict.NotTested, "No disks enumerated"));
         }
         else
         {
+            int diskCount = storage.PhysicalDisks.Length;
+            int smartRead = storage.PhysicalDisks.Count(static d => d.Smart.CollectionStatus is CollectionItemStatus.Success or CollectionItemStatus.Partial);
             bool anyCrit = storage.PhysicalDisks.Any(static d => d.Smart.HealthPercent is < 50 || d.Smart.TemperatureCelsiusDeviceReported is >= 70);
-            bool anySmart = storage.PhysicalDisks.Any(static d => d.Smart.CollectionStatus is CollectionItemStatus.Success or CollectionItemStatus.Partial);
-            var verdict = anyCrit ? AcceptanceVerdict.Fail : (anySmart ? AcceptanceVerdict.Pass : AcceptanceVerdict.NotTested);
+            var verdict = anyCrit
+                ? AcceptanceVerdict.Fail
+                : (smartRead == diskCount ? AcceptanceVerdict.Pass : AcceptanceVerdict.NotTested);
             items.Add(new("StorageSmart", "存储 SMART 健康", "Storage SMART Health", false, verdict,
-                $"Disks={storage.PhysicalDisks.Length}, SmartRead={storage.PhysicalDisks.Count(static d => d.Smart.CollectionStatus is CollectionItemStatus.Success or CollectionItemStatus.Partial)}"));
+                $"Disks={diskCount}, SmartRead={smartRead}/{diskCount}"));
         }
 
         // 5. USB hot-plug verification (MUST come from session test; NotTested never becomes Pass!)
@@ -113,18 +122,20 @@ public static class HardwareAcceptanceChecklist
             hasDisp ? AcceptanceVerdict.Pass : AcceptanceVerdict.NotTested,
             hasDisp ? $"Connected={disp!.ConnectedCount}" : "No connected monitor reported"));
 
-        // 9. Battery health (NotApplicable on desktop)
+        // 9. Battery health (ONLY explicit NotPresent is NotApplicable; Unknown stays NotTested!)
         if (pwr is null)
             items.Add(new("BatteryHealth", "电池健康", "Battery Health", false, AcceptanceVerdict.NotTested, "Power module not run"));
-        else if (string.Equals(pwr.BatteryPresence, "NotPresent", StringComparison.OrdinalIgnoreCase) || pwr.Batteries.IsDefaultOrEmpty)
+        else if (string.Equals(pwr.BatteryPresence, "NotPresent", StringComparison.OrdinalIgnoreCase))
             items.Add(new("BatteryHealth", "电池健康", "Battery Health", false, AcceptanceVerdict.NotApplicable, "No battery present (desktop/AC-only)"));
+        else if (pwr.Batteries.IsDefaultOrEmpty)
+            items.Add(new("BatteryHealth", "电池健康", "Battery Health", false, AcceptanceVerdict.NotTested, $"BatteryPresence={pwr.BatteryPresence} (no readable battery records)"));
         else
         {
             var bh = InspectionSummaryBuilder.BuildBatteryHealth(pwr);
             bool anyLow = bh.Any(static b => b.HealthPercent is < 60);
-            bool anyKnown = bh.Any(static b => b.HealthPercent.HasValue);
-            var bv = anyLow ? AcceptanceVerdict.Fail : (anyKnown ? AcceptanceVerdict.Pass : AcceptanceVerdict.NotTested);
-            items.Add(new("BatteryHealth", "电池健康", "Battery Health", false, bv, $"Batteries={bh.Length}, KnownHealth={bh.Count(static b => b.HealthPercent.HasValue)}"));
+            bool allKnown = bh.All(static b => b.HealthPercent.HasValue);
+            var bv = anyLow ? AcceptanceVerdict.Fail : (allKnown ? AcceptanceVerdict.Pass : AcceptanceVerdict.NotTested);
+            items.Add(new("BatteryHealth", "电池健康", "Battery Health", false, bv, $"Batteries={bh.Length}, KnownHealth={bh.Count(static b => b.HealthPercent.HasValue)}/{bh.Length}"));
         }
 
         // Manual visual inspection items (strictly default to NotTested)

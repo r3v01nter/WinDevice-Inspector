@@ -144,4 +144,68 @@ public sealed class Wave2UsbAndTierTests
         Assert.Contains("usb_topology", ScanEngine.FastTierModuleIds);
         Assert.DoesNotContain("system_events", ScanEngine.FastTierModuleIds);
     }
+
+    private sealed class DuplicateUsbCimClient : INativeSystemQueryClient
+    {
+        public string GetComputerName() => "SYNTH-HOST";
+        public string GetOsArchitecture() => "x64";
+        public CimQueryOutcome QuerySingleClass(string wmiClassName, string[] propertyNames)
+            => new(true, new Dictionary<string, object?>(), null, false, false, 1);
+        public Task<CimQueryOutcome> QuerySingleClassAsync(string wmiClassName, string[] propertyNames, TimeSpan timeout, CancellationToken cancellationToken)
+            => Task.FromResult(new CimQueryOutcome(true, new Dictionary<string, object?>(), null, false, false, 1));
+        public Task<CimMultiRowQueryOutcome> QueryClassRowsAsync(string wmiNamespace, string wmiClassName, string[] propertyNames, TimeSpan timeout, CancellationToken cancellationToken)
+        {
+            IReadOnlyList<IReadOnlyDictionary<string, object?>> rows = wmiClassName switch
+            {
+                "Win32_USBController" =>
+                [
+                    new Dictionary<string, object?> { ["Name"] = "xHCI", ["DeviceID"] = @"PCI\VEN_1022&DEV_15B6\0", ["Status"] = "OK" }
+                ],
+                "Win32_USBHub" =>
+                [
+                    new Dictionary<string, object?> { ["Name"] = "Root Hub", ["DeviceID"] = @"USB\ROOT_HUB30\5&111111&0&0", ["Status"] = "OK" }
+                ],
+                "Win32_PnPEntity" =>
+                [
+                    new Dictionary<string, object?> { ["Name"] = "Dup Pad A", ["DeviceID"] = @"USB\VID_046D&PID_C52B\5&AAA&0&1", ["Status"] = "OK", ["Present"] = true },
+                    new Dictionary<string, object?> { ["Name"] = "Dup Pad B", ["DeviceID"] = @"USB\VID_046D&PID_C52B\5&BBB&0&2", ["Status"] = "OK", ["Present"] = true }
+                ],
+                _ => Array.Empty<IReadOnlyDictionary<string, object?>>()
+            };
+            return Task.FromResult(new CimMultiRowQueryOutcome(true, rows, null, false, false, 1));
+        }
+    }
+
+    private sealed class AmbiguousAndErrorHubClient : IUsbHubClient
+    {
+        public UsbHubEnumerationOutcome EnumerateHubPorts(CancellationToken cancellationToken) =>
+            new(
+                [
+                    new UsbHubPortInfo
+                    {
+                        HubInstanceId = @"USB\ROOT_HUB30\5&111111&0&0",
+                        PortIndex = 1,
+                        ConnectionStatus = "DeviceConnected",
+                        IsOccupied = true,
+                        VendorId = "046D",
+                        ProductId = "C52B",
+                        ErrorDetail = "IOCTL_USB_GET_NODE_CONNECTION_INFORMATION_EX failed Win32=31"
+                    }
+                ],
+                ImmutableArray<string>.Empty);
+    }
+
+    [Fact]
+    public async Task UsbTopologyCollector_AmbiguousMatch_AndPortErrorDetail_DowngradeToPartial()
+    {
+        var collector = new UsbTopologyCollector(new DuplicateUsbCimClient(), new FakeCfgMgr(), new AmbiguousAndErrorHubClient());
+        var res = await collector.CollectAsync(ExecutionPrivilegeLevel.StandardUser, CancellationToken.None);
+
+        Assert.Equal(CollectionItemStatus.Partial, res.Status);
+        var dto = Assert.IsType<UsbTopologySnapshotDto>(res.ParsedData);
+        Assert.Single(dto.Ports);
+        Assert.StartsWith("AmbiguousMatch(2 devices with 046D:C52B)", dto.Ports[0].DeviceName, StringComparison.Ordinal);
+        Assert.Null(dto.Ports[0].DeviceInstanceId);
+        Assert.Contains(dto.HubEnumerationWarnings, w => w.Contains("USB_PORT_IOCTL_ERROR", StringComparison.Ordinal));
+    }
 }

@@ -109,11 +109,17 @@ public sealed class LocalScanHistoryStore : ILocalScanHistoryStore
             return false;
         if (string.IsNullOrWhiteSpace(relativePath) || Path.IsPathRooted(relativePath))
             return false;
-        var normalized = relativePath.Replace('/', '\\').Trim();
-        if (normalized.StartsWith('\\') || normalized.Contains(':'))
+        var normalized = relativePath.Replace('/', '\\');
+        if (normalized != normalized.Trim() || normalized.StartsWith('\\') || normalized.Contains(':'))
             return false;
         var parts = normalized.Split('\\', StringSplitOptions.RemoveEmptyEntries);
-        if (parts.Any(p => p is "." or ".."))
+        if (parts.Any(p =>
+            {
+                var trimmed = p.TrimEnd('.', ' ');
+                return string.IsNullOrEmpty(trimmed) ||
+                       !string.Equals(p, trimmed, StringComparison.Ordinal) ||
+                       trimmed is "." or "..";
+            }))
             return false;
 
         var baseParts = allowedReportsRelativeDir.Replace('/', '\\').Trim()
@@ -122,16 +128,19 @@ public sealed class LocalScanHistoryStore : ILocalScanHistoryStore
             return false;
         for (int i = 0; i < baseParts.Length; i++)
         {
-            if (!string.Equals(parts[i], baseParts[i], StringComparison.OrdinalIgnoreCase))
+            if (!string.Equals(parts[i].TrimEnd('.', ' '), baseParts[i].TrimEnd('.', ' '), StringComparison.OrdinalIgnoreCase))
                 return false;
         }
         if (parts.Length == baseParts.Length + 2 &&
-            !string.Equals(parts[baseParts.Length], "Shareable", StringComparison.OrdinalIgnoreCase))
+            !string.Equals(parts[baseParts.Length].TrimEnd('.', ' '), "Shareable", StringComparison.OrdinalIgnoreCase))
         {
             return false;
         }
         var fileName = parts[^1];
-        return fileName.EndsWith(".txt", StringComparison.OrdinalIgnoreCase) && fileName.Length > 4;
+        var trimmedFile = fileName.TrimEnd('.', ' ');
+        return string.Equals(fileName, trimmedFile, StringComparison.Ordinal) &&
+               trimmedFile.EndsWith(".txt", StringComparison.OrdinalIgnoreCase) &&
+               trimmedFile.Length > 4;
     }
 
     public static bool IsSafeTextFileToOpen(string? fullPath, out string? failureReason)

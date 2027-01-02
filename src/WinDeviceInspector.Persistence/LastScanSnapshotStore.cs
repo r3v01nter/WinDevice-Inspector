@@ -110,20 +110,72 @@ public static class LastScanSnapshotStore
         try
         {
             if (string.IsNullOrWhiteSpace(txtFilePath)) return null;
+            DiagnosticScanSnapshot? candidate = null;
             var adjacentPath = txtFilePath + ".snapshot.json";
-            if (File.Exists(adjacentPath))
-                return DeserializeSnapshotBytes(File.ReadAllBytes(adjacentPath));
+            if (File.Exists(adjacentPath) && (File.GetAttributes(adjacentPath) & FileAttributes.ReparsePoint) == 0)
+            {
+                candidate = DeserializeSnapshotBytes(File.ReadAllBytes(adjacentPath));
+            }
+            else
+            {
+                var fileName = Path.GetFileName(txtFilePath);
+                var relPath = $".wdi_history\\snapshots\\{fileName}.snapshot.json";
+                if (LocalScanHistoryStore.TryReadAllBytesInsideRoot(paths.PortableRoot, relPath, out var bytes, out _))
+                    candidate = DeserializeSnapshotBytes(bytes);
+            }
 
-            var fileName = Path.GetFileName(txtFilePath);
-            var relPath = $".wdi_history\\snapshots\\{fileName}.snapshot.json";
-            if (LocalScanHistoryStore.TryReadAllBytesInsideRoot(paths.PortableRoot, relPath, out var bytes, out _))
-                return DeserializeSnapshotBytes(bytes);
-
-            return null;
+            if (candidate is null) return null;
+            if (File.Exists(txtFilePath) && !MatchesTxtReportHeader(candidate, txtFilePath))
+                return null;
+            return candidate;
         }
         catch
         {
             return null;
+        }
+    }
+
+    private static bool MatchesTxtReportHeader(DiagnosticScanSnapshot snap, string txtFilePath)
+    {
+        try
+        {
+            if ((File.GetAttributes(txtFilePath) & FileAttributes.ReparsePoint) != 0)
+                return false;
+            using var fs = new FileStream(txtFilePath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
+            int toRead = (int)Math.Min(16384L, fs.Length);
+            if (toRead <= 0) return false;
+            var buf = new byte[toRead];
+            int read = fs.Read(buf, 0, toRead);
+            int offset = read >= 3 && buf[0] == 0xEF && buf[1] == 0xBB && buf[2] == 0xBF ? 3 : 0;
+            var header = Encoding.UTF8.GetString(buf, offset, read - offset);
+
+            string? txtScanId = null, txtVersion = null, txtComputer = null;
+            foreach (var raw in header.Split(["\r\n", "\n", "\r"], StringSplitOptions.RemoveEmptyEntries))
+            {
+                int colon = raw.IndexOf(':');
+                if (colon <= 0) continue;
+                var key = raw[..colon].Trim();
+                var val = raw[(colon + 1)..].Trim();
+                if (txtScanId is null && (key.Contains("ScanId", StringComparison.OrdinalIgnoreCase) || key.Contains("扫描会话 ID", StringComparison.Ordinal)))
+                    txtScanId = val;
+                else if (txtVersion is null && (key.Contains("SoftwareVersion", StringComparison.OrdinalIgnoreCase) || key.Contains("软件版本", StringComparison.Ordinal)))
+                    txtVersion = val;
+                else if (txtComputer is null && (key.Contains("Computer Name", StringComparison.OrdinalIgnoreCase) || key.Contains("计算机名称", StringComparison.Ordinal)))
+                    txtComputer = val;
+                if (txtScanId is not null && txtVersion is not null && txtComputer is not null) break;
+            }
+
+            if (txtScanId is not null && Guid.TryParse(txtScanId, out var parsedId) && parsedId != snap.ScanId)
+                return false;
+            if (txtVersion is not null && !string.Equals(txtVersion, snap.SoftwareVersion, StringComparison.OrdinalIgnoreCase))
+                return false;
+            if (txtComputer is not null && !string.Equals(txtComputer, snap.ComputerName, StringComparison.OrdinalIgnoreCase))
+                return false;
+            return txtScanId is not null || (txtVersion is not null && txtComputer is not null);
+        }
+        catch
+        {
+            return false;
         }
     }
 

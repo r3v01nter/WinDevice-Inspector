@@ -22,13 +22,13 @@ public sealed class ReportRedactionService : IReportRedactionService
     private static readonly Regex Ipv4VersionContextRe = new(@"(?i)(?:(?:[A-Za-z_]*(?:version|ver(?:\s*/\s*date)?|build|driver|sdk|runtime|release|assembly|bios|firmware|windows|dotnet|oid|schema)|驱动版本(?:\s*/\s*日期)?|版本)[""'`>]?\s*[:=#>""'`-]?\s*[""'`]?\s*|Driver=[^|\r\n]+?\s+|\bv)$", RegexOptions.Compiled, RegexTimeout);
     private static readonly Regex SerialKvRe = new(@"((?:(?:Board|Disk|Drive|Monitor|Baseboard|System|EDID|Volume|BIOS|Chassis|DIMM)\s*)?(?:Serial(?:\s*Number)?|S/N|Service\s*Tag|Asset\s*Tag|(?:硬盘|主板)?序列号)\s*[:=]\s*)((?:(?!\s+[A-Za-z_][A-Za-z0-9_/-]*[:=])[^\r\n|,;])+)", RegexOptions.IgnoreCase | RegexOptions.Compiled, RegexTimeout);
     private static readonly Regex UserKvRe = new(@"((?:\b(?:User(?:Name)?|LogonUser|Owner|Account)|用户名|当前用户|登录用户|账户|所有者)\s*[:=]\s*)((?:(?!\s+[A-Za-z_][A-Za-z0-9_/-]*[:=])[^\r\n|,;])+)", RegexOptions.IgnoreCase | RegexOptions.Compiled, RegexTimeout);
-    private static readonly Regex ProxyCredRe = new(@"(\b[a-z][a-z0-9+.-]*://)([^\s:/|]*:[^\s/|]+@)", RegexOptions.IgnoreCase | RegexOptions.Compiled, RegexTimeout);
+    private static readonly Regex ProxyCredRe = new(@"(\b[a-z][a-z0-9+.-]*://)([^\s:/|]*:[^\s/|]+@|[A-Za-z0-9._%+-]+@(?=[^/\s|]+\.))", RegexOptions.IgnoreCase | RegexOptions.Compiled, RegexTimeout);
     private static readonly Regex BareUserInfoRe = new(@"(?<![A-Za-z0-9._%+-:/])([A-Za-z0-9._%+-]{1,64}:[^@\s/|]{1,128}@)(?=[A-Za-z0-9.-]+(?::\d+)?(?:[/?#\s|]|$))", RegexOptions.Compiled, RegexTimeout);
     private static readonly Regex CookieLineRe = new(@"([""']?\b(?:Set-)?Cookie[""']?\s*[:=：]\s*)([^\r\n|]+)", RegexOptions.IgnoreCase | RegexOptions.Compiled, RegexTimeout);
     private static readonly Regex DigestRespRe = new(@"(\bDigest\b[^\r\n|]*?\bresponse\s*=\s*)(""[^""]*""|[^\s|,;]+)", RegexOptions.IgnoreCase | RegexOptions.Compiled, RegexTimeout);
-    private static readonly Regex ProxySecretKvRe = new(@"([""']?(?:[A-Za-z0-9_.-]*(?:proxy[-_ ]?password|proxy[-_ ]?pass|proxy[-_ ]?secret|proxy[-_ ]?auth|proxy[-_ ]?cred(?:ential)?s?|secret[-_ ]?access[-_ ]?key|access[-_ ]?key(?:[-_ ]?id)?|secret[-_ ]?key|private[-_ ]?key|auth[-_ ]?key|passphrase|password|passwd|pwd|client[-_ ]?secret|x[-_ ]?api[-_ ]?key|api[-_ ]?key|apikey|access[-_ ]?token|refresh[-_ ]?token|id[-_ ]?token|auth[-_ ]?token|auth[-_ ]?code|session[-_ ]?token|csrf[-_ ]?token|credential|secret|token)|密码|口令|令牌|密钥|代理密码|访问令牌|会话密钥|授权码)[""']?\s*[:=：]\s*|\bAuthorization\s*[:=：]\s*(?:(?:Basic|Bearer|Digest|Token)\s+)?|\b(?:Bearer|Token)(?:\s+|=))(""(?:[^""\\]|\\.)*""|'(?:[^'\\]|\\.)*'|(?:(?!\s+[""']?[A-Za-z_][A-Za-z0-9_ -]*[""']?\s*[:=：])[^\r\n|])+)", RegexOptions.IgnoreCase | RegexOptions.Compiled, RegexTimeout);
-    private static readonly Regex CliSecretFlagRe = new(@"((?:--password|--passwd|--passphrase|--token|--api[-_]?key|--secret|--client[-_]?secret|--access[-_]?token|--refresh[-_]?token|--id[-_]?token|--auth[-_]?token|--csrf[-_]?token|-password|/password)(?:\s+|[:=：]))(""[^""]*""|'[^']*'|[^\s|]+)", RegexOptions.IgnoreCase | RegexOptions.Compiled, RegexTimeout);
-    private static readonly Regex UrlQuerySecretRe = new(@"([#?&](?:token|access[-_]?token|refresh[-_]?token|id[-_]?token|api[-_]?key|apikey|key|sig|signature|password|passwd|pwd|passphrase|credential|creds|session(?:id)?|code|secret|auth|authorization)=)([^&#\s|""'<>]+)", RegexOptions.IgnoreCase | RegexOptions.Compiled, RegexTimeout);
+    private static readonly Regex ProxySecretKvRe = new(@"([""']?(?:[A-Za-z0-9_.-]*(?:proxy[-_ ]?password|proxy[-_ ]?pass|proxy[-_ ]?secret|proxy[-_ ]?auth|proxy[-_ ]?cred(?:ential)?s?|secret[-_ ]?access[-_ ]?key|access[-_ ]?key(?:[-_ ]?id)?|secret[-_ ]?key|private[-_ ]?key|auth[-_ ]?key|passphrase|passcode|password|passwd|pwd|client[-_ ]?secret|x[-_ ]?api[-_ ]?key|api[-_ ]?key|apikey|access[-_ ]?token|refresh[-_ ]?token|id[-_ ]?token|auth[-_ ]?token|auth[-_ ]?code|session[-_ ]?token|session[-_ ]?id|csrf[-_ ]?token|credentials?|secret|token)|密码|口令|令牌|密钥|代理密码|访问令牌|会话密钥|授权码)[""']?\s*[:=：]\s*|[""']?\bAuthorization[""']?\s*[:=：]\s*(?:[""']?(?:Basic|Bearer|Digest|Token)\s+)?|\b(?:Bearer|Token)(?:\s+|=))(""(?:[^""\\]|\\.)*""|'(?:[^'\\]|\\.)*'|(?:(?!\s+[""']?[A-Za-z_][A-Za-z0-9_ -]*[""']?\s*[:=：])[^\r\n|])+)", RegexOptions.IgnoreCase | RegexOptions.Compiled, RegexTimeout);
+    private static readonly Regex CliSecretFlagRe = new(@"((?:--password|--passwd|--passphrase|--passcode|--token|--api[-_]?key|--secret|--client[-_]?secret|--access[-_]?token|--refresh[-_ ]?token|--id[-_]?token|--auth[-_]?token|--csrf[-_]?token|-password|/password)(?:\s+|[:=：]))(""[^""]*""|'[^']*'|[^\s|]+)", RegexOptions.IgnoreCase | RegexOptions.Compiled, RegexTimeout);
+    private static readonly Regex UrlQuerySecretRe = new(@"([#?&](?:token|access[-_]?token|refresh[-_]?token|id[-_]?token|client[-_]?secret|api[-_]?key|apikey|key|sig|signature|password|passwd|pwd|passphrase|passcode|credentials?|creds|session(?:[-_]?id)?|code|secret|auth|authorization)=)([^&#\s|""'<>]+)", RegexOptions.IgnoreCase | RegexOptions.Compiled, RegexTimeout);
     private static readonly Regex SsidKvRe = new(@"([""']?\b(?:WLAN\s+|Wi-?Fi\s+)?SSID[""']?\s*[:=：]\s*)(""(?:[^""\\]|\\.)*""|'(?:[^'\\]|\\.)*'|(?:(?!\s+[A-Za-z_][A-Za-z0-9_/-]*\s*[:=：])[^\r\n|])+)", RegexOptions.IgnoreCase | RegexOptions.Compiled, RegexTimeout);
     private static readonly Regex PnpInstRe = new(@"\b((?:PCI|USB|HID|HDAUDIO|ACPI|MONITOR|SCSI|IDE|STORAGE|SWD|BTH|BTHENUM|BTHLE|BTHLEDEVICE|DISPLAY|USBSTOR|WPDBUSENUMROOT|UMB|VMBUS|MMDEVAPI|WPD|PRINTENUM|AVCTP|BTHHFENUM|ROOT)\\[^\\\r\n|\s]+\\)([^\r\n|\s;,]+)", RegexOptions.IgnoreCase | RegexOptions.Compiled, RegexTimeout);
     private static readonly Regex PnpHashInstRe = new(@"(\\\\\?\\(?:SWD|USB|HID|HDAUDIO|PCI|BTH|BTHENUM|BTHLE|DISPLAY|STORAGE|MONITOR|ROOT)#[^#\r\n|\s]+#)([^\r\n|\s;,]+)", RegexOptions.IgnoreCase | RegexOptions.Compiled, RegexTimeout);
@@ -398,11 +398,16 @@ public sealed class ReportRedactionService : IReportRedactionService
         var disabledSummary = disabledToggles.Count == 0
             ? "Disabled Privacy Toggles: None (all 6 enabled; known credential/SSID patterns scrubbed best-effort)."
             : $"Disabled Privacy Toggles: {string.Join(", ", disabledToggles)} (known credential/SSID patterns still scrubbed best-effort).";
+        bool wasModified = existingEnvelope.Status == EnvelopeVerificationStatus.Modified;
+        var resealLine = wasModified
+            ? "Reseal Warning: Original raw report envelope failed integrity check (MODIFIED before redaction)!\r\n"
+            : string.Empty;
         var warningBanner =
             "================================================================================\r\n" +
             $"{bannerTitle}\r\n" +
             "Original raw report is preserved untouched separately.\r\n" +
             $"{disabledSummary}\r\n" +
+            resealLine +
             "IPv6 Auto-Redaction: DISABLED (NOT VERIFIED - Pending TASK-0003-AUDIT-R7).\r\n" +
             $"Residual Scan Summary (known patterns only): IPv6={residualIpv6} | GUID={residualGuid} | SID={residualSid} | PnPInstance={residualPnp}\r\n" +
             "Scope Note: Unlabelled bare 32-hex IDs, custom enumerators, and unknown secret formats are NOT guaranteed covered.\r\n" +
@@ -418,7 +423,8 @@ public sealed class ReportRedactionService : IReportRedactionService
                 BuildCommit: existingEnvelope.BuildCommit ?? "Unknown",
                 MachineFingerprint: existingEnvelope.MachineFingerprint ?? ReportEvidenceEnvelope.ComputeMachineFingerprint(snapshot),
                 ClockCredibility: existingEnvelope.ClockCredibility ?? "LocalSystemClock_Unverified",
-                ClockNotes: existingEnvelope.ClockNotes);
+                ClockNotes: existingEnvelope.ClockNotes,
+                ResealedFromModified: wasModified || existingEnvelope.ResealedFromModified);
             finalText = ReportEvidenceEnvelope.AppendEnvelope(finalText, meta);
         }
         var bodyBytes = Encoding.UTF8.GetBytes(finalText);
@@ -498,9 +504,17 @@ public sealed class ReportRedactionService : IReportRedactionService
         }
 
         Walk(node, null);
+        int disabledCount = 0;
+        if (!policy.RedactHostname) disabledCount++;
+        if (!policy.RedactUsernameAndPaths) disabledCount++;
+        if (!policy.RedactSerialNumbers) disabledCount++;
+        if (!policy.RedactMacAddresses) disabledCount++;
+        if (!policy.RedactIpv4Addresses) disabledCount++;
+        if (!policy.RedactPnpUniqueInstances) disabledCount++;
         node["isRedactedHeader"] = true;
+        node["redactionTier"] = disabledCount == 6 ? "unredacted" : (disabledCount > 0 ? $"partiallyRedacted({disabledCount}/6_disabled)" : "shareable");
         node["ipv6AutoRedactionEnabled"] = false;
-        node["redactionNotice"] = "Known PII/credential patterns scrubbed best-effort; IPv6 auto-redaction remains DISABLED (TASK-0003-AUDIT-R7). Review manually before sharing.";
+        node["redactionNotice"] = "Known PII/credential patterns scrubbed best-effort (shared rule set with TXT exporter); IPv6 auto-redaction remains DISABLED (TASK-0003-AUDIT-R7). Review manually before sharing.";
         return Encoding.UTF8.GetBytes(node.ToJsonString(new System.Text.Json.JsonSerializerOptions { WriteIndented = true }) + "\n");
     }
 
@@ -526,8 +540,16 @@ public sealed class ReportRedactionService : IReportRedactionService
             s = PnpInstRe.Replace(s, "$1<REDACTED_INSTANCE>");
             s = PnpHashInstRe.Replace(s, "$1<REDACTED_INSTANCE>");
             s = GuidRe.Replace(s, m => WellKnownGptTypeGuids.Contains(m.Value) ? m.Value : "<REDACTED_GUID>");
+            s = HyphenlessGuidRe.Replace(s, "<REDACTED_GUID>");
         }
+        // Shared mandatory credential/secret/SSID scrub rules (identical regex suite to TXT exporter)
         s = ProxyCredRe.Replace(s, "$1<REDACTED_CRED>@");
+        s = BareUserInfoRe.Replace(s, "<REDACTED_CRED>@");
+        s = CookieLineRe.Replace(s, "$1<REDACTED_COOKIE>");
+        s = DigestRespRe.Replace(s, "$1<REDACTED_SECRET>");
+        s = ProxySecretKvRe.Replace(s, "$1<REDACTED_SECRET>");
+        s = CliSecretFlagRe.Replace(s, "$1<REDACTED_SECRET>");
+        s = UrlQuerySecretRe.Replace(s, "$1<REDACTED_SECRET>");
         s = SsidKvRe.Replace(s, "$1<REDACTED_SSID>");
         return s;
     }

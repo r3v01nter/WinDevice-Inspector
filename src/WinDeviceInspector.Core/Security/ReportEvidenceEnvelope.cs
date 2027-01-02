@@ -22,7 +22,10 @@ public sealed record EnvelopeVerificationResult(
     string? BuildCommit,
     string? MachineFingerprint,
     string? ClockCredibility,
-    string? ClockNotes);
+    string? ClockNotes,
+    bool ResealedFromModified = false,
+    string? ExpectedEnvelopeSha256 = null,
+    string? ActualEnvelopeSha256 = null);
 
 public sealed record ReportEnvelopeMetadata(
     string ExeSha256,
@@ -30,11 +33,12 @@ public sealed record ReportEnvelopeMetadata(
     string BuildCommit,
     string MachineFingerprint,
     string ClockCredibility,
-    string? ClockNotes);
+    string? ClockNotes,
+    bool ResealedFromModified = false);
 
 /// <summary>
-/// T4 证据封套：为 TXT 报告尾部附加正文 SHA-256、EXE SHA-256、版本+commit、
-/// 盐化不可逆机器指纹与本机时钟可信度交叉校验结果；导入时可检出单字符篡改。
+/// T4 证据封套：同时覆盖正文 SHA-256 与全部封套元数据字段的完整性校验（EnvelopeIntegritySha256），
+/// 防止正文未改但伪造 MachineFingerprint / ExeSha256 / ClockCredibility 仍报 Intact。
 /// </summary>
 public static class ReportEvidenceEnvelope
 {
@@ -54,7 +58,8 @@ public static class ReportEvidenceEnvelope
             BuildCommit: string.IsNullOrWhiteSpace(buildCommitOverride) ? CachedBuildCommit.Value : buildCommitOverride.Trim(),
             MachineFingerprint: ComputeMachineFingerprint(snapshot),
             ClockCredibility: cred,
-            ClockNotes: notes);
+            ClockNotes: notes,
+            ResealedFromModified: false);
     }
 
     public static string ComputeMachineFingerprint(DiagnosticScanSnapshot snapshot)
@@ -138,26 +143,43 @@ public static class ReportEvidenceEnvelope
         return ("LocalSystemClock_Unverified", "No NTP/TPM attestation; cross-checked against boot/event timestamps with no skew >5m.");
     }
 
+    private static string BuildCanonicalMetadataBlock(string bodySha, ReportEnvelopeMetadata meta)
+    {
+        var sb = new StringBuilder(384);
+        sb.Append("BodySha256: ").Append(bodySha).Append("\r\n");
+        sb.Append("ExeSha256: ").Append(SanitizeField(meta.ExeSha256)).Append("\r\n");
+        sb.Append("SoftwareVersion: ").Append(SanitizeField(meta.SoftwareVersion)).Append("\r\n");
+        sb.Append("BuildCommit: ").Append(SanitizeField(meta.BuildCommit)).Append("\r\n");
+        sb.Append("MachineFingerprint: ").Append(SanitizeField(meta.MachineFingerprint)).Append("\r\n");
+        sb.Append("ClockCredibility: ").Append(SanitizeField(meta.ClockCredibility)).Append("\r\n");
+        if (!string.IsNullOrWhiteSpace(meta.ClockNotes))
+            sb.Append("ClockNotes: ").Append(SanitizeField(meta.ClockNotes)).Append("\r\n");
+        if (meta.ResealedFromModified)
+            sb.Append("ResealedFromModified: true\r\n");
+        return sb.ToString();
+    }
+
     public static string AppendEnvelope(string bodyTextWithoutEnvelope, ReportEnvelopeMetadata meta)
     {
         ArgumentNullException.ThrowIfNull(bodyTextWithoutEnvelope);
         ArgumentNullException.ThrowIfNull(meta);
 
-        // Canonicalize: compute SHA-256 over exact UTF-8 bytes of bodyTextWithoutEnvelope (with CRLF already emitted).
-        var bodySha = ComputeSha256Hex(Encoding.UTF8.GetBytes(bodyTextWithoutEnvelope));
-        var sb = new StringBuilder(512);
-        sb.Append(bodyTextWithoutEnvelope);
-        if (!bodyTextWithoutEnvelope.EndsWith("\r\n", StringComparison.Ordinal))
-            sb.Append("\r\n");
+        // Normalize trailing CRLF BEFORE hashing so AppendEnvelope/VerifyEnvelope agree identically on exact body bytes.
+        var normalizedBody = bodyTextWithoutEnvelope.EndsWith("\r\n", StringComparison.Ordinal)
+            ? bodyTextWithoutEnvelope
+            : (bodyTextWithoutEnvelope.EndsWith('\n')
+                ? bodyTextWithoutEnvelope[..^1] + "\r\n"
+                : bodyTextWithoutEnvelope + "\r\n");
+
+        var bodySha = ComputeSha256Hex(Encoding.UTF8.GetBytes(normalizedBody));
+        var metaBlock = BuildCanonicalMetadataBlock(bodySha, meta);
+        var envIntegritySha = ComputeSha256Hex(Encoding.UTF8.GetBytes(metaBlock));
+
+        var sb = new StringBuilder(normalizedBody.Length + metaBlock.Length + 160);
+        sb.Append(normalizedBody);
         sb.Append(BeginMarker).Append("\r\n");
-        sb.Append("BodySha256: ").Append(bodySha).Append("\r\n");
-        sb.Append("ExeSha256: ").Append(meta.ExeSha256).Append("\r\n");
-        sb.Append("SoftwareVersion: ").Append(meta.SoftwareVersion).Append("\r\n");
-        sb.Append("BuildCommit: ").Append(meta.BuildCommit).Append("\r\n");
-        sb.Append("MachineFingerprint: ").Append(meta.MachineFingerprint).Append("\r\n");
-        sb.Append("ClockCredibility: ").Append(meta.ClockCredibility).Append("\r\n");
-        if (!string.IsNullOrWhiteSpace(meta.ClockNotes))
-            sb.Append("ClockNotes: ").Append(meta.ClockNotes).Append("\r\n");
+        sb.Append(metaBlock);
+        sb.Append("EnvelopeIntegritySha256: ").Append(envIntegritySha).Append("\r\n");
         sb.Append(EndMarker).Append("\r\n");
         return sb.ToString();
     }
@@ -183,30 +205,53 @@ public static class ReportEvidenceEnvelope
         var envelopeSlice = text[(beginIdx + BeginMarker.Length)..endIdx];
         var kv = ParseEnvelopeFields(envelopeSlice);
 
-        var expectedSha = kv.GetValueOrDefault("BodySha256")?.Trim().ToLowerInvariant();
-        var actualSha = ComputeSha256Hex(Encoding.UTF8.GetBytes(bodySlice));
+        var expectedBodySha = kv.GetValueOrDefault("BodySha256")?.Trim().ToLowerInvariant();
+        var actualBodySha = ComputeSha256Hex(Encoding.UTF8.GetBytes(bodySlice));
 
-        var status = !string.IsNullOrWhiteSpace(expectedSha) &&
-                     expectedSha.Length == 64 &&
-                     string.Equals(expectedSha, actualSha, StringComparison.Ordinal)
+        var exeSha = kv.GetValueOrDefault("ExeSha256");
+        var swVer = kv.GetValueOrDefault("SoftwareVersion");
+        var commit = kv.GetValueOrDefault("BuildCommit");
+        var fp = kv.GetValueOrDefault("MachineFingerprint");
+        var clockCred = kv.GetValueOrDefault("ClockCredibility");
+        var clockNotes = kv.GetValueOrDefault("ClockNotes");
+        bool resealedFromMod = string.Equals(kv.GetValueOrDefault("ResealedFromModified"), "true", StringComparison.OrdinalIgnoreCase);
+
+        var expectedEnvSha = kv.GetValueOrDefault("EnvelopeIntegritySha256")?.Trim().ToLowerInvariant();
+        var reconstructedMeta = new ReportEnvelopeMetadata(
+            exeSha ?? string.Empty,
+            swVer ?? string.Empty,
+            commit ?? string.Empty,
+            fp ?? string.Empty,
+            clockCred ?? string.Empty,
+            clockNotes,
+            resealedFromMod);
+        var actualEnvSha = ComputeSha256Hex(Encoding.UTF8.GetBytes(BuildCanonicalMetadataBlock(expectedBodySha ?? string.Empty, reconstructedMeta)));
+
+        bool bodyMatch = !string.IsNullOrWhiteSpace(expectedBodySha) &&
+                         expectedBodySha.Length == 64 &&
+                         string.Equals(expectedBodySha, actualBodySha, StringComparison.Ordinal);
+        bool metaMatch = !string.IsNullOrWhiteSpace(expectedEnvSha) &&
+                         expectedEnvSha.Length == 64 &&
+                         string.Equals(expectedEnvSha, actualEnvSha, StringComparison.Ordinal);
+        bool trailingClean = string.IsNullOrWhiteSpace(text[(endIdx + EndMarker.Length)..]);
+
+        var status = (bodyMatch && metaMatch && trailingClean)
             ? EnvelopeVerificationStatus.Intact
             : EnvelopeVerificationStatus.Modified;
 
-        // Also reject trailing injected content after [/EVIDENCE_ENVELOPE_v1] beyond whitespace
-        var trailing = text[(endIdx + EndMarker.Length)..];
-        if (!string.IsNullOrWhiteSpace(trailing))
-            status = EnvelopeVerificationStatus.Modified;
-
         return new EnvelopeVerificationResult(
             status,
-            expectedSha,
-            actualSha,
-            kv.GetValueOrDefault("ExeSha256"),
-            kv.GetValueOrDefault("SoftwareVersion"),
-            kv.GetValueOrDefault("BuildCommit"),
-            kv.GetValueOrDefault("MachineFingerprint"),
-            kv.GetValueOrDefault("ClockCredibility"),
-            kv.GetValueOrDefault("ClockNotes"));
+            expectedBodySha,
+            actualBodySha,
+            exeSha,
+            swVer,
+            commit,
+            fp,
+            clockCred,
+            clockNotes,
+            resealedFromMod,
+            expectedEnvSha,
+            actualEnvSha);
     }
 
     public static string StripEnvelope(string fullReportText, out EnvelopeVerificationResult existingEnvelope)
@@ -224,6 +269,9 @@ public static class ReportEvidenceEnvelope
         SHA256.HashData(bytes, hash);
         return Convert.ToHexString(hash).ToLowerInvariant();
     }
+
+    private static string SanitizeField(string? raw) =>
+        string.IsNullOrEmpty(raw) ? string.Empty : raw.Replace("\r\n", " ").Replace('\r', ' ').Replace('\n', ' ');
 
     private static Dictionary<string, string> ParseEnvelopeFields(string slice)
     {

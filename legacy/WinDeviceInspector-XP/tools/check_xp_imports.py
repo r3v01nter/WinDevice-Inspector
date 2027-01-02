@@ -10,30 +10,53 @@ import sys
 
 # Tight allowlist of genuine Windows XP SP3 system DLLs allowed as static imports.
 ALLOWED_XP_DLLS = {
-    "advapi32.dll",
-    "cfgmgr32.dll",
-    "comctl32.dll",
-    "comdlg32.dll",
-    "gdi32.dll",
-    "iphlpapi.dll",
-    "kernel32.dll",
-    "msvcrt.dll",
-    "netapi32.dll",
-    "ntdll.dll",
-    "ole32.dll",
-    "oleaut32.dll",
-    "powrprof.dll",
-    "psapi.dll",
-    "rpcrt4.dll",
-    "secur32.dll",
-    "setupapi.dll",
-    "shell32.dll",
-    "shlwapi.dll",
-    "user32.dll",
-    "version.dll",
-    "winmm.dll",
-    "winspool.drv",
-    "ws2_32.dll",
+    "advapi32.dll", "cfgmgr32.dll", "comctl32.dll", "comdlg32.dll", "gdi32.dll",
+    "iphlpapi.dll", "kernel32.dll", "msvcrt.dll", "netapi32.dll", "ntdll.dll",
+    "ole32.dll", "oleaut32.dll", "powrprof.dll", "psapi.dll", "rpcrt4.dll",
+    "secur32.dll", "setupapi.dll", "shell32.dll", "shlwapi.dll", "user32.dll",
+    "version.dll", "winmm.dll", "winspool.drv", "ws2_32.dll",
+}
+
+# Verified symbol-level allowlist for core XP SP3 runtime DLLs (any unlisted Vista+/unknown API fails).
+ALLOWED_XP_SYMBOLS = {
+    "advapi32.dll": {
+        "AllocateAndInitializeSid", "CheckTokenMembership", "CloseEventLog", "CloseServiceHandle",
+        "EnumServicesStatusExW", "FreeSid", "GetTokenInformation", "GetUserNameW", "OpenEventLogW",
+        "OpenProcessToken", "OpenSCManagerW", "OpenServiceW", "QueryServiceConfigW", "ReadEventLogW",
+        "RegCloseKey", "RegEnumKeyW", "RegEnumValueW", "RegOpenKeyExW", "RegQueryValueExW",
+    },
+    "kernel32.dll": {
+        "CloseHandle", "CreateDirectoryW", "CreateFileW", "CreateThread", "CreateToolhelp32Snapshot",
+        "DeleteCriticalSection", "DeleteFileW", "DeviceIoControl", "EnterCriticalSection",
+        "FileTimeToLocalFileTime", "FileTimeToSystemTime", "FindClose", "FindFirstFileW", "FindNextFileW",
+        "FlushFileBuffers", "FreeLibrary", "GetCommandLineW", "GetComputerNameW", "GetCurrentProcess",
+        "GetCurrentProcessId", "GetDiskFreeSpaceExW", "GetDriveTypeW", "GetEnvironmentVariableW",
+        "GetFileAttributesExW", "GetFileAttributesW", "GetFileInformationByHandle", "GetFileSizeEx",
+        "GetFullPathNameW", "GetLastError", "GetLocalTime", "GetLocaleInfoW", "GetLogicalDriveStringsW",
+        "GetLongPathNameW", "GetModuleFileNameW", "GetModuleHandleA", "GetModuleHandleW",
+        "GetPrivateProfileIntW", "GetPrivateProfileStringW", "GetProcAddress", "GetStartupInfoA",
+        "GetSystemDirectoryW", "GetSystemInfo", "GetSystemPowerStatus", "GetSystemTimeAsFileTime",
+        "GetTickCount", "GetTimeZoneInformation", "GetVersionExW", "GetVolumeInformationW",
+        "GetWindowsDirectoryW", "GlobalAlloc", "GlobalLock", "GlobalMemoryStatus", "GlobalUnlock",
+        "InitializeCriticalSection", "IsDBCSLeadByte", "LeaveCriticalSection", "LoadLibraryW",
+        "LocalFree", "MoveFileExW", "MulDiv", "MultiByteToWideChar", "OpenProcess", "Process32FirstW",
+        "Process32NextW", "ReadFile", "SetFilePointerEx", "SetUnhandledExceptionFilter", "Sleep",
+        "TlsGetValue", "VirtualProtect", "VirtualQuery", "WaitForSingleObject", "WideCharToMultiByte",
+        "WriteFile", "WritePrivateProfileSectionW", "WritePrivateProfileStringW",
+    },
+    "psapi.dll": {"GetModuleFileNameExW"},
+    "shell32.dll": {
+        "CommandLineToArgvW", "ExtractIconExW", "SHBrowseForFolderW", "SHGetPathFromIDListW", "ShellExecuteW",
+    },
+    "msvcrt.dll": {
+        "__getmainargs", "__lc_codepage", "__p___initenv", "__p___mb_cur_max", "__p__acmdln",
+        "__p__commode", "__p__fmode", "__p__iob", "__set_app_type", "__setusermatherr", "_amsg_exit",
+        "_cexit", "_errno", "_initterm", "_snprintf", "_snwprintf", "_vsnwprintf", "_wcsicmp",
+        "_wcsnicmp", "_wtoi", "abort", "atexit", "calloc", "exit", "fflush", "fprintf", "free",
+        "iswctype", "localeconv", "malloc", "memcpy", "memmove", "memset", "qsort", "realloc",
+        "setvbuf", "signal", "strlen", "strncmp", "towlower", "vfprintf", "wcschr", "wcscmp",
+        "wcscspn", "wcslen", "wcsncmp", "wcsrchr", "wcsspn", "wcsstr",
+    },
 }
 
 FORBIDDEN_DLL_PATTERNS = [
@@ -214,6 +237,15 @@ def audit_objdump_output(out: str, exe_label: str = "<input>"):
         kind = "delay-load" if sym in delay_syms else "static"
         errors.append(f"Forbidden Vista+/non-XP {kind} API import: {sym}")
 
+    # Symbol-level allowlist enforcement on core XP runtime DLLs (catches unlisted Vista+ APIs like CancelIoEx!)
+    for d, imported in dll_syms.items():
+        dl = d.lower()
+        allowed = ALLOWED_XP_SYMBOLS.get(dl)
+        if allowed is not None:
+            for sym in imported:
+                if sym not in allowed:
+                    errors.append(f"Unallowlisted symbol in {d}: {sym}")
+
     if len(syms) == 0:
         errors.append("Audit parsed 0 imported symbols (regex mismatch or stripped table!)")
 
@@ -258,7 +290,12 @@ The Delay Import Tables:
     errs, *_ = audit_objdump_output(delay_load_dump, "synthetic_delay_load")
     assert any("delay-load" in e and "RegGetValueW" in e for e in errs), f"Expected delay-load failure, got: {errs}"
 
-    print("SELF_TEST: PASS (6/6 negative/positive PE32 XP audit assertions)")
+    # Unlisted Vista+ API NOT in legacy blacklist (CancelIoEx) must FAIL symbol-level allowlist!
+    unlisted_vista_dump = clean_dump + "\t00036518  <none>  0000  CancelIoEx\n"
+    errs, *_ = audit_objdump_output(unlisted_vista_dump, "synthetic_cancelioex")
+    assert any("Unallowlisted symbol" in e and "CancelIoEx" in e for e in errs), f"Expected CancelIoEx allowlist failure, got: {errs}"
+
+    print("SELF_TEST: PASS (7/7 negative/positive PE32 XP symbol-allowlist assertions)")
     return 0
 
 

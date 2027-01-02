@@ -32,11 +32,17 @@ public static class ReportDiffEngine
             if (!string.IsNullOrWhiteSpace(allowedRoot))
             {
                 var rel = Path.GetRelativePath(allowedRoot, filePath);
-                if (!LocalScanHistoryStore.TryReadAllBytesInsideRoot(allowedRoot, rel, out bytes, out var reason))
+                if (!LocalScanHistoryStore.TryReadAllBytesInsideRoot(allowedRoot, rel, MaxDiffFileBytes, out bytes, out var reason))
                 {
                     return ([], isEnglish
                         ? $"Blocked or unreadable report path ({reason})"
                         : $"路径被安全策略拒绝或无法读取（{reason}）");
+                }
+                if (bytes.Length > MaxDiffFileBytes)
+                {
+                    return ([], isEnglish
+                        ? $"Report file exceeds {MaxDiffFileBytes / (1024 * 1024)} MiB diff limit."
+                        : $"报告文件超过 {MaxDiffFileBytes / (1024 * 1024)} MiB 对比上限。");
                 }
             }
             else

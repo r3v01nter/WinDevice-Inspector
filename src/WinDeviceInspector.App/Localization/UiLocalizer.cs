@@ -30,8 +30,21 @@ public sealed class UiLocalizer : INotifyPropertyChanged
     public string MenuFileImportReport => T("导入/读取报告文件 (.txt)(_I)...", "Import / Read Report (.txt)(_I)...");
     public string MenuFileExit => T("退出(_X)", "E_xit");
     public string MenuScan => T("扫描(_S)", "_Scan");
+    public string MenuScanFast => T("快速扫描 (核心硬件)", "Fast Scan (Core Hardware)");
+    public string MenuScanFastTooltip => T(
+        "快速采集基础硬件、显卡、存储、PnP、USB 等核心模块（跳过事件日志与深度枚举）。",
+        "Quickly collects core hardware modules (basic, GPU, storage, PnP, USB); skips event logs and deep probes.");
+    public string MenuScanFullTooltip => T(
+        "全面扫描包含全部 15 章标准模块（注意：跳过仅在「深度扫描」启用的扩展枚举，如计划任务/劫持检查等）。",
+        "Full scan runs all 15 standard chapters (note: skips Deep-tier probes such as extended runtime/scheduled-task checks).");
+    public string MenuScanDeep => T("深度扫描 (含扩展探测)", "Deep Scan (Extended Probes)");
+    public string MenuScanDeepTooltip => T(
+        "深度扫描启用完整采集并发策略与扩展探测项（计划任务、劫持面、运行库、PATH 等），耗时更长。",
+        "Deep scan enables extended probes (scheduled tasks, hijack surfaces, runtimes, PATH) and takes longer.");
     public string MenuTools => T("工具(_T)", "_Tools");
     public string MenuToolsGlobalSearch => T("全局搜索 (Ctrl+K)(_F)...", "Global Search (Ctrl+K)(_F)...");
+    public string MenuToolsUsbHotPlug => T("USB 逐口插拔测试...", "USB Hot-Plug Test...");
+    public string MenuToolsAcceptance => T("硬件验收清单...", "Hardware Acceptance Checklist...");
     public string MenuHelp => T("帮助(_H)", "_Help");
     public string MenuHelpAbout => T("关于 WinDevice-Inspector(_A)", "_About WinDevice-Inspector");
 

@@ -205,4 +205,98 @@ public sealed class Wave2EvidenceAndDiffTests
         Assert.DoesNotContain("BB-SECRET-99", redStr);
         Assert.Contains("machineFingerprint", redStr);
     }
+
+    [Fact]
+    public void ReportRedactionService_ResealedFromModified_AndExpandedB7Variants_PlusJsonParity()
+    {
+        var snap = BuildSampleSnapshot("BB-RESEAL", "1.00", "HOST-RESEAL");
+        var secretPayload = string.Join(" | ",
+            "credentials=TopSecretCred123",
+            "passcode=998877",
+            "sessionId=sess-xyz-456",
+            "\"Authorization\": \"Bearer tok123456\"",
+            "https://tok999secret@github.com/org/repo",
+            "https://api.example.com/hook?client_secret=cs_secret_99",
+            "contact=user@example.com");
+
+        var rawBytes = new BilingualTxtReportGenerator().GenerateUtf8BomCrlfBytes(snap, ReportLanguage.BilingualZhEn);
+        var rawText = Encoding.UTF8.GetString(rawBytes[3..]);
+        var tamperedText = rawText.Replace("PRIME B650M", $"PRIME B650Z | {secretPayload}", StringComparison.Ordinal);
+        foreach (var secret in new[] { "TopSecretCred123", "998877", "sess-xyz-456", "tok123456", "tok999secret", "cs_secret_99", "user@example.com" })
+            Assert.Contains(secret, tamperedText);
+        var tamperedBytes = Encoding.UTF8.GetPreamble().Concat(Encoding.UTF8.GetBytes(tamperedText)).ToArray();
+
+        var red = new ReportRedactionService().CreateShareableRedactedCopy(tamperedBytes, snap, new RedactionPolicy());
+        var redText = Encoding.UTF8.GetString(red.RedactedUtf8BomCrlfBytes[3..]);
+        Assert.Contains("Reseal Warning: Original raw report envelope failed integrity check", redText);
+        var env = ReportEvidenceEnvelope.VerifyEnvelope(redText);
+        Assert.Equal(EnvelopeVerificationStatus.Intact, env.Status);
+        Assert.True(env.ResealedFromModified);
+
+        foreach (var secret in new[] { "TopSecretCred123", "998877", "sess-xyz-456", "tok123456", "tok999secret", "cs_secret_99" })
+            Assert.DoesNotContain(secret, redText);
+        Assert.Contains("user@example.com", redText);
+
+        var baseJson = System.Text.Json.Nodes.JsonNode.Parse(WinDeviceInspector.Core.Serialization.JsonReportExporter.ExportUtf8Bytes(snap))!.AsObject();
+        baseJson["diagnosticExtra"] = new System.Text.Json.Nodes.JsonArray(
+            "credentials=TopSecretCred123",
+            "passcode=998877",
+            "sessionId=sess-xyz-456",
+            "\"Authorization\": \"Bearer tok123456\"",
+            "https://tok999secret@github.com/org/repo",
+            "https://api.example.com/hook?client_secret=cs_secret_99",
+            "contact=user@example.com");
+        var rawJsonStr = baseJson.ToJsonString();
+        foreach (var secret in new[] { "TopSecretCred123", "998877", "sess-xyz-456", "tok123456", "tok999secret", "cs_secret_99", "user@example.com" })
+            Assert.Contains(secret, rawJsonStr);
+
+        var redJson = Encoding.UTF8.GetString(new ReportRedactionService().CreateRedactedJsonCopy(Encoding.UTF8.GetBytes(rawJsonStr), snap, new RedactionPolicy()));
+        using var doc = System.Text.Json.JsonDocument.Parse(redJson);
+        Assert.Equal("shareable", doc.RootElement.GetProperty("redactionTier").GetString());
+        foreach (var secret in new[] { "TopSecretCred123", "998877", "sess-xyz-456", "tok123456", "tok999secret", "cs_secret_99" })
+            Assert.DoesNotContain(secret, redJson);
+        Assert.Contains("user@example.com", redJson);
+    }
+
+    [Fact]
+    public void LastScanSnapshotStore_RejectsMismatchedCompanionSnapshot()
+    {
+        var tempRoot = Path.Combine(Path.GetTempPath(), $"wdi_comp_{Guid.NewGuid():N}");
+        Directory.CreateDirectory(Path.Combine(tempRoot, "Reports"));
+        try
+        {
+            var paths = new PortablePathInfo
+            {
+                PortableRoot = tempRoot,
+                ReportsDirectory = Path.Combine(tempRoot, "Reports"),
+                SourceDescription = "UnitTest"
+            };
+            var snapA = BuildSampleSnapshot("BB-A", "1.00", "HOST-A");
+            var snapB = BuildSampleSnapshot("BB-B", "1.00", "HOST-B");
+
+            var txtPath = Path.Combine(paths.ReportsDirectory, "sample.txt");
+            var txtBytes = new BilingualTxtReportGenerator().GenerateUtf8BomCrlfBytes(snapA, ReportLanguage.BilingualZhEn);
+            File.WriteAllBytes(txtPath, txtBytes);
+
+            Assert.True(LastScanSnapshotStore.TrySaveCompanionForReport(paths, "sample.txt", snapA, out var err), err);
+            Assert.NotNull(LastScanSnapshotStore.TryLoadCompanionForTxtReport(paths, txtPath));
+
+            Assert.True(LastScanSnapshotStore.TrySaveCompanionForReport(paths, "sample.txt", snapB, out err), err);
+            Assert.Null(LastScanSnapshotStore.TryLoadCompanionForTxtReport(paths, txtPath));
+        }
+        finally
+        {
+            try { Directory.Delete(tempRoot, recursive: true); } catch { }
+        }
+    }
+
+    [Fact]
+    public void LocalScanHistoryStore_RejectsTrailingDotOrSpaceInReportPath()
+    {
+        Assert.True(LocalScanHistoryStore.IsAllowedHistoryReportRelativePath(@"Reports\scan.txt"));
+        Assert.False(LocalScanHistoryStore.IsAllowedHistoryReportRelativePath(@"Reports\scan.txt."));
+        Assert.False(LocalScanHistoryStore.IsAllowedHistoryReportRelativePath(@"Reports\scan.txt "));
+        Assert.False(LocalScanHistoryStore.IsAllowedHistoryReportRelativePath(@"Reports.\scan.txt"));
+        Assert.False(LocalScanHistoryStore.IsAllowedHistoryReportRelativePath(@"Reports\Shareable.\scan.txt"));
+    }
 }

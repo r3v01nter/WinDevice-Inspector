@@ -1,0 +1,101 @@
+<Window x:Class="WinDeviceInspector.App.Views.HardwareAcceptanceWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Width="900"
+        Height="580"
+        MinWidth="700"
+        MinHeight="460"
+        WindowStartupLocation="CenterOwner"
+        Background="{DynamicResource AppCanvasBrush}"
+        Foreground="{DynamicResource PrimaryTextBrush}"
+        FontFamily="{StaticResource AppFontFamily}"
+        FontSize="12">
+    <Grid Margin="12">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+
+        <Border Grid.Row="0" Padding="10,8" Margin="0,0,0,8"
+                Background="{DynamicResource CardSubtleBrush}"
+                BorderBrush="{DynamicResource HairlineBorderBrush}"
+                BorderThickness="1"
+                CornerRadius="2">
+            <StackPanel>
+                <TextBlock x:Name="HeaderTitleText" FontWeight="SemiBold" FontSize="14" />
+                <TextBlock x:Name="SummaryText" FontSize="12" Margin="0,3,0,0" TextWrapping="Wrap"
+                           Foreground="{DynamicResource SecondaryTextBrush}" />
+            </StackPanel>
+        </Border>
+
+        <Border Grid.Row="1" Padding="10,7" Margin="0,0,0,8"
+                Background="{DynamicResource CardSurfaceBrush}"
+                BorderBrush="{DynamicResource HairlineBorderBrush}"
+                BorderThickness="1"
+                CornerRadius="2">
+            <StackPanel>
+                <TextBlock x:Name="ManualHeaderText" FontWeight="SemiBold" Margin="0,0,0,5" />
+                <WrapPanel>
+                    <CheckBox x:Name="ChkCpuPins" IsThreeState="True" IsChecked="{x:Null}" Margin="0,0,18,2"
+                              Click="OnManualCheckChanged" />
+                    <CheckBox x:Name="ChkPcbVisual" IsThreeState="True" IsChecked="{x:Null}" Margin="0,0,18,2"
+                              Click="OnManualCheckChanged" />
+                    <CheckBox x:Name="ChkPortWobble" IsThreeState="True" IsChecked="{x:Null}" Margin="0,0,6,2"
+                              Click="OnManualCheckChanged" />
+                </WrapPanel>
+                <TextBlock x:Name="ManualLegendText" FontSize="11" Margin="0,3,0,0"
+                           Foreground="{DynamicResource SecondaryTextBrush}" />
+            </StackPanel>
+        </Border>
+
+        <DataGrid Grid.Row="2" x:Name="ItemsGrid" Style="{StaticResource ClassicDataGridStyle}"
+                  AutoGenerateColumns="False" IsReadOnly="True"
+                  CanUserAddRows="False" SelectionMode="Single" HeadersVisibility="Column">
+            <DataGrid.Columns>
+                <DataGridTextColumn x:Name="ColVerdict" Binding="{Binding Verdict}" Width="110">
+                    <DataGridTextColumn.ElementStyle>
+                        <Style TargetType="TextBlock" BasedOn="{StaticResource DataGridTextCellLeftStyle}">
+                            <Setter Property="FontWeight" Value="SemiBold" />
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding Verdict}" Value="Pass">
+                                    <Setter Property="Foreground" Value="{DynamicResource SuccessBrush}" />
+                                </DataTrigger>
+                                <DataTrigger Binding="{Binding Verdict}" Value="Fail">
+                                    <Setter Property="Foreground" Value="{DynamicResource DangerBrush}" />
+                                </DataTrigger>
+                                <DataTrigger Binding="{Binding Verdict}" Value="NotTested">
+                                    <Setter Property="Foreground" Value="{DynamicResource WarningBrush}" />
+                                </DataTrigger>
+                                <DataTrigger Binding="{Binding Verdict}" Value="NotApplicable">
+                                    <Setter Property="Foreground" Value="{DynamicResource SecondaryTextBrush}" />
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </DataGridTextColumn.ElementStyle>
+                </DataGridTextColumn>
+                <DataGridTextColumn x:Name="ColKind" Binding="{Binding Kind}" Width="78"
+                                    ElementStyle="{StaticResource DataGridTextCellLeftStyle}" />
+                <DataGridTextColumn x:Name="ColLabel" Binding="{Binding Label}" Width="210"
+                                    ElementStyle="{StaticResource DataGridTextCellLeftStyle}" />
+                <DataGridTextColumn x:Name="ColEvidence" Binding="{Binding EvidenceSummary}" Width="*"
+                                    ElementStyle="{StaticResource DataGridTextCellLeftStyle}" />
+            </DataGrid.Columns>
+        </DataGrid>
+
+        <DockPanel Grid.Row="3" Margin="0,8,0,0">
+            <StackPanel DockPanel.Dock="Left" Orientation="Horizontal">
+                <Button x:Name="RunHotPlugBtn" Margin="0,0,6,0" Padding="10,4"
+                        Style="{StaticResource ClassicActionButtonStyle}" Click="OnRunHotPlugClick" />
+                <Button x:Name="ExportSheetBtn" Margin="0,0,8,0" Padding="10,4"
+                        Style="{StaticResource ClassicPrimaryActionButtonStyle}" Click="OnExportSheetClick" />
+            </StackPanel>
+            <Button x:Name="CloseBtn" DockPanel.Dock="Right" Padding="14,4" IsCancel="True"
+                    Style="{StaticResource ClassicActionButtonStyle}" Click="OnCloseClick" />
+            <TextBlock x:Name="StatusText" VerticalAlignment="Center" Margin="6,0,8,0"
+                       TextTrimming="CharacterEllipsis"
+                       Foreground="{DynamicResource SecondaryTextBrush}" />
+        </DockPanel>
+    </Grid>
+</Window>

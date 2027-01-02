@@ -56,12 +56,17 @@
                 <MenuItem Header="{Binding Ui.MenuFileExit}" Click="OnExitClick"/>
             </MenuItem>
             <MenuItem Header="{Binding Ui.MenuScan}">
-                <MenuItem Header="{Binding Ui.TopFullScanBtn}" InputGestureText="F5" Click="OnFullScanClick" IsEnabled="{Binding CanStart}"/>
+                <MenuItem Header="{Binding Ui.MenuScanFast}" ToolTip="{Binding Ui.MenuScanFastTooltip}" Click="OnFastScanClick" IsEnabled="{Binding CanStart}"/>
+                <MenuItem Header="{Binding Ui.TopFullScanBtn}" ToolTip="{Binding Ui.MenuScanFullTooltip}" InputGestureText="F5" Click="OnFullScanClick" IsEnabled="{Binding CanStart}"/>
+                <MenuItem Header="{Binding Ui.MenuScanDeep}" ToolTip="{Binding Ui.MenuScanDeepTooltip}" Click="OnDeepScanClick" IsEnabled="{Binding CanStart}"/>
                 <MenuItem Header="{Binding Ui.DiagTargetedScanBtn}" Click="OnTargetedScanClick" IsEnabled="{Binding CanStart}"/>
                 <MenuItem Header="{Binding Ui.DiagCancelBtn}" InputGestureText="Esc" Click="OnCancelClick" IsEnabled="{Binding IsBusy}"/>
             </MenuItem>
             <MenuItem Header="{Binding Ui.MenuTools}">
                 <MenuItem Header="{Binding Ui.MenuToolsGlobalSearch}" InputGestureText="Ctrl+K" Click="OnOpenGlobalSearchClick"/>
+                <Separator/>
+                <MenuItem Header="{Binding Ui.MenuToolsUsbHotPlug}" Click="OnOpenUsbHotPlugClick"/>
+                <MenuItem Header="{Binding Ui.MenuToolsAcceptance}" Click="OnOpenHardwareAcceptanceClick"/>
                 <Separator/>
                 <MenuItem Header="{Binding Ui.DiagExportShareBtn}" Click="OnExportShareableClick" IsEnabled="{Binding CanExportShareable}"/>
                 <MenuItem Header="{Binding Ui.ToolRefreshHistoryBtn}" Click="OnRefreshHistoryClick"/>
@@ -91,6 +96,7 @@
                             Click="OnFullScanClick"
                             IsEnabled="{Binding CanStart}"
                             Content="{Binding Ui.TopFullScanBtn}"
+                            ToolTip="{Binding Ui.MenuScanFullTooltip}"
                             AutomationProperties.Name="{Binding Ui.TopFullScanBtn}"
                             Padding="10,3"
                             Margin="0,0,2,0"/>
