@@ -19,6 +19,8 @@ public sealed record ReportDiffResult(
 
 public static class ReportDiffEngine
 {
+    public const long MaxDiffFileBytes = 32L * 1024 * 1024;
+
     public static (string[] Lines, string? ErrorMessage) SafeLoadLines(string filePath, string? allowedRoot = null, bool isEnglish = false)
     {
         if (string.IsNullOrWhiteSpace(filePath))
@@ -43,6 +45,9 @@ public static class ReportDiffEngine
                     return ([], isEnglish ? $"File not found: {filePath}" : $"文件不存在：{filePath}");
                 if ((File.GetAttributes(filePath) & FileAttributes.ReparsePoint) != 0)
                     return ([], isEnglish ? "Reparse point / symlink is not allowed." : "安全策略拒绝读取符号链接/连接点文件。");
+                var fi = new FileInfo(filePath);
+                if (fi.Length > MaxDiffFileBytes)
+                    return ([], isEnglish ? $"Report file exceeds {MaxDiffFileBytes / (1024 * 1024)} MiB diff limit." : $"报告文件超过 {MaxDiffFileBytes / (1024 * 1024)} MiB 对比上限。");
                 bytes = File.ReadAllBytes(filePath);
             }
 
@@ -246,6 +251,7 @@ public static class ReportDiffEngine
         IReadOnlyList<string> newLines, int offB, int lenB,
         List<ReportDiffEntry> rows, ref int added, ref int removed, ref int unchanged)
     {
+        // Two-pointer order-preserving fallback: interleave removals and additions smoothly instead of dumping all removals first.
         var countsB = new Dictionary<string, int>(StringComparer.Ordinal);
         for (int j = 0; j < lenB; j++)
             countsB[newLines[offB + j]] = countsB.GetValueOrDefault(newLines[offB + j]) + 1;
@@ -254,30 +260,45 @@ public static class ReportDiffEngine
         for (int i = 0; i < lenA; i++)
             countsA[oldLines[offA + i]] = countsA.GetValueOrDefault(oldLines[offA + i]) + 1;
 
-        for (int i = 0; i < lenA; i++)
+        int ia = 0, ib = 0;
+        while (ia < lenA || ib < lenB)
         {
-            var ln = oldLines[offA + i];
-            if (countsB.TryGetValue(ln, out var remB) && remB > 0)
-                countsB[ln] = remB - 1;
-            else
+            if (ia < lenA && ib < lenB && string.Equals(oldLines[offA + ia], newLines[offB + ib], StringComparison.Ordinal))
             {
-                rows.Add(new ReportDiffEntry("-", "Removed", ln));
-                removed++;
-            }
-        }
-        for (int j = 0; j < lenB; j++)
-        {
-            var ln = newLines[offB + j];
-            if (countsA.TryGetValue(ln, out var remA) && remA > 0)
-            {
-                countsA[ln] = remA - 1;
-                rows.Add(new ReportDiffEntry("=", "Same", ln));
+                rows.Add(new ReportDiffEntry("=", "Same", oldLines[offA + ia]));
+                countsA[oldLines[offA + ia]]--;
+                countsB[newLines[offB + ib]]--;
                 unchanged++;
+                ia++;
+                ib++;
+            }
+            else if (ia < lenA && countsB.GetValueOrDefault(oldLines[offA + ia]) <= 0)
+            {
+                rows.Add(new ReportDiffEntry("-", "Removed", oldLines[offA + ia]));
+                countsA[oldLines[offA + ia]]--;
+                removed++;
+                ia++;
+            }
+            else if (ib < lenB && countsA.GetValueOrDefault(newLines[offB + ib]) <= 0)
+            {
+                rows.Add(new ReportDiffEntry("+", "Added", newLines[offB + ib]));
+                countsB[newLines[offB + ib]]--;
+                added++;
+                ib++;
+            }
+            else if (ia < lenA)
+            {
+                rows.Add(new ReportDiffEntry("-", "Removed", oldLines[offA + ia]));
+                countsA[oldLines[offA + ia]]--;
+                removed++;
+                ia++;
             }
             else
             {
-                rows.Add(new ReportDiffEntry("+", "Added", ln));
+                rows.Add(new ReportDiffEntry("+", "Added", newLines[offB + ib]));
+                countsB[newLines[offB + ib]]--;
                 added++;
+                ib++;
             }
         }
     }

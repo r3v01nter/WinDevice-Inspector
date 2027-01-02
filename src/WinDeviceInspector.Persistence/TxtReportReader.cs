@@ -42,6 +42,8 @@ public sealed record LoadedTxtReport(
 /// </summary>
 public static partial class TxtReportReader
 {
+    public const long MaxReportFileBytes = 32L * 1024 * 1024;
+
     [GeneratedRegex(@"^\[(\d{2})\]\s+(.+)$", RegexOptions.Compiled)]
     private static partial Regex ChapterHeadingRegex();
 
@@ -58,7 +60,18 @@ public static partial class TxtReportReader
                 return false;
             }
 
+            if ((File.GetAttributes(filePath) & FileAttributes.ReparsePoint) != 0)
+            {
+                errorMessage = "安全策略拒绝读取符号链接/连接点报告 / ReparsePoint/symlink reports are blocked.";
+                return false;
+            }
+
             var fi = new FileInfo(filePath);
+            if (fi.Length > MaxReportFileBytes)
+            {
+                errorMessage = $"报告文件超过 {MaxReportFileBytes / (1024 * 1024)} MiB 安全上限 / Report exceeds safe size cap.";
+                return false;
+            }
             var text = File.ReadAllText(filePath, Encoding.UTF8);
             if (string.IsNullOrWhiteSpace(text))
             {
@@ -67,16 +80,19 @@ public static partial class TxtReportReader
             }
 
             var lines = text.Replace("\r\n", "\n").Split('\n');
+            bool hasFormatHeader = lines.Take(35).Any(static l => l.Contains("FormatVersion: WDI-TXT-15CH-v2", StringComparison.OrdinalIgnoreCase));
             string computerName = ExtractHeaderValue(lines, "计算机名称", "Computer Name", "计算机名", "ComputerName") ?? "Unknown";
             string scanMode = ExtractHeaderValue(lines, "扫描模式", "ScanMode") ?? "Unknown";
             string startedLocal = ExtractHeaderValue(lines, "开始时间 (本地)", "Started (Local)") ?? fi.LastWriteTime.ToString("yyyy-MM-dd HH:mm:ss");
             string endedLocal = ExtractHeaderValue(lines, "结束时间 (本地)", "Ended (Local)") ?? startedLocal;
             string privilege = ExtractHeaderValue(lines, "执行权限", "Privilege") ?? "Unknown";
             string softwareVersion = ExtractHeaderValue(lines, "软件版本", "SoftwareVersion") ?? "Unknown";
-            bool isShareable = text.Contains("[SHAREABLE COPY NOTICE", StringComparison.OrdinalIgnoreCase)
-                || text.Contains("[PARTIALLY REDACTED COPY NOTICE", StringComparison.OrdinalIgnoreCase)
-                || text.Contains("[UNREDACTED COPY NOTICE", StringComparison.OrdinalIgnoreCase)
-                || text.Contains("[SHAREABLE REDACTED COPY]", StringComparison.OrdinalIgnoreCase)
+            // Only inspect the leading notice header (first 25 lines) so embedded body text cannot spoof a shareable copy banner.
+            var headText = string.Join("\n", lines.Take(25));
+            bool isShareable = headText.Contains("[SHAREABLE COPY NOTICE", StringComparison.OrdinalIgnoreCase)
+                || headText.Contains("[PARTIALLY REDACTED COPY NOTICE", StringComparison.OrdinalIgnoreCase)
+                || headText.Contains("[UNREDACTED COPY NOTICE", StringComparison.OrdinalIgnoreCase)
+                || headText.Contains("[SHAREABLE REDACTED COPY]", StringComparison.OrdinalIgnoreCase)
                 || fi.Name.Contains(".Shareable.", StringComparison.OrdinalIgnoreCase);
             var envelope = ReportEvidenceEnvelope.VerifyEnvelope(text);
 
@@ -111,6 +127,12 @@ public static partial class TxtReportReader
             if (currentNum.HasValue && currentTitle is not null)
             {
                 chapters.Add(new LoadedTxtChapter(currentNum.Value, currentTitle, sb.ToString().TrimEnd()));
+            }
+
+            if (!hasFormatHeader && chapters.Count == 0)
+            {
+                errorMessage = "不是有效的 WDI 15 章诊断报告格式 / Invalid WDI report format.";
+                return false;
             }
 
             var ch01Lines = chapters.FirstOrDefault(c => c.ChapterNumber == 1)?.Content.Split('\n') ?? Array.Empty<string>();

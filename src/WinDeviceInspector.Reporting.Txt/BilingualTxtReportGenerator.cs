@@ -55,8 +55,15 @@ public sealed class BilingualTxtReportGenerator : ITxtReportGenerator
         bool isBilingual = language == ReportLanguage.BilingualZhEn;
         bool isZh = language == ReportLanguage.ZhCn;
         string L(string zh, string en) => isBilingual ? $"{zh} | {en}" : (isZh ? zh : en);
-        string Val(string? s) => string.IsNullOrWhiteSpace(s) ? (isBilingual ? "[未获取到 | NotAvailable]" : (isZh ? "[未获取到]" : "[NotAvailable]")) : s;
+        string Val(string? s) => string.IsNullOrWhiteSpace(s)
+            ? (isBilingual ? "[未获取到 | NotAvailable]" : (isZh ? "[未获取到]" : "[NotAvailable]"))
+            : SanitizeSingleLine(s);
         string BoolText(bool? b) => b switch { true => L("是", "Yes"), false => L("否", "No"), null => Val(null) };
+
+        static string SanitizeSingleLine(string raw) =>
+            raw.Contains('\r') || raw.Contains('\n')
+                ? raw.Replace("\r\n", " ").Replace('\r', ' ').Replace('\n', ' ')
+                : raw;
 
         int currentChapter = 0;
         var chapterMissingTokens = new int[16];

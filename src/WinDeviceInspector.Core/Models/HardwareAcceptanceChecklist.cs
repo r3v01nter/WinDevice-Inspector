@@ -1,0 +1,183 @@
+using System.Collections.Immutable;
+using System.Text;
+using WinDeviceInspector.Core.Security;
+
+namespace WinDeviceInspector.Core.Models;
+
+public enum AcceptanceVerdict
+{
+    NotTested = 0,
+    Pass = 1,
+    Fail = 2,
+    NotApplicable = 3
+}
+
+public sealed record AcceptanceCheckItem(
+    string ItemKey,
+    string LabelZh,
+    string LabelEn,
+    bool IsManualInspection,
+    AcceptanceVerdict Verdict,
+    string EvidenceSummary);
+
+public sealed record HardwareAcceptanceSheet(
+    string SoftwareVersion,
+    string MachineFingerprint,
+    DateTimeOffset GeneratedAtUtc,
+    ImmutableArray<AcceptanceCheckItem> Items,
+    int PassedCount,
+    int FailedCount,
+    int NotTestedCount,
+    int NotApplicableCount);
+
+/// <summary>
+/// T9 二手机/换板验收清单评估与一页纸导出（未测项绝不冒充通过）。
+/// </summary>
+public static class HardwareAcceptanceChecklist
+{
+    public static HardwareAcceptanceSheet Evaluate(
+        DiagnosticScanSnapshot snapshot,
+        UsbHotPlugTestSession? hotPlugSession = null,
+        IReadOnlyDictionary<string, AcceptanceVerdict>? manualOverrides = null)
+    {
+        var items = new List<AcceptanceCheckItem>();
+        var basic = Find<BasicSystemSnapshotDto>(snapshot);
+        var gpu = Find<GpuSnapshotDto>(snapshot);
+        var storage = Find<StorageSnapshotDto>(snapshot);
+        var net = Find<NetworkSnapshotDto>(snapshot);
+        var aud = Find<AudioSnapshotDto>(snapshot);
+        var disp = Find<DisplaySnapshotDto>(snapshot);
+        var pwr = Find<PowerAndBatterySnapshotDto>(snapshot);
+
+        // 1. Motherboard identity
+        bool hasMb = basic is not null && (!string.IsNullOrWhiteSpace(basic.BaseboardProduct) || !string.IsNullOrWhiteSpace(basic.BaseboardSerialNumber));
+        items.Add(new("MotherboardIdentity", "主板标识", "Motherboard Identity", false,
+            hasMb ? AcceptanceVerdict.Pass : AcceptanceVerdict.NotTested,
+            hasMb ? $"{basic!.BaseboardManufacturer} {basic.BaseboardProduct} (SN={(string.IsNullOrWhiteSpace(basic.BaseboardSerialNumber) ? "N/A" : "Present")})" : "Missing Ch04 baseboard data"));
+
+        // 2. Memory slots
+        bool hasRam = basic is not null && !basic.MemoryModules.IsDefaultOrEmpty;
+        items.Add(new("MemorySlots", "内存槽位", "Memory Slots", false,
+            hasRam ? AcceptanceVerdict.Pass : AcceptanceVerdict.NotTested,
+            hasRam ? $"Populated={basic!.MemoryModules.Length}, Empty={basic.EmptyMemorySlots.Length}" : "No DIMM records"));
+
+        // 3. PCIe link
+        bool hasPcie = (gpu is not null && gpu.Adapters.Any(static a => !string.IsNullOrWhiteSpace(a.PcieLinkSummary)))
+                       || (basic is not null && !basic.ExpansionSlots.IsDefaultOrEmpty);
+        items.Add(new("PcieLinks", "PCIe 链路与插槽", "PCIe Links & Slots", false,
+            hasPcie ? AcceptanceVerdict.Pass : AcceptanceVerdict.NotTested,
+            hasPcie ? $"GpuLinks={gpu?.Adapters.Count(static a => !string.IsNullOrWhiteSpace(a.PcieLinkSummary)) ?? 0}, Type9Slots={basic?.ExpansionSlots.Length ?? 0}" : "No PCIe link or Type 9 slot info"));
+
+        // 4. Storage SMART
+        if (storage is null || storage.PhysicalDisks.IsDefaultOrEmpty)
+        {
+            items.Add(new("StorageSmart", "存储 SMART 健康", "Storage SMART Health", false, AcceptanceVerdict.NotTested, "No disks enumerated"));
+        }
+        else
+        {
+            bool anyCrit = storage.PhysicalDisks.Any(static d => d.Smart.HealthPercent is < 50 || d.Smart.TemperatureCelsiusDeviceReported is >= 70);
+            bool anySmart = storage.PhysicalDisks.Any(static d => d.Smart.CollectionStatus is CollectionItemStatus.Success or CollectionItemStatus.Partial);
+            var verdict = anyCrit ? AcceptanceVerdict.Fail : (anySmart ? AcceptanceVerdict.Pass : AcceptanceVerdict.NotTested);
+            items.Add(new("StorageSmart", "存储 SMART 健康", "Storage SMART Health", false, verdict,
+                $"Disks={storage.PhysicalDisks.Length}, SmartRead={storage.PhysicalDisks.Count(static d => d.Smart.CollectionStatus is CollectionItemStatus.Success or CollectionItemStatus.Partial)}"));
+        }
+
+        // 5. USB hot-plug verification (MUST come from session test; NotTested never becomes Pass!)
+        if (hotPlugSession is null || hotPlugSession.Results.IsDefaultOrEmpty)
+        {
+            items.Add(new("UsbHotPlug", "USB 逐口插拔", "USB Hot-Plug", false, AcceptanceVerdict.NotTested, "Run USB hot-plug session first"));
+        }
+        else
+        {
+            int detected = hotPlugSession.Results.Count(static r => r.Status == UsbHotPlugStatus.Detected);
+            int notEnum = hotPlugSession.Results.Count(static r => r.Status == UsbHotPlugStatus.NotEnumerated);
+            var uv = notEnum > 0 ? AcceptanceVerdict.Fail : (detected > 0 ? AcceptanceVerdict.Pass : AcceptanceVerdict.NotTested);
+            items.Add(new("UsbHotPlug", "USB 逐口插拔", "USB Hot-Plug", false, uv, $"Detected={detected}, NotEnumerated={notEnum}"));
+        }
+
+        // 6. Network adapter
+        bool hasNic = net is not null && net.Adapters.Any(static a => !a.IsFilterOrVirtualSubInterface);
+        items.Add(new("NetworkAdapter", "物理网卡", "Physical Network Adapter", false,
+            hasNic ? AcceptanceVerdict.Pass : AcceptanceVerdict.NotTested,
+            hasNic ? $"PhysicalNICs={net!.Adapters.Count(static a => !a.IsFilterOrVirtualSubInterface)}" : "No physical NIC collected"));
+
+        // 7. Audio endpoints
+        bool hasAud = aud is not null && !aud.Endpoints.IsDefaultOrEmpty;
+        items.Add(new("AudioEndpoints", "音频端点", "Audio Endpoints", false,
+            hasAud ? AcceptanceVerdict.Pass : AcceptanceVerdict.NotTested,
+            hasAud ? $"Endpoints={aud!.Endpoints.Length}" : "No audio endpoints collected"));
+
+        // 8. Displays
+        bool hasDisp = disp is not null && disp.ConnectedCount > 0;
+        items.Add(new("DisplayEdid", "显示器连接", "Display Connection", false,
+            hasDisp ? AcceptanceVerdict.Pass : AcceptanceVerdict.NotTested,
+            hasDisp ? $"Connected={disp!.ConnectedCount}" : "No connected monitor reported"));
+
+        // 9. Battery health (NotApplicable on desktop)
+        if (pwr is null)
+            items.Add(new("BatteryHealth", "电池健康", "Battery Health", false, AcceptanceVerdict.NotTested, "Power module not run"));
+        else if (string.Equals(pwr.BatteryPresence, "NotPresent", StringComparison.OrdinalIgnoreCase) || pwr.Batteries.IsDefaultOrEmpty)
+            items.Add(new("BatteryHealth", "电池健康", "Battery Health", false, AcceptanceVerdict.NotApplicable, "No battery present (desktop/AC-only)"));
+        else
+        {
+            var bh = InspectionSummaryBuilder.BuildBatteryHealth(pwr);
+            bool anyLow = bh.Any(static b => b.HealthPercent is < 60);
+            bool anyKnown = bh.Any(static b => b.HealthPercent.HasValue);
+            var bv = anyLow ? AcceptanceVerdict.Fail : (anyKnown ? AcceptanceVerdict.Pass : AcceptanceVerdict.NotTested);
+            items.Add(new("BatteryHealth", "电池健康", "Battery Health", false, bv, $"Batteries={bh.Length}, KnownHealth={bh.Count(static b => b.HealthPercent.HasValue)}"));
+        }
+
+        // Manual visual inspection items (strictly default to NotTested)
+        AddManual(items, manualOverrides, "CpuSocketPins", "CPU 针脚/触点目检", "CPU Socket Pins Visual Check");
+        AddManual(items, manualOverrides, "PcbBurnOrCorrosion", "PCB 烧灼/进水/掉件目检", "PCB Burn/Corrosion/Missing Parts");
+        AddManual(items, manualOverrides, "PhysicalPortWobble", "物理接口松动/异响检查", "Physical Port Wobble/Noise");
+
+        var fp = ReportEvidenceEnvelope.ComputeMachineFingerprint(snapshot);
+        return new HardwareAcceptanceSheet(
+            snapshot.SoftwareVersion,
+            fp,
+            DateTimeOffset.UtcNow,
+            items.ToImmutableArray(),
+            items.Count(static i => i.Verdict == AcceptanceVerdict.Pass),
+            items.Count(static i => i.Verdict == AcceptanceVerdict.Fail),
+            items.Count(static i => i.Verdict == AcceptanceVerdict.NotTested),
+            items.Count(static i => i.Verdict == AcceptanceVerdict.NotApplicable));
+    }
+
+    public static string ExportOnePageChecklist(HardwareAcceptanceSheet sheet, string? exeSha256 = null)
+    {
+        var sb = new StringBuilder(2048);
+        sb.Append("WinDevice-Inspector One-Page Hardware Acceptance Sheet (T9)\r\n");
+        sb.Append($"SoftwareVersion: {sheet.SoftwareVersion}\r\n");
+        sb.Append($"MachineFingerprint: {sheet.MachineFingerprint}\r\n");
+        sb.Append($"Summary: Pass={sheet.PassedCount} | Fail={sheet.FailedCount} | NotTested={sheet.NotTestedCount} | N/A={sheet.NotApplicableCount}\r\n");
+        sb.Append("Rule: NotTested items are NEVER treated as Pass.\r\n");
+        sb.Append("--------------------------------------------------------------------------------\r\n");
+        foreach (var item in sheet.Items)
+        {
+            var kind = item.IsManualInspection ? "MANUAL" : "AUTO";
+            sb.Append($"[{item.Verdict,-13}] [{kind,-6}] {item.LabelZh} / {item.LabelEn} | {item.EvidenceSummary}\r\n");
+        }
+        var meta = new ReportEnvelopeMetadata(
+            ExeSha256: string.IsNullOrWhiteSpace(exeSha256) ? "Unavailable" : exeSha256,
+            SoftwareVersion: sheet.SoftwareVersion,
+            BuildCommit: "Unknown",
+            MachineFingerprint: sheet.MachineFingerprint,
+            ClockCredibility: "LocalSystemClock_Unverified",
+            ClockNotes: null);
+        return ReportEvidenceEnvelope.AppendEnvelope(sb.ToString(), meta);
+    }
+
+    private static void AddManual(List<AcceptanceCheckItem> list, IReadOnlyDictionary<string, AcceptanceVerdict>? overrides, string key, string zh, string en)
+    {
+        var v = overrides is not null && overrides.TryGetValue(key, out var ov) ? ov : AcceptanceVerdict.NotTested;
+        list.Add(new(key, zh, en, true, v, v == AcceptanceVerdict.NotTested ? "Pending human inspection" : $"Confirmed by inspector: {v}"));
+    }
+
+    private static T? Find<T>(DiagnosticScanSnapshot snap) where T : class
+    {
+        foreach (var m in snap.ModuleResults)
+            if (m.ParsedData is T t) return t;
+        return null;
+    }
+}
