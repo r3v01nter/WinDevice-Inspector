@@ -147,6 +147,10 @@ public sealed class Batch1TimeoutIsolationTests
         var fair = WindowsCimSystemQueryClient.AllocateSubqueryTimeout(deadline, remainingSubqueries: 6);
         Assert.True(fair > TimeSpan.FromSeconds(1) && fair < TimeSpan.FromSeconds(3), $"Expected fair-share ~2s, got {fair.TotalMilliseconds} ms.");
 
+        var tinyDeadline = DateTimeOffset.UtcNow + TimeSpan.FromMilliseconds(80);
+        var tinyAlloc = WindowsCimSystemQueryClient.AllocateSubqueryTimeout(tinyDeadline, remainingSubqueries: 3);
+        Assert.True(tinyAlloc <= TimeSpan.FromMilliseconds(90), $"Tiny remaining budget must not inflate to 250ms floor; got {tinyAlloc.TotalMilliseconds} ms.");
+
         // Expired deadline must return immediately with TimedOut=true and zero exception
         var errors = new List<CollectionErrorDetail>();
         var res = await SystemHealthAndStartupProbe.QueryScheduledTasksWithStatusAsync(

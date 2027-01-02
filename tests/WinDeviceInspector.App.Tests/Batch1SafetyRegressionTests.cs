@@ -237,6 +237,12 @@ public sealed class Batch1SafetyRegressionTests
         Assert.Contains("Environment.SpecialFolder.System", mwCs);
         Assert.Contains("control.exe", mwCs);
         Assert.Contains("bool guardUnredacted", vmCs);
+        Assert.Contains("Path.IsPathRooted(winDir)", vmCs);
+        Assert.Contains("Path.IsPathRooted(sysDir)", mwCs);
+        Assert.Contains("_lastShareableDisabledCount", vmCs);
+        Assert.Contains("Dispatcher.HasShutdownStarted", mwCs);
+        Assert.Contains("ShowCancelableConfirmDialog", mwCs);
+        Assert.Contains("OnShareableExportCompleted", mwCs);
     }
 
     private static bool TryCreateJunction(string junctionPath, string targetDir)

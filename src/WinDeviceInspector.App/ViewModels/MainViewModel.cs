@@ -529,6 +529,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
     private readonly string _defaultReportsDirectory;
     private RedactionPolicy _persistedRedactionPolicy = new();
     private bool _unredactedSessionOnly;
+    private int _lastShareableDisabledCount;
     private readonly ExecutionPrivilegeLevel _privilege;
     private readonly ElevationAttemptResult _elevationResult;
     private readonly Func<string, string, Task<string?>> _fallbackPrompt;
@@ -1811,20 +1812,27 @@ public sealed class MainViewModel : INotifyPropertyChanged
             StatusMessage = SettingsStatusNote;
             return;
         }
+        var prevDir = _paths.ReportsDirectory;
         _paths = _paths with { ReportsDirectory = safeFull };
         OnPropertyChanged(nameof(ReportsDirDisplay));
         bool saved = SaveSettings();
+        bool changed = !string.Equals(prevDir, safeFull, StringComparison.OrdinalIgnoreCase);
+        var migrateNote = changed
+            ? T("（旧目录中的历史报告未自动迁移。）", " (Existing reports in the previous folder are NOT migrated automatically.)")
+            : string.Empty;
         StatusMessage = saved
-            ? T($"报告输出目录已更改并保存：{safeFull}", $"Reports directory updated & saved: {safeFull}")
-            : T($"报告输出目录已切换（仅当前会话生效，配置保存失败）：{SettingsStatusNote}", $"Reports directory updated for this session only (save failed): {SettingsStatusNote}");
+            ? T($"报告输出目录已更改并保存：{safeFull}{migrateNote}", $"Reports directory updated & saved: {safeFull}{migrateNote}")
+            : T($"报告输出目录已切换（仅当前会话生效，配置保存失败）：{SettingsStatusNote}{migrateNote}", $"Reports directory updated for this session only (save failed): {SettingsStatusNote}{migrateNote}");
     }
 
     public void ResetDefaultReportsDirectory()
     {
         _paths = _paths with { ReportsDirectory = _defaultReportsDirectory };
         OnPropertyChanged(nameof(ReportsDirDisplay));
-        SaveSettings();
-        StatusMessage = T($"已恢复默认报告目录：{_defaultReportsDirectory}", $"Restored default reports directory: {_defaultReportsDirectory}");
+        bool saved = SaveSettings();
+        StatusMessage = saved
+            ? T($"已恢复默认报告目录并保存：{_defaultReportsDirectory}", $"Restored & saved default reports directory: {_defaultReportsDirectory}")
+            : T($"已恢复默认报告目录（仅当前会话生效，配置保存失败）：{SettingsStatusNote}", $"Restored default reports directory for this session only (save failed): {SettingsStatusNote}");
     }
     public string SettingsPathDisplay => UserSettingsStore.GetSettingsFilePath(_paths);
     public string SoftwareVersionDisplay => App.GetApplicationVersion();
@@ -2336,7 +2344,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
             if (_lastRawBytes is not null && !string.IsNullOrWhiteSpace(_lastSavedPath))
                 UpdateRawReportMetadata(_lastSnapshot, _lastRawBytes, _lastSavedPath);
             if (!string.IsNullOrWhiteSpace(_lastShareablePath))
-                UpdateShareableMetadata(_lastShareablePath, _lastShareableRedactedCount, BuildDisabledRedactionItems(BuildRedactionPolicy(), isEnglish: true).Count);
+                UpdateShareableMetadata(_lastShareablePath, _lastShareableRedactedCount, _lastShareableDisabledCount);
             else
                 LastShareableMeta = T("尚未导出脱敏分享副本（原始报告始终保持独立完整）。", "No shareable redacted copy exported yet (raw report stays intact).");
 
@@ -2545,12 +2553,12 @@ public sealed class MainViewModel : INotifyPropertyChanged
         RedactMacAddresses = true;
         RedactIpv4Addresses = true;
         RedactPnpUniqueInstances = true;
-        SaveSettings();
+        bool saved = SaveSettings();
         OnPropertyChanged(nameof(IsUnredactedAgentMode));
         OnPropertyChanged(nameof(RedactionModeSummary));
-        SettingsStatusNote = T(
-            "已恢复默认隐私脱敏策略并保存。",
-            "Restored & saved default privacy redaction policy.");
+        SettingsStatusNote = saved
+            ? T("已恢复默认隐私脱敏策略并保存。", "Restored & saved default privacy redaction policy.")
+            : T($"已恢复默认隐私脱敏策略（仅当前会话生效，保存失败）：{SettingsStatusNote}", $"Restored default privacy policy for this session only (save failed): {SettingsStatusNote}");
     }
 
     public void SelectAllModules() { foreach (var m in Modules) m.IsSelected = true; NotifyModuleSelectionChanged(); }
@@ -4083,7 +4091,8 @@ public sealed class MainViewModel : INotifyPropertyChanged
         {
             LastShareablePath = save.SavedFilePath;
             _lastShareableRedactedCount = res.RedactedCounts.Values.Sum();
-            UpdateShareableMetadata(save.SavedFilePath, _lastShareableRedactedCount, disabled.Count);
+            _lastShareableDisabledCount = disabled.Count;
+            UpdateShareableMetadata(save.SavedFilePath, _lastShareableRedactedCount, _lastShareableDisabledCount);
             StatusMessage = disabled.Count switch
             {
                 6 => T($"未脱敏副本已生成（原始报告未改动）：{save.SavedFilePath}", $"UNREDACTED copy saved (raw unchanged): {save.SavedFilePath}"),
@@ -4442,8 +4451,13 @@ public sealed class MainViewModel : INotifyPropertyChanged
 
     public bool CanCompareHistory => HistoryEntries.Count >= 2;
 
-    public string? ResolveHistoryFilePath(ScanHistoryEntry? entry) =>
-        entry is null ? null : LocalScanHistoryStore.ResolveSafePathInsideRoot(_paths.PortableRoot, entry.RelativeReportPath);
+    public string? ResolveHistoryFilePath(ScanHistoryEntry? entry)
+    {
+        if (entry is null) return null;
+        return TryValidateSafeTxtReportToOpen(entry.RelativeReportPath, _paths.PortableRoot, requireInsideRoot: true, out var safeFull, out _, _paths.ReportsDirectory)
+            ? safeFull
+            : null;
+    }
 
     private void UpdateHistoryStatusNote(int count, bool quarantined)
     {
@@ -4482,7 +4496,13 @@ public sealed class MainViewModel : INotifyPropertyChanged
         }
         try
         {
-            var explorerExe = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "explorer.exe");
+            var winDir = Environment.GetFolderPath(Environment.SpecialFolder.Windows);
+            if (string.IsNullOrWhiteSpace(winDir) || !Path.IsPathRooted(winDir))
+            {
+                StatusMessage = T("定位文件失败：系统目录不可用。", "Locate file failed: Windows directory unavailable.");
+                return;
+            }
+            var explorerExe = Path.Combine(winDir, "explorer.exe");
             Process.Start(new ProcessStartInfo
             {
                 FileName = explorerExe,

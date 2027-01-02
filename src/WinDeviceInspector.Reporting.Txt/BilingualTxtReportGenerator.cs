@@ -60,26 +60,38 @@ public sealed class BilingualTxtReportGenerator : ITxtReportGenerator
         int currentChapter = 0;
         var chapterMissingTokens = new int[16];
         var chapterMissingLines = new int[16];
+        var chapterNaTokens = new int[16];
+        var chapterUnknownTokens = new int[16];
+        var chapterEmptyListTokens = new int[16];
         string missingMarker = isZh || isBilingual ? "[未获取到" : "[NotAvailable]";
+
+        static int CountToken(string source, string token)
+        {
+            int count = 0, pos = 0;
+            while ((pos = source.IndexOf(token, pos, StringComparison.Ordinal)) >= 0)
+            {
+                count++;
+                pos += token.Length;
+            }
+            return count;
+        }
 
         void Line(string text = "")
         {
             if (currentChapter is >= 1 and <= 14 && !string.IsNullOrEmpty(text))
             {
-                int hits = 0;
-                int searchFrom = 0;
-                while (true)
-                {
-                    int idx = text.IndexOf(missingMarker, searchFrom, StringComparison.Ordinal);
-                    if (idx < 0) break;
-                    hits++;
-                    searchFrom = idx + missingMarker.Length;
-                }
-                if (hits > 0)
-                {
-                    chapterMissingTokens[currentChapter] += hits;
+                int phHits = CountToken(text, missingMarker);
+                int naHits = CountToken(text, "=N/A") + CountToken(text, " N/A");
+                int unkHits = text.Contains("=Unknown", StringComparison.Ordinal) || text.Contains(" Unknown", StringComparison.Ordinal)
+                    ? System.Text.RegularExpressions.Regex.Matches(text, @"(?<![A-Za-z])Unknown(?![A-Za-z])").Count
+                    : 0;
+                int emptyListHits = CountToken(text, "=[]");
+                if (phHits > 0) chapterMissingTokens[currentChapter] += phHits;
+                if (naHits > 0) chapterNaTokens[currentChapter] += naHits;
+                if (unkHits > 0) chapterUnknownTokens[currentChapter] += unkHits;
+                if (emptyListHits > 0) chapterEmptyListTokens[currentChapter] += emptyListHits;
+                if (phHits + naHits + unkHits + emptyListHits > 0)
                     chapterMissingLines[currentChapter]++;
-                }
             }
             sb.Append(text).Append("\r\n");
         }
@@ -493,14 +505,20 @@ public sealed class BilingualTxtReportGenerator : ITxtReportGenerator
 
         var basicResult = snapshot.ModuleResults.FirstOrDefault(x => x.ChapterNumber == 1);
         var existingChapters = snapshot.ModuleResults.Select(x => x.ChapterNumber).ToHashSet();
+        var emittedChapters = new HashSet<int>();
 
         void WriteModuleCoverageRow(ModuleExecutionResult m, int displayChapter, string displayId, string zh, string en, bool isDerivedSubChapter)
         {
-            int missingTokens = displayChapter is >= 1 and <= 14 ? chapterMissingTokens[displayChapter] : 0;
+            emittedChapters.Add(displayChapter);
+            int phTokens = displayChapter is >= 1 and <= 14 ? chapterMissingTokens[displayChapter] : 0;
+            int naTokens = displayChapter is >= 1 and <= 14 ? chapterNaTokens[displayChapter] : 0;
+            int unkTokens = displayChapter is >= 1 and <= 14 ? chapterUnknownTokens[displayChapter] : 0;
+            int emptyTokens = displayChapter is >= 1 and <= 14 ? chapterEmptyListTokens[displayChapter] : 0;
+            int totalGapTokens = phTokens + naTokens + unkTokens + emptyTokens;
             int missingLines = displayChapter is >= 1 and <= 14 ? chapterMissingLines[displayChapter] : 0;
             var effectiveStatus = m.Status;
             var statusNote = string.Empty;
-            if (m.Status == CollectionItemStatus.Success && (missingTokens > 0 || m.Errors.Length > 0))
+            if (m.Status == CollectionItemStatus.Success && (totalGapTokens > 0 || m.Errors.Length > 0))
             {
                 effectiveStatus = CollectionItemStatus.Partial;
                 statusNote = $" ({L("采集器原报", "Raw")}=Success)";
@@ -511,7 +529,12 @@ public sealed class BilingualTxtReportGenerator : ITxtReportGenerator
                 && m.Status == CollectionItemStatus.Success && m.MatchedCount == 0
                 ? $" | {L("MatchedCount=0（查询成功，未检索到匹配事件，不代表事件未发生）", "MatchedCount=0 (Query succeeded with 0 matching events; does not imply no event occurred)")}"
                 : string.Empty;
-            Line($"  [Ch{displayChapter:D2}] {displayId} ({L(zh, en)}) | Status={FormatStatus(effectiveStatus)}{statusNote}{derivedNote}{reasonText}{zeroEventsNote} | MissingPlaceholders={missingTokens}({missingLines} lines) | ExecState={Val(m.ExecutionState)} | Source={m.DataSource} | Duration={m.DurationMs}ms | Errors={m.Errors.Length}");
+            var durText = isDerivedSubChapter ? "IncludedInCh01" : $"{m.DurationMs}ms";
+            var timeoutNote = !isDerivedSubChapter && (m.ExecutionState?.Contains("Detached", StringComparison.OrdinalIgnoreCase) == true ||
+                                                       m.ExecutionState?.Contains("TimedOut", StringComparison.OrdinalIgnoreCase) == true)
+                ? $" | DeadlineDisclosure=ActualWallElapsed({m.DurationMs}ms)"
+                : string.Empty;
+            Line($"  [Ch{displayChapter:D2}] {displayId} ({L(zh, en)}) | Status={FormatStatus(effectiveStatus)}{statusNote}{derivedNote}{reasonText}{zeroEventsNote}{timeoutNote} | MissingPlaceholders={phTokens}(NA={naTokens},Unk={unkTokens},Empty={emptyTokens},{missingLines} lines) | ExecState={Val(m.ExecutionState)} | Source={m.DataSource} | Duration={durText} | Errors={m.Errors.Length}");
             if (!isDerivedSubChapter)
             {
                 foreach (var err in m.Errors)
@@ -537,11 +560,21 @@ public sealed class BilingualTxtReportGenerator : ITxtReportGenerator
             }
         }
 
+        for (int ch = 1; ch <= 14; ch++)
+        {
+            if (emittedChapters.Contains(ch)) continue;
+            var chMeta = FixedChapters.First(c => c.Num == ch);
+            Line($"  [Ch{ch:D2}] absent ({L(chMeta.Zh, chMeta.En)}) | Status={FormatStatus(CollectionItemStatus.NotRun)} | NotRunReason=AbsentInSnapshot | MissingPlaceholders={chapterMissingTokens[ch]}(NA={chapterNaTokens[ch]},Unk={chapterUnknownTokens[ch]},Empty={chapterEmptyListTokens[ch]},{chapterMissingLines[ch]} lines) | ExecState=NotRun | Source=None | Duration=0ms | Errors=0");
+        }
+
         var gaps = new List<string>();
         for (int ch = 1; ch <= 14; ch++)
         {
-            if (chapterMissingTokens[ch] > 0)
-                gaps.Add($"Ch{ch:D2}:MissingPlaceholders={chapterMissingTokens[ch]}({chapterMissingLines[ch]} lines)");
+            int tot = chapterMissingTokens[ch] + chapterNaTokens[ch] + chapterUnknownTokens[ch] + chapterEmptyListTokens[ch];
+            if (tot > 0)
+                gaps.Add($"Ch{ch:D2}:MissingPlaceholders={chapterMissingTokens[ch]}(NA={chapterNaTokens[ch]},Unk={chapterUnknownTokens[ch]},Empty={chapterEmptyListTokens[ch]},{chapterMissingLines[ch]} lines)");
+            else if (!emittedChapters.Contains(ch))
+                gaps.Add($"Ch{ch:D2}:AbsentInSnapshot");
         }
         if (storage?.PhysicalDisks.Any(d => d.Smart.HealthPercent is null && d.Smart.PowerOnHours is null) == true)
             gaps.Add("Ch08:SMART(partial fields missing under RAID/VMD/SCSI bridge)");

@@ -349,7 +349,7 @@ public sealed class Batch1P1SecurityAndReportTests
         Assert.Contains("c12a7328-f81f-11d2-ba4b-00a0c93ec93b", text);
         // Banner reports zero residual GUID/SID/PnPInstance and non-zero IPv6
         Assert.Contains("GUID=0 | SID=0 | PnPInstance=0", text);
-        Assert.Matches(@"Residual Scan Summary: IPv6=[1-9]\d* \| GUID=0 \| SID=0 \| PnPInstance=0", text);
+        Assert.Matches(@"Residual Scan Summary \(known patterns only\): IPv6=[1-9]\d* \| GUID=0 \| SID=0 \| PnPInstance=0", text);
     }
 
     [Fact]
@@ -497,7 +497,7 @@ public sealed class Batch1P1SecurityAndReportTests
         Assert.DoesNotContain("5&ONE&0&1", onText);
         Assert.DoesNotContain("UNIT_B", onText);
         Assert.Contains("0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef", onText);
-        Assert.Contains("Residual Scan Summary: IPv6=1 | GUID=0 | SID=0 | PnPInstance=0", onText);
+        Assert.Contains("Residual Scan Summary (known patterns only): IPv6=1 | GUID=0 | SID=0 | PnPInstance=0", onText);
 
         // 2. All toggles OFF: banner MUST report exact deduplicated non-zero residual counts (2 GUIDs, 1 SID, 2 PnP, 1 IPv6)
         var allOff = new RedactionPolicy
@@ -506,7 +506,7 @@ public sealed class Batch1P1SecurityAndReportTests
             RedactMacAddresses = false, RedactIpv4Addresses = false, RedactPnpUniqueInstances = false
         };
         var offText = Encoding.UTF8.GetString(new ReportRedactionService().CreateShareableRedactedCopy(rawBytes, snap, allOff).RedactedUtf8BomCrlfBytes[3..]);
-        Assert.Contains("Residual Scan Summary: IPv6=1 | GUID=2 | SID=1 | PnPInstance=2", offText);
+        Assert.Contains("Residual Scan Summary (known patterns only): IPv6=1 | GUID=2 | SID=1 | PnPInstance=2", offText);
     }
 
     [Fact]
@@ -571,5 +571,89 @@ public sealed class Batch1P1SecurityAndReportTests
         var firstLine = text.Split("\r\n", StringSplitOptions.None)[0];
         Assert.Contains("请勿直接对外分享", firstLine);
         Assert.Contains("Do NOT share directly", firstLine);
+    }
+
+    [Fact]
+    public void T01_B7_CompositeLabels_UnknownSchemes_Digest_QuotedSsid_AndHonestBanner()
+    {
+        var snap = BuildRichSyntheticSnapshot();
+        var rawBody = string.Join("\r\n",
+            "隐私提醒 | Privacy Warning: 本文件为原始未脱敏报告，含真实设备标识/网络地址/路径，请勿直接对外分享。",
+            "DB_PASSWORD=db_pw_101 AWS_SECRET_ACCESS_KEY=aws_sec_202 GITHUB_TOKEN=gh_tok_303", // pii-allow: synthetic test fixture
+            "userPassword: cam_pw_404", // pii-allow: synthetic test fixture
+            "postgres://u1:pg_pw_505@db.invalid:5432/app redis://:rd_pw_606@r.invalid:6379 mongodb://m:mg_pw_707@m.invalid ws://w:ws_pw_808@w.invalid", // pii-allow: synthetic test fixture
+            "Authorization: raw_auth_909",
+            "Authorization: Token tok_scheme_111",
+            "Authorization: Digest username=\"u\", response=\"dg_resp_222\"",
+            "'password': 'sq_pw_333'", // pii-allow: synthetic test fixture
+            "'api key': 'sp_key_444'", // pii-allow: synthetic test fixture
+            "passphrase=pp_555 credential=cr_666", // pii-allow: synthetic test fixture
+            "https://example.invalid/auth?session=sess_777&code=oauth_888",
+            "SSID=\"Quoted Secret WiFi\"",
+            "Email=contact@example.invalid DriverVersion: 15.6.5.199"); // pii-allow: synthetic version fixture
+        var rawBytes = Encoding.UTF8.GetPreamble().Concat(Encoding.UTF8.GetBytes(rawBody)).ToArray();
+
+        var allOff = new RedactionPolicy
+        {
+            RedactHostname = false, RedactUsernameAndPaths = false, RedactSerialNumbers = false,
+            RedactMacAddresses = false, RedactIpv4Addresses = false, RedactPnpUniqueInstances = false
+        };
+        var text = Encoding.UTF8.GetString(new ReportRedactionService().CreateShareableRedactedCopy(rawBytes, snap, allOff).RedactedUtf8BomCrlfBytes[3..]);
+
+        foreach (var leaked in new[]
+        {
+            "db_pw_101", "aws_sec_202", "gh_tok_303", "cam_pw_404",
+            "pg_pw_505", "rd_pw_606", "mg_pw_707", "ws_pw_808",
+            "raw_auth_909", "tok_scheme_111", "dg_resp_222",
+            "sq_pw_333", "sp_key_444", "pp_555", "cr_666",
+            "sess_777", "oauth_888", "Quoted Secret WiFi"
+        })
+        {
+            Assert.DoesNotContain(leaked, text);
+        }
+        Assert.DoesNotContain("always scrubbed", text, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("隐私提醒 | Privacy Warning:", text);
+        Assert.Contains("known patterns only", text, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("contact@example.invalid", text);
+        Assert.Contains("15.6.5.199", text); // pii-allow: synthetic version fixture
+    }
+
+    [Fact]
+    public void T01_B3_B10_A2_ReservedAliases_AbsentChapters_AndSettingsEnumValidation()
+    {
+        Assert.False(LocalScanHistoryStore.IsSafeCustomReportsRelativeDir(".wdi_config."));
+        Assert.False(LocalScanHistoryStore.IsSafeCustomReportsRelativeDir(".wdi_history "));
+        Assert.False(LocalScanHistoryStore.IsSafeCustomReportsRelativeDir("WDI_CO~1"));
+        Assert.False(LocalScanHistoryStore.IsSafeCustomReportsRelativeDir("WDI_HI~1"));
+        Assert.True(LocalScanHistoryStore.IsSafeCustomReportsRelativeDir("CustomReports"));
+
+        var snap = BuildRichSyntheticSnapshot();
+        var report = Encoding.UTF8.GetString(new BilingualTxtReportGenerator().GenerateUtf8BomCrlfBytes(snap, ReportLanguage.BilingualZhEn)[3..]);
+        Assert.Contains("[Ch03] absent", report);
+        Assert.Contains("Duration=IncludedInCh01", report);
+        Assert.Contains("NA=", report);
+        Assert.Contains("Unk=", report);
+        Assert.Contains("Empty=", report);
+
+        // UserSettingsStore rejects integer enum values and persists string enum names
+        var root = Path.Combine(Path.GetTempPath(), "wdi_t01_set_" + Guid.NewGuid().ToString("N"));
+        var cfg = Path.Combine(root, ".wdi_config");
+        Directory.CreateDirectory(cfg);
+        try
+        {
+            var paths = new PortablePathInfo { PortableRoot = root, ReportsDirectory = Path.Combine(root, "Reports"), SourceDescription = "Test" };
+            var store = new UserSettingsStore();
+            store.Save(paths, new UserAppSettings { ReportLanguage = ReportLanguage.EnUs });
+            var savedJson = File.ReadAllText(UserSettingsStore.GetSettingsFilePath(paths));
+            Assert.Contains("\"EnUs\"", savedJson);
+
+            File.WriteAllText(UserSettingsStore.GetSettingsFilePath(paths), "{\"ReportLanguage\": 99, \"ThemeMode\": \"SoftDark\"}");
+            var loaded = store.Load(paths);
+            Assert.Equal(ReportLanguage.BilingualZhEn, loaded.ReportLanguage);
+        }
+        finally
+        {
+            try { if (Directory.Exists(root)) Directory.Delete(root, recursive: true); } catch { }
+        }
     }
 }

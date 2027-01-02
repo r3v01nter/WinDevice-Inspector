@@ -1,5 +1,6 @@
 using System.Text;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using WinDeviceInspector.Core.Models;
 
 namespace WinDeviceInspector.Persistence;
@@ -51,7 +52,8 @@ public sealed class UserSettingsStore
     private static readonly JsonSerializerOptions JsonOpts = new()
     {
         WriteIndented = true,
-        PropertyNameCaseInsensitive = true
+        PropertyNameCaseInsensitive = true,
+        Converters = { new JsonStringEnumConverter(namingPolicy: null, allowIntegerValues: false) }
     };
 
     public static string GetSettingsFilePath(PortablePathInfo paths)
@@ -81,10 +83,14 @@ public sealed class UserSettingsStore
                 ? "SoftDark"
                 : "Light";
             var safeUiLang = NormalizeUiLanguage(parsed.UiLanguage);
+            var safeReportLang = Enum.IsDefined(parsed.ReportLanguage)
+                ? parsed.ReportLanguage
+                : ReportLanguage.BilingualZhEn;
             return parsed with
             {
                 ThemeMode = safeTheme,
                 UiLanguage = safeUiLang,
+                ReportLanguage = safeReportLang,
                 AllowIpv6AutoRedaction = false // Hard gate
             };
         }

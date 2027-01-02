@@ -84,8 +84,19 @@ public partial class MainWindow : Window, IScanConfirmationGate
 
     private void OnShareableExportCompleted(string savedPath, int redactedCount, bool isUnredactedCopy, int disabledToggleCount)
     {
-        var dlg = new ShareableSavedWindow(savedPath, redactedCount, _vm.IsEnglishUi, isUnredactedCopy, disabledToggleCount) { Owner = this };
-        dlg.ShowDialog();
+        if (Dispatcher.HasShutdownStarted || Dispatcher.HasShutdownFinished)
+            return;
+        void ShowDialogCore()
+        {
+            if (Dispatcher.HasShutdownStarted || Dispatcher.HasShutdownFinished)
+                return;
+            var dlg = new ShareableSavedWindow(savedPath, redactedCount, _vm.IsEnglishUi, isUnredactedCopy, disabledToggleCount) { Owner = this };
+            dlg.ShowDialog();
+        }
+        if (Dispatcher.CheckAccess())
+            ShowDialogCore();
+        else
+            _ = Dispatcher.InvokeAsync(ShowDialogCore, System.Windows.Threading.DispatcherPriority.Normal);
     }
 
     private bool _syncingTreeSelection;
@@ -209,16 +220,86 @@ public partial class MainWindow : Window, IScanConfirmationGate
         }
     }
 
-    private Task<T> RunOnUiThreadAsync<T>(Func<T> action, CancellationToken cancellationToken = default)
+    private Task<T> RunOnUiThreadAsync<T>(Func<T> action, T shutdownFallback, CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
+        if (Dispatcher.HasShutdownStarted || Dispatcher.HasShutdownFinished)
+            return Task.FromResult(shutdownFallback);
         if (Dispatcher.CheckAccess())
             return Task.FromResult(action());
         return Dispatcher.InvokeAsync(() =>
         {
             cancellationToken.ThrowIfCancellationRequested();
+            if (Dispatcher.HasShutdownStarted || Dispatcher.HasShutdownFinished)
+                return shutdownFallback;
             return action();
         }, System.Windows.Threading.DispatcherPriority.Normal, cancellationToken).Task;
+    }
+
+    private bool ShowCancelableConfirmDialog(string title, string message, CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        bool confirmed = false;
+        var dlg = new Window
+        {
+            Title = title,
+            Width = 440,
+            SizeToContent = SizeToContent.Height,
+            ResizeMode = ResizeMode.NoResize,
+            WindowStartupLocation = WindowStartupLocation.CenterOwner,
+            Owner = IsVisible ? this : null,
+            ShowInTaskbar = false
+        };
+        dlg.SetResourceReference(BackgroundProperty, "AppCanvasBrush");
+        dlg.SetResourceReference(ForegroundProperty, "PrimaryTextBrush");
+
+        var root = new System.Windows.Controls.StackPanel { Margin = new Thickness(16) };
+        root.Children.Add(new System.Windows.Controls.TextBlock
+        {
+            Text = message,
+            TextWrapping = TextWrapping.Wrap,
+            Margin = new Thickness(0, 0, 0, 14)
+        });
+        var btns = new System.Windows.Controls.StackPanel
+        {
+            Orientation = System.Windows.Controls.Orientation.Horizontal,
+            HorizontalAlignment = HorizontalAlignment.Right
+        };
+        var yesBtn = new System.Windows.Controls.Button
+        {
+            Content = _vm.IsEnglishUi ? "Yes" : "是",
+            MinWidth = 76,
+            Padding = new Thickness(12, 4, 12, 4),
+            Margin = new Thickness(0, 0, 8, 0),
+            IsDefault = true
+        };
+        yesBtn.Click += (_, _) => { confirmed = true; dlg.DialogResult = true; };
+        var noBtn = new System.Windows.Controls.Button
+        {
+            Content = _vm.IsEnglishUi ? "No" : "否",
+            MinWidth = 76,
+            Padding = new Thickness(12, 4, 12, 4),
+            IsCancel = true
+        };
+        noBtn.Click += (_, _) => { dlg.DialogResult = false; };
+        btns.Children.Add(yesBtn);
+        btns.Children.Add(noBtn);
+        root.Children.Add(btns);
+        dlg.Content = root;
+
+        using var reg = cancellationToken.Register(() =>
+        {
+            if (!Dispatcher.HasShutdownStarted && !Dispatcher.HasShutdownFinished)
+            {
+                _ = Dispatcher.BeginInvoke(() =>
+                {
+                    try { if (dlg.IsVisible) dlg.Close(); } catch { }
+                });
+            }
+        });
+        _ = dlg.ShowDialog();
+        cancellationToken.ThrowIfCancellationRequested();
+        return confirmed;
     }
 
     public Task<bool> ConfirmScanAsync(ScanMode mode, ExecutionPrivilegeLevel privilege, CancellationToken cancellationToken)
@@ -239,9 +320,8 @@ public partial class MainWindow : Window, IScanConfirmationGate
                 msg = $"确认启动只读 {mode} 扫描？（当前权限：{privilege}）\n" +
                       "本工具不会修改任何系统设置、驱动、电源计划或注册表，也不会联网上传数据。";
             }
-            var res = MessageBox.Show(this, msg, title, MessageBoxButton.YesNo, MessageBoxImage.Question);
-            return res == MessageBoxResult.Yes;
-        }, cancellationToken);
+            return ShowCancelableConfirmDialog(title, msg, cancellationToken);
+        }, shutdownFallback: false, cancellationToken);
     }
 
     private Task<bool> ConfirmDialogAsync(string title, string message)
@@ -250,7 +330,7 @@ public partial class MainWindow : Window, IScanConfirmationGate
         {
             var res = MessageBox.Show(this, message, title, MessageBoxButton.YesNo, MessageBoxImage.Warning);
             return res == MessageBoxResult.Yes;
-        });
+        }, shutdownFallback: false);
     }
 
     private Task<string?> PromptFallbackPathAsync(string failureReason, string defaultFileName)
@@ -266,7 +346,7 @@ public partial class MainWindow : Window, IScanConfirmationGate
                 Filter = "Text Report (*.txt)|*.txt"
             };
             return dlg.ShowDialog(this) == true ? dlg.FileName : null;
-        });
+        }, shutdownFallback: null);
     }
 
     private static void SafeCopyText(string? text)
@@ -501,6 +581,8 @@ public partial class MainWindow : Window, IScanConfirmationGate
         try
         {
             var sysDir = Environment.GetFolderPath(Environment.SpecialFolder.System);
+            if (string.IsNullOrWhiteSpace(sysDir) || !System.IO.Path.IsPathRooted(sysDir))
+                return;
             var controlExe = System.IO.Path.Combine(sysDir, "control.exe");
             var ncpaCpl = System.IO.Path.Combine(sysDir, "ncpa.cpl");
             System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo

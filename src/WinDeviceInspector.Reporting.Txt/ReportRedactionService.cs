@@ -21,20 +21,21 @@ public sealed class ReportRedactionService : IReportRedactionService
     private static readonly Regex Ipv4VersionContextRe = new(@"(?i)(?:(?:[A-Za-z_]*(?:version|ver(?:\s*/\s*date)?|build|driver|sdk|runtime|release|assembly|bios|firmware|windows|dotnet|oid|schema)|驱动版本(?:\s*/\s*日期)?|版本)[""'`>]?\s*[:=#>""'`-]?\s*[""'`]?\s*|Driver=[^|\r\n]+?\s+|\bv)$", RegexOptions.Compiled, RegexTimeout);
     private static readonly Regex SerialKvRe = new(@"((?:(?:Board|Disk|Drive|Monitor|Baseboard|System|EDID|Volume|BIOS|Chassis|DIMM)\s*)?(?:Serial(?:\s*Number)?|S/N|Service\s*Tag|Asset\s*Tag|(?:硬盘|主板)?序列号)\s*[:=]\s*)((?:(?!\s+[A-Za-z_][A-Za-z0-9_/-]*[:=])[^\r\n|,;])+)", RegexOptions.IgnoreCase | RegexOptions.Compiled, RegexTimeout);
     private static readonly Regex UserKvRe = new(@"((?:\b(?:User(?:Name)?|LogonUser|Owner|Account)|用户名|当前用户|登录用户|账户|所有者)\s*[:=]\s*)((?:(?!\s+[A-Za-z_][A-Za-z0-9_/-]*[:=])[^\r\n|,;])+)", RegexOptions.IgnoreCase | RegexOptions.Compiled, RegexTimeout);
-    private static readonly Regex ProxyCredRe = new(@"(\b(?:https?|socks4a?|socks5h?|ftp)://)([^\s:/|]+:[^\s/|]+@)", RegexOptions.IgnoreCase | RegexOptions.Compiled, RegexTimeout);
+    private static readonly Regex ProxyCredRe = new(@"(\b[a-z][a-z0-9+.-]*://)([^\s:/|]*:[^\s/|]+@)", RegexOptions.IgnoreCase | RegexOptions.Compiled, RegexTimeout);
     private static readonly Regex BareUserInfoRe = new(@"(?<![A-Za-z0-9._%+-:/])([A-Za-z0-9._%+-]{1,64}:[^@\s/|]{1,128}@)(?=[A-Za-z0-9.-]+(?::\d+)?(?:[/?#\s|]|$))", RegexOptions.Compiled, RegexTimeout);
-    private static readonly Regex CookieLineRe = new(@"(""?\b(?:Set-)?Cookie""?\s*[:=：]\s*)([^\r\n|]+)", RegexOptions.IgnoreCase | RegexOptions.Compiled, RegexTimeout);
-    private static readonly Regex ProxySecretKvRe = new(@"(""?(?:\b(?:proxy[-_]?password|proxy[-_]?pass|proxy[-_]?secret|proxy[-_]?auth|proxy[-_]?cred(?:ential)?s?|password|passwd|pwd|client[-_]?secret|x[-_]?api[-_]?key|api[-_]?key|apikey|access[-_]?token|refresh[-_]?token|id[-_]?token|auth[-_]?token|session[-_]?token|csrf[-_]?token|secret|token)|密码|口令|令牌|密钥|代理密码|访问令牌|会话密钥|授权码)""?\s*[:=：]\s*|\bAuthorization\s*[:：]\s*(?:Basic|Bearer|Digest)\s+|\bBearer(?:\s+|=))(""(?:[^""\\]|\\.)*""|'(?:[^'\\]|\\.)*'|(?:(?!\s+""?[A-Za-z_][A-Za-z0-9_/-]*""?\s*[:=：])[^\r\n|])+)", RegexOptions.IgnoreCase | RegexOptions.Compiled, RegexTimeout);
-    private static readonly Regex CliSecretFlagRe = new(@"((?:--password|--passwd|--token|--api[-_]?key|--secret|--client[-_]?secret|--access[-_]?token|--refresh[-_]?token|--id[-_]?token|--auth[-_]?token|--csrf[-_]?token|-password|/password)(?:\s+|[:=：]))(""[^""]*""|'[^']*'|[^\s|]+)", RegexOptions.IgnoreCase | RegexOptions.Compiled, RegexTimeout);
-    private static readonly Regex UrlQuerySecretRe = new(@"([#?&](?:token|access[-_]?token|refresh[-_]?token|id[-_]?token|api[-_]?key|apikey|key|sig|signature|password|passwd|pwd|secret|auth|authorization)=)([^&#\s|""'<>]+)", RegexOptions.IgnoreCase | RegexOptions.Compiled, RegexTimeout);
-    private static readonly Regex SsidKvRe = new(@"(\b(?:WLAN\s+|Wi-?Fi\s+)?SSID\s*[:=：]\s*)((?:(?!\s+[A-Za-z_][A-Za-z0-9_/-]*\s*[:=：])[^\r\n|])+)", RegexOptions.IgnoreCase | RegexOptions.Compiled, RegexTimeout);
+    private static readonly Regex CookieLineRe = new(@"([""']?\b(?:Set-)?Cookie[""']?\s*[:=：]\s*)([^\r\n|]+)", RegexOptions.IgnoreCase | RegexOptions.Compiled, RegexTimeout);
+    private static readonly Regex DigestRespRe = new(@"(\bDigest\b[^\r\n|]*?\bresponse\s*=\s*)(""[^""]*""|[^\s|,;]+)", RegexOptions.IgnoreCase | RegexOptions.Compiled, RegexTimeout);
+    private static readonly Regex ProxySecretKvRe = new(@"([""']?(?:[A-Za-z0-9_.-]*(?:proxy[-_ ]?password|proxy[-_ ]?pass|proxy[-_ ]?secret|proxy[-_ ]?auth|proxy[-_ ]?cred(?:ential)?s?|secret[-_ ]?access[-_ ]?key|access[-_ ]?key(?:[-_ ]?id)?|secret[-_ ]?key|private[-_ ]?key|auth[-_ ]?key|passphrase|password|passwd|pwd|client[-_ ]?secret|x[-_ ]?api[-_ ]?key|api[-_ ]?key|apikey|access[-_ ]?token|refresh[-_ ]?token|id[-_ ]?token|auth[-_ ]?token|auth[-_ ]?code|session[-_ ]?token|csrf[-_ ]?token|credential|secret|token)|密码|口令|令牌|密钥|代理密码|访问令牌|会话密钥|授权码)[""']?\s*[:=：]\s*|\bAuthorization\s*[:=：]\s*(?:(?:Basic|Bearer|Digest|Token)\s+)?|\b(?:Bearer|Token)(?:\s+|=))(""(?:[^""\\]|\\.)*""|'(?:[^'\\]|\\.)*'|(?:(?!\s+[""']?[A-Za-z_][A-Za-z0-9_ -]*[""']?\s*[:=：])[^\r\n|])+)", RegexOptions.IgnoreCase | RegexOptions.Compiled, RegexTimeout);
+    private static readonly Regex CliSecretFlagRe = new(@"((?:--password|--passwd|--passphrase|--token|--api[-_]?key|--secret|--client[-_]?secret|--access[-_]?token|--refresh[-_]?token|--id[-_]?token|--auth[-_]?token|--csrf[-_]?token|-password|/password)(?:\s+|[:=：]))(""[^""]*""|'[^']*'|[^\s|]+)", RegexOptions.IgnoreCase | RegexOptions.Compiled, RegexTimeout);
+    private static readonly Regex UrlQuerySecretRe = new(@"([#?&](?:token|access[-_]?token|refresh[-_]?token|id[-_]?token|api[-_]?key|apikey|key|sig|signature|password|passwd|pwd|passphrase|credential|creds|session(?:id)?|code|secret|auth|authorization)=)([^&#\s|""'<>]+)", RegexOptions.IgnoreCase | RegexOptions.Compiled, RegexTimeout);
+    private static readonly Regex SsidKvRe = new(@"([""']?\b(?:WLAN\s+|Wi-?Fi\s+)?SSID[""']?\s*[:=：]\s*)(""(?:[^""\\]|\\.)*""|'(?:[^'\\]|\\.)*'|(?:(?!\s+[A-Za-z_][A-Za-z0-9_/-]*\s*[:=：])[^\r\n|])+)", RegexOptions.IgnoreCase | RegexOptions.Compiled, RegexTimeout);
     private static readonly Regex PnpInstRe = new(@"\b((?:PCI|USB|HID|HDAUDIO|ACPI|MONITOR|SCSI|IDE|STORAGE|SWD|BTH|BTHENUM|BTHLE|BTHLEDEVICE|DISPLAY|USBSTOR|WPDBUSENUMROOT|UMB|VMBUS|MMDEVAPI|WPD|PRINTENUM|AVCTP|BTHHFENUM|ROOT)\\[^\\\r\n|\s]+\\)([^\r\n|\s;,]+)", RegexOptions.IgnoreCase | RegexOptions.Compiled, RegexTimeout);
     private static readonly Regex PnpHashInstRe = new(@"(\\\\\?\\(?:SWD|USB|HID|HDAUDIO|PCI|BTH|BTHENUM|BTHLE|DISPLAY|STORAGE|MONITOR|ROOT)#[^#\r\n|\s]+#)([^\r\n|\s;,]+)", RegexOptions.IgnoreCase | RegexOptions.Compiled, RegexTimeout);
     private static readonly Regex PnpFallbackKvRe = new(@"((?:InstanceId|DeviceInstanceId|Parent|PnP)\s*[:=：]\s*[A-Za-z0-9_.-]+\\[^\\\r\n|\s;,]+\\)([^\r\n|\s;,]+)", RegexOptions.IgnoreCase | RegexOptions.Compiled, RegexTimeout);
     private static readonly Regex PnpFallbackEnumRe = new(@"(?<![A-Za-z0-9_\\])((?:(?!(?:HKLM|HKCU|HKCR|HKU|HKCC|SOFTWARE|SYSTEM|Windows|Microsoft|Program|Users|DEVICE|GLOBAL|LOCAL|http|https)\\)[A-Z][A-Z0-9_]{1,19})\\[^\\\r\n|\s;,]+\\)([^\r\n|\s;,]+)", RegexOptions.Compiled, RegexTimeout);
     private static readonly Regex SidRe = new(@"\bS-1-(?:\d+-){1,14}\d+\b", RegexOptions.IgnoreCase | RegexOptions.Compiled, RegexTimeout);
     private static readonly Regex GuidRe = new(@"(?<![0-9A-Fa-f-])[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}(?![0-9A-Fa-f-])", RegexOptions.Compiled, RegexTimeout);
-    private static readonly Regex HyphenlessGuidRe = new(@"(?<![0-9A-Fa-f])(\{[0-9A-Fa-f]{32}\}|(?<=(?:GUID|UUID|ObjectId|ContainerId|CoId|VolumeId|DiskId)\s*[:=：]\s*)\{?[0-9A-Fa-f]{32}\}?)(?![0-9A-Fa-f])", RegexOptions.IgnoreCase | RegexOptions.Compiled, RegexTimeout);
+    private static readonly Regex HyphenlessGuidRe = new(@"(?<![0-9A-Fa-f])(\{[0-9A-Fa-f]{32}\}|(?<=[""']?(?:guid|uuid|object[-_]?id|container[-_]?id|coid|volume[-_]?id|disk[-_]?id|machine[-_]?guid|device[-_]?guid)[""']?\s*[:=：]\s*[""']?)\{?[0-9A-Fa-f]{32}\}?)(?![0-9A-Fa-f])", RegexOptions.IgnoreCase | RegexOptions.Compiled, RegexTimeout);
     private static readonly Regex Ipv6CandidateRe = new(@"(?<![0-9A-Za-z_:])(?:(?:[0-9A-Fa-f]{1,4}:){7}[0-9A-Fa-f]{1,4}|(?:[0-9A-Fa-f]{1,4}:){1,7}:|(?:[0-9A-Fa-f]{1,4}:){1,6}:[0-9A-Fa-f]{1,4}|(?:[0-9A-Fa-f]{1,4}:){1,5}(?::[0-9A-Fa-f]{1,4}){1,2}|(?:[0-9A-Fa-f]{1,4}:){1,4}(?::[0-9A-Fa-f]{1,4}){1,3}|(?:[0-9A-Fa-f]{1,4}:){1,3}(?::[0-9A-Fa-f]{1,4}){1,4}|(?:[0-9A-Fa-f]{1,4}:){1,2}(?::[0-9A-Fa-f]{1,4}){1,5}|[0-9A-Fa-f]{1,4}:(?::[0-9A-Fa-f]{1,4}){1,6}|:(?::[0-9A-Fa-f]{1,4}){1,7}|fe80:(?::[0-9A-Fa-f]{0,4}){0,4}%[0-9a-zA-Z]+)(?![0-9A-Za-z_:])", RegexOptions.Compiled, RegexTimeout);
 
     private static readonly HashSet<string> WellKnownGptTypeGuids = new(StringComparer.OrdinalIgnoreCase)
@@ -73,22 +74,24 @@ public sealed class ReportRedactionService : IReportRedactionService
                 if (!predicate(m)) continue;
                 var grp = m.Groups[groupIndex];
                 if (!grp.Success || grp.Length == 0) continue;
-                int s = grp.Index;
-                int e = grp.Index + grp.Length;
-                bool overlaps = false;
-                for (int i = 0; i < spans.Count; i++)
-                {
-                    if (s < spans[i].End && e > spans[i].Start)
-                    {
-                        overlaps = true;
-                        break;
-                    }
-                }
-                if (!overlaps)
-                    spans.Add((s, e));
+                spans.Add((grp.Index, grp.Index + grp.Length));
             }
         }
-        return spans.Count;
+        if (spans.Count <= 1) return spans.Count;
+        spans.Sort((a, b) => a.Start != b.Start ? a.Start.CompareTo(b.Start) : a.End.CompareTo(b.End));
+        int merged = 1;
+        int curEnd = spans[0].End;
+        for (int i = 1; i < spans.Count; i++)
+        {
+            if (spans[i].Start < curEnd)
+                curEnd = Math.Max(curEnd, spans[i].End);
+            else
+            {
+                merged++;
+                curEnd = spans[i].End;
+            }
+        }
+        return merged;
     }
 
     public ReportRedactionResult CreateShareableRedactedCopy(
@@ -130,8 +133,16 @@ public sealed class ReportRedactionService : IReportRedactionService
             CountAndReplace(ref text, hostRe, "<REDACTED_HOST>", "Hostname");
         }
 
-        // B7: Credentials, tokens, cookies, proxy secrets, URL query/fragment secrets, and SSID are ALWAYS
-        // redacted on exported copies regardless of the 6 privacy toggles.
+        // Strip the raw report's single leading "do not share directly" line when generating an exported copy
+        // so the copy carries exactly one unambiguous top notice banner.
+        if (text.StartsWith("隐私提醒", StringComparison.Ordinal) || text.StartsWith("Privacy Warning", StringComparison.Ordinal))
+        {
+            int nl = text.IndexOf("\r\n", StringComparison.Ordinal);
+            if (nl >= 0) text = text[(nl + 2)..];
+        }
+
+        // B7: Best-effort scrubbing of known credential/token/cookie/proxy/URL/SSID patterns
+        // regardless of the 6 privacy toggles.
         {
             int c = 0;
             text = ProxyCredRe.Replace(text, m => { c++; return $"{m.Groups[1].Value}<REDACTED_CRED>@"; });
@@ -140,6 +151,13 @@ public sealed class ReportRedactionService : IReportRedactionService
                 if (m.Groups[1].Value.StartsWith("<REDACTED_", StringComparison.Ordinal)) return m.Value;
                 c++;
                 return "<REDACTED_CRED>@";
+            });
+            text = DigestRespRe.Replace(text, m =>
+            {
+                var v = m.Groups[2].Value.Trim('"', '\'');
+                if (IsRedactionPlaceholderOrNa(v)) return m.Value;
+                c++;
+                return m.Groups[2].Value.StartsWith('"') ? $"{m.Groups[1].Value}\"<REDACTED_CRED>\"" : $"{m.Groups[1].Value}<REDACTED_CRED>";
             });
             text = CookieLineRe.Replace(text, m =>
             {
@@ -376,16 +394,17 @@ public sealed class ReportRedactionService : IReportRedactionService
                 ? $"[PARTIALLY REDACTED COPY NOTICE | 部分脱敏副本声明 ({disabledToggles.Count}/6 disabled)]"
                 : "[SHAREABLE COPY NOTICE | 脱敏分享副本声明]");
         var disabledSummary = disabledToggles.Count == 0
-            ? "Disabled Privacy Toggles: None (all 6 enabled; credentials/SSID always scrubbed)."
-            : $"Disabled Privacy Toggles: {string.Join(", ", disabledToggles)} (credentials/SSID still always scrubbed).";
+            ? "Disabled Privacy Toggles: None (all 6 enabled; known credential/SSID patterns scrubbed best-effort)."
+            : $"Disabled Privacy Toggles: {string.Join(", ", disabledToggles)} (known credential/SSID patterns still scrubbed best-effort).";
         var warningBanner =
             "================================================================================\r\n" +
             $"{bannerTitle}\r\n" +
             "Original raw report is preserved untouched separately.\r\n" +
             $"{disabledSummary}\r\n" +
             "IPv6 Auto-Redaction: DISABLED (NOT VERIFIED - Pending TASK-0003-AUDIT-R7).\r\n" +
-            $"Residual Scan Summary: IPv6={residualIpv6} | GUID={residualGuid} | SID={residualSid} | PnPInstance={residualPnp}\r\n" +
-            "WARNING / 警告: Review all residual categories listed above manually before sharing.\r\n" +
+            $"Residual Scan Summary (known patterns only): IPv6={residualIpv6} | GUID={residualGuid} | SID={residualSid} | PnPInstance={residualPnp}\r\n" +
+            "Scope Note: Unlabelled bare 32-hex IDs, custom enumerators, and unknown secret formats are NOT guaranteed covered.\r\n" +
+            "WARNING / 警告: Review manually before sharing externally.\r\n" +
             "================================================================================\r\n";
 
         var finalText = warningBanner + text;

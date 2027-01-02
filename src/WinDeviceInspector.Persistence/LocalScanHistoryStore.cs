@@ -59,10 +59,25 @@ public sealed class LocalScanHistoryStore : ILocalScanHistoryStore
         if (normalized.StartsWith('\\') || normalized.Contains(':'))
             return false;
         var parts = normalized.Split('\\', StringSplitOptions.RemoveEmptyEntries);
-        if (parts.Length == 0 || parts.Any(p => p is "." or ".."))
+        if (parts.Length == 0)
             return false;
-        if (ReservedInternalDirs.Any(r => string.Equals(parts[0], r, StringComparison.OrdinalIgnoreCase)))
+        foreach (var rawPart in parts)
+        {
+            var trimmedPart = rawPart.TrimEnd('.', ' ');
+            if (string.IsNullOrEmpty(trimmedPart) || trimmedPart is "." or "..")
+                return false;
+        }
+        var first = parts[0].TrimEnd('.', ' ');
+        if (ReservedInternalDirs.Any(r => string.Equals(first, r, StringComparison.OrdinalIgnoreCase)))
             return false;
+        // Block Windows 8.3 short-name aliases targeting reserved internal directories (.wdi_config / .wdi_history).
+        if (first.Contains('~') &&
+            (first.StartsWith("WDI_CO", StringComparison.OrdinalIgnoreCase) ||
+             first.StartsWith("WDI_HI", StringComparison.OrdinalIgnoreCase) ||
+             first.StartsWith(".WDI_", StringComparison.OrdinalIgnoreCase)))
+        {
+            return false;
+        }
         return true;
     }
 
@@ -410,6 +425,7 @@ public sealed class LocalScanHistoryStore : ILocalScanHistoryStore
             chain,
             chain.TargetHandle,
             relReports,
+            relReports,
             list,
             ct,
             duringEnumBarrier,
@@ -429,6 +445,7 @@ public sealed class LocalScanHistoryStore : ILocalScanHistoryStore
         SafeDirectoryChainHandle chain,
         SafeFileHandle currentDirHandle,
         string currentRelDir,
+        string allowedReportsRelDir,
         List<ScanHistoryEntry> results,
         CancellationToken ct,
         Action? duringEnumBarrier,
@@ -512,6 +529,7 @@ public sealed class LocalScanHistoryStore : ILocalScanHistoryStore
                     chain,
                     subHandle,
                     relEntry,
+                    allowedReportsRelDir,
                     results,
                     ct,
                     duringEnumBarrier: null,
@@ -524,6 +542,8 @@ public sealed class LocalScanHistoryStore : ILocalScanHistoryStore
             }
             else if (entry.Name.EndsWith(".txt", StringComparison.OrdinalIgnoreCase))
             {
+                if (!IsAllowedHistoryReportRelativePath(relEntry, allowedReportsRelDir))
+                    continue;
                 beforeFileOpenBarrier?.Invoke(relEntry);
 
                 int? injected = injectedOpenFailureNtStatus?.Invoke(relEntry);

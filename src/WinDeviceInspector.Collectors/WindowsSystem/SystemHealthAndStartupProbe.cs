@@ -377,7 +377,8 @@ public static class SystemHealthAndStartupProbe
 
         if (isolated.TimedOut)
         {
-            errors.Add(MakeTimeoutErr("TaskScheduler:Schedule.Service", isolated.Error, isolated.BackgroundWorkerStillRunning));
+            var lateCountNote = localErrors.IsEmpty ? string.Empty : $" (lateErrors={localErrors.Count})";
+            errors.Add(MakeTimeoutErr("TaskScheduler:Schedule.Service", isolated.Error, isolated.BackgroundWorkerStillRunning, lateCountNote));
             return (new ScheduledTasksQueryOutcome(ImmutableArray<ScheduledTaskItem>.Empty, CollectionItemStatus.Failed, 1), true, isolated.BackgroundWorkerStillRunning);
         }
 
@@ -901,11 +902,11 @@ public static class SystemHealthAndStartupProbe
     [System.Runtime.InteropServices.DllImport("wevtapi.dll", SetLastError = true)]
     private static extern bool EvtClose(IntPtr handle);
 
-    private static CollectionErrorDetail MakeTimeoutErr(string src, Exception? ex, bool detached) => new()
+    private static CollectionErrorDetail MakeTimeoutErr(string src, Exception? ex, bool detached, string extraNote = "") => new()
     {
         DataSource = src,
         ErrorCode = detached ? "MODULE_TIMEOUT_DETACHED" : "SUBQUERY_TIMEOUT",
-        RawErrorMessage = ex?.Message ?? $"Module deadline expired before executing {src}.",
+        RawErrorMessage = (ex?.Message ?? $"Module deadline expired before executing {src}.") + extraNote,
         ExceptionType = ex?.GetType().FullName ?? nameof(TimeoutException)
     };
 

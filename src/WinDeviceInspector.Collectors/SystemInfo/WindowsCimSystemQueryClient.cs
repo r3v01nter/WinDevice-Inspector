@@ -41,6 +41,8 @@ public sealed class WindowsCimSystemQueryClient : INativeSystemQueryClient
     {
         if (!TryGetRemainingTimeout(deadlineUtc, out var remaining))
             return TimeSpan.Zero;
+        if (remaining.TotalMilliseconds < 250.0)
+            return remaining;
         int divisor = Math.Max(1, remainingSubqueries);
         double fairMs = Math.Max(250.0, remaining.TotalMilliseconds / divisor);
         return TimeSpan.FromMilliseconds(Math.Min(remaining.TotalMilliseconds, fairMs));
