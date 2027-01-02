@@ -9,13 +9,13 @@ public partial class ShareableSavedWindow : Window
     private readonly string _savedPath;
     private readonly bool _isEnglish;
 
-    public ShareableSavedWindow(string savedPath, int redactedCount, bool isEnglish, bool isUnredactedCopy = false)
+    public ShareableSavedWindow(string savedPath, int redactedCount, bool isEnglish, bool isUnredactedCopy = false, int disabledToggleCount = 0)
     {
         InitializeComponent();
         _savedPath = savedPath;
         _isEnglish = isEnglish;
 
-        if (isUnredactedCopy)
+        if (isUnredactedCopy || disabledToggleCount == 6)
         {
             Title = isEnglish ? "Unredacted Copy Ready" : "未脱敏副本已生成";
             HeaderText.Text = isEnglish
@@ -24,6 +24,16 @@ public partial class ShareableSavedWindow : Window
             CountText.Text = isEnglish
                 ? $"Credentials/secrets scrubbed: {redactedCount} (hostname/paths/IPs/MACs/serials/PnP IDs NOT redacted)"
                 : $"凭据/密钥/SSID 强制脱敏项数：{redactedCount}（计算机名/路径/IP/MAC/序列号/PnP 实例未脱敏）";
+        }
+        else if (disabledToggleCount > 0)
+        {
+            Title = isEnglish ? "Partially Redacted Copy Ready" : "部分脱敏副本已生成";
+            HeaderText.Text = isEnglish
+                ? $"⚠ Partially redacted copy saved ({disabledToggleCount}/6 privacy toggles disabled; raw report untouched)."
+                : $"⚠ 已生成部分脱敏副本（{disabledToggleCount}/6 项脱敏开关已关闭；原始报告未改动）。";
+            CountText.Text = isEnglish
+                ? $"Redacted items replaced: {redactedCount}"
+                : $"已脱敏替换项数：{redactedCount}";
         }
         else
         {

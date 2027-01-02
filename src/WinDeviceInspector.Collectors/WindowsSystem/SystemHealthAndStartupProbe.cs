@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Collections.Immutable;
 using System.Management;
 using System.Text.RegularExpressions;
@@ -120,7 +121,8 @@ public static class SystemHealthAndStartupProbe
         CancellationToken ct = default)
     {
         ct.ThrowIfCancellationRequested();
-        if (!WindowsCimSystemQueryClient.TryGetRemainingTimeout(deadlineUtc, out var remaining))
+        var remaining = WindowsCimSystemQueryClient.AllocateSubqueryTimeout(deadlineUtc, remainingSubqueries: 1);
+        if (remaining <= TimeSpan.Zero)
         {
             errors.Add(MakeTimeoutErr(@"CIMv2:Win32_Service(Auto)", null, detached: false));
             return (ImmutableArray<NonMicrosoftServiceItem>.Empty, true, false);
@@ -350,19 +352,25 @@ public static class SystemHealthAndStartupProbe
         CancellationToken ct = default)
     {
         ct.ThrowIfCancellationRequested();
-        if (!WindowsCimSystemQueryClient.TryGetRemainingTimeout(deadlineUtc, out var remaining))
+        var remaining = WindowsCimSystemQueryClient.AllocateSubqueryTimeout(deadlineUtc, remainingSubqueries: 2);
+        if (remaining <= TimeSpan.Zero)
         {
             errors.Add(MakeTimeoutErr("TaskScheduler:Schedule.Service", null, detached: false));
             return (new ScheduledTasksQueryOutcome(ImmutableArray<ScheduledTaskItem>.Empty, CollectionItemStatus.Failed, 1), true, false);
         }
 
-        var localErrors = new List<CollectionErrorDetail>();
+        // Thread-safe queue so a late/detached COM worker cannot race against errors.AddRange().
+        var localErrors = new ConcurrentQueue<CollectionErrorDetail>();
+        using var innerCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        innerCts.CancelAfter(remaining);
         var isolated = await WindowsCimSystemQueryClient.RunWithIsolatedTimeoutAsync(
-            () => QueryScheduledTasksWithStatus(localErrors, CancellationToken.None),
+            () => QueryScheduledTasksWithStatusCore(e => localErrors.Enqueue(e), innerCts.Token),
             "TaskScheduler:Schedule.Service",
             remaining,
             ct).ConfigureAwait(false);
-        errors.AddRange(localErrors);
+
+        while (localErrors.TryDequeue(out var err))
+            errors.Add(err);
 
         if (isolated.Succeeded && isolated.Value is not null)
             return (isolated.Value, false, false);
@@ -382,6 +390,9 @@ public static class SystemHealthAndStartupProbe
     }
 
     public static ScheduledTasksQueryOutcome QueryScheduledTasksWithStatus(List<CollectionErrorDetail> errors, CancellationToken ct = default)
+        => QueryScheduledTasksWithStatusCore(errors.Add, ct);
+
+    private static ScheduledTasksQueryOutcome QueryScheduledTasksWithStatusCore(Action<CollectionErrorDetail> recordErr, CancellationToken ct)
     {
         var list = ImmutableArray.CreateBuilder<ScheduledTaskItem>();
         int failedCount = 0;
@@ -400,13 +411,13 @@ public static class SystemHealthAndStartupProbe
             dynamic svc = svcObj;
             svc.Connect();
             rootObj = svc.GetFolder("\\");
-            EnumTaskFolder(rootObj, list, errors, ref failedCount, ct);
+            EnumTaskFolder(rootObj, list, recordErr, ref failedCount, ct);
         }
         catch (OperationCanceledException) { throw; }
         catch (Exception ex)
         {
             failedCount++;
-            RecordError(errors, "TaskScheduler:Schedule.Service", ex);
+            RecordErrorTo(recordErr, "TaskScheduler:Schedule.Service", ex);
             var errStatus = NativeErrorClassifier.ClassifyException(NativeApiNamespace.Win32, ex);
             return new ScheduledTasksQueryOutcome(list.ToImmutable(), list.Count > 0 ? CollectionItemStatus.Partial : errStatus, failedCount);
         }
@@ -422,7 +433,7 @@ public static class SystemHealthAndStartupProbe
         return new ScheduledTasksQueryOutcome(list.ToImmutable(), status, failedCount);
     }
 
-    private static void EnumTaskFolder(dynamic folder, ImmutableArray<ScheduledTaskItem>.Builder list, List<CollectionErrorDetail> errors, ref int failedCount, CancellationToken ct)
+    private static void EnumTaskFolder(dynamic folder, ImmutableArray<ScheduledTaskItem>.Builder list, Action<CollectionErrorDetail> recordErr, ref int failedCount, CancellationToken ct)
     {
         if (list.Count >= 64) return;
         ct.ThrowIfCancellationRequested();
@@ -447,7 +458,7 @@ public static class SystemHealthAndStartupProbe
                     catch (Exception ex)
                     {
                         failedCount++;
-                        RecordError(errors, $"TaskScheduler:TaskEnabled({folderPath})", ex);
+                        RecordErrorTo(recordErr, $"TaskScheduler:TaskEnabled({folderPath})", ex);
                         continue;
                     }
                     if (!enabled) continue;
@@ -459,7 +470,7 @@ public static class SystemHealthAndStartupProbe
                     catch (Exception ex)
                     {
                         failedCount++;
-                        RecordError(errors, $"TaskScheduler:TaskState({path})", ex);
+                        RecordErrorTo(recordErr, $"TaskScheduler:TaskState({path})", ex);
                     }
                     string state = stateInt switch { 1 => "Disabled", 2 => "Queued", 3 => "Ready", 4 => "Running", _ => "Unknown" };
                     string? author = null;
@@ -486,7 +497,7 @@ public static class SystemHealthAndStartupProbe
                     catch (Exception ex)
                     {
                         failedCount++;
-                        RecordError(errors, $"TaskScheduler:TaskDefinition({path})", ex);
+                        RecordErrorTo(recordErr, $"TaskScheduler:TaskDefinition({path})", ex);
                     }
                     list.Add(new ScheduledTaskItem(name, path, state, author, action));
                 }
@@ -502,7 +513,7 @@ public static class SystemHealthAndStartupProbe
         catch (Exception ex)
         {
             failedCount++;
-            RecordError(errors, $"TaskScheduler:GetTasks({folderPath})", ex);
+            RecordErrorTo(recordErr, $"TaskScheduler:GetTasks({folderPath})", ex);
         }
         finally { SafeReleaseCom(tasksObj); }
 
@@ -515,7 +526,7 @@ public static class SystemHealthAndStartupProbe
                 try
                 {
                     if (list.Count >= 64) break;
-                    EnumTaskFolder(sub, list, errors, ref failedCount, ct);
+                    EnumTaskFolder(sub, list, recordErr, ref failedCount, ct);
                 }
                 finally { SafeReleaseCom(sub); }
             }
@@ -524,7 +535,7 @@ public static class SystemHealthAndStartupProbe
         catch (Exception ex)
         {
             failedCount++;
-            RecordError(errors, $"TaskScheduler:GetFolders({folderPath})", ex);
+            RecordErrorTo(recordErr, $"TaskScheduler:GetFolders({folderPath})", ex);
         }
         finally { SafeReleaseCom(subFoldersObj); }
     }
@@ -625,7 +636,8 @@ public static class SystemHealthAndStartupProbe
         bool detached = false;
         (string? Summary, CollectionItemStatus Status) efiOverride;
 
-        if (!WindowsCimSystemQueryClient.TryGetRemainingTimeout(deadlineUtc, out var remaining))
+        var remaining = WindowsCimSystemQueryClient.AllocateSubqueryTimeout(deadlineUtc, remainingSubqueries: 3);
+        if (remaining <= TimeSpan.Zero)
         {
             timedOut = true;
             errors?.Add(MakeTimeoutErr("Infrastructure:EFI(MSFT_Partition)", null, detached: false));
@@ -898,9 +910,12 @@ public static class SystemHealthAndStartupProbe
     };
 
     private static void RecordError(List<CollectionErrorDetail> errors, string source, Exception ex)
+        => RecordErrorTo(errors.Add, source, ex);
+
+    private static void RecordErrorTo(Action<CollectionErrorDetail> recordErr, string source, Exception ex)
     {
         var classified = NativeErrorClassifier.ClassifyException(NativeApiNamespace.Win32, ex);
-        errors.Add(new CollectionErrorDetail
+        recordErr(new CollectionErrorDetail
         {
             DataSource = source,
             ErrorCode = classified == CollectionItemStatus.PermissionDenied ? "PermissionDenied" : $"HResult_0x{ex.HResult:X8}",

@@ -33,6 +33,19 @@ public sealed class WindowsCimSystemQueryClient : INativeSystemQueryClient
         return true;
     }
 
+    /// <summary>
+    /// Allocates a fair-share subquery timeout from the module's remaining deadline so a single
+    /// hanging subquery cannot starve every remaining subquery in the module.
+    /// </summary>
+    public static TimeSpan AllocateSubqueryTimeout(DateTimeOffset deadlineUtc, int remainingSubqueries)
+    {
+        if (!TryGetRemainingTimeout(deadlineUtc, out var remaining))
+            return TimeSpan.Zero;
+        int divisor = Math.Max(1, remainingSubqueries);
+        double fairMs = Math.Max(250.0, remaining.TotalMilliseconds / divisor);
+        return TimeSpan.FromMilliseconds(Math.Min(remaining.TotalMilliseconds, fairMs));
+    }
+
     public static async Task<IsolatedExecutionOutcome<T>> RunWithIsolatedTimeoutAsync<T>(
         Func<T> work,
         string operationName,

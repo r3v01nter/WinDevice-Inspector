@@ -125,6 +125,7 @@ public sealed class BilingualTxtReportGenerator : ITxtReportGenerator
         var reg = snapshot.ObjectIds;
 
         // ===================== Header & TOC / Ctrl+F Index =====================
+        Line($"{L("隐私提醒", "Privacy Warning")}: {L("本文件为原始未脱敏报告，含真实设备标识/网络地址/路径，请勿直接对外分享。", "Raw unredacted report containing real device identifiers, network addresses, and paths. Do NOT share directly.")}");
         Line("================================================================================");
         Line($"WinDevice-Inspector | {L("Windows 设备诊断与报告导出", "Windows Device Diagnostic Report")}");
         Line($"FormatVersion: WDI-TXT-15CH-v2 | Encoding: UTF-8 BOM | LineEnding: CRLF");
@@ -138,7 +139,6 @@ public sealed class BilingualTxtReportGenerator : ITxtReportGenerator
         Line($"{L("UAC 提权状态", "UAC Elevation")}: {elev.StatusName} (UacDeclined={elev.UacDeclined})");
         Line($"{L("便携根目录", "PortableRoot")}: {snapshot.PortableRoot}");
         Line($"{L("原则声明", "Principle")}: {L("仅采集真实事实，只读无修改；缺失/受限/不支持均如实标注，绝不猜测。", "Read-only factual collection; missing/denied/unsupported fields are marked honestly without guessing.")}");
-        Line($"{L("隐私提醒", "Privacy Warning")}: {L("本文件为原始未脱敏报告，含真实设备标识/网络地址/路径，请勿直接对外分享。", "Raw unredacted report containing real device identifiers, network addresses, and paths. Do NOT share directly.")}");
         Line("================================================================================");
         Line();
         Line($"[TOC] {L("固定 15 章目录索引（支持 Ctrl+F 搜索 [01]~[15] 或对象前缀）", "Fixed 15-Chapter Index (Ctrl+F [01]~[15] or Object IDs)")}");

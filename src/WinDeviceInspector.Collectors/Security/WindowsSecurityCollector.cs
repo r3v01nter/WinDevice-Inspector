@@ -25,12 +25,20 @@ public interface ISecurityQueryClient
 public sealed class NativeSecurityQueryClient : ISecurityQueryClient
 {
     private readonly INativeSystemQueryClient _cimClient;
-    private readonly TimeSpan _defaultTimeout;
+    private TimeSpan _defaultTimeout;
+    private readonly bool _hasExplicitTimeout;
 
     public NativeSecurityQueryClient(INativeSystemQueryClient? cimClient = null, TimeSpan? defaultTimeout = null)
     {
         _cimClient = cimClient ?? new WindowsCimSystemQueryClient();
-        _defaultTimeout = defaultTimeout is { TotalMilliseconds: > 0 } t ? t : TimeSpan.FromSeconds(12);
+        _hasExplicitTimeout = defaultTimeout is { TotalMilliseconds: > 0 };
+        _defaultTimeout = _hasExplicitTimeout ? defaultTimeout!.Value : TimeSpan.FromSeconds(12);
+    }
+
+    internal void SetModuleTimeoutIfNotOverridden(TimeSpan timeout)
+    {
+        if (!_hasExplicitTimeout && timeout > TimeSpan.Zero)
+            _defaultTimeout = timeout;
     }
 
     public Task<SecurityQueryOutcome> QuerySecurityAsync(ExecutionPrivilegeLevel privilege, CancellationToken cancellationToken)
@@ -49,7 +57,8 @@ public sealed class NativeSecurityQueryClient : ISecurityQueryClient
         bool? defAv = null, defRtp = null;
         string? defSigVer = null, defSigUpd = null;
         ct.ThrowIfCancellationRequested();
-        if (WindowsCimSystemQueryClient.TryGetRemainingTimeout(deadlineUtc, out var defTimeout))
+        var defTimeout = WindowsCimSystemQueryClient.AllocateSubqueryTimeout(deadlineUtc, remainingSubqueries: 3);
+        if (defTimeout > TimeSpan.Zero)
         {
             var defRes = await _cimClient.QueryClassRowsAsync(
                 @"\\.\ROOT\Microsoft\Windows\Defender",
@@ -126,7 +135,8 @@ public sealed class NativeSecurityQueryClient : ISecurityQueryClient
         bool? tpmPresent = null, tpmEnabled = null;
         string? tpmSpec = null;
         ct.ThrowIfCancellationRequested();
-        if (WindowsCimSystemQueryClient.TryGetRemainingTimeout(deadlineUtc, out var tpmTimeout))
+        var tpmTimeout = WindowsCimSystemQueryClient.AllocateSubqueryTimeout(deadlineUtc, remainingSubqueries: 2);
+        if (tpmTimeout > TimeSpan.Zero)
         {
             var tpmRes = await _cimClient.QueryClassRowsAsync(
                 @"\\.\ROOT\CIMV2\Security\MicrosoftTpm",
@@ -193,7 +203,8 @@ public sealed class NativeSecurityQueryClient : ISecurityQueryClient
         var (hvciStatus, hvciEnabled) = ReadRegBool(@"SYSTEM\CurrentControlSet\Control\DeviceGuard\Scenarios\HypervisorEnforcedCodeIntegrity", "Enabled", errors, "Security:HVCI");
         if (hvciStatus != CollectionItemStatus.Success)
         {
-            if (WindowsCimSystemQueryClient.TryGetRemainingTimeout(deadlineUtc, out var dgTimeout))
+            var dgTimeout = WindowsCimSystemQueryClient.AllocateSubqueryTimeout(deadlineUtc, remainingSubqueries: 1);
+            if (dgTimeout > TimeSpan.Zero)
             {
                 var dgRes = await _cimClient.QueryClassRowsAsync(
                     @"\\.\ROOT\Microsoft\Windows\DeviceGuard",
@@ -289,7 +300,12 @@ public sealed class NativeSecurityQueryClient : ISecurityQueryClient
 public sealed class WindowsSecurityCollector : IDiagnosticCollectorModule
 {
     private readonly ISecurityQueryClient _client;
-    public WindowsSecurityCollector(ISecurityQueryClient client) => _client = client;
+    public WindowsSecurityCollector(ISecurityQueryClient client)
+    {
+        _client = client;
+        if (client is NativeSecurityQueryClient native)
+            native.SetModuleTimeoutIfNotOverridden(DefaultTimeout);
+    }
 
     public string ModuleId => "windows_security";
     public int ChapterNumber => 13;

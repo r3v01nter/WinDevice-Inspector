@@ -404,4 +404,172 @@ public sealed class Batch1P1SecurityAndReportTests
             }
         }
     }
+
+    [Fact]
+    public async Task T0_B3_CustomReportsDir_HistoryLifecycle_WorksEndToEnd()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "wdi_t0_b3_" + Guid.NewGuid().ToString("N"));
+        var customDir = Path.Combine(root, "CustomReports");
+        Directory.CreateDirectory(customDir);
+        try
+        {
+            var rpt = Path.Combine(customDir, "custom_scan.txt");
+            await File.WriteAllTextAsync(rpt, "ScanId: C1\r\nScanMode: Full\r\nPrivilege: StandardUser\r\n");
+
+            var paths = new PortablePathInfo { PortableRoot = root, ReportsDirectory = customDir, SourceDescription = "Test" };
+            var store = new LocalScanHistoryStore();
+
+            var loaded = await store.LoadHistoryAsync(paths, CancellationToken.None);
+            Assert.False(loaded.SecurityRejected, loaded.Note ?? "unexpected rejection");
+            Assert.Single(loaded.Entries);
+            Assert.Equal(@"CustomReports\custom_scan.txt", loaded.Entries[0].RelativeReportPath);
+
+            Assert.True(await store.DeleteHistoryEntryAsync(paths, @"CustomReports\custom_scan.txt", deleteTxtFile: true, CancellationToken.None));
+            Assert.False(File.Exists(rpt));
+        }
+        finally
+        {
+            try { if (Directory.Exists(root)) Directory.Delete(root, recursive: true); } catch { }
+        }
+    }
+
+    [Fact]
+    public void T0_B7_AllEightRedactionBypasses_AreScrubbed_WithoutBreakingPlainEmail()
+    {
+        var snap = BuildRichSyntheticSnapshot();
+        var rawBody = string.Join("\r\n",
+            "\"password\": \"jpw_alpha,beta;gamma\"", // pii-allow: synthetic test fixture
+            "密码：fw_zh_pw_01",
+            "Password：fw_en_pw_02",
+            "Password=comma_a,semi_b;tail_c | next=ok", // pii-allow: synthetic test fixture
+            "Cookie: s1=alpha; s2=beta; s3=gamma", // pii-allow: synthetic test fixture
+            "api-key=hk_12345 access-token=ht_67890 x-api-key: hx_24680", // pii-allow: synthetic test fixture
+            "connect bob:bare_pw_99@203.0.113.50:8080 ok", // pii-allow: synthetic test fixture
+            "https://example.invalid/cb#access_token=frag_tok_888&state=1",
+            "Authorization: Bearer=eq_bearer_777",
+            "Email=contact@example.invalid");
+        var rawBytes = Encoding.UTF8.GetPreamble().Concat(Encoding.UTF8.GetBytes(rawBody)).ToArray();
+
+        var allOff = new RedactionPolicy
+        {
+            RedactHostname = false, RedactUsernameAndPaths = false, RedactSerialNumbers = false,
+            RedactMacAddresses = false, RedactIpv4Addresses = false, RedactPnpUniqueInstances = false
+        };
+        var text = Encoding.UTF8.GetString(new ReportRedactionService().CreateShareableRedactedCopy(rawBytes, snap, allOff).RedactedUtf8BomCrlfBytes[3..]);
+
+        Assert.DoesNotContain("jpw_alpha", text);
+        Assert.DoesNotContain("beta;gamma", text);
+        Assert.DoesNotContain("fw_zh_pw_01", text);
+        Assert.DoesNotContain("fw_en_pw_02", text);
+        Assert.DoesNotContain("comma_a", text);
+        Assert.DoesNotContain("tail_c", text);
+        Assert.DoesNotContain("s2=beta", text);
+        Assert.DoesNotContain("s3=gamma", text);
+        Assert.DoesNotContain("hk_12345", text);
+        Assert.DoesNotContain("ht_67890", text);
+        Assert.DoesNotContain("hx_24680", text);
+        Assert.DoesNotContain("bare_pw_99", text);
+        Assert.DoesNotContain("frag_tok_888", text);
+        Assert.DoesNotContain("eq_bearer_777", text);
+        Assert.Contains("next=ok", text);
+        Assert.Contains("contact@example.invalid", text);
+    }
+
+    [Fact]
+    public void T0_B9_HyphenlessGuid_LowercaseSid_AndDeduplicatedResidualCounts()
+    {
+        var snap = BuildRichSyntheticSnapshot();
+        var rawBody = string.Join("\r\n",
+            "Container={0123456789abcdef0123456789abcdef}",
+            "GUID=fedcba9876543210fedcba9876543210",
+            "SHA256=0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+            "Owner=s-1-5-21-100-200-300-400",
+            @"InstanceId=INTELAUDIO\FUNC_01\5&ONE&0&1",
+            @"CUSTOMENUM\DEV_A\UNIT_B",
+            "IPv6=2001:db8::99");
+        var rawBytes = Encoding.UTF8.GetPreamble().Concat(Encoding.UTF8.GetBytes(rawBody)).ToArray();
+
+        // 1. All toggles ON: hyphenless GUIDs, lowercase SID, labeled & bare PnP must all be redacted; SHA256 intact!
+        var onText = Encoding.UTF8.GetString(new ReportRedactionService().CreateShareableRedactedCopy(rawBytes, snap, new RedactionPolicy()).RedactedUtf8BomCrlfBytes[3..]);
+        Assert.DoesNotContain("0123456789abcdef0123456789abcdef}", onText);
+        Assert.DoesNotContain("fedcba9876543210fedcba9876543210", onText);
+        Assert.DoesNotContain("s-1-5-21-100-200-300-400", onText);
+        Assert.DoesNotContain("5&ONE&0&1", onText);
+        Assert.DoesNotContain("UNIT_B", onText);
+        Assert.Contains("0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef", onText);
+        Assert.Contains("Residual Scan Summary: IPv6=1 | GUID=0 | SID=0 | PnPInstance=0", onText);
+
+        // 2. All toggles OFF: banner MUST report exact deduplicated non-zero residual counts (2 GUIDs, 1 SID, 2 PnP, 1 IPv6)
+        var allOff = new RedactionPolicy
+        {
+            RedactHostname = false, RedactUsernameAndPaths = false, RedactSerialNumbers = false,
+            RedactMacAddresses = false, RedactIpv4Addresses = false, RedactPnpUniqueInstances = false
+        };
+        var offText = Encoding.UTF8.GetString(new ReportRedactionService().CreateShareableRedactedCopy(rawBytes, snap, allOff).RedactedUtf8BomCrlfBytes[3..]);
+        Assert.Contains("Residual Scan Summary: IPv6=1 | GUID=2 | SID=1 | PnPInstance=2", offText);
+    }
+
+    [Fact]
+    public void T0_A2_HistoryLoadStatusDefaultNotSuccess_AndSnapshotRejectsIntegerEnum()
+    {
+        Assert.NotEqual(HistoryLoadStatus.Success, default(HistoryLoadStatus));
+        Assert.NotEqual(HistoryLoadStatus.Success, new ScanHistoryLoadResult().Status);
+
+        var root = Path.Combine(Path.GetTempPath(), "wdi_t0_a2_" + Guid.NewGuid().ToString("N"));
+        var hist = Path.Combine(root, ".wdi_history");
+        Directory.CreateDirectory(hist);
+        try
+        {
+            // Legacy JSON encoding Status=1 (formerly Partial, now would shift to Success if integers allowed!)
+            var legacyJson = """
+            {
+              "ScanId": "11111111-1111-1111-1111-111111111111",
+              "ScanMode": "Full",
+              "ComputerName": "SYNTH",
+              "SoftwareVersion": "v1.0.0",
+              "StartedAtLocal": "2026-01-01T00:00:00+00:00",
+              "EndedAtLocal": "2026-01-01T00:00:01+00:00",
+              "TimeZoneId": "UTC",
+              "UtcOffset": "00:00:00",
+              "StartedAtUtc": "2026-01-01T00:00:00Z",
+              "EndedAtUtc": "2026-01-01T00:00:01Z",
+              "Privilege": "StandardUser",
+              "PortableRoot": "C:\\Temp",
+              "Modules": [
+                {
+                  "ModuleId": "gpu_info",
+                  "ChapterNumber": 3,
+                  "DisplayNameZh": "GPU",
+                  "DisplayNameEn": "GPU",
+                  "Status": 1,
+                  "NotRunReason": "None",
+                  "StartedAtUtc": "2026-01-01T00:00:00Z",
+                  "EndedAtUtc": "2026-01-01T00:00:01Z",
+                  "Privilege": "StandardUser",
+                  "DataSource": "Legacy",
+                  "Notes": [],
+                  "Errors": []
+                }
+              ]
+            }
+            """;
+            File.WriteAllText(Path.Combine(hist, "last_snapshot.json"), legacyJson, Encoding.UTF8);
+            var paths = new PortablePathInfo { PortableRoot = root, ReportsDirectory = Path.Combine(root, "Reports"), SourceDescription = "Test" };
+            Assert.Null(LastScanSnapshotStore.TryLoad(paths));
+        }
+        finally
+        {
+            try { if (Directory.Exists(root)) Directory.Delete(root, recursive: true); } catch { }
+        }
+    }
+
+    [Fact]
+    public void T0_B8_RawReport_WarningBannerIsFirstLine()
+    {
+        var snap = BuildRichSyntheticSnapshot();
+        var text = Encoding.UTF8.GetString(new BilingualTxtReportGenerator().GenerateUtf8BomCrlfBytes(snap, ReportLanguage.BilingualZhEn)[3..]);
+        var firstLine = text.Split("\r\n", StringSplitOptions.None)[0];
+        Assert.Contains("请勿直接对外分享", firstLine);
+        Assert.Contains("Do NOT share directly", firstLine);
+    }
 }

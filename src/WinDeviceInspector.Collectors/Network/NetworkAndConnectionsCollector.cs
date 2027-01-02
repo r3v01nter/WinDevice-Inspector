@@ -8,7 +8,12 @@ public sealed class NetworkAndConnectionsCollector : IDiagnosticCollectorModule
 {
     private readonly INetworkQueryClient _client;
 
-    public NetworkAndConnectionsCollector(INetworkQueryClient client) => _client = client;
+    public NetworkAndConnectionsCollector(INetworkQueryClient client)
+    {
+        _client = client;
+        if (client is NativeNetworkQueryClient native)
+            native.SetModuleTimeoutIfNotOverridden(DefaultTimeout);
+    }
 
     public string ModuleId => "network_diag";
     public int ChapterNumber => 10;

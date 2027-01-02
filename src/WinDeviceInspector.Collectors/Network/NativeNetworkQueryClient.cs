@@ -58,12 +58,20 @@ public sealed class NativeNetworkQueryClient : INetworkQueryClient
     }
 
     private readonly INativeSystemQueryClient _cimClient;
-    private readonly TimeSpan _defaultTimeout;
+    private TimeSpan _defaultTimeout;
+    private readonly bool _hasExplicitTimeout;
 
     public NativeNetworkQueryClient(INativeSystemQueryClient? cimClient = null, TimeSpan? defaultTimeout = null)
     {
         _cimClient = cimClient ?? new WindowsCimSystemQueryClient();
-        _defaultTimeout = defaultTimeout is { TotalMilliseconds: > 0 } t ? t : TimeSpan.FromSeconds(15);
+        _hasExplicitTimeout = defaultTimeout is { TotalMilliseconds: > 0 };
+        _defaultTimeout = _hasExplicitTimeout ? defaultTimeout!.Value : TimeSpan.FromSeconds(15);
+    }
+
+    internal void SetModuleTimeoutIfNotOverridden(TimeSpan timeout)
+    {
+        if (!_hasExplicitTimeout && timeout > TimeSpan.Zero)
+            _defaultTimeout = timeout;
     }
 
     public Task<NetworkQueryOutcome> QueryNetworkAsync(ExecutionPrivilegeLevel privilege, CancellationToken cancellationToken)
@@ -235,7 +243,8 @@ public sealed class NativeNetworkQueryClient : INetworkQueryClient
             deadlineUtc,
             timeoutTracker,
             errors,
-            ct).ConfigureAwait(false);
+            ct,
+            remainingSubqueries: 1).ConfigureAwait(false);
         if (routeRes is { Succeeded: true })
         {
             int rCount = 0;
@@ -378,10 +387,12 @@ public sealed class NativeNetworkQueryClient : INetworkQueryClient
         DateTimeOffset deadlineUtc,
         TimeoutTracker tracker,
         List<CollectionErrorDetail> errors,
-        CancellationToken ct)
+        CancellationToken ct,
+        int remainingSubqueries)
     {
         ct.ThrowIfCancellationRequested();
-        if (!WindowsCimSystemQueryClient.TryGetRemainingTimeout(deadlineUtc, out var rem))
+        var rem = WindowsCimSystemQueryClient.AllocateSubqueryTimeout(deadlineUtc, remainingSubqueries);
+        if (rem <= TimeSpan.Zero)
         {
             tracker.AnyTimedOut = true;
             errors.Add(MakeTimeoutErr(sourceLabel, null, detached: false));
@@ -416,7 +427,7 @@ public sealed class NativeNetworkQueryClient : INetworkQueryClient
             "MSFT_NetAdapter",
             ["Name", "InterfaceDescription", "DriverProvider", "DriverVersionString", "DriverDate"],
             "Network:MSFT_NetAdapter",
-            deadlineUtc, tracker, errors, ct).ConfigureAwait(false);
+            deadlineUtc, tracker, errors, ct, remainingSubqueries: 5).ConfigureAwait(false);
         if (res is { Succeeded: true })
         {
             foreach (var obj in res.Rows)
@@ -448,7 +459,7 @@ public sealed class NativeNetworkQueryClient : INetworkQueryClient
             "MSFT_NetConnectionProfile",
             ["InterfaceIndex", "NetworkCategory"],
             "Network:MSFT_NetConnectionProfile",
-            deadlineUtc, tracker, errors, ct).ConfigureAwait(false);
+            deadlineUtc, tracker, errors, ct, remainingSubqueries: 4).ConfigureAwait(false);
         if (res is { Succeeded: true })
         {
             foreach (var obj in res.Rows)
@@ -484,7 +495,7 @@ public sealed class NativeNetworkQueryClient : INetworkQueryClient
             "MSFT_NetAdapterBindingSettingData",
             ["Name", "DisplayName", "ComponentID", "Enabled"],
             "Network:MSFT_NetAdapterBindingSettingData",
-            deadlineUtc, tracker, errors, ct).ConfigureAwait(false);
+            deadlineUtc, tracker, errors, ct, remainingSubqueries: 3).ConfigureAwait(false);
         if (res is { Succeeded: true })
         {
             foreach (var obj in res.Rows)
@@ -519,7 +530,7 @@ public sealed class NativeNetworkQueryClient : INetworkQueryClient
             "MSFT_NetAdapterAdvancedPropertySettingData",
             ["Name", "DisplayName", "DisplayValue", "RegistryKeyword"],
             "Network:MSFT_NetAdapterAdvancedPropertySettingData",
-            deadlineUtc, tracker, errors, ct).ConfigureAwait(false);
+            deadlineUtc, tracker, errors, ct, remainingSubqueries: 2).ConfigureAwait(false);
         if (res is { Succeeded: true })
         {
             foreach (var obj in res.Rows)

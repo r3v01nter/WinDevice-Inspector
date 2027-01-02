@@ -336,7 +336,11 @@ public sealed class ScanEngine : IScanEngine
 
         var modStart = DateTimeOffset.UtcNow;
         var sw = Stopwatch.StartNew();
-        using var timeoutCts = new CancellationTokenSource(collector.DefaultTimeout);
+        // Give the collector a small outer grace margin past DefaultTimeout so internal deadline-bounded
+        // clients can finish returning Partial results with honest Detached metadata before the engine aborts.
+        var outerGraceMs = Math.Clamp(collector.DefaultTimeout.TotalMilliseconds * 0.25, 500.0, 2000.0);
+        var outerTimeout = collector.DefaultTimeout + TimeSpan.FromMilliseconds(outerGraceMs);
+        using var timeoutCts = new CancellationTokenSource(outerTimeout);
         using var linkedCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, timeoutCts.Token);
 
         var moduleTask = Task.Factory.StartNew(

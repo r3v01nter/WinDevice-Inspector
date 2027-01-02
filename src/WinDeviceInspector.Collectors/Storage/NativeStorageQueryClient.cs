@@ -21,7 +21,8 @@ public sealed class NativeStorageQueryClient : IStorageQueryClient
 {
     private readonly Func<bool>? _skipUsbSmartPassThrough;
     private readonly INativeSystemQueryClient _cimClient;
-    private readonly TimeSpan _defaultTimeout;
+    private TimeSpan _defaultTimeout;
+    private readonly bool _hasExplicitTimeout;
 
     public NativeStorageQueryClient(
         Func<bool>? skipUsbSmartPassThrough = null,
@@ -30,7 +31,14 @@ public sealed class NativeStorageQueryClient : IStorageQueryClient
     {
         _skipUsbSmartPassThrough = skipUsbSmartPassThrough;
         _cimClient = cimClient ?? new WindowsCimSystemQueryClient();
-        _defaultTimeout = defaultTimeout is { TotalMilliseconds: > 0 } t ? t : TimeSpan.FromSeconds(15);
+        _hasExplicitTimeout = defaultTimeout is { TotalMilliseconds: > 0 };
+        _defaultTimeout = _hasExplicitTimeout ? defaultTimeout!.Value : TimeSpan.FromSeconds(15);
+    }
+
+    internal void SetModuleTimeoutIfNotOverridden(TimeSpan timeout)
+    {
+        if (!_hasExplicitTimeout && timeout > TimeSpan.Zero)
+            _defaultTimeout = timeout;
     }
 
     public Task<StorageQueryOutcome> QueryStorageAsync(ExecutionPrivilegeLevel privilege, CancellationToken cancellationToken)
@@ -53,10 +61,11 @@ public sealed class NativeStorageQueryClient : IStorageQueryClient
         object? GetVal(IReadOnlyDictionary<string, object?> row, string key) =>
             row.TryGetValue(key, out var v) ? v : null;
 
-        async Task<CimMultiRowQueryOutcome?> QueryStorageClassAsync(string ns, string cls, string[] props, string sourceLabel)
+        async Task<CimMultiRowQueryOutcome?> QueryStorageClassAsync(string ns, string cls, string[] props, string sourceLabel, int remainingSubqueries)
         {
             ct.ThrowIfCancellationRequested();
-            if (!WindowsCimSystemQueryClient.TryGetRemainingTimeout(deadlineUtc, out var rem))
+            var rem = WindowsCimSystemQueryClient.AllocateSubqueryTimeout(deadlineUtc, remainingSubqueries);
+            if (rem <= TimeSpan.Zero)
             {
                 anyTimedOut = true;
                 errors.Add(MakeTimeoutErr(sourceLabel, null, detached: false));
@@ -79,7 +88,7 @@ public sealed class NativeStorageQueryClient : IStorageQueryClient
             @"\\.\ROOT\Microsoft\Windows\Storage",
             "MSFT_StorageReliabilityCounter",
             ["DeviceId", "Temperature", "Wear", "PowerOnHours", "ReadErrorsUncorrected", "WriteErrorsUncorrected"],
-            "Storage:MSFT_StorageReliabilityCounter").ConfigureAwait(false);
+            "Storage:MSFT_StorageReliabilityCounter", 6).ConfigureAwait(false);
         if (relRes is { Succeeded: true })
         {
             foreach (var obj in relRes.Rows)
@@ -111,7 +120,7 @@ public sealed class NativeStorageQueryClient : IStorageQueryClient
             @"\\.\ROOT\Microsoft\Windows\Storage",
             "MSFT_PhysicalDisk",
             ["DeviceId", "FriendlyName", "Manufacturer", "Model", "SerialNumber", "FirmwareVersion", "BusType", "MediaType", "HealthStatus"],
-            "Storage:MSFT_PhysicalDisk").ConfigureAwait(false);
+            "Storage:MSFT_PhysicalDisk", 5).ConfigureAwait(false);
         if (pRes is { Succeeded: true })
         {
             foreach (var obj in pRes.Rows)
@@ -142,7 +151,7 @@ public sealed class NativeStorageQueryClient : IStorageQueryClient
             @"\\.\ROOT\Microsoft\Windows\Storage",
             "MSFT_Disk",
             ["Number", "FriendlyName", "Manufacturer", "Model", "SerialNumber", "FirmwareVersion", "BusType", "PartitionStyle", "Size", "AllocatedSize", "LogicalSectorSize", "OperationalStatus", "HealthStatus", "IsOffline", "IsReadOnly"],
-            "Storage:MSFT_Disk").ConfigureAwait(false);
+            "Storage:MSFT_Disk", 4).ConfigureAwait(false);
         if (dRes is { Succeeded: true })
         {
             foreach (var obj in dRes.Rows)
@@ -220,7 +229,7 @@ public sealed class NativeStorageQueryClient : IStorageQueryClient
             @"\\.\ROOT\Microsoft\Windows\Storage",
             "MSFT_Partition",
             ["DiskNumber", "PartitionNumber", "DriveLetter", "Offset", "Size", "MbrType", "GptType", "IsHidden", "IsBoot", "IsSystem"],
-            "Storage:MSFT_Partition").ConfigureAwait(false);
+            "Storage:MSFT_Partition", 3).ConfigureAwait(false);
         if (partRes is { Succeeded: true })
         {
             foreach (var obj in partRes.Rows)
@@ -254,7 +263,7 @@ public sealed class NativeStorageQueryClient : IStorageQueryClient
             @"\\.\ROOT\Microsoft\Windows\Storage",
             "MSFT_Volume",
             ["Path", "DriveLetter", "FileSystemLabel", "FileSystem", "FileSystemType", "Size", "SizeRemaining", "HealthStatus", "OperationalStatus"],
-            "Storage:MSFT_Volume").ConfigureAwait(false);
+            "Storage:MSFT_Volume", 2).ConfigureAwait(false);
         if (volRes is { Succeeded: true })
         {
             foreach (var obj in volRes.Rows)
@@ -293,7 +302,7 @@ public sealed class NativeStorageQueryClient : IStorageQueryClient
             @"\\.\ROOT\CIMV2\Security\MicrosoftVolumeEncryption",
             "Win32_EncryptableVolume",
             ["DriveLetter", "ProtectionStatus", "ConversionStatus", "EncryptionMethod", "LockStatus"],
-            "Storage:Win32_EncryptableVolume").ConfigureAwait(false);
+            "Storage:Win32_EncryptableVolume", 1).ConfigureAwait(false);
         if (blRes is { Succeeded: true })
         {
             foreach (var obj in blRes.Rows)

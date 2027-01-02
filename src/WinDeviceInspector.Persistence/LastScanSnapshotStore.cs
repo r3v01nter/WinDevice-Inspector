@@ -18,7 +18,7 @@ public static class LastScanSnapshotStore
     private static readonly JsonSerializerOptions JsonOpts = new()
     {
         PropertyNameCaseInsensitive = true,
-        Converters = { new JsonStringEnumConverter() }
+        Converters = { new JsonStringEnumConverter(namingPolicy: null, allowIntegerValues: false) }
     };
 
     private static readonly Dictionary<string, Type> KnownDtoTypes = new(StringComparer.Ordinal)

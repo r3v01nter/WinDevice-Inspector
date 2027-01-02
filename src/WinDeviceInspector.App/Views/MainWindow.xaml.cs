@@ -82,9 +82,9 @@ public partial class MainWindow : Window, IScanConfirmationGate
         Loaded += async (_, _) => await _vm.InitializeOnStartupAsync();
     }
 
-    private void OnShareableExportCompleted(string savedPath, int redactedCount, bool isUnredactedCopy)
+    private void OnShareableExportCompleted(string savedPath, int redactedCount, bool isUnredactedCopy, int disabledToggleCount)
     {
-        var dlg = new ShareableSavedWindow(savedPath, redactedCount, _vm.IsEnglishUi, isUnredactedCopy) { Owner = this };
+        var dlg = new ShareableSavedWindow(savedPath, redactedCount, _vm.IsEnglishUi, isUnredactedCopy, disabledToggleCount) { Owner = this };
         dlg.ShowDialog();
     }
 
@@ -496,7 +496,25 @@ public partial class MainWindow : Window, IScanConfirmationGate
     }
 
     private void OnOpenWindowsNetworkSettingsClick(object sender, RoutedEventArgs e) => OpenSystemUriOrTool("ms-settings:network");
-    private void OnOpenNcpaCplClick(object sender, RoutedEventArgs e) => OpenSystemUriOrTool("ncpa.cpl");
+    private void OnOpenNcpaCplClick(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            var sysDir = Environment.GetFolderPath(Environment.SpecialFolder.System);
+            var controlExe = System.IO.Path.Combine(sysDir, "control.exe");
+            var ncpaCpl = System.IO.Path.Combine(sysDir, "ncpa.cpl");
+            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo
+            {
+                FileName = controlExe,
+                Arguments = $"\"{ncpaCpl}\"",
+                UseShellExecute = false
+            });
+        }
+        catch
+        {
+            // Ignore if blocked by policy
+        }
+    }
     private async void OnEnableUnredactedAgentModeClick(object sender, RoutedEventArgs e) => await _vm.EnableUnredactedAgentModeAsync();
     private void OnRestoreDefaultRedactionClick(object sender, RoutedEventArgs e) => _vm.RestoreDefaultRedaction();
 

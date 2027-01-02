@@ -49,8 +49,49 @@ public sealed class LocalScanHistoryStore : ILocalScanHistoryStore
         }, cancellationToken);
     }
 
-    public static bool IsAllowedHistoryReportRelativePath(string? relativePath)
+    private static readonly string[] ReservedInternalDirs = [".wdi_config", ".wdi_history"];
+
+    public static bool IsSafeCustomReportsRelativeDir(string? relativeDir)
     {
+        if (string.IsNullOrWhiteSpace(relativeDir) || Path.IsPathRooted(relativeDir))
+            return false;
+        var normalized = relativeDir.Replace('/', '\\').Trim();
+        if (normalized.StartsWith('\\') || normalized.Contains(':'))
+            return false;
+        var parts = normalized.Split('\\', StringSplitOptions.RemoveEmptyEntries);
+        if (parts.Length == 0 || parts.Any(p => p is "." or ".."))
+            return false;
+        if (ReservedInternalDirs.Any(r => string.Equals(parts[0], r, StringComparison.OrdinalIgnoreCase)))
+            return false;
+        return true;
+    }
+
+    public static bool IsAllowedHistoryReportRelativePath(string? relativePath)
+        => IsAllowedHistoryReportRelativePath(relativePath, allowedReportsRelativeDir: "Reports");
+
+    public static bool IsAllowedHistoryReportRelativePath(string? relativePath, PortablePathInfo paths)
+    {
+        if (paths is null)
+            return false;
+        try
+        {
+            var fullRoot = Path.GetFullPath(paths.PortableRoot).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+            var fullReports = Path.GetFullPath(paths.ReportsDirectory).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+            if (!fullReports.StartsWith(fullRoot + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase))
+                return false;
+            var relReports = Path.GetRelativePath(fullRoot, fullReports);
+            return IsAllowedHistoryReportRelativePath(relativePath, relReports);
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    private static bool IsAllowedHistoryReportRelativePath(string? relativePath, string allowedReportsRelativeDir)
+    {
+        if (!IsSafeCustomReportsRelativeDir(allowedReportsRelativeDir))
+            return false;
         if (string.IsNullOrWhiteSpace(relativePath) || Path.IsPathRooted(relativePath))
             return false;
         var normalized = relativePath.Replace('/', '\\').Trim();
@@ -59,11 +100,21 @@ public sealed class LocalScanHistoryStore : ILocalScanHistoryStore
         var parts = normalized.Split('\\', StringSplitOptions.RemoveEmptyEntries);
         if (parts.Any(p => p is "." or ".."))
             return false;
-        bool validFolder = (parts.Length == 2 && string.Equals(parts[0], "Reports", StringComparison.OrdinalIgnoreCase)) ||
-                           (parts.Length == 3 && string.Equals(parts[0], "Reports", StringComparison.OrdinalIgnoreCase) &&
-                            string.Equals(parts[1], "Shareable", StringComparison.OrdinalIgnoreCase));
-        if (!validFolder)
+
+        var baseParts = allowedReportsRelativeDir.Replace('/', '\\').Trim()
+            .Split('\\', StringSplitOptions.RemoveEmptyEntries);
+        if (parts.Length != baseParts.Length + 1 && parts.Length != baseParts.Length + 2)
             return false;
+        for (int i = 0; i < baseParts.Length; i++)
+        {
+            if (!string.Equals(parts[i], baseParts[i], StringComparison.OrdinalIgnoreCase))
+                return false;
+        }
+        if (parts.Length == baseParts.Length + 2 &&
+            !string.Equals(parts[baseParts.Length], "Shareable", StringComparison.OrdinalIgnoreCase))
+        {
+            return false;
+        }
         var fileName = parts[^1];
         return fileName.EndsWith(".txt", StringComparison.OrdinalIgnoreCase) && fileName.Length > 4;
     }
@@ -121,8 +172,8 @@ public sealed class LocalScanHistoryStore : ILocalScanHistoryStore
         return Task.Run(() =>
         {
             cancellationToken.ThrowIfCancellationRequested();
-            if (!IsAllowedHistoryReportRelativePath(relativeReportPath))
-                return false; // 仅允许删除 Reports\*.txt 或 Reports\Shareable\*.txt
+            if (!IsAllowedHistoryReportRelativePath(relativeReportPath, paths))
+                return false; // 仅允许删除受配置报告目录下的 .txt（含 Shareable 子目录）
 
             var fullTarget = ResolveSafePathInsideRoot(paths.PortableRoot, relativeReportPath);
             if (fullTarget is null)
@@ -187,7 +238,7 @@ public sealed class LocalScanHistoryStore : ILocalScanHistoryStore
                         if (parsed is not null)
                         {
                             var valid = parsed
-                                .Where(e => IsAllowedHistoryReportRelativePath(e.RelativeReportPath) &&
+                                .Where(e => IsAllowedHistoryReportRelativePath(e.RelativeReportPath, paths) &&
                                             ResolveSafePathInsideRoot(paths.PortableRoot, e.RelativeReportPath) is { } fp &&
                                             File.Exists(fp))
                                 .OrderByDescending(e => e.CreatedAtUtc)

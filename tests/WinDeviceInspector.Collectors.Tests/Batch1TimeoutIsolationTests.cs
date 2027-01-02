@@ -139,4 +139,29 @@ public sealed class Batch1TimeoutIsolationTests
             cancelClient.QueryStorageAsync(ExecutionPrivilegeLevel.StandardUser, cts.Token));
         Assert.Equal(0, cancelFake.Calls);
     }
+
+    [Fact]
+    public async Task T0_A1_FairShareSubqueryBudget_AndThreadSafeScheduledTasksTimeout()
+    {
+        var deadline = DateTimeOffset.UtcNow + TimeSpan.FromSeconds(12);
+        var fair = WindowsCimSystemQueryClient.AllocateSubqueryTimeout(deadline, remainingSubqueries: 6);
+        Assert.True(fair > TimeSpan.FromSeconds(1) && fair < TimeSpan.FromSeconds(3), $"Expected fair-share ~2s, got {fair.TotalMilliseconds} ms.");
+
+        // Expired deadline must return immediately with TimedOut=true and zero exception
+        var errors = new List<CollectionErrorDetail>();
+        var res = await SystemHealthAndStartupProbe.QueryScheduledTasksWithStatusAsync(
+            errors, DateTimeOffset.UtcNow.AddSeconds(-1), CancellationToken.None);
+        Assert.True(res.TimedOut);
+        Assert.NotEmpty(errors);
+
+        // Verify source uses ConcurrentQueue + linked innerCts (no shared List race on CancellationToken.None)
+        var dir = new DirectoryInfo(AppContext.BaseDirectory);
+        while (dir is not null && !Directory.Exists(Path.Combine(dir.FullName, "src", "WinDeviceInspector.Collectors")))
+            dir = dir.Parent;
+        Assert.NotNull(dir);
+        var probeCs = File.ReadAllText(Path.Combine(dir!.FullName, "src", "WinDeviceInspector.Collectors", "WindowsSystem", "SystemHealthAndStartupProbe.cs"));
+        Assert.Contains("new ConcurrentQueue<CollectionErrorDetail>()", probeCs);
+        Assert.Contains("innerCts.Token", probeCs);
+        Assert.DoesNotContain("QueryScheduledTasksWithStatus(localErrors, CancellationToken.None)", probeCs);
+    }
 }

@@ -31,12 +31,20 @@ public sealed class NativeWindowsSystemQueryClient : IWindowsSystemQueryClient
     private const uint ServiceQueryStatus = 0x0004;
 
     private readonly INativeSystemQueryClient _cimClient;
-    private readonly TimeSpan _defaultTimeout;
+    private TimeSpan _defaultTimeout;
+    private readonly bool _hasExplicitTimeout;
 
     public NativeWindowsSystemQueryClient(INativeSystemQueryClient? cimClient = null, TimeSpan? defaultTimeout = null)
     {
         _cimClient = cimClient ?? new WindowsCimSystemQueryClient();
-        _defaultTimeout = defaultTimeout is { TotalMilliseconds: > 0 } t ? t : TimeSpan.FromSeconds(12);
+        _hasExplicitTimeout = defaultTimeout is { TotalMilliseconds: > 0 };
+        _defaultTimeout = _hasExplicitTimeout ? defaultTimeout!.Value : TimeSpan.FromSeconds(12);
+    }
+
+    internal void SetModuleTimeoutIfNotOverridden(TimeSpan timeout)
+    {
+        if (!_hasExplicitTimeout && timeout > TimeSpan.Zero)
+            _defaultTimeout = timeout;
     }
 
     public Task<WindowsSystemQueryOutcome> QueryWindowsSystemAsync(ExecutionPrivilegeLevel privilege, CancellationToken cancellationToken)
@@ -69,7 +77,8 @@ public sealed class NativeWindowsSystemQueryClient : IWindowsSystemQueryClient
 
         // Recent Hotfixes (capped at 30) via timeout-isolated CIM client
         ct.ThrowIfCancellationRequested();
-        if (WindowsCimSystemQueryClient.TryGetRemainingTimeout(deadlineUtc, out var hfTimeout))
+        var hfTimeout = WindowsCimSystemQueryClient.AllocateSubqueryTimeout(deadlineUtc, remainingSubqueries: 4);
+        if (hfTimeout > TimeSpan.Zero)
         {
             var hfRes = await _cimClient.QueryClassRowsAsync(
                 @"\\.\root\cimv2",
@@ -322,7 +331,12 @@ public sealed class NativeWindowsSystemQueryClient : IWindowsSystemQueryClient
 public sealed class WindowsSystemCollector : IDiagnosticCollectorModule
 {
     private readonly IWindowsSystemQueryClient _client;
-    public WindowsSystemCollector(IWindowsSystemQueryClient client) => _client = client;
+    public WindowsSystemCollector(IWindowsSystemQueryClient client)
+    {
+        _client = client;
+        if (client is NativeWindowsSystemQueryClient native)
+            native.SetModuleTimeoutIfNotOverridden(DefaultTimeout);
+    }
 
     public string ModuleId => "windows_settings";
     public int ChapterNumber => 11;

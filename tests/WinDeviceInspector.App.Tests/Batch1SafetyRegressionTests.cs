@@ -177,6 +177,7 @@ public sealed class Batch1SafetyRegressionTests
         // Verify ShareableSavedWindow and EnableUnredactedAgentModeAsync wiring
         var shareWinCs = File.ReadAllText(Path.Combine(ResolveAppDirectory(), "Views", "ShareableSavedWindow.xaml.cs"));
         Assert.Contains("isUnredactedCopy", shareWinCs);
+        Assert.Contains("disabledToggleCount", shareWinCs);
         Assert.Contains("UNREDACTED", shareWinCs);
         Assert.Contains("IsSafeTextFileToOpen", shareWinCs);
 
@@ -185,7 +186,57 @@ public sealed class Batch1SafetyRegressionTests
         Assert.True(idx >= 0);
         var methodBody = vmCs[idx..vmCs.IndexOf("public void RestoreDefaultRedaction()", idx, StringComparison.Ordinal)];
         Assert.Contains("_confirmDialog", methodBody);
+        Assert.Contains("_unredactedSessionOnly = true", methodBody);
         Assert.DoesNotContain("SaveSettings()", methodBody);
+    }
+
+    [Fact]
+    public void T0_B3_B2_B4_PathResolution_AbsoluteSystemTools_AndTieredPrefixes()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "wdi_t0_app_" + Guid.NewGuid().ToString("N"));
+        var customDir = Path.Combine(root, "CustomReports");
+        Directory.CreateDirectory(customDir);
+        try
+        {
+            // Relative path must resolve against PortableRoot, not CWD
+            Assert.True(MainViewModel.TryResolveSafeReportsDirectoryInsideRoot(root, "CustomReports", createIfMissing: false, out var relResolved, out _));
+            Assert.Equal(Path.GetFullPath(customDir), relResolved);
+
+            // Missing non-reserved leaf dir inside PortableRoot is preserved on reload
+            var futureDir = Path.Combine(root, "FutureReports");
+            Assert.True(MainViewModel.TryResolveSafeReportsDirectoryInsideRoot(root, futureDir, createIfMissing: false, out var futureResolved, out _));
+            Assert.Equal(Path.GetFullPath(futureDir), futureResolved);
+
+            // Root itself and internal config/history dirs are forbidden
+            Assert.False(MainViewModel.TryResolveSafeReportsDirectoryInsideRoot(root, root, createIfMissing: false, out _, out _));
+            Assert.False(MainViewModel.TryResolveSafeReportsDirectoryInsideRoot(root, ".wdi_config", createIfMissing: false, out _, out _));
+            Assert.False(MainViewModel.TryResolveSafeReportsDirectoryInsideRoot(root, ".wdi_history", createIfMissing: false, out _, out _));
+
+            // Opening TXT inside CustomReports succeeds when custom reportsDirectory is supplied
+            var customTxt = Path.Combine(customDir, "scan.txt");
+            File.WriteAllText(customTxt, "ok");
+            Assert.True(MainViewModel.TryValidateSafeTxtReportToOpen(@"CustomReports\scan.txt", root, requireInsideRoot: true, out var safeCustomTxt, out _, customDir));
+            Assert.Equal(Path.GetFullPath(customTxt), safeCustomTxt);
+
+            // Partial redaction prefix (1..5 disabled) must NOT masquerade as SHAREABLE_
+            var snap = BuildSnapshot("HOST-XYZ");
+            var partial = new RedactionPolicy { RedactHostname = false };
+            Assert.StartsWith("PARTIAL_REDACTED_", MainViewModel.BuildExportedCopyFileName(snap, ReportLanguage.BilingualZhEn, partial));
+        }
+        finally
+        {
+            if (Directory.Exists(root)) Directory.Delete(root, recursive: true);
+        }
+
+        // B2: no bare explorer.exe / ncpa.cpl ShellExecute launches
+        var vmCs = File.ReadAllText(Path.Combine(ResolveAppDirectory(), "ViewModels", "MainViewModel.cs"));
+        var mwCs = File.ReadAllText(Path.Combine(ResolveAppDirectory(), "Views", "MainWindow.xaml.cs"));
+        Assert.DoesNotContain("FileName = \"explorer.exe\"", vmCs);
+        Assert.Contains("Environment.SpecialFolder.Windows", vmCs);
+        Assert.DoesNotContain("OpenSystemUriOrTool(\"ncpa.cpl\")", mwCs);
+        Assert.Contains("Environment.SpecialFolder.System", mwCs);
+        Assert.Contains("control.exe", mwCs);
+        Assert.Contains("bool guardUnredacted", vmCs);
     }
 
     private static bool TryCreateJunction(string junctionPath, string targetDir)

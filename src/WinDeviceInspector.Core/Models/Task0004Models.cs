@@ -586,8 +586,8 @@ public sealed record ScanHistoryEntry
 
 public enum HistoryLoadStatus
 {
-    Success = 0,
-    NotFound = 1,
+    NotFound = 0,
+    Success = 1,
     SecurityRejected = 2,
     PermissionDenied = 3,
     IoFailure = 4,
@@ -598,7 +598,7 @@ public enum HistoryLoadStatus
 public sealed record ScanHistoryLoadResult
 {
     public ImmutableArray<ScanHistoryEntry> Entries { get; init; } = ImmutableArray<ScanHistoryEntry>.Empty;
-    public HistoryLoadStatus Status { get; init; } = HistoryLoadStatus.Success;
+    public HistoryLoadStatus Status { get; init; } = HistoryLoadStatus.NotFound;
     public int FailedFileCount { get; init; }
     public bool IndexRebuiltFromTxt { get; init; }
     public bool CorruptIndexQuarantined { get; init; }
